@@ -102,7 +102,10 @@ const digest = (s: string) => createHash("sha256").update(s).digest();
 
 const equal = (a: string, b: string) => timingSafeEqual(digest(a), digest(b));
 
-export function agentAuthorized(request: Request, env: Env): boolean {
+export function agentAuthorized(
+  request: Request,
+  env: { MCP_TOKEN?: string; ADMIN_TOKEN?: string },
+): boolean {
   const token = env.MCP_TOKEN;
 
   if (!token || token.length < 32 || equal(token, env.ADMIN_TOKEN ?? "")) return false;
