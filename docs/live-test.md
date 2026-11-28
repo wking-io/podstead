@@ -8,6 +8,8 @@ The seventh on-demand view, **Distribution**, was added and deployed afterward. 
 
 A subsequent design pass added shared Kumo composition rules and rebuilt the distribution layout. Visual review covered 320 px, 390 px and 1280 px, light/dark themes, expanded forms, conflict feedback, long titles and a sibling show-setup view. Browser checks cover rendered type hierarchy, mobile link targets, keyboard disclosure, draft preservation and inline host theme updates. The guide is discoverable by agents through `list_views.design`. Local browser tests also verify read-only permissions and conflicting edits. No directory registration or submission was performed.
 
+The GitHub feedback update was deployed on 28 November 2026 UTC. The Worker uses `wking-io/podstead` in review mode; its old receiver bindings and Access bypass are removed. A public request to the retired receiver is blocked by Access. Local tests verify the Worker returns 404 for that route and exercise draft preparation, consent and privacy boundaries. No live GitHub feedback issue was submitted; the saved owner session had expired, so authenticated live draft preparation was not repeated.
+
 - [Test RSS feed](https://r2cast-media-test.wking.dev/shows/no-one-asked-us-test/feed.xml)
 - [Public podcast page](https://r2cast-media-test.wking.dev/shows/no-one-asked-us-test/index.html)
 - [Remote MCP endpoint](https://r2cast-test.wking.dev/mcp)
@@ -41,7 +43,7 @@ The stack and Worker are `r2cast-e2e`, stage `e2e`. Its buckets are `r2cast-e2e-
 4. Deployment health checks now retry domain activation and clearly report retained infrastructure when DNS is not ready. The local router's initial negative DNS cache was handled without changing system DNS or disabling TLS verification.
 5. Timestamp labels now fit side by side on phone screens.
 
-Temporary upload diagnostics and their log session were removed. Build, types, formatting and the final Worker/browser regression suites pass. There are 81 passing local tests across Worker integration, installer/helpers, SDK/filesystem, storage and browser suites.
+Temporary upload diagnostics and their log session were removed. Build, types, formatting and the final Worker/browser regression suites pass. The latest feedback update passes 131 local tests across Worker integration, installer/helpers, SDK/filesystem, storage, browser and visual suites.
 
 ## Final state and limits
 

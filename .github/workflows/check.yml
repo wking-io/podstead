@@ -31,8 +31,8 @@ jobs:
           name: browser-failures
           path: test-results/
   visual:
-    # Screenshot references are reviewed on macOS; Linux runs behavior and axe checks.
-    runs-on: macos-15
+    # Match the macOS 26 ARM64 environment used to review screenshot references.
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
