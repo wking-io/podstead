@@ -1,8 +1,10 @@
 import { DomainError } from "@r2cast/contracts";
-function rethrow(error: unknown): never {
-  if (error instanceof DomainError) throw new Error(`R2cast/${error.code}:${error.message}`);
-  throw error;
+
+function rethrow(cause: unknown): never {
+  if (cause instanceof DomainError) throw new Error(`R2cast/${cause.code}:${cause.message}`);
+  throw cause;
 }
+
 export function rpcSync<T>(fn: () => T): T {
   try {
     return fn();
@@ -10,6 +12,7 @@ export function rpcSync<T>(fn: () => T): T {
     return rethrow(error);
   }
 }
+
 export async function rpcAsync<T>(fn: () => Promise<T>): Promise<T> {
   try {
     return await fn();

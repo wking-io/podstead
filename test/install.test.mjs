@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm, readFile, stat } from "node:fs/promises";
+import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cloudflareApi } from "../scripts/cloudflare-api.mjs";
@@ -13,6 +13,7 @@ import {
 } from "../scripts/install.mjs";
 
 const apiToken = "private-provisioning-token-for-test-only";
+
 function fixtureApi() {
   const records = {
     organization: { auth_domain: "test.cloudflareaccess.com" },
@@ -22,8 +23,30 @@ function fixtureApi() {
     buckets: [],
     scripts: [],
   };
+
   const calls = [];
   let lostStudioResponse = false;
+
+  function readResource(path) {
+    if (path === "/access/organizations") {
+      if (!records.organization)
+        return Response.json({ success: false, errors: [] }, { status: 404 });
+
+      return records.organization;
+    } else if (path === "/access/identity_providers") return records.providers;
+    else if (path === "/access/apps") return records.apps;
+    else if (path === "/access/service_tokens") return records.services;
+    else if (path === "/r2/buckets") return { buckets: records.buckets };
+    else if (path === "/workers/scripts") return records.scripts;
+    else if (path.endsWith("/domains/custom")) return { domains: [] };
+    else if (path.startsWith("/access/apps/")) {
+      const app = records.apps.find((a) => a.id === path.split("/")[3]);
+      assert.ok(app);
+
+      return path.endsWith("/policies") ? app.policies : app;
+    }
+  }
+
   const fetcher = async (input, options) => {
     assert.equal(options.headers.Authorization, `Bearer ${apiToken}`);
     assert.equal(options.redirect, "error");
@@ -33,22 +56,12 @@ function fixtureApi() {
     const body = options.body ? JSON.parse(options.body) : undefined;
     calls.push({ path, method: options.method, body });
     let result;
+
     if (options.method === "GET") {
-      if (path === "/access/organizations") {
-        if (!records.organization)
-          return Response.json({ success: false, errors: [] }, { status: 404 });
-        result = records.organization;
-      } else if (path === "/access/identity_providers") result = records.providers;
-      else if (path === "/access/apps") result = records.apps;
-      else if (path === "/access/service_tokens") result = records.services;
-      else if (path === "/r2/buckets") result = { buckets: records.buckets };
-      else if (path === "/workers/scripts") result = records.scripts;
-      else if (path.endsWith("/domains/custom")) result = { domains: [] };
-      else if (path.startsWith("/access/apps/")) {
-        const app = records.apps.find((a) => a.id === path.split("/")[3]);
-        assert.ok(app);
-        result = path.endsWith("/policies") ? app.policies : app;
-      }
+      const read = readResource(path);
+
+      if (read instanceof Response) return read;
+      result = read;
     } else if (options.method === "POST") {
       if (path === "/access/organizations")
         result = records.organization = {
@@ -71,15 +84,19 @@ function fixtureApi() {
       } else if (path === "/access/apps") {
         result = { ...body, id: `app-${records.apps.length}`, aud: "a".repeat(64) };
         records.apps.push(result);
+
         if (lostStudioResponse && body.name.endsWith("-studio")) {
           lostStudioResponse = false;
           throw new Error("connection reset after commit");
         }
       }
     }
+
     assert.notEqual(result, undefined, `${options.method} ${path}`);
+
     return Response.json({ success: true, result, result_info: { total_pages: 1 } });
   };
+
   return {
     api: cloudflareApi(apiToken, fetcher),
     records,
@@ -89,6 +106,7 @@ function fixtureApi() {
     },
   };
 }
+
 function state() {
   return {
     version: 2,
@@ -106,8 +124,10 @@ function state() {
     },
   };
 }
+
 async function withDirectory(task) {
   const directory = await mkdtemp(join(tmpdir(), "r2cast-install-"));
+
   try {
     await task(directory);
   } finally {
@@ -122,6 +142,7 @@ test("installation provisions owner-only Access, isolated agent scopes and priva
     const snapshot = await inspectAccount(api, saved.plan.account);
     checkConflicts(saved, snapshot);
     assert.ok(calls.every((c) => c.method === "GET"));
+
     const access = await provisionAccess({
       api,
       state: saved,
@@ -129,6 +150,7 @@ test("installation provisions owner-only Access, isolated agent scopes and priva
       save: async () => {},
       directory,
     });
+
     assert.deepEqual(access, { team: "test.cloudflareaccess.com", audience: "a".repeat(64) });
     assert.equal(records.apps.length, 3);
     const [studio, mcp, upload] = records.apps;
@@ -140,10 +162,12 @@ test("installation provisions owner-only Access, isolated agent scopes and priva
       [mcp.domain, upload.domain],
       ["studio.example.com/mcp", "studio.example.com/api/agent/*"],
     );
+
     for (const app of [mcp, upload]) {
       assert.equal(app.policies[0].decision, "non_identity");
       assert.deepEqual(app.policies[0].include, [{ service_token: { token_id: "service-1" } }]);
     }
+
     const secret = await readJson(join(directory, "access-agent.local.json"));
     assert.equal(secret.CF_ACCESS_CLIENT_SECRET, "one-time-secret");
     assert.equal((await stat(join(directory, "access-agent.local.json"))).mode & 0o777, 0o600);
@@ -193,6 +217,7 @@ test("existing Access policies are never silently replaced and missing service s
   withDirectory(async (directory) => {
     const { api, records, calls } = fixtureApi();
     const saved = state();
+
     const run = async () =>
       provisionAccess({
         api,
@@ -201,6 +226,7 @@ test("existing Access policies are never silently replaced and missing service s
         save: async () => {},
         directory,
       });
+
     await run();
     const writes = calls.filter((c) => c.method === "POST").length;
     records.apps[0].policies[0].include = [{ everyone: {} }];
@@ -218,6 +244,7 @@ test("new accounts get an organization and email login, while existing organizat
     records.organization = null;
     records.providers = [];
     saved.plan.provider = "new-otp";
+
     const result = await provisionAccess({
       api,
       state: saved,
@@ -225,6 +252,7 @@ test("new accounts get an organization and email login, while existing organizat
       save: async () => {},
       directory,
     });
+
     assert.equal(result.team, "generated-team.cloudflareaccess.com");
     assert.equal(records.providers[0].type, "onetimepin");
     assert.ok(calls.every((c) => !["PUT", "PATCH", "DELETE"].includes(c.method)));
@@ -233,6 +261,7 @@ test("new accounts get an organization and email login, while existing organizat
 test("conflicting hosts, wildcard Access policies, buckets and Workers block automatic adoption", () => {
   const saved = state();
   const empty = { apps: [], buckets: [], scripts: [] };
+
   for (const domain of [
     "studio.example.com",
     "studio.example.com/api/*",
@@ -266,14 +295,17 @@ test("management API errors cannot echo tokens, provider messages, or response b
   const api = cloudflareApi(apiToken, async () =>
     Response.json({ success: false, errors: [{ code: 9109, message: apiToken }] }, { status: 403 }),
   );
+
   await assert.rejects(
     api.get("/accounts"),
     (error) =>
       error.status === 403 && !error.message.includes(apiToken) && error.message.includes("9109"),
   );
+
   const network = cloudflareApi(apiToken, async () => {
     throw new Error(apiToken);
   });
+
   await assert.rejects(
     network.post("/accounts/test/access/apps", {}),
     (error) => !error.message.includes(apiToken),
@@ -284,17 +316,21 @@ test("runtime provisioning records progress, uses stdin for secrets and emits a 
   withDirectory(async (directory) => {
     const previous = process.cwd();
     process.chdir(directory);
+
     try {
       const { api } = fixtureApi();
       const saved = state();
+
       const config = {
         r2_buckets: [
           { binding: "PUBLIC", bucket_name: "podcast-test-public" },
           { binding: "PRIVATE", bucket_name: "podcast-test-private" },
         ],
       };
+
       const commands = [];
       const persisted = [];
+
       const run = () =>
         provisionRuntime({
           state: saved,
@@ -308,6 +344,7 @@ test("runtime provisioning records progress, uses stdin for secrets and emits a 
             commands.push({ args, options });
           },
         });
+
       await run();
       assert.ok(persisted.some((s) => s.started.includes("deploy") && !s.steps.includes("deploy")));
       const secret = await readJson("mcp-key.local.json");

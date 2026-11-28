@@ -10,10 +10,12 @@ test("Access sign-in has no admin-key form and keeps review links across reauthe
   await page.goto(path);
   await expect(page.getByRole("button", { name: "Continue with Cloudflare Access" })).toBeVisible();
   await expect(page.getByLabel("Admin key", { exact: true })).toBeHidden();
+
   const navigation = page.waitForURL(
     (url) => url.pathname === "/" && url.search.includes("show=access-show"),
     { waitUntil: "load" },
   );
+
   await page.getByRole("button", { name: "Continue with Cloudflare Access" }).click();
   await navigation;
   await expect(page).toHaveURL(new RegExp("show=access-show&view=distribution"));

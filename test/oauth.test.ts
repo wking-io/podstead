@@ -1,18 +1,28 @@
+import { Schema } from "effect";
+import { operationData } from "./operation-response";
 import { env, exports } from "cloudflare:workers";
 import { reset } from "cloudflare:test";
 import { afterEach, expect, it } from "vitest";
 import { createHash } from "node:crypto";
+
 afterEach(reset);
+
 it("completes OAuth PKCE consent with publishing unchecked, and revocation invalidates the token", async () => {
   const origin = "https://localhost:8787";
   const resource = `${origin}/mcp`;
   const callback = "http://127.0.0.1:5643/callback";
   await env.DIRECTORY.getByName("directory").create("oauth-show");
   await env.PODCASTS.getByName("oauth-show").initialize("oauth-show");
+
   const request = (path: string, init?: RequestInit) =>
     exports.default.fetch(`${origin}${path}`, init);
+
   const metadata = await request("/.well-known/oauth-protected-resource/mcp");
-  expect((await metadata.json<any>()).resource).toBe(resource);
+  expect(
+    Schema.decodeUnknownSync(Schema.Struct({ resource: Schema.String }))(await metadata.json())
+      .resource,
+  ).toBe(resource);
+
   const registration = await request("/oauth/register", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -24,10 +34,16 @@ it("completes OAuth PKCE consent with publishing unchecked, and revocation inval
       token_endpoint_auth_method: "none",
     }),
   });
+
   expect(registration.status).toBe(201);
-  const client = await registration.json<any>();
+
+  const client = Schema.decodeUnknownSync(Schema.Struct({ client_id: Schema.String }))(
+    await registration.json(),
+  );
+
   const verifier = "a".repeat(64);
   const challenge = createHash("sha256").update(verifier).digest("base64url");
+
   const query = new URLSearchParams({
     client_id: client.client_id,
     redirect_uri: callback,
@@ -38,19 +54,23 @@ it("completes OAuth PKCE consent with publishing unchecked, and revocation inval
     code_challenge_method: "S256",
     state: "state-123",
   });
+
   const consent = await request(`/authorize?${query}`);
   expect(consent.status).toBe(200);
   const html = await consent.text();
   expect(html).toContain('value="releases:publish" >');
   expect(html).not.toContain('value="releases:publish" checked');
   const handle = /name="handle" value="([^"]+)"/.exec(html)![1];
+
   const cookies = consent.headers
     .getSetCookie()
     .map((c) => c.split(";")[0])
     .join("; ");
+
   const form = new URLSearchParams({ handle, decision: "approve", show: "oauth-show" });
   form.append("capability", "podcasts:read");
   form.append("capability", "drafts:write");
+
   const approved = await request("/authorize", {
     method: "POST",
     headers: {
@@ -61,9 +81,11 @@ it("completes OAuth PKCE consent with publishing unchecked, and revocation inval
     body: form.toString(),
     redirect: "manual",
   });
+
   expect(approved.status, await approved.clone().text()).toBe(302);
   const redirect = new URL(approved.headers.get("Location")!);
   expect(redirect.searchParams.get("state")).toBe("state-123");
+
   const tokenBody = new URLSearchParams({
     grant_type: "authorization_code",
     client_id: client.client_id,
@@ -72,13 +94,19 @@ it("completes OAuth PKCE consent with publishing unchecked, and revocation inval
     code_verifier: verifier,
     resource,
   });
+
   const token = await request("/oauth/token", {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: tokenBody.toString(),
   });
+
   expect(token.status, await token.clone().text()).toBe(200);
-  const credential = await token.json<any>();
+
+  const credential = Schema.decodeUnknownSync(Schema.Struct({ access_token: Schema.String }))(
+    await token.json(),
+  );
+
   const caps = () =>
     request("/api/v1/capabilities", {
       method: "POST",
@@ -88,11 +116,13 @@ it("completes OAuth PKCE consent with publishing unchecked, and revocation inval
       },
       body: JSON.stringify({ slug: "oauth-show" }),
     });
+
   const permissions = await caps();
   expect(permissions.status).toBe(200);
   expect(
-    (await permissions.json<any>()).value.operations.find((o: any) => o.name === "publish_release")
-      .available,
+    (await operationData("capabilities", permissions)).value.operations.find(
+      (o) => o.name === "publish_release",
+    ).available,
   ).toBe(false);
   const grants = await env.DIRECTORY.getByName("directory").listGrants();
   await env.DIRECTORY.getByName("directory").revokeGrant(
@@ -100,4 +130,10 @@ it("completes OAuth PKCE consent with publishing unchecked, and revocation inval
     "owner",
   );
   expect((await caps()).status).toBe(401);
+});
+
+it("returns a recoverable error for an invalid consent request", async () => {
+  const response = await exports.default.fetch("https://localhost:8787/authorize");
+  expect(response.status).toBe(400);
+  expect(await response.text()).toContain("Restart connection");
 });

@@ -1,25 +1,33 @@
-import { env, exports } from "cloudflare:workers";
+import { commandData } from "./operation-response";
+import { env } from "cloudflare:workers";
 import { reset, runInDurableObject, evictDurableObject } from "cloudflare:test";
 import { afterEach, expect, it } from "vitest";
 import { renderFeed } from "../src/render";
 import { publicKey } from "../src/model";
+
 afterEach(reset);
+
 const owner = { id: "migration-test", kind: "owner" as const, source: "test", grants: [] };
+
 it("reconstructs only released RSS, preserves private edits, schedules and mappings, and migrates twice safely", async () => {
   const slug = "legacy-show";
   await env.DIRECTORY.getByName("directory").create(slug);
   const stub = env.PODCASTS.getByName(slug);
   await stub.initialize(slug, "Public show");
+
   const asset = async (kind: "audio" | "image") => {
     const a = {
       key: `uploads/${slug}/${crypto.randomUUID()}.${kind === "audio" ? "mp3" : "png"}`,
       bytes: 8,
       type: kind === "audio" ? ("audio/mpeg" as const) : ("image/png" as const),
     };
+
     await env.PRIVATE.put(a.key, "ID3audio", { httpMetadata: { contentType: a.type } });
     await env.PUBLIC.put(publicKey(a.key), "ID3audio", { httpMetadata: { contentType: a.type } });
+
     return a;
   };
+
   const snapshot = await stub.saveShow(
     {
       title: "Public show",
@@ -31,6 +39,7 @@ it("reconstructs only released RSS, preserves private edits, schedules and mappi
     },
     1,
   );
+
   const live = await stub.saveEpisode(
     crypto.randomUUID(),
     {
@@ -41,19 +50,29 @@ it("reconstructs only released RSS, preserves private edits, schedules and mappi
     },
     0,
   );
+
   const future = await stub.saveEpisode(
     crypto.randomUUID(),
     { title: "Future episode", audio: await asset("audio") },
     0,
   );
+
+  const invalidSchedule = await stub.saveEpisode(
+    crypto.randomUUID(),
+    { title: "Invalid legacy schedule" },
+    0,
+  );
+
   const draft = await stub.saveEpisode(crypto.randomUUID(), { title: "Never public" }, 0);
   const at = "2026-01-01T12:00:00.000Z";
+
   const feed = renderFeed(
     { ...snapshot.show, publicPages: true, website: null },
     [{ ...live, markers: [], durationProvenance: "supplied", publishAt: at }],
     env.PUBLIC_BASE_URL,
     new Date(at),
   );
+
   await env.PUBLIC.put(`shows/${slug}/feed.xml`, feed, {
     httpMetadata: { contentType: "application/rss+xml" },
   });
@@ -75,9 +94,11 @@ it("reconstructs only released RSS, preserves private edits, schedules and mappi
   const scheduledAt = new Date(Date.now() + 86400000).toISOString();
   await runInDurableObject(stub, (_, state) => {
     const sql = state.storage.sql;
+
     for (const [id, status, date] of [
       [live.id, "published", at],
       [future.id, "scheduled", scheduledAt],
+      [invalidSchedule.id, "scheduled", "invalid-date"],
     ])
       sql.exec(
         "UPDATE episodes SET status=?,publish_at=?,document=json_set(document,'$.status',?,'$.publishAt',?) WHERE id=?",
@@ -94,15 +115,20 @@ it("reconstructs only released RSS, preserves private edits, schedules and mappi
   });
   await evictDurableObject(stub);
   const first = await stub.command("get_podcast", { slug }, owner);
-  expect(first.ok).toBe(true);
-  const value = (first as any).value;
+  expect(first.ok, JSON.stringify(first)).toBe(true);
+  const value = commandData("get_podcast", first).value;
   expect(value.show.title).toBe("PRIVATE SHOW");
-  expect(value.releasedShow.title).toBe("Public show");
-  const episode = ((await stub.command("get_episode", { slug, id: live.id }, owner)) as any).value;
+  expect(value.releasedShow!.title).toBe("Public show");
+
+  const episode = commandData(
+    "get_episode",
+    await stub.command("get_episode", { slug, id: live.id }, owner),
+  ).value;
+
   expect(episode.working.title).toBe("PRIVATE EDIT");
-  expect(episode.released.title).toBe("Public episode");
+  expect(episode.released!.title).toBe("Public episode");
   expect(episode.publishedAt).toBe(at);
-  expect(episode.released.guid).toBe(live.guid);
+  expect(episode.released!.guid).toBe(live.guid);
   expect(value.manifest.episodes[draft.id]).toBeUndefined();
   expect(value.releases).toHaveLength(1);
   expect(value.releases[0]).toMatchObject({
@@ -114,12 +140,13 @@ it("reconstructs only released RSS, preserves private edits, schedules and mappi
   expect(await stub.checkAgentUpload(live.audio!.key, "old-upload")).toBe(live.id);
   expect(await (await env.PUBLIC.get(`shows/${slug}/feed.xml`))!.text()).toBe(feed);
   await evictDurableObject(stub);
-  expect(((await stub.command("get_podcast", { slug }, owner)) as any).value.manifest).toEqual(
-    value.manifest,
-  );
-  expect(((await stub.command("get_podcast", { slug }, owner)) as any).value.releases).toHaveLength(
-    1,
-  );
+  expect(
+    commandData("get_podcast", await stub.command("get_podcast", { slug }, owner)).value.manifest,
+  ).toEqual(value.manifest);
+  expect(
+    commandData("get_podcast", await stub.command("get_podcast", { slug }, owner)).value.releases,
+  ).toHaveLength(1);
+
   const saved = await stub.command(
     "save_episode",
     {
@@ -131,6 +158,9 @@ it("reconstructs only released RSS, preserves private edits, schedules and mappi
     },
     owner,
   );
+
   expect(saved.ok).toBe(true);
-  expect((saved as any).value.revision).toBeGreaterThan(episode.released.revision);
+  expect(commandData("save_episode", saved).value.revision).toBeGreaterThan(
+    episode.released!.revision,
+  );
 });

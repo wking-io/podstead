@@ -6,6 +6,7 @@ Before submitting changes:
 
 ```sh
 npm run format
+npm run lint
 npm run types
 npm run build
 npm run check
@@ -17,7 +18,7 @@ npm run test:consumer
 npm run dry-run
 ```
 
-For UI or upload changes, also install Chromium with `npx playwright install chromium` and run `npm run test:browser`. The browser suite starts an isolated local server on port 8788 and persists its state under `.wrangler/browser-tests/`.
+For UI or upload changes, install Chromium and WebKit with `npx playwright install chromium webkit`, then run `npm run check:ui`, `npm run test:browser` and `npm run test:visual`. Follow [the visual verification workflow](docs/ui-verification.md) before changing screenshot references. The browser suite starts an isolated local server on port 8788 and persists its state under `.wrangler/browser-tests/`.
 
 Keep public listening requests independent of the studio Worker. Add a regression test when changing publication order, scheduling, authentication, upload completion, or episode identity. Preserve GUIDs and immutable enclosure URLs. Do not add a paid service or an always-running job without explaining the cost and failure behavior.
 
@@ -31,3 +32,5 @@ On first access, versioned migrations preserve working history and reconcile rel
 metadata against the existing public feed. Publication reads only immutable references
 from a frozen release generation. See `docs/operations.md` for rollback boundaries;
 deploying the old mutable publisher over new data is not a safe rollback.
+
+Oxlint enforces every vendored anti-slop and Effect rule as an error, including a function complexity limit of 12. Run `npm run lint:fix` for spacing fixes, then `npm run format` and `npm run lint`. Do not add suppressions or widen types to bypass a finding. Plugin provenance and the unchanged source snapshot are recorded in [tools/oxlint/anti-slop/UPSTREAM.md](tools/oxlint/anti-slop/UPSTREAM.md).

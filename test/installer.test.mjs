@@ -4,8 +4,10 @@ import { mkdtemp, cp, readFile, writeFile, stat, rm, symlink, mkdir } from "node
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { spawnSync } from "node:child_process";
+
 async function fixture(task) {
   const root = await mkdtemp(join(tmpdir(), "r2cast-installer-"));
+
   try {
     for (const path of [
       "scripts",
@@ -18,20 +20,24 @@ async function fixture(task) {
       await mkdir(dirname(join(root, path)), { recursive: true });
       await cp(path, join(root, path), { recursive: true });
     }
+
     await symlink(join(process.cwd(), "node_modules"), join(root, "node_modules"), "dir");
     await task(root);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
 }
+
 const run = (root, file, args = [], environment = {}) => {
   const value = spawnSync(process.execPath, [join(root, "scripts", file), ...args], {
     cwd: root,
     encoding: "utf8",
     env: { ...process.env, ...environment },
   });
+
   return { code: value.status, output: value.stdout + value.stderr };
 };
+
 const config = {
   name: "r2cast",
   stage: "production",
@@ -44,8 +50,10 @@ const config = {
   adopt: false,
   createEmailIdentityProvider: false,
 };
+
 const save = (root, value = config) =>
   writeFile(join(root, "installation.local.json"), JSON.stringify(value));
+
 const legacy = {
   name: "r2cast",
   vars: {
@@ -65,6 +73,7 @@ const legacy = {
   },
   migrations: [{ tag: "v1", new_sqlite_classes: ["Directory", "Podcast"] }],
 };
+
 test("local setup writes private credentials, preserves existing credentials and never prints them", () =>
   fixture(async (root) => {
     await writeFile(join(root, ".dev.vars"), "ADMIN_TOKEN=existing-admin\n");
@@ -78,16 +87,20 @@ test("local setup writes private credentials, preserves existing credentials and
     assert.equal(run(root, "setup.mjs", ["--local"]).code, 0);
     assert.equal(await readFile(join(root, ".dev.vars"), "utf8"), vars);
   }));
+
 test("setup and deploy validate the same Alchemy configuration without remote changes", () =>
   fixture(async (root) => {
     await save(root);
+
     for (const file of ["setup.mjs", "deploy.mjs"]) {
       const result = run(root, file, ["--validate"]);
       assert.equal(result.code, 0, result.output);
       assert.match(result.output, /livePlan: false/);
     }
+
     await assert.rejects(readFile(join(root, "wrangler.production.jsonc")));
   }));
+
 test("production installation refuses absent or unsafe configuration", () =>
   fixture(async (root) => {
     assert.equal(run(root, "deploy.mjs", ["--validate"]).code, 1);
@@ -96,6 +109,7 @@ test("production installation refuses absent or unsafe configuration", () =>
     assert.equal(result.code, 1);
     assert.match(result.output, /distinct/);
   }));
+
 test("GitHub feedback configuration accepts a repository and rejects retired intake settings", () =>
   fixture(async (root) => {
     await save(root, {
@@ -105,6 +119,7 @@ test("GitHub feedback configuration accepts a repository and rejects retired int
     });
     const valid = run(root, "deploy.mjs", ["--validate"]);
     assert.equal(valid.code, 0, valid.output);
+
     for (const fields of [
       { feedbackReceiver: false },
       { feedbackUrl: "https://example.com/reports" },
@@ -116,17 +131,20 @@ test("GitHub feedback configuration accepts a repository and rejects retired int
       assert.equal(run(root, "deploy.mjs", ["--validate"]).code, 1);
     }
   }));
+
 test("adoption preserves Worker, bucket, hostname and DO identities and requires Access IDs", () =>
   fixture(async (root) => {
     await writeFile(join(root, "wrangler.production.jsonc"), JSON.stringify(legacy));
     await save(root, { ...config, adopt: true });
     assert.equal(run(root, "setup.mjs", ["--validate"]).code, 1);
+
     const adopt = {
       ...config,
       adopt: true,
       accessApplicationId: "owner-app",
       protocolApplicationId: "mcp-app",
     };
+
     await save(root, adopt);
     const valid = run(root, "setup.mjs", ["--validate"]);
     assert.equal(valid.code, 0, valid.output);
@@ -141,6 +159,7 @@ test("adoption preserves Worker, bucket, hostname and DO identities and requires
     );
     assert.match(run(root, "setup.mjs", ["--validate"]).output, /Cannot safely adopt/);
   }));
+
 test("an existing apply lock prevents even a concurrent live plan", () =>
   fixture(async (root) => {
     await save(root);
@@ -151,6 +170,7 @@ test("an existing apply lock prevents even a concurrent live plan", () =>
     assert.match(result.output, /Another installation/);
     assert.equal(await readFile(join(root, ".r2cast/install.lock"), "utf8"), "12345\n");
   }));
+
 test("metadata backup is consistent, includes release history, and does not print or save credentials", () =>
   fixture(async (root) => {
     const secret = "test-credential-not-for-logs";
@@ -159,12 +179,14 @@ test("metadata backup is consistent, includes release history, and does not prin
     const mock = join(root, "mock.mjs");
     await writeFile(
       mock,
-      `globalThis.fetch=async(url,options)=>{if(options.headers.Authorization!==${JSON.stringify("Bearer " + secret)})throw new Error('Credential missing');return Response.json({value:String(url).endsWith('list_podcasts')?{items:[{slug:'test-show',createdAt:'2026-01-01T00:00:00Z'}],next:null}:{version:'consistent',next:null,records:[{table:'podcast_revisions',values:{document:'history'}}]}});};`,
+      `globalThis.fetch=async(url,options)=>{if(new Headers(options.headers).get("Authorization")!==${JSON.stringify("Bearer " + secret)})throw new Error('Credential missing');return Response.json({value:String(url).endsWith('list_podcasts')?{items:[{slug:'test-show',createdAt:'2026-01-01T00:00:00Z'}],next:null}:{version:'consistent',next:null,records:[{table:'podcast_revisions',values:{document:'history'}}]}});};`,
     );
+
     const result = run(root, "backup.mjs", ["http://localhost:8787"], {
       R2CAST_MCP_TOKEN_FILE: credential,
       NODE_OPTIONS: `--import ${mock}`,
     });
+
     assert.equal(result.code, 0, result.output);
     assert.equal(result.output.includes(secret), false);
     const { readdir } = await import("node:fs/promises");

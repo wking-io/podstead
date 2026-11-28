@@ -13,12 +13,15 @@ test("a local MCP agent uploads playable audio; the owner reviews and publishes 
   const token = vars.match(/^MCP_TOKEN=(.+)$/m)![1];
   const headers = { Origin: "http://localhost:8788" };
   const slug = `mcp-${Date.now()}`;
+
   const created = await request.post("/api/shows", {
     headers,
     data: { slug, title: "The Agent Show" },
   });
+
   expect(created.status()).toBe(201);
   const data = await created.json();
+
   // The owner sets up the podcast once. Upload fixture artwork through the normal API.
   const session = await (
     await request.post(`/api/shows/${slug}/uploads`, {
@@ -26,16 +29,20 @@ test("a local MCP agent uploads playable audio; the owner reviews and publishes 
       data: { type: "image/png", bytes: 5 },
     })
   ).json();
+
   const query = new URLSearchParams({ key: session.key, uploadId: session.uploadId });
+
   const part = await (
     await request.put(`/api/shows/${slug}/uploads/part?${query}&part=1`, {
       headers,
       data: Buffer.from("cover"),
     })
   ).json();
+
   const cover = await (
     await request.post(`/api/shows/${slug}/uploads/complete?${query}`, { headers, data: [part] })
   ).json();
+
   expect(
     (
       await request.put(`/api/shows/${slug}`, {
@@ -82,6 +89,7 @@ test("a local MCP agent uploads playable audio; the owner reviews and publishes 
   `,
   );
   const client = new Client({ name: "browser-mcp-test", version: "1.0.0" });
+
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: ["--import", accessCheck, resolve("scripts/mcp.mjs")],
@@ -93,11 +101,14 @@ test("a local MCP agent uploads playable audio; the owner reviews and publishes 
     },
     stderr: "pipe",
   });
+
   const errors: string[] = [];
   transport.stderr?.on("data", (chunk) => errors.push(String(chunk)));
+
   try {
     await client.connect(transport);
     expect((await client.listTools()).tools.map((t) => t.name)).toContain("upload_episode");
+
     const denied = await client.callTool({
       name: "upload_episode",
       arguments: {
@@ -106,6 +117,7 @@ test("a local MCP agent uploads playable audio; the owner reviews and publishes 
         metadata: { title: "Outside folder" },
       },
     });
+
     expect(denied.isError).toBe(true);
     await symlink(resolve("test/fixtures/silence.mp3"), join(root, "outside.mp3"));
     expect(
@@ -120,6 +132,7 @@ test("a local MCP agent uploads playable audio; the owner reviews and publishes 
         })
       ).isError,
     ).toBe(true);
+
     const submitted = await client.callTool(
       {
         name: "upload_episode",
@@ -135,16 +148,16 @@ test("a local MCP agent uploads playable audio; the owner reviews and publishes 
       },
       { timeout: 120000 },
     );
+
     expect(submitted.isError, JSON.stringify(submitted)).not.toBe(true);
-    const result = JSON.parse(
-      (submitted.content.find((c) => c.type === "text") as { text: string }).text,
-    );
+
+    const result = JSON.parse(submitted.content.find((c) => c.type === "text")?.text ?? "");
+
     expect(result.episode.status).toBe("draft");
     const readiness = await client.callTool({ name: "get_distribution", arguments: { slug } });
     expect(readiness.isError).not.toBe(true);
     expect(
-      JSON.parse((readiness.content.find((c) => c.type === "text") as { text: string }).text)
-        .studioUrl,
+      JSON.parse(readiness.content.find((c) => c.type === "text")?.text ?? "").studioUrl,
     ).toContain("view=distribution");
     const publicPath = `/local/${result.episode.audio.key.replace(/^uploads\//, "media/")}`;
     expect((await request.get(publicPath)).status()).toBe(404);
@@ -180,6 +193,7 @@ test("a local MCP agent uploads playable audio; the owner reviews and publishes 
       )
       .toBe(true);
     expect((await request.get(publicPath)).status()).toBe(200);
+
     const retried = await client.callTool({
       name: "submit_episode_draft",
       arguments: {
@@ -189,6 +203,7 @@ test("a local MCP agent uploads playable audio; the owner reviews and publishes 
         metadata: { title: "Cannot replace" },
       },
     });
+
     expect(retried.isError).toBe(true);
     expect(errors.join(" ")).not.toContain(token);
     expect(errors.join(" ")).not.toContain("test-access-secret");

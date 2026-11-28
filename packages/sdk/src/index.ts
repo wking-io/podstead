@@ -1,4 +1,4 @@
-import { Context, Effect, Layer, Schema } from "effect";
+import { Context, Effect, Layer, Option, Schema } from "effect";
 import {
   DomainError,
   ErrorCode,
@@ -11,26 +11,33 @@ import {
   type Operation,
   type Output,
 } from "@r2cast/contracts";
+
 export * from "@r2cast/contracts";
 
 export class Transport extends Context.Service<
   Transport,
   {
-    request: (operation: Operation, input: unknown) => Effect.Effect<unknown, DomainError>;
+    request: (
+      operation: Operation,
+      input: Input<Operation>,
+    ) => Effect.Effect<Schema.Json, DomainError>;
     binary: (
       url: string,
       method: "PUT" | "POST" | "DELETE",
       body?: Blob | string,
-    ) => Effect.Effect<unknown, DomainError>;
+    ) => Effect.Effect<Schema.Json, DomainError>;
   }
 >()("r2cast/Transport") {}
+
 export type Connection = {
   url: string;
   headers?: Readonly<Record<string, string>>;
   fetch?: typeof globalThis.fetch;
 };
+
 export function httpTransport(connection: Connection) {
   const base = new URL(connection.url);
+
   if (
     base.username ||
     base.password ||
@@ -42,37 +49,46 @@ export function httpTransport(connection: Connection) {
   )
     throw fail("Validation", "Use an HTTPS origin, or loopback HTTP for local development.");
   const fetcher = connection.fetch ?? globalThis.fetch;
+
   const send = (url: string, method: string, body?: Blob | string) =>
     Effect.tryPromise({
       try: async (signal) => {
         if (new URL(url).origin !== base.origin)
           throw fail("Transport", "Refusing to send credentials to another origin.");
+
+        const headers = new Headers({ Origin: base.origin, ...connection.headers });
+
+        if (Schema.is(Schema.String)(body) && !headers.has("Content-Type"))
+          headers.set("Content-Type", "application/json");
+
         const response = await fetcher(url, {
           method,
           signal,
           redirect: "error",
-          headers: {
-            Origin: base.origin,
-            ...(typeof body === "string" ? { "Content-Type": "application/json" } : {}),
-            ...connection.headers,
-          },
+          headers,
           body,
         });
+
         if (!response.headers.get("content-type")?.includes("application/json"))
           throw fail("Transport", "Expected JSON. Check authentication and the API origin.");
-        const result = (await response.json()) as { value?: unknown; error?: unknown };
+        const result = Schema.decodeUnknownSync(Schema.JsonObject)(await response.json());
+
         if (!response.ok || result.error) {
-          if (result.error && typeof result.error === "object" && "code" in result.error) {
-            const error = Schema.decodeUnknownOption(
+          throw Option.match(
+            Schema.decodeUnknownOption(
               Schema.Struct({ code: ErrorCode, message: Schema.String, retryable: Schema.Boolean }),
-            )(result.error);
-            if (error._tag === "Some") throw new DomainError(error.value);
-          }
-          throw fail(
-            "Transport",
-            `Request failed (${response.status}). Retry with the original idempotency key.`,
+            )(result.error),
+            {
+              onSome: (details) => new DomainError(details),
+              onNone: () =>
+                fail(
+                  "Transport",
+                  `Request failed (${response.status}). Retry with the original idempotency key.`,
+                ),
+            },
           );
         }
+
         return "value" in result ? result.value : result;
       },
       catch: (error) =>
@@ -80,32 +96,40 @@ export function httpTransport(connection: Connection) {
           ? error
           : fail("Transport", "Network request failed or was interrupted."),
     });
+
   return Layer.succeed(Transport, {
     request: (op, input) => send(`${base.origin}/api/v1/${op}`, "POST", JSON.stringify(input)),
     binary: send,
   });
 }
+
 export function call<K extends Operation>(
   operation: K,
   input: EncodedInput<K>,
 ): Effect.Effect<Output<K>, DomainError, Transport> {
+  // SAFETY: outputs[operation] decodes the response into exactly Output<K>; TypeScript loses that key/schema correlation in the generic generator.
   return Effect.gen(function* () {
     const decoded = yield* Schema.decodeUnknownEffect(operations[operation].input, {
       onExcessProperty: "error",
     })(input).pipe(Effect.mapError((e) => fail("Validation", e.message)));
+
     const transport = yield* Transport;
     const result = yield* transport.request(operation, decoded);
+
     return yield* Schema.decodeUnknownEffect(outputs[operation])(result).pipe(
       Effect.mapError((e) => fail("Transport", `Invalid server response: ${e.message}`)),
     );
   }) as Effect.Effect<Output<K>, DomainError, Transport>;
 }
+
 export type UploadSource = {
   readonly size: number;
   slice(start: number, end: number): Blob | Promise<Blob>;
 };
+
 export function createClient(connection: Connection) {
   const layer = httpTransport(connection);
+
   return {
     call: <K extends Operation>(name: K, input: EncodedInput<K>) =>
       call(name, input).pipe(Effect.provide(layer)),
@@ -113,6 +137,7 @@ export function createClient(connection: Connection) {
       upload(slug, blob, type, idempotencyKey).pipe(Effect.provide(layer)),
   };
 }
+
 export function upload(
   slug: string,
   blob: UploadSource,
@@ -122,13 +147,17 @@ export function upload(
   return Effect.gen(function* () {
     const transport = yield* Transport;
     const session = yield* call("prepare_upload", { slug, type, bytes: blob.size, idempotencyKey });
+
     if (session.state === "aborted")
       return yield* fail("Conflict", "Upload was aborted. Start with a new idempotency key.");
+
     if (session.state === "completed")
       return { key: session.key, bytes: session.bytes, type: session.type };
     const parts = [...session.parts];
+
     for (let offset = 0, part = 1; offset < blob.size; offset += session.partBytes, part++) {
       if (parts.some((p) => p.partNumber === part)) continue;
+
       const chunk = yield* Effect.tryPromise({
         try: () => Promise.resolve(blob.slice(offset, offset + session.partBytes)),
         catch: () =>
@@ -137,17 +166,22 @@ export function upload(
             "Could not read upload source. Check that the original file is unchanged.",
           ),
       });
+
       const value = yield* transport.binary(`${session.partUrl}&part=${part}`, "PUT", chunk);
+
       const parsed = yield* Schema.decodeUnknownEffect(
         Schema.Struct({ partNumber: Schema.Number, etag: Schema.String }),
       )(value).pipe(Effect.mapError(() => fail("Transport", "Invalid upload part receipt.")));
+
       parts.push(parsed);
     }
+
     const completed = yield* transport.binary(
       session.completeUrl,
       "POST",
       JSON.stringify(parts.sort((a, b) => a.partNumber - b.partNumber)),
     );
+
     return yield* Schema.decodeUnknownEffect(
       Schema.Struct({
         key: Schema.String,

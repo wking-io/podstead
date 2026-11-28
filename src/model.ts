@@ -1,19 +1,15 @@
 import { z } from "zod";
+import { validTextCharacters } from "@r2cast/contracts";
 
 export const slugSchema = z
   .string()
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
   .min(2)
   .max(64);
+
 const text = (max: number) =>
-  z
-    .string()
-    .trim()
-    .max(max)
-    .refine(
-      (s) => !/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/.test(s),
-      "Invalid control character",
-    );
+  z.string().trim().max(max).refine(validTextCharacters, "Invalid control character");
+
 export const assetSchema = z.object({
   key: z.string().max(200),
   bytes: z
@@ -23,6 +19,7 @@ export const assetSchema = z.object({
     .max(2 * 1024 ** 3),
   type: z.enum(["audio/mpeg", "audio/mp4", "image/jpeg", "image/png"]),
 });
+
 export const categories = [
   "Arts",
   "Business",
@@ -44,6 +41,7 @@ export const categories = [
   "True Crime",
   "TV & Film",
 ] as const;
+
 export const showSchema = z.object({
   title: text(200).min(1),
   description: text(10000).default(""),
@@ -59,6 +57,7 @@ export const showSchema = z.object({
   cover: assetSchema.nullable().default(null),
   feedLimit: z.number().int().min(1).max(1000).default(200),
 });
+
 export const episodeSchema = z
   .object({
     title: text(200).min(1),
@@ -78,11 +77,13 @@ export const episodeSchema = z
         code: "custom",
         message: "Publishing requires an audio file and a publication date.",
       });
+
     if (e.audio && !e.audio.type.startsWith("audio/"))
       ctx.addIssue({ code: "custom", message: "Choose an MP3 or M4A audio file." });
   });
 
 export type Asset = z.infer<typeof assetSchema>;
+
 // No status, publication date or arbitrary asset reference is accepted from agents.
 export const agentMetadataSchema = z
   .object({
@@ -95,7 +96,9 @@ export const agentMetadataSchema = z
     number: episodeSchema.shape.number,
   })
   .strict();
+
 export type Show = z.infer<typeof showSchema> & { slug: string; revision: number };
+
 export type Episode = z.infer<typeof episodeSchema> & {
   id: string;
   guid: string;
@@ -104,26 +107,31 @@ export type Episode = z.infer<typeof episodeSchema> & {
   source?: "studio" | "agent";
   approvedAt?: string | null;
 };
+
 export type Publication = {
   revision: number;
   publishedRevision: number;
   lastPublishedAt: string | null;
   error: string | null;
 };
+
 export function publicKey(key: string) {
   return key.replace(/^uploads\//, "media/");
 }
+
 export function assetUrl(base: string, asset: Asset) {
   return `${base.replace(/\/$/, "")}/${publicKey(asset.key)}`;
 }
+
 export function publicUrl(base: string, slug: string, file: string) {
   return `${base.replace(/\/$/, "")}/shows/${slug}/${file}`;
 }
+
 export function readiness(show: Show): string[] {
   return [
     !show.description && "Add a show description",
     !show.author && "Add an author",
     !show.email && "Add an owner email",
     !show.cover && "Upload square podcast artwork",
-  ].filter(Boolean) as string[];
+  ].filter((message): message is string => message !== false);
 }

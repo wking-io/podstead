@@ -8,12 +8,15 @@ function fixture() {
   db.exec(
     "CREATE TABLE config (id INTEGER PRIMARY KEY, document TEXT); CREATE TABLE episodes (id TEXT PRIMARY KEY, document TEXT)",
   );
+
   const sql = {
     exec(query, ...bindings) {
       const rows = db.prepare(query).all(...bindings);
+
       return { toArray: () => rows };
     },
   };
+
   return { db, sql };
 }
 
@@ -21,10 +24,12 @@ test("migration seeds only known working revisions and reruns safely", () => {
   const { db, sql } = fixture();
   const show = JSON.stringify({ slug: "test-show", revision: 8 });
   sql.exec("INSERT INTO config VALUES (1, ?)", show);
+
   for (const status of ["draft", "published", "scheduled"]) {
     const doc = JSON.stringify({ id: status, guid: "urn:" + status, revision: 4, status });
     sql.exec("INSERT INTO episodes VALUES (?, ?)", status, doc);
   }
+
   migrateRevisionHistory(sql);
   const next = JSON.stringify({ slug: "test-show", title: "new title", revision: 9 });
   recordRevision(sql, "show", "test-show", 9, next);

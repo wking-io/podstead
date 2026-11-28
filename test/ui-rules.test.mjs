@@ -5,6 +5,7 @@ import { checkTsx, checkCss, checkUi } from "../scripts/check-ui.mjs";
 test("design checks reject bypasses and accept supported composition", () => {
   const invalid = `import { Surface } from '@cloudflare/kumo';
     const view = <div style={{ color: 'red' }} className="text-4xl"><h1>Title</h1><Text variant="heading">Unleveled</Text><Button>Save</Button></div>`;
+
   assert.equal(checkTsx(invalid, "view.tsx").length, 6);
   assert.deepEqual(
     checkTsx(
@@ -30,5 +31,6 @@ test("design checks reject bypasses and accept supported composition", () => {
     [],
   );
 });
+
 test("the shipped task UI satisfies the design rules", async () =>
   assert.deepEqual(await checkUi(), []));

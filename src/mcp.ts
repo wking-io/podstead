@@ -17,22 +17,23 @@ import {
 import { McpServer, type CallToolResult } from "@modelcontextprotocol/server";
 import { createMcpHandler } from "agents/mcp/server";
 import { z } from "zod";
-import { agentAuthorized, checkOrigin } from "./auth";
+import { checkOrigin } from "./auth";
 import { agentMetadataSchema, slugSchema } from "./model";
 import { startUpload } from "./uploads";
-import { json } from "./http";
 
-const readOnly = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
 const draftOnly = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
-const result = (value: unknown): CallToolResult => ({
+
+const result = <T>(value: T): CallToolResult => ({
   content: [{ type: "text", text: JSON.stringify(value) }],
   structuredContent: { result: value },
 });
-async function safe(task: () => Promise<unknown>): Promise<CallToolResult> {
+
+async function safe<T>(task: () => Promise<T>): Promise<CallToolResult> {
   try {
     return result(await task());
   } catch (caught) {
     const error = remoteError(caught) ?? caught;
+
     if (error instanceof DomainError)
       return {
         isError: true,
@@ -42,12 +43,14 @@ async function safe(task: () => Promise<unknown>): Promise<CallToolResult> {
         content: [{ type: "text", text: error.message }],
       };
     const known = error instanceof Error && /^(4\d\d):([\s\S]*)$/.exec(error.message);
+
     const message =
       error instanceof z.ZodError
         ? error.issues.map((i) => i.message).join(" ")
         : known
           ? known[2]
           : "Request failed. Retry the same upload before starting another.";
+
     if (!known && !(error instanceof z.ZodError))
       console.error(
         JSON.stringify({
@@ -55,9 +58,11 @@ async function safe(task: () => Promise<unknown>): Promise<CallToolResult> {
           message: error instanceof Error ? error.message : "Unknown error",
         }),
       );
+
     return { isError: true, content: [{ type: "text", text: message }] };
   }
 }
+
 function createServer(env: Env, origin: string, actor: Actor) {
   const server = new McpServer(
     { name: "r2cast", version: "0.2.0" },
@@ -67,10 +72,13 @@ function createServer(env: Env, origin: string, actor: Actor) {
         feedbackInstructions,
     },
   );
+
   for (const name of operationNames) {
     const definition = operations[name];
+
     if (!allowed(actor, definition.capability, undefined, Date.now())) continue;
     const document = Schema.toJsonSchemaDocument(definition.input);
+
     const config = {
       description: definition.description,
       inputSchema: z.fromJSONSchema({ ...document.schema, $defs: document.definitions }),
@@ -84,8 +92,18 @@ function createServer(env: Env, origin: string, actor: Actor) {
         openWorldHint: name === "distribution_action",
       },
     };
-    const handler = (input: unknown) =>
-      safe(async () => execute(name, input, { ...actor, source: "mcp" }, env, origin));
+
+    const handler = <T>(input: T) =>
+      safe(async () =>
+        execute(
+          name,
+          Schema.decodeUnknownSync(Schema.Json)(input),
+          { ...actor, source: "mcp" },
+          env,
+          origin,
+        ),
+      );
+
     if (name === "open_view")
       registerAppTool(
         server,
@@ -95,10 +113,13 @@ function createServer(env: Env, origin: string, actor: Actor) {
       );
     else server.registerTool(name, config, handler);
   }
+
   registerAppResource(server, "r2cast-task", "ui://r2cast/task-v1.html", {}, async () => {
     const response = await env.ASSETS.fetch(new Request(`${origin}/task/inline.html`));
+
     if (!response.ok)
       throw new Error("Task resources are not built. Use the browser fallback URL.");
+
     return {
       contents: [
         {
@@ -110,7 +131,9 @@ function createServer(env: Env, origin: string, actor: Actor) {
       ],
     };
   });
+
   if (actor.source !== "legacy") return server;
+
   async function podcast(slug: string) {
     const capabilities =
       actor.kind === "owner" ||
@@ -120,11 +143,15 @@ function createServer(env: Env, origin: string, actor: Actor) {
           g.capabilities.includes("assets:upload") &&
           g.capabilities.includes("drafts:write"),
       );
+
     if (!capabilities) throw new Error("403:Missing draft/upload grant for this podcast.");
+
     if (!(await env.DIRECTORY.getByName("directory").exists(slug)))
       throw new Error("404:Podcast not found.");
+
     return env.PODCASTS.getByName(slug);
   }
+
   server.registerTool(
     "prepare_episode_upload",
     {
@@ -149,6 +176,7 @@ function createServer(env: Env, origin: string, actor: Actor) {
         const upload = await startUpload(env, slug, input, true);
         const query = new URLSearchParams({ key: upload.key, uploadId: upload.uploadId });
         const root = `${origin}/api/agent/shows/${slug}/uploads`;
+
         return {
           ...upload,
           partUrl: `${root}/part?${query}`,
@@ -175,6 +203,7 @@ function createServer(env: Env, origin: string, actor: Actor) {
     ({ slug, key, uploadId, metadata }) =>
       safe(async () => {
         const episode = await (await podcast(slug)).submitAgentDraft(key, uploadId, metadata);
+
         return {
           episode,
           reviewUrl: `${origin}/?show=${slug}&episode=${episode.id}`,
@@ -185,11 +214,14 @@ function createServer(env: Env, origin: string, actor: Actor) {
         };
       }),
   );
+
   return server;
 }
+
 export async function handleMcp(request: Request, env: Env, ctx: ExecutionContext) {
   checkOrigin(request);
   const actor = await actorFor(request, env);
+
   if (!actor)
     return new Response(
       JSON.stringify({ error: "Authenticate with OAuth or your scoped agent credential." }),
@@ -203,6 +235,7 @@ export async function handleMcp(request: Request, env: Env, ctx: ExecutionContex
       },
     );
   const url = new URL(request.url);
+
   const response = await createMcpHandler(() => createServer(env, url.origin, actor), {
     route: "/mcp",
     corsOptions: false,
@@ -210,7 +243,9 @@ export async function handleMcp(request: Request, env: Env, ctx: ExecutionContex
     allowedOriginHostnames: [url.hostname],
     responseMode: "auto",
   })(request, env, ctx);
+
   const headers = new Headers(response.headers);
   headers.set("Cache-Control", "no-store");
+
   return new Response(response.body, { status: response.status, headers });
 }

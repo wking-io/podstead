@@ -1,10 +1,15 @@
 import { tsImport } from "tsx/esm/api";
+
 const { install } = await tsImport("../packages/cli/src/install.ts", import.meta.url);
+
 const args = process.argv.slice(2);
+
 const option = (name, fallback) => {
   const i = args.indexOf(name);
+
   return i >= 0 ? args[i + 1] : fallback;
 };
+
 try {
   console.log(
     await install({

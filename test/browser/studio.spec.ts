@@ -21,6 +21,7 @@ test("create a show, upload artwork and audio, publish, and listen", async ({ pa
     .fill("Conversations about making things, staying curious, and finding your own frequency.");
   await settings.getByLabel("Author", { exact: true }).fill("Independent Voices");
   await settings.getByLabel("Owner email").fill("hello@example.com");
+
   const cover = await page.evaluate(() => {
     const canvas = document.createElement("canvas");
     canvas.width = 1400;
@@ -28,8 +29,10 @@ test("create a show, upload artwork and audio, publish, and listen", async ({ pa
     const ctx = canvas.getContext("2d")!;
     ctx.fillStyle = "#28543e";
     ctx.fillRect(0, 0, 1400, 1400);
+
     return canvas.toDataURL("image/png").split(",")[1];
   });
+
   await settings.locator('input[type="file"]').setInputFiles({
     name: "cover.png",
     mimeType: "image/png",
@@ -59,17 +62,21 @@ test("create a show, upload artwork and audio, publish, and listen", async ({ pa
   await expect
     .poll(async () => {
       const response = await request.get(`/local/shows/${slug}/feed.xml`);
+
       return response.ok() && (await response.text()).includes("<item>");
     })
     .toBe(true);
   const xml = await (await request.get(`/local/shows/${slug}/feed.xml`)).text();
+
   const parsed = await page.evaluate((xml) => {
     const doc = new DOMParser().parseFromString(xml, "application/xml");
+
     return {
       valid: !doc.querySelector("parsererror"),
       url: doc.querySelector("enclosure")?.getAttribute("url"),
     };
   }, xml);
+
   expect(parsed.valid).toBe(true);
   expect(parsed.url).toContain(`/media/${slug}/`);
   expect((await request.head(parsed.url!)).status()).toBe(200);

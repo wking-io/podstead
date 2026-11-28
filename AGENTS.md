@@ -13,3 +13,10 @@ Before creating or changing task views, read [the UI composition guide](docs/ui-
 - Use `DistributionRecipe` and `TaskActions` for distribution composition. Record new recipe scope, maturity and evidence in the registry; do not label advisory recipes as tested implementations.
 
 `list_views` exposes the same composition guidance and recipes to connected agents. Keep that guidance, the implementation and the guide in sync. The distribution view is the reference for summary-first, progressively disclosed tasks.
+
+## Code quality
+
+- Run `npm run lint` before delivery. All vendored anti-slop rules and Effect rules are enforced as errors; do not suppress findings or loosen the configuration.
+- Validate external and persisted data at the boundary. Preserve inferred domain types; use a `SAFETY:` comment only for a checked invariant the type system cannot express.
+- Split complex functions by responsibility. Avoid wrappers, generic frameworks, and extra configuration that only move complexity elsewhere.
+- After `npm run lint:fix`, run `npm run format` and lint again. A second fix/format pass must leave files unchanged.

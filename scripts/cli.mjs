@@ -2,13 +2,18 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { readFile } from "node:fs/promises";
 import { parse, printParseErrorCode } from "jsonc-parser";
+
 export const root = fileURLToPath(new URL("../", import.meta.url));
+
 export async function readConfig(path) {
   const errors = [];
   const config = parse(await readFile(path, "utf8"), errors, { allowTrailingComma: true });
+
   if (errors.length) throw new Error(`Invalid ${path}: ${printParseErrorCode(errors[0].error)}`);
+
   return config;
 }
+
 export async function wrangler(args, { capture = false, input, env = {} } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(
@@ -27,11 +32,14 @@ export async function wrangler(args, { capture = false, input, env = {} } = {}) 
         ],
       },
     );
+
     let output = "";
+
     if (capture) {
       child.stdout.on("data", (d) => (output += d));
       child.stderr.on("data", (d) => (output += d));
     }
+
     if (input !== undefined) child.stdin.end(input);
     child.on("error", reject);
     child.on("close", (code) =>

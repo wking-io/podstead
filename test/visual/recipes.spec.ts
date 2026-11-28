@@ -16,6 +16,7 @@ for (const width of [320, 390, 1280]) {
     });
   }
 }
+
 for (const [width, colorScheme] of [
   [320, "light"],
   [390, "dark"],
@@ -23,6 +24,7 @@ for (const [width, colorScheme] of [
 ] as const) {
   test(`show setup sibling ${width} ${colorScheme}`, async ({ page, request }) => {
     const slug = "visual-show-setup-v1";
+
     const response = await request.post("/api/v1/create_podcast", {
       headers: { Origin: "http://localhost:8788" },
       data: {
@@ -31,6 +33,7 @@ for (const [width, colorScheme] of [
         idempotencyKey: "visual-show-setup-create-v1",
       },
     });
+
     expect(response.ok()).toBe(true);
     await page.setViewportSize({ width, height: 844 });
     await page.emulateMedia({ colorScheme });
@@ -43,13 +46,16 @@ for (const [width, colorScheme] of [
     });
   });
 }
+
 for (const state of ["blocked", "read-only", "conflict", "unavailable"] as const) {
   test(`distribution ${state}`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const control = await mountDistribution(page, { mode: state === "conflict" ? "ready" : state });
+
     if (state === "unavailable") await expect(page.getByRole("alert")).toBeVisible();
     else {
       await page.getByRole("button", { name: "Spotify details", exact: true }).click();
+
       if (state === "conflict") {
         control.failure = "Conflict";
         await page
@@ -60,6 +66,7 @@ for (const state of ["blocked", "read-only", "conflict", "unavailable"] as const
         await expect(page.getByRole("alert")).toContainText("Your edits are still here");
       }
     }
+
     await stableFont(page);
     await page.mouse.move(0, 0);
     await expect(page).toHaveScreenshot(`distribution-${state}.png`, { fullPage: true });

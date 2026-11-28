@@ -1,18 +1,37 @@
+import type { AppBridge } from "@modelcontextprotocol/ext-apps/app-bridge";
+
+declare global {
+  interface Window {
+    bridge: AppBridge;
+    calls: string[];
+    requestedLink?: string;
+    failLink?: boolean;
+    failResult?: boolean;
+    savedResult?: Parameters<NonNullable<AppBridge["onupdatemodelcontext"]>>[0];
+  }
+}
+
+import type { Operation } from "../../packages/contracts/src/index";
+import { operationData } from "../operation-response";
 import { test, expect } from "@playwright/test";
 import { build } from "esbuild";
 import { readFile } from "node:fs/promises";
 
 const origin = "http://localhost:8788";
+
 test("distribution task tracks progress, preserves conflicts, and fits a phone without submitting", async ({
   page,
   request,
 }) => {
   const slug = `distribution-task-${Date.now()}`;
-  const op = async (name: string, data: unknown) => {
+
+  const op = async <K extends Operation, T>(name: K, data: T) => {
     const response = await request.post(`/api/v1/${name}`, { headers: { Origin: origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
-    return (await response.json()).value;
+
+    return (await operationData(name, response)).value;
   };
+
   await op("create_podcast", {
     slug,
     title: "Distribution task show",
@@ -77,7 +96,7 @@ test("distribution task tracks progress, preserves conflicts, and fits a phone w
 
   // Another tab saves a newer revision; this view must preserve the owner's unsaved text.
   const report = await op("get_distribution", { slug });
-  const saved = report.providers.find((p: any) => p.id === "spotify").record;
+  const saved = report.providers.find((p) => p.id === "spotify").record;
   await op("save_distribution", {
     slug,
     provider: "spotify",
@@ -113,21 +132,27 @@ test("distribution task tracks progress, preserves conflicts, and fits a phone w
     );
     await page.screenshot({ path: `test-results/distribution-task-${width}.png`, fullPage: true });
   }
+
   await page.emulateMedia({ colorScheme: "dark" });
   await expect(page.locator("html")).toHaveAttribute("data-mode", "dark");
+
   const lightCanvas = await page.evaluate(() => {
     document.documentElement.dataset.mode = "light";
+
     return getComputedStyle(document.querySelector("main")!).backgroundColor;
   });
+
   await page.evaluate(() => {
     document.documentElement.dataset.mode = "dark";
   });
   expect(
     await page.locator("main").evaluate((el) => getComputedStyle(el).backgroundColor),
   ).not.toBe(lightCanvas);
+
   const targets = await page
     .locator('[data-kumo-component="LinkButton"]:visible')
     .evaluateAll((links) => links.map((link) => link.getBoundingClientRect().height));
+
   expect(targets.every((height) => height >= 44)).toBe(true);
   await page.screenshot({ path: "test-results/distribution-task-dark.png", fullPage: true });
   await spotify.getByRole("button", { name: "Spotify details", exact: true }).focus();
@@ -148,21 +173,26 @@ test("a read-only agent can inspect distribution but cannot save progress", asyn
   request,
 }) => {
   const slug = `distribution-read-${Date.now()}`;
-  const op = async (name: string, data: unknown) => {
+
+  const op = async <K extends Operation, T>(name: K, data: T) => {
     const response = await request.post(`/api/v1/${name}`, { headers: { Origin: origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
-    return (await response.json()).value;
+
+    return (await operationData(name, response)).value;
   };
+
   await op("create_podcast", {
     slug,
     title: "Read-only distribution",
     idempotencyKey: crypto.randomUUID(),
   });
+
   const grant = await op("create_grant", {
     shows: [slug],
     capabilities: ["podcasts:read"],
     idempotencyKey: crypto.randomUUID(),
   });
+
   try {
     await page.route("**/api/v1/*", (route) =>
       route.continue({
@@ -177,6 +207,7 @@ test("a read-only agent can inspect distribution but cannot save progress", asyn
     await expect(
       page.getByRole("region", { name: "Spotify", exact: true }).getByLabel("Status"),
     ).toBeDisabled();
+
     const forbidden = await request.post("/api/v1/save_distribution", {
       headers: { Origin: origin, Authorization: `Bearer ${grant.token}` },
       data: {
@@ -187,6 +218,7 @@ test("a read-only agent can inspect distribution but cannot save progress", asyn
         idempotencyKey: crypto.randomUUID(),
       },
     });
+
     expect(forbidden.status()).toBe(403);
   } finally {
     await op("revoke_grant", { id: grant.grant.id, idempotencyKey: crypto.randomUUID() });
@@ -198,11 +230,14 @@ test("inline distribution uses the MCP Apps bridge for tools, links and saved re
   request,
 }) => {
   const slug = `distribution-inline-${Date.now()}`;
+
   const created = await request.post("/api/v1/create_podcast", {
     headers: { Origin: origin },
     data: { slug, title: "Inline distribution", idempotencyKey: crypto.randomUUID() },
   });
+
   expect(created.ok()).toBe(true);
+
   const host = await build({
     stdin: {
       contents: `import {AppBridge,PostMessageTransport} from '@modelcontextprotocol/ext-apps/app-bridge';
@@ -221,6 +256,7 @@ test("inline distribution uses the MCP Apps bridge for tools, links and saved re
     format: "esm",
     platform: "browser",
   });
+
   await page.route("**/__distribution-resource", async (route) =>
     route.fulfill({
       contentType: "text/html",
@@ -241,32 +277,36 @@ test("inline distribution uses the MCP Apps bridge for tools, links and saved re
   const frame = page.frameLocator("iframe");
   const spotify = frame.getByRole("region", { name: "Spotify", exact: true });
   await expect(spotify).toBeVisible();
-  await page.evaluate(() => (window as any).bridge.setHostContext({ theme: "dark" }));
+  await page.evaluate(() => window.bridge.setHostContext({ theme: "dark" }));
   await expect(frame.locator("html")).toHaveAttribute("data-mode", "dark");
-  await page.evaluate(() => (window as any).bridge.setHostContext({ theme: "light" }));
+  await page.evaluate(() => window.bridge.setHostContext({ theme: "light" }));
   await expect(frame.locator("html")).toHaveAttribute("data-mode", "light");
   await spotify.getByRole("button", { name: "Spotify details", exact: true }).click();
   await spotify.getByRole("link", { name: "Open Spotify" }).click();
   await expect
-    .poll(() => page.evaluate(() => (window as any).requestedLink))
+    .poll(() => page.evaluate(() => window.requestedLink))
     .toBe("https://creators.spotify.com/");
   await page.evaluate(() => {
-    (window as any).failLink = true;
+    window.failLink = true;
   });
   await spotify.getByRole("link", { name: "Open Spotify" }).click();
   await expect(spotify.getByRole("alert")).toContainText("This host could not open the link");
   await expect(spotify.locator(".r2cast-feedback-error")).toBeFocused();
   await page.evaluate(() => {
-    (window as any).failLink = false;
+    window.failLink = false;
   });
   await spotify.getByLabel("Notes").fill("Prepared in the inline view");
   await spotify.getByRole("button", { name: "Save progress", exact: true }).click();
   await expect(frame.getByRole("status")).toContainText("Saved.");
-  await expect.poll(() => page.evaluate(() => Boolean((window as any).savedResult))).toBe(true);
-  const saved = await page.evaluate(() => JSON.parse((window as any).savedResult.content[0].text));
+  await expect.poll(() => page.evaluate(() => Boolean(window.savedResult))).toBe(true);
+
+  const saved = await page.evaluate(() =>
+    JSON.parse(window.savedResult?.content?.find((block) => block.type === "text")?.text ?? "null"),
+  );
+
   expect(saved.record.notes).toBe("Prepared in the inline view");
   await page.evaluate(() => {
-    (window as any).failResult = true;
+    window.failResult = true;
   });
   await spotify.getByLabel("Notes").fill("Saved even if the host is unavailable");
   await spotify.getByRole("button", { name: "Save progress", exact: true }).click();
@@ -276,12 +316,16 @@ test("inline distribution uses the MCP Apps bridge for tools, links and saved re
   await expect(spotify.getByRole("alert")).toHaveCount(0);
   await expect(spotify.getByRole("button", { name: "Save progress", exact: true })).toBeDisabled();
   await page.evaluate(() => {
-    (window as any).failResult = false;
+    window.failResult = false;
   });
   await frame.getByRole("button", { name: "Return to agent" }).click();
   await expect(frame.getByRole("status")).toContainText("Sent to agent");
-  const result = await page.evaluate(() => JSON.parse((window as any).savedResult.content[0].text));
+
+  const result = await page.evaluate(() =>
+    JSON.parse(window.savedResult?.content?.find((block) => block.type === "text")?.text ?? "null"),
+  );
+
   expect(result.view).toBe("distribution");
   expect(result.providers).toHaveLength(4);
-  expect(await page.evaluate(() => (window as any).calls)).not.toContain("distribution_action");
+  expect(await page.evaluate(() => window.calls)).not.toContain("distribution_action");
 });

@@ -1,9 +1,35 @@
 import type { Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
-import type { Output } from "../../packages/contracts/src/index";
+import { Schema } from "effect";
+import {
+  Operation,
+  decodeCommand,
+  type Command,
+  type Output,
+} from "../../packages/contracts/src/index";
+
+type FixtureControl = {
+  calls: Command[];
+  failLoad: boolean;
+  failure: null | "Conflict" | "Transport" | "Forbidden";
+  holdSave: boolean;
+  releaseSave: () => void;
+  releaseLoad: () => void;
+};
+
+const failures = {
+  Conflict: { message: "A newer revision exists.", status: 409 },
+  Forbidden: {
+    message: "Your permission has expired. Ask the owner to restore access.",
+    status: 403,
+  },
+  Transport: { message: "The connection was interrupted. Retry your save.", status: 503 },
+};
 
 const time = "2026-11-26T12:00:00.000Z";
+
 const feedUrl = "https://media.example.com/shows/no-one-asked-us/feed.xml";
+
 export function distributionFixture(): Output<"get_distribution"> {
   return {
     title: "No One Asked Us",
@@ -62,12 +88,15 @@ export function distributionFixture(): Output<"get_distribution"> {
     })),
   };
 }
+
 export type FixtureOptions = {
   mode?: "ready" | "blocked" | "empty" | "read-only" | "unavailable" | "loading";
   long?: boolean;
 };
+
 export async function mountDistribution(page: Page, options: FixtureOptions = {}) {
   let report = distributionFixture();
+
   if (options.mode === "blocked") {
     report.ready = false;
     report.checks = [
@@ -79,34 +108,45 @@ export async function mountDistribution(page: Page, options: FixtureOptions = {}
       },
     ];
   }
+
   if (options.mode === "empty") report.providers = [];
+
   if (options.long) {
     report.title =
       "No One Asked Us — conversations about making independent podcasts, creative work and everything we are still learning together";
     report.feedUrl = `https://media.example.com/${"long-feed-address-".repeat(12)}/feed.xml`;
     report.ownerEmail = "a-long-verification-address@independent-podcast.example.com";
   }
-  const control = {
-    calls: [] as { name: string; input: any }[],
+
+  const control: FixtureControl = {
+    calls: [],
     failLoad: options.mode === "unavailable",
-    failure: null as null | "Conflict" | "Transport" | "Forbidden",
+    failure: null,
     holdSave: false,
     releaseSave: () => {},
     releaseLoad: () => {},
   };
+
   const loadGate = new Promise<void>((resolve) => {
     control.releaseLoad = resolve;
   });
+
   await page.route("**/api/v1/*", async (route) => {
-    const name = route.request().url().split("/").at(-1)!;
-    const input = route.request().postDataJSON();
-    control.calls.push({ name, input });
-    const ok = (value: unknown) => route.fulfill({ json: { value } });
+    const command = decodeCommand(
+      Schema.decodeUnknownSync(Operation)(route.request().url().split("/").at(-1)),
+      Schema.decodeUnknownSync(Schema.Json)(route.request().postDataJSON()),
+    );
+
+    const { operation: name, input } = command;
+    control.calls.push(command);
+    const ok = <T>(value: T) => route.fulfill({ json: { value } });
+
     const error = (code: string, message: string, status: number) =>
       route.fulfill({
         status,
         json: { error: { code, message, retryable: code === "Transport" } },
       });
+
     if (name === "capabilities")
       return ok({
         version: "0.2.0",
@@ -123,28 +163,30 @@ export async function mountDistribution(page: Page, options: FixtureOptions = {}
         features: {},
         scheduleRevocationPolicy: "Explicit cancellation",
       });
+
     if (name === "get_distribution") {
       if (options.mode === "loading") await loadGate;
+
       if (control.failLoad)
         return error("Transport", "The service is unavailable. Try again.", 503);
+
       return ok(report);
     }
+
     if (name === "save_distribution") {
       if (control.holdSave)
         await new Promise<void>((resolve) => {
           control.releaseSave = resolve;
         });
+
       if (control.failure)
         return error(
           control.failure,
-          control.failure === "Conflict"
-            ? "A newer revision exists."
-            : control.failure === "Forbidden"
-              ? "Your permission has expired. Ask the owner to restore access."
-              : "The connection was interrupted. Retry your save.",
-          control.failure === "Conflict" ? 409 : control.failure === "Forbidden" ? 403 : 503,
+          failures[control.failure].message,
+          failures[control.failure].status,
         );
       const destination = report.providers.find((p) => p.id === input.provider)!;
+
       const record = {
         ...destination.record,
         ...input.record,
@@ -152,15 +194,19 @@ export async function mountDistribution(page: Page, options: FixtureOptions = {}
         updatedAt: time,
         feedUrl,
       };
+
       report = {
         ...report,
         providers: report.providers.map((p) => (p.id === input.provider ? { ...p, record } : p)),
       };
+
       return ok(record);
     }
+
     throw new Error(`Fixture received unexpected operation ${name}`);
   });
   await page.goto("/task/index.html?view=distribution&slug=fixture");
+
   return control;
 }
 

@@ -1,14 +1,10 @@
+import { Schema } from "effect";
 import { createHash, createHmac, randomBytes } from "node:crypto";
-import {
-  fail,
-  defaultAgentCapabilities,
-  type Actor,
-  type Grant,
-  type Input,
-} from "@r2cast/contracts";
+import { fail, defaultAgentCapabilities, type Actor, Grant, type Input } from "@r2cast/contracts";
 import { fingerprint } from "@r2cast/core";
 
 export const tokenHash = (token: string) => createHash("sha256").update(token).digest("hex");
+
 export class GrantStore {
   constructor(readonly sql: SqlStorage) {
     sql.exec(`CREATE TABLE IF NOT EXISTS agent_grants (id TEXT PRIMARY KEY, token_hash TEXT UNIQUE NOT NULL, document TEXT NOT NULL);
@@ -20,6 +16,7 @@ export class GrantStore {
       "INSERT OR IGNORE INTO installation_secrets VALUES (1, ?)",
       randomBytes(32).toString("hex"),
     );
+
     return this.sql
       .exec<{ value: string }>("SELECT value FROM installation_secrets WHERE id=1")
       .one().value;
@@ -31,7 +28,7 @@ export class GrantStore {
     return this.sql
       .exec<{ document: string }>("SELECT document FROM agent_grants ORDER BY id")
       .toArray()
-      .map((r) => JSON.parse(r.document) as Grant);
+      .map((r) => Schema.decodeUnknownSync(Grant)(JSON.parse(r.document)));
   }
   actor(token: string): Actor | null {
     const row = this.sql
@@ -40,18 +37,24 @@ export class GrantStore {
         tokenHash(token),
       )
       .toArray()[0];
+
     if (!row) return null;
-    const grant = JSON.parse(row.document) as Grant;
+    const grant = Schema.decodeUnknownSync(Grant)(JSON.parse(row.document));
+
     if (grant.revokedAt || (grant.expiresAt && Date.parse(grant.expiresAt) <= Date.now()))
       return null;
+
     return this.principal(grant.principal);
   }
   principal(id: string): Actor | null {
     const grants = this.list();
     const root = grants.find((g) => g.id === id && g.principal === id);
+
     const active = (g: Grant) =>
       !g.revokedAt && (!g.expiresAt || Date.parse(g.expiresAt) > Date.now());
+
     if (!root || !active(root)) return null;
+
     return {
       id,
       kind: "agent",
@@ -61,10 +64,12 @@ export class GrantStore {
   }
   grantCreatedShow(principal: string, slug: string) {
     const actor = this.principal(principal);
+
     if (!actor) throw fail("Forbidden", "Creating credential was revoked.");
     const root = actor.grants.find((g) => g.id === principal)!;
     // Creation authorizes private work on the new show, never publication on it.
     const id = crypto.randomUUID();
+
     const grant: Grant = {
       id,
       principal,
@@ -73,6 +78,7 @@ export class GrantStore {
       expiresAt: root.expiresAt,
       revokedAt: null,
     };
+
     this.sql.exec(
       "INSERT INTO agent_grants VALUES (?, ?, ?)",
       id,
@@ -80,20 +86,30 @@ export class GrantStore {
       JSON.stringify(grant),
     );
   }
-  private receipt<A>(actor: string, op: string, key: string, input: unknown, apply: () => A): A {
+  private receipt(
+    actor: string,
+    op: "create_grant" | "revoke_grant",
+    key: string,
+    input: Input<"create_grant" | "revoke_grant">,
+    apply: () => Grant,
+  ): Grant {
     const receiptKey = fingerprint([actor, op, key]);
     const hash = fingerprint(input);
+
     const previous = this.sql
       .exec<{ fingerprint: string; document: string }>(
         "SELECT fingerprint, document FROM installation_receipts WHERE key=?",
         receiptKey,
       )
       .toArray()[0];
+
     if (previous) {
       if (previous.fingerprint !== hash)
         throw fail("Conflict", "Idempotency key reused with different input.");
-      return JSON.parse(previous.document) as A;
+
+      return Schema.decodeUnknownSync(Grant)(JSON.parse(previous.document));
     }
+
     const value = apply();
     this.sql.exec(
       "INSERT INTO installation_receipts VALUES (?, ?, ?)",
@@ -101,17 +117,21 @@ export class GrantStore {
       hash,
       JSON.stringify(value),
     );
+
     return value;
   }
   create(input: Input<"create_grant">, actor: string) {
     const grant = this.receipt(actor, "create_grant", input.idempotencyKey, input, () => {
       if (!input.shows.length && !input.capabilities.includes("podcasts:create"))
         throw fail("Validation", "Choose at least one show or explicitly grant podcast creation.");
+
       if (input.capabilities.includes("grants:manage"))
         throw fail("Forbidden", "Agents cannot manage their own grants.");
+
       if (input.expiresAt && Date.parse(input.expiresAt) <= Date.now())
         throw fail("Validation", "Grant expiry must be in the future.");
       const id = crypto.randomUUID();
+
       const grant: Grant = {
         id,
         principal: id,
@@ -120,23 +140,29 @@ export class GrantStore {
         expiresAt: input.expiresAt,
         revokedAt: null,
       };
+
       this.sql.exec(
         "INSERT INTO agent_grants VALUES (?, ?, ?)",
         id,
         tokenHash(this.token(id)),
         JSON.stringify(grant),
       );
+
       return grant;
     });
+
     // Only credential creation returns a secret; list/get never do. Retrying
     // the same authorized creation reconstructs the same credential.
     const current = this.list().find((g) => g.id === grant.id)!;
+
     if (current.revokedAt) throw fail("Forbidden", "This credential was revoked.");
+
     return { grant: current, token: this.token(grant.id) };
   }
   revoke(input: Input<"revoke_grant">, actor: string) {
     return this.receipt(actor, "revoke_grant", input.idempotencyKey, input, () => {
       const grant = this.list().find((g) => g.id === input.id);
+
       if (!grant) throw fail("NotFound", "Grant not found.");
       const revoked = { ...grant, revokedAt: new Date().toISOString() };
       this.sql.exec(
@@ -144,6 +170,7 @@ export class GrantStore {
         JSON.stringify(revoked),
         grant.id,
       );
+
       return revoked;
     });
   }

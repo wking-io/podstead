@@ -27,7 +27,24 @@ import {
 import "../packages/ui/src/style.css";
 
 const initialPalette: Palette = { ink: "#ffffff", paper: "#080808", transparent: false };
-const shapeParameters = ["stretch", "ripple", "frequency", "phase", "echoes", "height"] as const;
+
+const deformationParameters = [
+  "stretch",
+  "ripple",
+  "frequency",
+  "phase",
+  "echoes",
+  "height",
+] as const;
+
+function regionValue(value: string): Effect["region"] {
+  const regions = ["both", "left", "right", "whole"] as const;
+  const region = regions.find((item) => item === value);
+
+  if (!region) throw new Error("Unknown effect region");
+
+  return region;
+}
 
 function App() {
   const [effect, setEffect] = useState<Effect>({ ...presets.Elastic });
@@ -53,42 +70,54 @@ function App() {
   const uploadLock = useRef(false);
 
   const load = () => {
-    setLoadError("");
     loadWordmark()
-      .then(setWordmark)
+      .then((value) => {
+        setLoadError("");
+        setWordmark(value);
+      })
       .catch(() => setLoadError("The supplied wordmark could not load. Reload it to try again."));
   };
+
   useEffect(load, []);
   useEffect(() => {
     const media = matchMedia("(prefers-color-scheme: dark)");
+
     const update = () =>
       document.documentElement.setAttribute("data-mode", media.matches ? "dark" : "light");
+
     update();
     media.addEventListener("change", update);
+
     return () => media.removeEventListener("change", update);
   }, []);
 
   const mask = useMemo(() => {
     if (source === "wordmark") return wordmark;
+
     if (!text.trim()) return null;
+
     return textMask(
       text,
       source === "custom" && font ? `"${font.family}"` : "Arial, sans-serif",
       tracking,
     );
   }, [source, wordmark, text, font, tracking]);
+
   const shownEffect = useMemo(
     () => (original ? { ...effect, stretch: 0, ripple: 0, echoes: 0 } : effect),
     [original, effect],
   );
-  const selectedPreset = Object.keys(presets).find((key) =>
-    shapeParameters.every((parameter) => presets[key][parameter] === effect[parameter]),
-  );
+
+  const selectedPreset = Object.entries(presets).find(([, preset]) =>
+    deformationParameters.every((parameter) => preset[parameter] === effect[parameter]),
+  )?.[0];
 
   useEffect(() => {
     if (canvas.current) canvas.current.dataset.ready = "false";
+
     const frame = requestAnimationFrame(() => {
       if (!canvas.current) return;
+
       try {
         render(canvas.current, mask, shownEffect, palette);
         canvas.current.dataset.ready = mask ? "true" : "false";
@@ -100,6 +129,7 @@ function App() {
         );
       }
     });
+
     return () => cancelAnimationFrame(frame);
   }, [mask, shownEffect, palette]);
 
@@ -114,15 +144,20 @@ function App() {
     uploadLock.current = true;
     setFontBusy(true);
     setFontError("");
+
     try {
       if (file.size > 10 * 1024 * 1024) throw new Error("Choose a font file smaller than 10 MB.");
+
       if (!/\.(otf|ttf|woff2?)$/i.test(file.name))
         throw new Error("Choose an OTF, TTF, WOFF, or WOFF2 font file.");
+
       const next = new FontFace(`UploadedType${Date.now()}`, await file.arrayBuffer(), {
         weight: "900",
       });
+
       await next.load();
       document.fonts.add(next);
+
       if (fontFace.current) document.fonts.delete(fontFace.current);
       fontFace.current = next;
       setFont({ family: next.family, name: file.name.replace(/\.[^.]+$/, "") });
@@ -144,6 +179,7 @@ function App() {
     downloadLock.current = true;
     setBusy(true);
     setFeedback({ kind: "pending", message: "Preparing PNG…" });
+
     try {
       await new Promise((resolve) => setTimeout(resolve, 30));
       await exportPng(
@@ -165,9 +201,34 @@ function App() {
     }
   }
 
-  return (
-    <TaskFrame>
-      <ResourceHeader application="PODSTEAD" subtitle="Type tools" title="Elastic type" />
+  function renderLoadState() {
+    return (
+      <>
+        {loadError && (
+          <div className="r2cast-fields">
+            <ErrorState message={loadError} />
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setLoadError("");
+                load();
+              }}
+            >
+              Reload wordmark
+            </Button>
+          </div>
+        )}
+        {!mask && !loadError && (
+          <Text variant="secondary">
+            {source === "wordmark" ? "Loading wordmark…" : "Enter some text to see the effect."}
+          </Text>
+        )}
+      </>
+    );
+  }
+
+  function renderPreview() {
+    return (
       <Section
         title="Preview"
         action={
@@ -184,26 +245,16 @@ function App() {
           role="img"
           aria-label={`${source === "wordmark" ? "PODSTEAD" : text || "Empty text"} ${original ? "original" : "elastic type"} preview`}
         />
-        {loadError && (
-          <div className="r2cast-fields">
-            <ErrorState message={loadError} />
-            <Button variant="secondary" onClick={load}>
-              Reload wordmark
-            </Button>
-          </div>
-        )}
-        {!mask && !loadError && (
-          <Text variant="secondary">
-            {source === "wordmark" ? "Loading wordmark…" : "Enter some text to see the effect."}
-          </Text>
-        )}
+        {renderLoadState()}
         <div className="r2cast-effect-toolbar">
           <Text variant="secondary">
-            {source === "wordmark"
-              ? "Die Grotesk · supplied wordmark"
-              : source === "custom"
-                ? font?.name
-                : "Arial · editable preview"}
+            {
+              {
+                wordmark: "Die Grotesk · supplied wordmark",
+                custom: font?.name,
+                system: "Arial · editable preview",
+              }[source]
+            }
           </Text>
           <StatusBadge status={original ? "Original" : selectedPreset || "Custom"} />
         </div>
@@ -227,17 +278,78 @@ function App() {
           feedback={feedback}
         />
       </Section>
+    );
+  }
+
+  function renderTextControls() {
+    return (
+      <DisclosureRow title="Text and font" open={typeOpen} onOpenChange={setTypeOpen}>
+        <div className="r2cast-input-field">
+          <label htmlFor="type-source">Source</label>
+          <select
+            id="type-source"
+            value={source}
+            onChange={(event) => setSource(event.target.value)}
+          >
+            <option value="wordmark">Supplied PODSTEAD wordmark</option>
+            <option value="system">Editable text · Arial</option>
+            {font && <option value="custom">{font.name}</option>}
+          </select>
+        </div>
+        <Input
+          label="Text"
+          value={source === "wordmark" ? "PODSTEAD" : text}
+          readOnly={source === "wordmark"}
+          maxLength={40}
+          onChange={(event) => setText(event.target.value)}
+        />
+        <Text variant="secondary">
+          Load your Die Grotesk font file to use different words in that font. Fonts stay in this
+          browser tab.
+        </Text>
+        <label>
+          {fontBusy ? "Loading font…" : "Load font"}
+          <input
+            className="r2cast-effect-file"
+            type="file"
+            accept=".otf,.ttf,.woff,.woff2"
+            disabled={fontBusy}
+            onChange={(event) => {
+              void upload(event.target.files?.[0]);
+              event.target.value = "";
+            }}
+          />
+        </label>
+        {fontError && <ErrorState message={fontError} />}
+        {source !== "wordmark" && (
+          <RangeField
+            label="Letter spacing"
+            value={tracking}
+            min={-5}
+            max={25}
+            unit="%"
+            onChange={setTracking}
+          />
+        )}
+      </DisclosureRow>
+    );
+  }
+
+  return (
+    <TaskFrame>
+      <ResourceHeader application="PODSTEAD" subtitle="Type tools" title="Elastic type" />
+      {renderPreview()}
 
       <Section title="Shape">
         <div className="r2cast-effect-presets" role="group" aria-label="Effect presets">
-          {Object.keys(presets).map((name) => (
+          {Object.entries(presets).map(([name, preset]) => (
             <Button
               key={name}
               variant="secondary"
               aria-pressed={!original && selectedPreset === name}
               onClick={() => {
                 setEffect({
-                  ...presets[name],
+                  ...preset,
                   region: effect.region,
                   reach: effect.reach,
                   falloff: effect.falloff,
@@ -256,7 +368,7 @@ function App() {
             <select
               id="effect-region"
               value={effect.region}
-              onChange={(event) => change("region", event.target.value as Effect["region"])}
+              onChange={(event) => change("region", regionValue(event.target.value))}
             >
               <option value="both">Both ends</option>
               <option value="left">Left end</option>
@@ -332,55 +444,7 @@ function App() {
             />
           </div>
         </DisclosureRow>
-        <DisclosureRow title="Text and font" open={typeOpen} onOpenChange={setTypeOpen}>
-          <div className="r2cast-input-field">
-            <label htmlFor="type-source">Source</label>
-            <select
-              id="type-source"
-              value={source}
-              onChange={(event) => setSource(event.target.value)}
-            >
-              <option value="wordmark">Supplied PODSTEAD wordmark</option>
-              <option value="system">Editable text · Arial</option>
-              {font && <option value="custom">{font.name}</option>}
-            </select>
-          </div>
-          <Input
-            label="Text"
-            value={source === "wordmark" ? "PODSTEAD" : text}
-            readOnly={source === "wordmark"}
-            maxLength={40}
-            onChange={(event) => setText(event.target.value)}
-          />
-          <Text variant="secondary">
-            Load your Die Grotesk font file to use different words in that font. Fonts stay in this
-            browser tab.
-          </Text>
-          <label>
-            {fontBusy ? "Loading font…" : "Load font"}
-            <input
-              className="r2cast-effect-file"
-              type="file"
-              accept=".otf,.ttf,.woff,.woff2"
-              disabled={fontBusy}
-              onChange={(event) => {
-                void upload(event.target.files?.[0]);
-                event.target.value = "";
-              }}
-            />
-          </label>
-          {fontError && <ErrorState message={fontError} />}
-          {source !== "wordmark" && (
-            <RangeField
-              label="Letter spacing"
-              value={tracking}
-              min={-5}
-              max={25}
-              unit="%"
-              onChange={setTracking}
-            />
-          )}
-        </DisclosureRow>
+        {renderTextControls()}
         <DisclosureRow title="Color and export" open={exportOpen} onOpenChange={setExportOpen}>
           <div className="r2cast-effect-controls">
             <label className="r2cast-effect-color">

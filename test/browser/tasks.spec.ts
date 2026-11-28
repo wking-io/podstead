@@ -1,3 +1,18 @@
+import { Schema } from "effect";
+import { outputs, ErrorCode } from "../../packages/contracts/src/index";
+
+declare global {
+  interface Window {
+    result?: Parameters<
+      NonNullable<
+        import("@modelcontextprotocol/ext-apps/app-bridge").AppBridge["onupdatemodelcontext"]
+      >
+    >[0];
+  }
+}
+
+import type { Operation } from "../../packages/contracts/src/index";
+import { operationData } from "../operation-response";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { test, expect } from "@playwright/test";
@@ -7,13 +22,16 @@ import { join, resolve } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { build } from "esbuild";
+
 const origin = "http://localhost:8788";
+
 test("CLI publishes without a studio; task edits stay private and run in an MCP Apps host", async ({
   page,
   request,
 }) => {
   const directory = await mkdtemp(join(tmpdir(), "r2cast-cli-flow-"));
   const slug = `cli-${Date.now()}`;
+
   const run = async (...args: string[]) =>
     JSON.parse(
       (
@@ -39,25 +57,37 @@ test("CLI publishes without a studio; task edits stay private and run in an MCP 
         )
       ).stdout,
     );
-  const input = async (name: string, value: unknown) => {
+
+  const input = async <T>(name: string, value: T) => {
     const path = join(directory, name + ".json");
     await writeFile(path, JSON.stringify(value));
+
     return path;
   };
-  const op = async (name: string, data: unknown) => {
+
+  const op = async <K extends Operation, T>(name: K, data: T) => {
     const result = await request.post(`/api/v1/${name}`, { headers: { Origin: origin }, data });
     expect(result.ok(), await result.text()).toBe(true);
-    return (await result.json()).value;
+
+    return (await operationData(name, result)).value;
   };
+
   try {
     await run("podcast", "create", slug, "--title", "CLI show", "--key", "create");
+    await expect(
+      run("call", "get_podcast", "--file", await input("invalid-read", { slug, unexpected: true })),
+    ).rejects.toThrow(/unexpected/);
     await page.goto("/");
+
     const png = await page.evaluate(() => {
       const c = document.createElement("canvas");
       c.width = c.height = 1400;
+
       return c.toDataURL("image/png").split(",")[1];
     });
+
     await writeFile(join(directory, "cover.png"), Buffer.from(png, "base64"));
+
     const cover = await run(
       "upload",
       slug,
@@ -67,6 +97,7 @@ test("CLI publishes without a studio; task edits stay private and run in an MCP 
       "--key",
       "cover",
     );
+
     const show = await run(
       "podcast",
       "update",
@@ -80,6 +111,7 @@ test("CLI publishes without a studio; task edits stay private and run in an MCP 
         cover,
       }),
     );
+
     const audio = await run(
       "upload",
       slug,
@@ -89,6 +121,7 @@ test("CLI publishes without a studio; task edits stay private and run in an MCP 
       "--key",
       "audio",
     );
+
     const episode = await run(
       "episode",
       "create",
@@ -98,7 +131,12 @@ test("CLI publishes without a studio; task edits stay private and run in an MCP 
       "--key",
       "episode",
     );
+
     expect((await run("episode", "validate", slug, "--id", episode.id)).valid).toBe(true);
+    expect((await run("episode", "validate", slug)).valid).toBe(true);
+    const openedShow = await run("view", "show-setup", "--show", slug);
+    expect(new URL(openedShow.url).searchParams.get("view")).toBe("show-setup");
+
     const release = await run(
       "release",
       "prepare",
@@ -113,10 +151,12 @@ test("CLI publishes without a studio; task edits stay private and run in an MCP 
       "--key",
       "prepare",
     );
+
     await run("release", "publish", "--show", slug, "--id", release.id, "--key", "publish");
     await expect
       .poll(async () => {
         const f = await request.get(`/local/shows/${slug}/feed.xml`);
+
         return f.ok() && (await f.text()).includes("CLI episode");
       })
       .toBe(true);
@@ -135,6 +175,7 @@ test("CLI publishes without a studio; task edits stay private and run in an MCP 
     );
     await page.screenshot({ path: "test-results/task-review-mobile.png", fullPage: true });
     const local = new Client({ name: "Product CLI test", version: "1" });
+
     try {
       await local.connect(
         new StdioClientTransport({
@@ -151,13 +192,18 @@ test("CLI publishes without a studio; task edits stay private and run in an MCP 
           env: { PATH: process.env.PATH!, R2CAST_MCP_TOKEN: "" },
         }),
       );
+
       const read = await local.callTool({
         name: "get_episode",
         arguments: { slug, id: episode.id },
       });
-      expect((read.structuredContent as any).result.working.title).toBe(
-        "Private browser correction",
-      );
+
+      expect(
+        Schema.decodeUnknownSync(Schema.Struct({ result: outputs.get_episode }))(
+          read.structuredContent,
+        ).result.working.title,
+      ).toBe("Private browser correction");
+
       const stale = await local.callTool({
         name: "save_episode",
         arguments: {
@@ -168,12 +214,18 @@ test("CLI publishes without a studio; task edits stay private and run in an MCP 
           idempotencyKey: "stale",
         },
       });
-      expect((stale.structuredContent as any).error.code).toBe("Conflict");
+
+      expect(
+        Schema.decodeUnknownSync(Schema.Struct({ error: Schema.Struct({ code: ErrorCode }) }))(
+          stale.structuredContent,
+        ).error.code,
+      ).toBe("Conflict");
       const resource = await local.readResource({ uri: "ui://r2cast/task-v1.html" });
       expect(resource.contents[0].mimeType).toContain("text/html");
     } finally {
       await local.close();
     }
+
     // Real MCP Apps bridge, forwarding tools to the same authorized HTTP adapter.
     const host = await build({
       stdin: {
@@ -190,6 +242,7 @@ test("CLI publishes without a studio; task edits stay private and run in an MCP 
       format: "esm",
       platform: "browser",
     });
+
     await page.route("**/__mcp-resource", async (route) =>
       route.fulfill({
         contentType: "text/html",
@@ -209,7 +262,7 @@ test("CLI publishes without a studio; task edits stay private and run in an MCP 
     const frame = page.frameLocator("iframe");
     await expect(frame.getByLabel("Episode title")).toHaveValue("Private browser correction");
     await frame.getByRole("button", { name: "Return to agent" }).click();
-    await expect.poll(() => page.evaluate(() => Boolean((window as any).result))).toBe(true);
+    await expect.poll(() => page.evaluate(() => Boolean(window.result))).toBe(true);
     const registry = await op("list_views", {});
     expect(registry.views).toHaveLength(7);
   } finally {

@@ -7,7 +7,9 @@ export const viewIds = [
   "episode-correct",
   "distribution",
 ] as const;
+
 export type ViewId = (typeof viewIds)[number];
+
 export const designSystem = {
   version: "3",
   guide: "docs/ui-design.md",
@@ -167,6 +169,7 @@ export const designSystem = {
         : [],
   })),
 };
+
 export const registry = {
   version: "1",
   apiVersion: "0.2.0",
@@ -202,14 +205,15 @@ export const registry = {
               "preview_asset",
               "validate",
             ],
-    permission:
-      id === "distribution"
-        ? "distribution:write"
-        : id === "release-publish"
-          ? "releases:publish"
-          : id === "release-schedule"
-            ? "releases:schedule"
-            : "drafts:write",
+    permission: {
+      distribution: "distribution:write",
+      "release-publish": "releases:publish",
+      "release-schedule": "releases:schedule",
+      "show-setup": "drafts:write",
+      "episode-create": "drafts:write",
+      "episode-review": "drafts:write",
+      "episode-correct": "drafts:write",
+    }[id],
     states: ["loading", "empty", "ready", "saving", "conflict", "forbidden", "error"],
     delivery: ["react", "browser", "mcp-app"],
     minWidth: 320,

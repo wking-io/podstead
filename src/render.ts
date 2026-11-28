@@ -1,7 +1,9 @@
 import { assetUrl, publicUrl } from "./model";
 import type { Show as CanonicalShow, Episode as CanonicalEpisode } from "@r2cast/contracts";
+
 type Show = Omit<CanonicalShow, "publicPages" | "website"> &
   Partial<Pick<CanonicalShow, "publicPages" | "website">>;
+
 type Episode = Pick<
   CanonicalEpisode,
   | "id"
@@ -16,7 +18,7 @@ type Episode = Pick<
   | "season"
 > & { publishAt: string | null; revision?: number; markers?: CanonicalEpisode["markers"] };
 
-export function escape(value: unknown): string {
+export function escape(value: string | number | boolean | null | undefined): string {
   return String(value ?? "").replace(
     /[&<>"']/g,
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[c]!,
@@ -30,10 +32,12 @@ export function renderFeed(
   now: Date,
 ): string {
   const image = show.cover ? assetUrl(base, show.cover) : "";
+
   const page =
     show.publicPages === false
       ? (show.website ?? publicUrl(base, show.slug, "feed.xml"))
       : publicUrl(base, show.slug, "index.html");
+
   return `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:podcast="https://podcastindex.org/namespace/1.0">
 <channel><title>${escape(show.title)}</title><link>${escape(page)}</link><description>${escape(show.description)}</description>

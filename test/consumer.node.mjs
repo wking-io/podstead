@@ -6,25 +6,31 @@ import { join } from "node:path";
 import { Effect } from "effect";
 import { createClient } from "../packages/sdk/dist/index.js";
 import { checkedFile } from "../packages/cli/src/files.ts";
+
 test("SDK validates envelopes and preserves typed policy failures", async () => {
   const error = { code: "Forbidden", message: "Permission required", retryable: false };
+
   const denied = createClient({
     url: "http://localhost:8787",
     fetch: async () => Response.json({ error }, { status: 403 }),
   });
+
   await assert.rejects(
     Effect.runPromise(denied.call("list_podcasts", {})),
     (e) => e.code === "Forbidden" && e.retryable === false,
   );
+
   const malformed = createClient({
     url: "http://localhost:8787",
     fetch: async () => Response.json({ value: { items: [{ slug: "bad value" }], next: null } }),
   });
+
   await assert.rejects(
     Effect.runPromise(malformed.call("list_podcasts", {})),
     (e) => e.code === "Transport",
   );
   let called = false;
+
   const invalid = createClient({
     url: "http://localhost:8787",
     fetch: async () => {
@@ -32,6 +38,7 @@ test("SDK validates envelopes and preserves typed policy failures", async () => 
       throw new Error();
     },
   });
+
   await assert.rejects(
     Effect.runPromise(
       invalid.call("create_podcast", { slug: "../bad", title: "x", idempotencyKey: "a" }),
@@ -40,6 +47,7 @@ test("SDK validates envelopes and preserves typed policy failures", async () => 
   );
   assert.equal(called, false);
 });
+
 test("SDK accepts production R2 multipart IDs in preparation and recovery", async () => {
   const transfer = {
     key: "uploads/test-show/audio.mp3",
@@ -53,14 +61,17 @@ test("SDK accepts production R2 multipart IDs in preparation and recovery", asyn
     completeUrl: "https://studio.example.com/api/transfers/test-show/complete",
     abortUrl: "https://studio.example.com/api/transfers/test-show",
   };
+
   const client = createClient({
     url: "https://studio.example.com",
     fetch: async (url, options) => {
       if (url.endsWith("/get_upload"))
         assert.equal(JSON.parse(options.body).uploadId, transfer.uploadId);
+
       return Response.json({ value: transfer });
     },
   });
+
   assert.deepEqual(
     await Effect.runPromise(
       client.call("prepare_upload", {
@@ -91,6 +102,7 @@ test("upload boundary rejects traversal, directories and escaping symlinks", asy
   await writeFile(join(dir, "outside.mp3"), "private");
   await writeFile(join(root, "episode.mp3"), "ID3");
   await symlink(join(dir, "outside.mp3"), join(root, "escape.mp3"));
+
   try {
     for (const path of ["../outside.mp3", "escape.mp3", "."])
       await assert.rejects(checkedFile(root, path));

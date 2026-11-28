@@ -1,6 +1,6 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
-import { Effect, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 import { App } from "@modelcontextprotocol/ext-apps";
 import {
   TaskView,
@@ -9,56 +9,61 @@ import {
   LoadingState,
   type OperationClient,
 } from "../../../packages/ui/src/index";
-import { viewIds, type ViewId } from "../../../packages/ui/src/registry";
-import { DomainError, ErrorCode } from "../../../packages/contracts/src/index";
+import {
+  DomainError,
+  ErrorCode,
+  MediaType,
+  Asset,
+  operations,
+  type Input,
+} from "../../../packages/contracts/src/index";
 import {
   createClient,
   outputs,
   type EncodedInput,
   type Operation,
   type Output,
-  type Asset,
 } from "../../../packages/sdk/src/index";
 import "../../../packages/ui/src/style.css";
 
 const systemTheme = window.matchMedia("(prefers-color-scheme: dark)");
+
 let hostTheme: "light" | "dark" | undefined;
+
 const syncTheme = () => {
   document.documentElement.dataset.mode = hostTheme ?? (systemTheme.matches ? "dark" : "light");
 };
+
 syncTheme();
+
 systemTheme.addEventListener("change", syncTheme);
 
 const root = createRoot(document.getElementById("root")!);
-const render = (context: Record<string, unknown>, client: OperationClient) => {
-  if (
-    typeof context.slug !== "string" ||
-    typeof context.view !== "string" ||
-    !viewIds.includes(context.view as ViewId)
-  ) {
+
+const render = (context: Option.Option<Input<"open_view">>, client: OperationClient) => {
+  if (Option.isNone(context)) {
     root.render(
       <TaskFrame>
         <ErrorState message="Open a valid task view from your agent or CLI." />
       </TaskFrame>,
     );
+
     return;
   }
-  root.render(
-    <TaskView
-      view={context.view as ViewId}
-      slug={context.slug}
-      id={typeof context.id === "string" ? context.id : undefined}
-      releaseId={typeof context.releaseId === "string" ? context.releaseId : undefined}
-      client={client}
-    />,
-  );
+
+  root.render(<TaskView {...context.value} client={client} />);
 };
+
+const decodeContext = Schema.decodeUnknownOption(operations.open_view.input);
+
 if (window.parent === window) {
   const sdk = createClient({ url: location.origin });
-  render(Object.fromEntries(new URL(location.href).searchParams), {
+  render(decodeContext(Object.fromEntries(new URL(location.href).searchParams)), {
     call: (name, input) => Effect.runPromise(sdk.call(name, input)),
     upload: (slug, file, key) =>
-      Effect.runPromise(sdk.upload(slug, file, file.type as Asset["type"], key)),
+      Effect.runPromise(
+        sdk.upload(slug, file, Schema.decodeUnknownSync(MediaType)(file.type), key),
+      ),
   });
 } else {
   root.render(
@@ -71,30 +76,39 @@ if (window.parent === window) {
     if (context.theme) hostTheme = context.theme;
     syncTheme();
   };
+
   const call = async <K extends Operation>(name: K, input: EncodedInput<K>): Promise<Output<K>> => {
     const response = await app.callServerTool({ name, arguments: input });
+
     if (response.isError) {
-      const details = (response.structuredContent as { error?: unknown } | undefined)?.error;
+      const details = Schema.decodeUnknownSync(
+        Schema.Struct({ error: Schema.optionalKey(Schema.Json) }),
+      )(response.structuredContent ?? {});
+
       const decoded = Schema.decodeUnknownOption(
         Schema.Struct({ code: ErrorCode, message: Schema.String, retryable: Schema.Boolean }),
-      )(details);
-      if (decoded._tag === "Some") throw new DomainError(decoded.value);
+      )(details.error);
+
+      if (Option.isSome(decoded)) throw new DomainError(decoded.value);
       throw new Error(
-        response.content
-          .filter((c) => c.type === "text")
-          .map((c) => c.text)
-          .join(" "),
+        response.content.flatMap((c) => (c.type === "text" ? [c.text] : [])).join(" "),
       );
     }
-    return Schema.decodeUnknownSync(outputs[name])(
-      (response.structuredContent as { result?: unknown } | undefined)?.result,
-    ) as Output<K>;
+
+    const envelope = Schema.decodeUnknownSync(Schema.Struct({ result: Schema.Json }))(
+      response.structuredContent,
+    );
+
+    // SAFETY: the operation key selects the matching output schema; TypeScript cannot retain that correlation for generic K.
+    return Schema.decodeUnknownSync(outputs[name])(envelope.result) as Output<K>;
   };
+
   const client: OperationClient = {
     call,
     openLink: async (url) => {
       try {
         const result = await app.openLink({ url });
+
         if (result.isError) throw new Error("Host declined the link");
       } catch {
         throw new Error(`This host could not open the link. Open it in your browser: ${url}`);
@@ -106,22 +120,31 @@ if (window.parent === window) {
     upload: async (slug, file, key) => {
       const session = await call("prepare_upload", {
         slug,
-        type: file.type as Asset["type"],
+        type: Schema.decodeUnknownSync(MediaType)(file.type),
         bytes: file.size,
         idempotencyKey: key,
       });
+
       const parts = [...session.parts];
+
       for (let offset = 0, part = 1; offset < file.size; offset += session.partBytes, part++) {
         if (parts.some((p) => p.partNumber === part)) continue;
+
         const response = await fetch(`${session.partUrl}&part=${part}`, {
           method: "PUT",
           body: file.slice(offset, offset + session.partBytes),
           credentials: "omit",
           redirect: "error",
         });
+
         if (!response.ok) throw new Error("Upload failed. Retry with the same file.");
-        parts.push(await response.json());
+        parts.push(
+          Schema.decodeUnknownSync(
+            Schema.Struct({ partNumber: Schema.Number, etag: Schema.String }),
+          )(await response.json()),
+        );
       }
+
       const response = await fetch(session.completeUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -129,15 +152,21 @@ if (window.parent === window) {
         credentials: "omit",
         redirect: "error",
       });
+
       if (!response.ok) throw new Error("Upload completion failed.");
-      return response.json();
+
+      return Schema.decodeUnknownSync(Asset)(await response.json());
     },
   };
+
   app.ontoolresult = (response) => {
-    const value = (response.structuredContent as { result?: unknown } | undefined)?.result as
-      { context?: Record<string, unknown> } | undefined;
-    if (value?.context) render(value.context, client);
+    const envelope = Schema.decodeUnknownOption(
+      Schema.Struct({ result: Schema.Struct({ context: Schema.Json }) }),
+    )(response.structuredContent);
+
+    if (Option.isSome(envelope)) render(decodeContext(envelope.value.result.context), client);
   };
+
   app
     .connect()
     .then(() => {

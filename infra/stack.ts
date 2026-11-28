@@ -5,9 +5,11 @@ import { localState } from "alchemy/State";
 import { protect } from "alchemy/RemovalPolicy";
 import { adopt } from "alchemy/AdoptPolicy";
 import * as Cloudflare from "@alchemy.run/cloudflare";
+import type { ApplicationProps } from "@alchemy.run/cloudflare/Access/Application";
 
-export function makeStack(configPath: string, entry: string, assets: string) {
+export function podcastStack(configPath: string, entry: string, assets: string) {
   const config = readInstallation(configPath);
+
   return Stack(
     config.name,
     { providers: Cloudflare.providers(), state: localState() },
@@ -24,6 +26,7 @@ export function makeStack(configPath: string, entry: string, assets: string) {
           },
         ],
       }).pipe(protect(), adopt(config.adopt));
+
       const privateBucket = yield* Cloudflare.R2.Bucket("Private", {
         name: config.privateBucket,
         lifecycleRules: [
@@ -34,30 +37,39 @@ export function makeStack(configPath: string, entry: string, assets: string) {
           },
         ],
       }).pipe(protect(), adopt(config.adopt));
+
       const oauth = yield* Cloudflare.KV.Namespace("OAuth", { title: `${config.name}-oauth` }).pipe(
         protect(),
       );
+
       if (config.createEmailIdentityProvider)
         yield* Cloudflare.Access.IdentityProvider("EmailLogin", {
           name: `${config.name} email login`,
           type: "onetimepin",
           config: {},
         }).pipe(protect());
-      const owner = yield* Cloudflare.Access.Application("Owner", {
+
+      const ownerConfig: ApplicationProps = {
         type: "self_hosted",
         name: `${config.name} owner`,
         domain: config.studioHost,
-        ...(config.accessApplicationId ? { applicationId: config.accessApplicationId } : {}),
-        ...(config.adopt
-          ? {}
-          : { policies: [{ decision: "allow", include: [{ email: config.ownerEmail }] }] }),
-      }).pipe(protect(), adopt(config.adopt));
+      };
+
+      if (config.accessApplicationId) ownerConfig.applicationId = config.accessApplicationId;
+
+      if (!config.adopt)
+        ownerConfig.policies = [{ decision: "allow", include: [{ email: config.ownerEmail }] }];
+
+      const owner = yield* Cloudflare.Access.Application("Owner", ownerConfig).pipe(
+        protect(),
+        adopt(config.adopt),
+      );
+
       // These paths enforce scoped credentials/OAuth in the Worker. Access must
       // allow requests to reach that protocol, including unauthenticated discovery.
-      yield* Cloudflare.Access.Application("Protocol", {
+      const protocolConfig: ApplicationProps = {
         type: "self_hosted",
         name: `${config.name} protocol`,
-        ...(config.protocolApplicationId ? { applicationId: config.protocolApplicationId } : {}),
         destinations: [
           "/mcp",
           "/api/v1/*",
@@ -67,7 +79,14 @@ export function makeStack(configPath: string, entry: string, assets: string) {
           "/oauth/*",
         ].map((path) => ({ type: "public" as const, uri: `${config.studioHost}${path}` })),
         policies: [{ decision: "bypass", include: ["everyone"] }],
-      }).pipe(protect(), adopt(config.adopt));
+      };
+
+      if (config.protocolApplicationId) protocolConfig.applicationId = config.protocolApplicationId;
+
+      yield* Cloudflare.Access.Application("Protocol", protocolConfig).pipe(
+        protect(),
+        adopt(config.adopt),
+      );
       yield* Cloudflare.Worker("Application", {
         name: config.name,
         main: entry,
@@ -100,6 +119,7 @@ export function makeStack(configPath: string, entry: string, assets: string) {
           FEEDBACK_REPOSITORY: config.feedbackRepository ?? "",
         },
       }).pipe(protect(), adopt(config.adopt));
+
       return {
         version: "0.2.0",
         controlPlane: `https://${config.studioHost}`,

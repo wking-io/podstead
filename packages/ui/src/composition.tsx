@@ -19,6 +19,7 @@ export const TaskFrame = ({ children }: { children: ReactNode }) => (
     <div className="r2cast-content">{children}</div>
   </main>
 );
+
 export function ResourceHeader({
   title,
   subtitle,
@@ -70,6 +71,7 @@ export function RangeField({
   onChange: (value: number) => void;
 }) {
   const id = useId();
+
   return (
     <div className="r2cast-range-field">
       <div className="r2cast-section-heading">
@@ -92,6 +94,7 @@ export function RangeField({
     </div>
   );
 }
+
 export function Section({
   title,
   description,
@@ -104,6 +107,7 @@ export function Section({
   children: ReactNode;
 }) {
   const id = useId();
+
   return (
     <section className="r2cast-section" aria-labelledby={id}>
       <div className="r2cast-section-heading">
@@ -119,9 +123,11 @@ export function Section({
     </section>
   );
 }
+
 export const ActionBar = ({ children }: { children: ReactNode }) => (
   <div className="r2cast-actions">{children}</div>
 );
+
 export function StatusBadge({
   status,
   tone = "neutral",
@@ -131,18 +137,22 @@ export function StatusBadge({
 }) {
   return <Badge variant={tone === "neutral" ? "secondary" : tone}>{status}</Badge>;
 }
+
 export const LoadingState = () => (
   <div className="r2cast-feedback" role="status">
     <CircleNotchIcon size={16} aria-hidden="true" />
     <Text>Loading…</Text>
   </div>
 );
+
 export const EmptyState = ({ message }: { message: string }) => (
   <Text variant="secondary">{message}</Text>
 );
+
 export const ErrorState = ({ message }: { message: string }) => (
   <Banner variant="error" role="alert" description={message} className="r2cast-error" />
 );
+
 export function TaskStatus({
   message,
   tone = "info",
@@ -150,8 +160,8 @@ export function TaskStatus({
   message: string;
   tone?: "success" | "info" | "warning";
 }) {
-  const Icon =
-    tone === "success" ? CheckCircleIcon : tone === "warning" ? WarningCircleIcon : InfoIcon;
+  const Icon = { success: CheckCircleIcon, warning: WarningCircleIcon, info: InfoIcon }[tone];
+
   return (
     <div role="status" aria-live="polite" className="r2cast-feedback" data-tone={tone}>
       {message && (
@@ -171,13 +181,16 @@ export function TaskFeedbackRegion({ feedback }: { feedback?: TaskFeedback }) {
   useEffect(() => {
     if (isError) ref.current?.focus();
   }, [feedback, isError]);
+
   if (!feedback) return null;
+
   if (isError)
     return (
       <div ref={ref} tabIndex={-1} className="r2cast-feedback-error">
         <ErrorState message={feedback.message} />
       </div>
     );
+
   if (feedback.kind === "pending")
     return (
       <div className="r2cast-feedback" role="status">
@@ -185,13 +198,17 @@ export function TaskFeedbackRegion({ feedback }: { feedback?: TaskFeedback }) {
         <Text>{feedback.message}</Text>
       </div>
     );
+
   if (feedback.kind === "notice")
     return <TaskStatus message={feedback.message} tone={feedback.tone} />;
+
   return null;
 }
 
 export type TaskAction = { label: string; onAction: () => void; disabled?: boolean };
+
 type SupportingAction = TaskAction & { variant: "secondary" | "ghost" };
+
 /** Cardinality and styling are owned here, not chosen independently by each form. */
 export function TaskActions({
   primary,
@@ -244,6 +261,7 @@ export function DisclosureRow({
   children: ReactNode;
 }) {
   const id = useId();
+
   return (
     <section className="r2cast-disclosure" aria-labelledby={id}>
       <Collapsible.Root open={open} onOpenChange={onOpenChange}>

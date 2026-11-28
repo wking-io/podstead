@@ -23,6 +23,7 @@ import {
 import type { TaskFeedback } from "./task-action";
 
 type Provider = Destination["id"];
+
 export type DistributionRecipeProps = {
   slug: string;
   state:
@@ -55,95 +56,102 @@ export function DistributionRecipe({ slug, state }: DistributionRecipeProps) {
         title="Distribute podcast"
         subtitle={state.kind === "ready" ? state.report.title : slug}
       />
-      {state.kind === "loading" ? (
-        <LoadingState />
-      ) : state.kind === "unavailable" ? (
-        <TaskActions
-          feedback={{ kind: "error", message: state.message }}
-          supporting={[{ label: "Try again", variant: "secondary", onAction: state.onRetry }]}
-        />
-      ) : (
-        <>
-          {!state.canSave && (
-            <Text as="p" role="status">
-              Read-only. Ask the owner for edit access.
-            </Text>
-          )}
-          <LayerCard className="r2cast-feed-card">
-            <Section title="Feed">
-              <FeedAddress
-                feedUrl={state.report.feedUrl}
-                ownerEmail={state.report.ownerEmail}
-                onCopy={state.onCopy}
-                onOpenLink={state.onOpenLink ? (url) => state.onOpenLink!(url, "feed") : undefined}
-              />
-              <TaskFeedbackRegion feedback={state.feedbackFor("feed")} />
-            </Section>
-            <DistributionReadiness
-              report={state.report}
-              action={
-                <Button
-                  variant="ghost"
-                  icon={ArrowsClockwiseIcon}
-                  disabled={state.busy}
-                  onClick={state.onRefresh}
-                >
-                  Refresh readiness
-                </Button>
-              }
-            />
-            <TaskFeedbackRegion feedback={state.feedbackFor("readiness")} />
-          </LayerCard>
-          <Section
-            title="Platforms"
-            action={
-              <Text variant="secondary">
-                {state.report.providers.filter((p) => p.record.status === "listed").length} of{" "}
-                {state.report.providers.length} listed
-              </Text>
-            }
-          >
-            {state.report.providers.length ? (
-              <LayerCard className="r2cast-destinations">
-                {state.report.providers.map((destination) => (
-                  <DistributionDestination
-                    key={destination.id}
-                    destination={destination}
-                    feedUrl={state.report.feedUrl}
-                    value={state.drafts[destination.id]}
-                    disabled={state.busy}
-                    canSave={state.canSave}
-                    open={state.expanded === destination.id}
-                    onOpenChange={(open) => state.onExpand(open ? destination.id : null)}
-                    onChange={(draft) => state.onChange(destination.id, draft)}
-                    onSave={() => state.onSave(destination.id)}
-                    onReload={() => state.onReload(destination.id)}
-                    onOpenLink={
-                      state.onOpenLink ? (url) => state.onOpenLink!(url, destination.id) : undefined
-                    }
-                    feedback={state.feedbackFor(destination.id)}
-                  />
-                ))}
-              </LayerCard>
-            ) : (
-              <EmptyState message="No platforms available." />
-            )}
-          </Section>
-          {state.onReturn && (
-            <TaskActions
-              feedback={state.feedbackFor("return")}
-              supporting={[
-                {
-                  label: "Return to agent",
-                  variant: "secondary",
-                  disabled: state.busy,
-                  onAction: state.onReturn,
-                },
-              ]}
-            />
-          )}
-        </>
-      )}
+      <DistributionContent state={state} />
     </TaskFrame>
+  );
+}
+
+function DistributionContent({ state }: Pick<DistributionRecipeProps, "state">) {
+  if (state.kind === "loading") return <LoadingState />;
+
+  if (state.kind === "unavailable")
+    return (
+      <TaskActions
+        feedback={{ kind: "error", message: state.message }}
+        supporting={[{ label: "Try again", variant: "secondary", onAction: state.onRetry }]}
+      />
+    );
+
+  return (
+    <>
+      {!state.canSave && (
+        <Text as="p" role="status">
+          Read-only. Ask the owner for edit access.
+        </Text>
+      )}
+      <LayerCard className="r2cast-feed-card">
+        <Section title="Feed">
+          <FeedAddress
+            feedUrl={state.report.feedUrl}
+            ownerEmail={state.report.ownerEmail}
+            onCopy={state.onCopy}
+            onOpenLink={state.onOpenLink ? (url) => state.onOpenLink!(url, "feed") : undefined}
+          />
+          <TaskFeedbackRegion feedback={state.feedbackFor("feed")} />
+        </Section>
+        <DistributionReadiness
+          report={state.report}
+          action={
+            <Button
+              variant="ghost"
+              icon={ArrowsClockwiseIcon}
+              disabled={state.busy}
+              onClick={state.onRefresh}
+            >
+              Refresh readiness
+            </Button>
+          }
+        />
+        <TaskFeedbackRegion feedback={state.feedbackFor("readiness")} />
+      </LayerCard>
+      <Section
+        title="Platforms"
+        action={
+          <Text variant="secondary">
+            {state.report.providers.filter((p) => p.record.status === "listed").length} of{" "}
+            {state.report.providers.length} listed
+          </Text>
+        }
+      >
+        {state.report.providers.length ? (
+          <LayerCard className="r2cast-destinations">
+            {state.report.providers.map((destination) => (
+              <DistributionDestination
+                key={destination.id}
+                destination={destination}
+                feedUrl={state.report.feedUrl}
+                value={state.drafts[destination.id]}
+                disabled={state.busy}
+                canSave={state.canSave}
+                open={state.expanded === destination.id}
+                onOpenChange={(open) => state.onExpand(open ? destination.id : null)}
+                onChange={(draft) => state.onChange(destination.id, draft)}
+                onSave={() => state.onSave(destination.id)}
+                onReload={() => state.onReload(destination.id)}
+                onOpenLink={
+                  state.onOpenLink ? (url) => state.onOpenLink!(url, destination.id) : undefined
+                }
+                feedback={state.feedbackFor(destination.id)}
+              />
+            ))}
+          </LayerCard>
+        ) : (
+          <EmptyState message="No platforms available." />
+        )}
+      </Section>
+      {state.onReturn && (
+        <TaskActions
+          feedback={state.feedbackFor("return")}
+          supporting={[
+            {
+              label: "Return to agent",
+              variant: "secondary",
+              disabled: state.busy,
+              onAction: state.onReturn,
+            },
+          ]}
+        />
+      )}
+    </>
   );
 }

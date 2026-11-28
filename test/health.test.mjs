@@ -1,10 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tsImport } from "tsx/esm/api";
+
 const { verifyInstallationHealth } = await tsImport(
   "../packages/cli/src/health.ts",
   import.meta.url,
 );
+
 const origin = "https://studio.example.com";
 
 test("deployment health waits through DNS and domain activation, then verifies owner protection", async () => {
@@ -15,10 +17,14 @@ test("deployment health waits through DNS and domain activation, then verifies o
     wait: async () => waits++,
     fetch: async (url, options) => {
       assert.equal(options.redirect, "manual");
+
       if (url.endsWith("/api/shows")) return new Response(null, { status: 302 });
       discovery++;
+
       if (discovery === 1) throw new TypeError("fetch failed", { cause: { code: "ENOTFOUND" } });
+
       if (discovery === 2) return new Response("Activating", { status: 503 });
+
       return Response.json({ resource: `${origin}/mcp` });
     },
   });

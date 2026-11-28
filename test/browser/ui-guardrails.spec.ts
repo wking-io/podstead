@@ -4,10 +4,13 @@ import { mountDistribution } from "../ui/fixtures";
 
 const spotify = (page: import("@playwright/test").Page) =>
   page.getByRole("region", { name: "Spotify", exact: true });
+
 const openSpotify = async (page: import("@playwright/test").Page) => {
   await page.getByRole("button", { name: "Spotify details", exact: true }).click();
+
   return spotify(page);
 };
+
 test("a failed save reopens its row, focuses local recovery and preserves both drafts", async ({
   page,
 }) => {
@@ -28,7 +31,7 @@ test("a failed save reopens its row, focuses local recovery and preserves both d
     });
   await expect(row.getByRole("status")).toHaveText("Saving…");
   await expect
-    .poll(() => control.calls.filter((c) => c.name === "save_distribution").length)
+    .poll(() => control.calls.filter((c) => c.operation === "save_distribution").length)
     .toBe(1);
   await page.getByRole("button", { name: "Apple Podcasts details", exact: true }).click();
   control.releaseSave();
@@ -58,11 +61,11 @@ test("retry keeps the same idempotency key and never reports a failed request as
   control.failure = null;
   await row.getByRole("button", { name: "Save progress", exact: true }).click();
   await expect(row.getByRole("status")).toContainText("Saved.");
-  const saves = control.calls.filter((c) => c.name === "save_distribution");
+  const saves = control.calls.filter((c) => c.operation === "save_distribution");
   expect(saves).toHaveLength(2);
   expect(saves[0].input.idempotencyKey).toBe(saves[1].input.idempotencyKey);
   expect(saves[1].input.record.notes).toBe("A draft worth keeping");
-  expect(control.calls.some((c) => c.name === "distribution_action")).toBe(false);
+  expect(control.calls.some((c) => c.operation === "distribution_action")).toBe(false);
 });
 
 test("invalid listening links point to the field before any write", async ({ page }) => {
@@ -82,7 +85,7 @@ test("invalid listening links point to the field before any write", async ({ pag
   await expect(
     row.getByText("Enter a full HTTPS listening link, or leave it empty."),
   ).toBeVisible();
-  expect(control.calls.filter((c) => c.name === "save_distribution")).toHaveLength(0);
+  expect(control.calls.filter((c) => c.operation === "save_distribution")).toHaveLength(0);
 });
 
 test("expired permission leaves the draft intact and names the recovery", async ({ page }) => {
@@ -147,18 +150,23 @@ for (const mode of ["ready", "blocked", "read-only", "unavailable"] as const) {
       reducedMotion: "reduce",
     });
     await mountDistribution(page, { mode, long: true });
+
     if (mode === "unavailable") await expect(page.getByRole("alert")).toBeVisible();
     else await openSpotify(page);
+
     const result = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
       .analyze();
+
     expect(result.violations).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
+
     const targets = await page
       .locator('button:visible, [data-kumo-component="LinkButton"]:visible')
       .evaluateAll((elements) => elements.map((el) => el.getBoundingClientRect()));
+
     expect(targets.every(({ height, width }) => height >= 44 && width >= 44)).toBe(true);
   });
 }

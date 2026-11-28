@@ -13,6 +13,7 @@ const pixels = (page: import("@playwright/test").Page) =>
 
 const strip = async (page: import("@playwright/test").Page, left: number, width: number) => {
   await expect(page.locator("canvas")).toHaveAttribute("data-ready", "true");
+
   return page.locator("canvas").evaluate(
     (canvas: HTMLCanvasElement, rect) => {
       const copy = document.createElement("canvas");
@@ -31,6 +32,7 @@ const strip = async (page: import("@playwright/test").Page, left: number, width:
           rect.width,
           canvas.height,
         );
+
       return copy.toDataURL();
     },
     { left, width },
@@ -92,6 +94,7 @@ test("presets, keyboard ranges, comparison, and reset alter the rendered output"
   await expect.poll(() => pixels(page)).not.toBe(clean);
   await page.getByRole("button", { name: "Reset effect", exact: true }).click();
   await expect.poll(() => pixels(page)).toBe(initial);
+
   for (const preset of ["Liquid", "Echo", "Clean"]) {
     await page.getByRole("button", { name: preset, exact: true }).click();
     await expect.poll(() => pixels(page)).not.toBe(initial);
@@ -113,6 +116,7 @@ test("exports the rendered PNG with the selected size and alpha channel", async 
   const buffer = await readFile((await download.path())!);
   expect(buffer.readUInt32BE(16)).toBe(1200);
   expect(buffer.readUInt32BE(20)).toBe(600);
+
   const alpha = await page.evaluate(
     async (data) => {
       const img = new Image();
@@ -125,11 +129,14 @@ test("exports the rendered PNG with the selected size and alpha channel", async 
       ctx.drawImage(img, 0, 0);
       const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
       let solid = 0;
+
       for (let i = 3; i < pixels.length; i += 4) if (pixels[i] === 255) solid++;
+
       return { corner: pixels[3], solid };
     },
     `data:image/png;base64,${buffer.toString("base64")}`,
   );
+
   expect(alpha.corner).toBe(0);
   expect(alpha.solid).toBeGreaterThan(10000);
 });
@@ -175,11 +182,14 @@ test("wordmark failure recovers without losing the effect", async ({ page }) => 
 for (const width of [320, 390, 1280]) {
   test(`accessible controls and no overflow at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
+
     for (const title of ["Fine tuning", "Text and font", "Color and export"])
       await page.getByRole("button", { name: `${title} details`, exact: true }).click();
+
     const results = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
       .analyze();
+
     expect(results.violations).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,

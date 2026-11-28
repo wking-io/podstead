@@ -13,6 +13,7 @@ test("the end envelope has exact finite support and a smooth join", () => {
       expect((1 - endWeight(h, reach, falloff)) / h).toBeLessThan(0.001);
       expect(endWeight(reach - h, reach, falloff) / h).toBeLessThan(0.001);
       let previous = 1;
+
       for (let i = 1; i <= 100; i++) {
         const current = endWeight((reach * i) / 100, reach, falloff);
         expect(current).toBeLessThanOrEqual(previous);

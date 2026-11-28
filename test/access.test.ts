@@ -1,17 +1,23 @@
+import { operationData } from "./operation-response";
 import { env } from "cloudflare:workers";
 import { createExecutionContext, reset } from "cloudflare:test";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
-import { exportJWK, generateKeyPair, SignJWT } from "jose";
+import { exportJWK, generateKeyPair, SignJWT, type JWTPayload } from "jose";
 import worker from "../src/index";
 
 let signing: Awaited<ReturnType<typeof generateKeyPair>>;
+
 let rotated: Awaited<ReturnType<typeof generateKeyPair>>;
+
 let config: Env;
+
 const origin = "https://studio.example.com";
+
 beforeAll(async () => {
   signing = await generateKeyPair("RS256");
   rotated = await generateKeyPair("RS256");
 });
+
 beforeEach(() => {
   config = {
     ...env,
@@ -21,16 +27,15 @@ beforeEach(() => {
     ACCESS_TEAM_DOMAIN: `test-${crypto.randomUUID()}.cloudflareaccess.com`,
   };
 });
+
 afterEach(async () => {
   vi.restoreAllMocks();
   await reset();
 });
-async function token(
-  claims: Record<string, unknown> = {},
-  key = signing.privateKey,
-  kid = "first",
-) {
+
+async function token(claims: JWTPayload = {}, key = signing.privateKey, kid = "first") {
   const now = Math.floor(Date.now() / 1000);
+
   return new SignJWT({
     iss: `https://${config.ACCESS_TEAM_DOMAIN}`,
     aud: [config.ACCESS_AUD],
@@ -45,28 +50,31 @@ async function token(
     .setProtectedHeader({ alg: "RS256", kid })
     .sign(key);
 }
+
 async function keys() {
   const first = { ...(await exportJWK(signing.publicKey)), kid: "first", alg: "RS256" };
+
   return vi
     .spyOn(globalThis, "fetch")
     .mockImplementation(async () => Response.json({ keys: [first] }));
 }
-function call(
+
+function call<T>(
   path = "/api/shows",
   headers: Record<string, string> = {},
   method = "GET",
-  data?: unknown,
+  data?: T,
   settings = config,
 ) {
+  const requestHeaders = new Headers({ Host: new URL(origin).host, ...headers });
+
+  if (data) requestHeaders.set("Content-Type", "application/json");
+
   return worker.fetch(
     new Request(`${origin}${path}`, {
       method,
-      headers: {
-        Host: new URL(origin).host,
-        ...headers,
-        ...(data ? { "Content-Type": "application/json" } : {}),
-      },
-      ...(data ? { body: JSON.stringify(data) } : {}),
+      headers: requestHeaders,
+      body: data ? JSON.stringify(data) : undefined,
     }),
     settings,
     createExecutionContext(),
@@ -115,6 +123,7 @@ it("verifies the Access identity and permits owner administration without an adm
 
 it("does not trust spoofed email headers, old keys, old cookies, or agent credentials", async () => {
   const fetch = await keys();
+
   for (const headers of [
     {},
     { "Cf-Access-Authenticated-User-Email": "owner@example.com" },
@@ -133,6 +142,7 @@ it("verifies owner tokens on protocol routes for CLI headers and browser cookies
   await keys();
   const jwt = await token();
   const invalid = await token({ aud: ["b".repeat(64)] });
+
   for (const carry of [
     (value: string) => ({ "CF-Access-Token": value }),
     (value: string) => ({ Cookie: `unrelated=1; CF_Authorization=${value}` }),
@@ -143,13 +153,15 @@ it("verifies owner tokens on protocol routes for CLI headers and browser cookies
       "POST",
       {},
     );
+
     expect(response.status).toBe(200);
-    expect((await response.json<any>()).value.actor.kind).toBe("owner");
+    expect((await operationData("capabilities", response)).value.actor.kind).toBe("owner");
     expect(
       (await call("/api/v1/capabilities", { ...carry(invalid), Origin: origin }, "POST", {}))
         .status,
     ).toBe(401);
   }
+
   const cookie = { Cookie: `CF_Authorization=${jwt}` };
   expect((await call("/api/v1/capabilities", cookie, "POST", {})).status).toBe(403);
   expect(
@@ -191,6 +203,7 @@ it("verifies owner tokens on protocol routes for CLI headers and browser cookies
 it("rejects wrong issuer, wrong audience, expired and not-yet-valid tokens, and service identities", async () => {
   await keys();
   const now = Math.floor(Date.now() / 1000);
+
   for (const claims of [
     { iss: "https://evil.cloudflareaccess.com" },
     { aud: ["b".repeat(64)] },
@@ -250,9 +263,11 @@ it("fails closed when Access is missing, misconfigured, unavailable, or on a rem
         )
       ).status,
     ).toBe(503);
+
   const fetch = vi
     .spyOn(globalThis, "fetch")
     .mockRejectedValue(new Error("secret upstream failure"));
+
   const response = await call("/api/shows", { "Cf-Access-Jwt-Assertion": await token() });
   expect(response.status).toBe(401);
   expect(await response.text()).not.toContain("secret upstream failure");
@@ -282,6 +297,7 @@ it("leaves MCP credentials draft-only when studio authentication uses Access", a
     "POST",
     { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} },
   );
+
   expect(response.status).toBe(200);
   const body = await response.text();
   expect(body).toContain("submit_episode_draft");

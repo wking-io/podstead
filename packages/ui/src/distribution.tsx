@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, type ReactNode } from "react";
+import React, { useRef, useState, type ReactNode } from "react";
 import { Button, LinkButton } from "@cloudflare/kumo/components/button";
 import { Input, Textarea } from "@cloudflare/kumo/components/input";
 import { Text } from "@cloudflare/kumo/components/text";
@@ -15,19 +15,32 @@ import {
   WarningCircleIcon,
   CaretDownIcon,
 } from "@phosphor-icons/react";
+import { Schema } from "effect";
+import { DistributionInput } from "@r2cast/contracts";
 import type { Output, EncodedInput } from "@r2cast/contracts";
 import { ActionBar, DisclosureRow, StatusBadge, TaskActions } from "./composition";
 import type { TaskFeedback } from "./task-action";
 
 export type DistributionReport = Output<"get_distribution">;
+
 export type DistributionDraft = EncodedInput<"save_distribution">["record"];
+
 export type Destination = DistributionReport["providers"][number];
+
 const statuses = {
   not_submitted: "Not submitted",
   submitted: "Awaiting listing",
   listed: "Listed",
   needs_attention: "Needs attention",
 } as const;
+
+const statusTones = {
+  listed: "success",
+  needs_attention: "warning",
+  not_submitted: "neutral",
+  submitted: "neutral",
+} as const;
+
 const providerIcons = {
   apple: ApplePodcastsLogoIcon,
   spotify: SpotifyLogoIcon,
@@ -108,11 +121,17 @@ export function DistributionReadiness({
   action?: ReactNode;
 }) {
   const [open, setOpen] = useState(!report.ready);
-  useEffect(() => {
+  const [previousReady, setPreviousReady] = useState(report.ready);
+
+  if (previousReady !== report.ready) {
+    setPreviousReady(report.ready);
+
     if (!report.ready) setOpen(true);
-  }, [report.ready]);
+  }
+
   const passed = report.checks.filter((check) => check.passed).length;
   const Icon = report.ready ? CheckCircleIcon : WarningCircleIcon;
+
   return (
     <Collapsible.Root className="r2cast-readiness" open={open} onOpenChange={setOpen}>
       <Collapsible.Trigger className="r2cast-readiness-trigger" aria-label="Readiness checks">
@@ -197,9 +216,11 @@ export function DistributionDestination({
   const { id, name, record } = destination;
   const linkRef = useRef<HTMLInputElement>(null);
   const [linkError, setLinkError] = useState("");
+
   const save = () => {
     const address = linkRef.current?.value.trim();
     let valid = true;
+
     if (address) {
       try {
         const url = new URL(address);
@@ -208,6 +229,7 @@ export function DistributionDestination({
         valid = false;
       }
     }
+
     if (!valid || (!address && value.status === "listed")) {
       setLinkError(
         !address
@@ -215,63 +237,23 @@ export function DistributionDestination({
           : "Enter a full HTTPS listening link, or leave it empty.",
       );
       linkRef.current?.focus();
+
       return;
     }
+
     setLinkError("");
     onSave();
   };
+
   const Icon = providerIcons[id];
+
   const dirty =
     value.status !== record.status ||
     (value.listingUrl ?? "") !== record.listingUrl ||
     (value.notes ?? "") !== record.notes;
-  return (
-    <DisclosureRow
-      title={name}
-      leading={<Icon size={24} />}
-      open={open}
-      onOpenChange={onOpenChange}
-      summary={
-        <span className="r2cast-row-status">
-          <StatusBadge
-            status={statuses[record.status]}
-            tone={
-              record.status === "listed"
-                ? "success"
-                : record.status === "needs_attention"
-                  ? "warning"
-                  : "neutral"
-            }
-          />
-          {dirty && (
-            <Text variant="secondary" as="span">
-              Unsaved
-            </Text>
-          )}
-        </span>
-      }
-    >
-      {record.feedUrl && record.feedUrl !== feedUrl && (
-        <Banner
-          variant="alert"
-          role="alert"
-          description="Your feed changed. Update it on this platform."
-        />
-      )}
-      {record.lastError && <Banner variant="error" role="alert" description={record.lastError} />}
-      <ActionBar>
-        <ExternalLink url={destination.submitUrl} onOpen={onOpenLink} variant="secondary">
-          Open {name}
-        </ExternalLink>
-        <ExternalLink url={destination.helpUrl} onOpen={onOpenLink}>
-          Setup help
-        </ExternalLink>
-        {record.listingUrl && (
-          <ExternalLink url={record.listingUrl} onOpen={onOpenLink}>
-            View listing
-          </ExternalLink>
-        )}
-      </ActionBar>
+
+  function renderProgressForm() {
+    return (
       <div className="r2cast-progress-form">
         <div className="r2cast-fields">
           <label>
@@ -280,7 +262,10 @@ export function DistributionDestination({
               value={value.status}
               disabled={disabled || !canSave}
               onChange={(e) =>
-                onChange({ ...value, status: e.target.value as DistributionDraft["status"] })
+                onChange({
+                  ...value,
+                  status: Schema.decodeUnknownSync(DistributionInput.fields.status)(e.target.value),
+                })
               }
             >
               {Object.entries(statuses).map(([status, label]) => (
@@ -341,6 +326,48 @@ export function DistributionDestination({
         />
         {canSave && dirty && <Text variant="secondary">Reload discards your edits.</Text>}
       </div>
+    );
+  }
+
+  return (
+    <DisclosureRow
+      title={name}
+      leading={<Icon size={24} />}
+      open={open}
+      onOpenChange={onOpenChange}
+      summary={
+        <span className="r2cast-row-status">
+          <StatusBadge status={statuses[record.status]} tone={statusTones[record.status]} />
+          {dirty && (
+            <Text variant="secondary" as="span">
+              Unsaved
+            </Text>
+          )}
+        </span>
+      }
+    >
+      {record.feedUrl && record.feedUrl !== feedUrl && (
+        <Banner
+          variant="alert"
+          role="alert"
+          description="Your feed changed. Update it on this platform."
+        />
+      )}
+      {record.lastError && <Banner variant="error" role="alert" description={record.lastError} />}
+      <ActionBar>
+        <ExternalLink url={destination.submitUrl} onOpen={onOpenLink} variant="secondary">
+          Open {name}
+        </ExternalLink>
+        <ExternalLink url={destination.helpUrl} onOpen={onOpenLink}>
+          Setup help
+        </ExternalLink>
+        {record.listingUrl && (
+          <ExternalLink url={record.listingUrl} onOpen={onOpenLink}>
+            View listing
+          </ExternalLink>
+        )}
+      </ActionBar>
+      {renderProgressForm()}
     </DisclosureRow>
   );
 }

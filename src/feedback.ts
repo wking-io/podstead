@@ -12,15 +12,19 @@ import {
 import { registry } from "../packages/ui/src/registry";
 
 const day = 86400_000;
+
 export function feedbackPolicy(env: Env) {
   const mode =
     env.FEEDBACK_MODE === "review" || env.FEEDBACK_MODE === "automatic" ? env.FEEDBACK_MODE : "off";
+
   let repository: string | null = null;
+
   try {
     repository = Schema.decodeUnknownSync(GitHubRepository)(env.FEEDBACK_REPOSITORY);
   } catch {
     /* Never replace an unset destination with a guessed repository. */
   }
+
   return { mode, repository, configured: repository !== null, delivery: "host-github" } as const;
 }
 
@@ -28,6 +32,7 @@ export function feedbackPolicy(env: Env) {
 // obtain the user's sharing consent. This cannot identify every private value.
 export function validateFeedbackPrivacy(report: FeedbackPayload) {
   const content = `${report.details.summary}\n${report.details.change ?? ""}`;
+
   if (
     /(?:https?:\/\/|www\.|[\w.+-]+@[\w.-]+\.[a-z]{2,}|@[a-z\d][a-z\d-]*|\bBearer\s+|\b(?:gh[pousr]_|github_pat_|sk-|r2c_|r2f_)[\w.-]+|\beyJ[\w-]+\.[\w-]+\.|-----BEGIN|\b(?:password|api[_ -]?key|token|secret)\s*[:=]\s*\S+)/i.test(
       content,
@@ -40,6 +45,7 @@ export function validateFeedbackPrivacy(report: FeedbackPayload) {
 }
 
 type Context = { actor: string; slug: string; ui: FeedbackPayload["ui"] };
+
 type Row = {
   id: string;
   actor: string;
@@ -49,6 +55,7 @@ type Row = {
   repository: string | null;
   mode: string;
 };
+
 const prose = (value: string) =>
   value
     .replace(/\s+/g, " ")
@@ -56,17 +63,21 @@ const prose = (value: string) =>
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
-    .replace(/([\\`*_{}\[\]()#+.!|~-])/g, "\\$1");
+    .replace(/([\\`*_{}[\]()#+.!|~-])/g, "\\$1");
 
 function draft(row: Row, env: Env): FeedbackDraft {
   const report: FeedbackPayload = JSON.parse(row.document);
   const policy = feedbackPolicy(env);
+
   const submissionAllowed =
     policy.mode !== "off" && !!row.repository && row.repository === policy.repository;
+
   const approval =
     row.mode === "automatic" && policy.mode === "automatic" ? "host-user-opt-in" : "review";
+
   const title = `[UI] ${report.ui.view}: ${report.details.category}`;
   const marker = `r2cast-ui-feedback:${report.id}`;
+
   const body = [
     "### Problem",
     prose(report.details.summary),
@@ -85,9 +96,11 @@ function draft(row: Row, env: Env): FeedbackDraft {
     ].join("\n"),
     `<!-- ${marker} -->`,
   ].join("\n\n");
+
   let issueUrl: string | null = null;
   let duplicateSearchUrl: string | null = null;
   let prefilled = false;
+
   if (submissionAllowed) {
     const base = `https://github.com/${row.repository}`;
     const url = new URL(`${base}/issues/new`);
@@ -99,6 +112,7 @@ function draft(row: Row, env: Env): FeedbackDraft {
     issueUrl = prefilled ? url.href : `${base}/issues/new`;
     duplicateSearchUrl = `${base}/issues?${new URLSearchParams({ q: `is:issue in:body "${marker}"` })}`;
   }
+
   return {
     report,
     status: "prepared",
@@ -139,6 +153,7 @@ export class FeedbackStore {
   prune() {
     this.sql.exec("DELETE FROM feedback_contexts WHERE created < ?", Date.now() - 7 * day);
     this.sql.exec("DELETE FROM feedback_drafts WHERE created < ?", Date.now() - 30 * day);
+
     // Preserve expiry for retired pilot reports; never import or retry them.
     if (this.legacyReports)
       this.sql.exec("DELETE FROM ui_feedback WHERE created < ?", Date.now() - 30 * day);
@@ -148,6 +163,7 @@ export class FeedbackStore {
   }
   async alarm() {
     this.prune();
+
     if (
       this.sql.exec("SELECT id FROM feedback_drafts LIMIT 1").toArray().length ||
       this.sql.exec("SELECT id FROM feedback_contexts LIMIT 1").toArray().length ||
@@ -157,8 +173,10 @@ export class FeedbackStore {
   }
   context(input: Input<"open_view">, actor: Actor, env: Env) {
     const policy = feedbackPolicy(env);
+
     if (policy.mode === "off") return { ...policy, contextId: null };
     this.prune();
+
     const context: Context = {
       actor: actor.id,
       slug: input.slug,
@@ -176,6 +194,7 @@ export class FeedbackStore {
         designVersion: registry.design.version,
       },
     };
+
     const contextId = crypto.randomUUID();
     this.sql.exec(
       "INSERT INTO feedback_contexts VALUES (?, ?, ?)",
@@ -186,42 +205,53 @@ export class FeedbackStore {
     this.sql.exec(
       "DELETE FROM feedback_contexts WHERE id IN (SELECT id FROM feedback_contexts ORDER BY created DESC, id DESC LIMIT -1 OFFSET 2000)",
     );
+
     return { ...policy, contextId };
   }
   prepare(input: Input<"prepare_ui_feedback">, actor: Actor, env: Env): FeedbackDraft {
     const policy = feedbackPolicy(env);
+
     if (policy.mode === "off")
       throw fail("Precondition", "UI feedback is off. Nothing was collected.");
+
     if (policy.mode === "automatic" && !policy.configured)
       throw fail("Precondition", "The owner must configure a GitHub feedback repository first.");
     this.prune();
     const receipt = fingerprint([actor.id, input.idempotencyKey]);
+
     const prior = this.sql
       .exec<Row>("SELECT * FROM feedback_drafts WHERE receipt=?", receipt)
       .toArray()[0];
+
     if (prior) {
       if (prior.inputFingerprint !== fingerprint(input))
         throw fail("Conflict", "Idempotency key reused with different feedback.");
       authorize(actor, "podcasts:read", prior.slug, Date.now());
+
       if (prior.repository !== policy.repository)
         throw fail("Conflict", "The feedback repository changed. Prepare a new draft for review.");
+
       return draft(prior, env);
     }
+
     const saved = this.sql
       .exec<{ document: string }>(
         "SELECT document FROM feedback_contexts WHERE id=?",
         input.contextId,
       )
       .toArray()[0];
+
     if (!saved)
       throw fail(
         "NotFound",
         "Feedback context expired. Use a context from a recently opened view.",
       );
     const context: Context = JSON.parse(saved.document);
+
     if (context.actor !== actor.id)
       throw fail("Forbidden", "Feedback context belongs to another agent.");
     authorize(actor, "podcasts:read", context.slug, Date.now());
+
     const report: FeedbackPayload = {
       version: 1,
       id: crypto.randomUUID(),
@@ -229,14 +259,17 @@ export class FeedbackStore {
       ui: context.ui,
       details: input.details,
     };
+
     validateFeedbackPrivacy(report);
     const n = this.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM feedback_drafts").one().n;
+
     const recent = this.sql
       .exec<{ n: number }>(
         "SELECT COUNT(*) AS n FROM feedback_drafts WHERE created >= ?",
         Date.now() - day,
       )
       .one().n;
+
     const personal = this.sql
       .exec<{ n: number }>(
         "SELECT COUNT(*) AS n FROM feedback_drafts WHERE actor=? AND created >= ?",
@@ -244,11 +277,13 @@ export class FeedbackStore {
         Date.now() - day,
       )
       .one().n;
+
     if (n >= 1000 || recent >= 100 || personal >= 20)
       throw fail(
         "Precondition",
         "Feedback limit reached. Continue the user's task without preparing more reports.",
       );
+
     const row: Row = {
       id: report.id,
       actor: actor.id,
@@ -258,6 +293,7 @@ export class FeedbackStore {
       repository: policy.repository,
       mode: policy.mode,
     };
+
     this.sql.exec(
       "INSERT INTO feedback_drafts VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
       row.id,
@@ -270,16 +306,19 @@ export class FeedbackStore {
       row.mode,
       Date.now(),
     );
+
     return draft(row, env);
   }
   list(after: string, env: Env) {
     this.prune();
+
     const rows = this.sql
       .exec<Row>(
         "SELECT * FROM feedback_drafts WHERE id>? ORDER BY id LIMIT 51",
         after === "start" ? "" : after,
       )
       .toArray();
+
     return {
       items: rows.slice(0, 50).map((row) => draft(row, env)),
       next: rows.length > 50 ? rows[49]!.id : null,

@@ -4,20 +4,22 @@ import {
   Episode as EpisodeSchema,
   Show as ShowSchema,
   fail,
-  type Episode,
-  type Manifest,
-  type Release,
+  ManifestSchema,
+  ReleaseSchema,
   type Show,
+  type Episode,
 } from "@r2cast/contracts";
 import { Repository, type Transaction } from "@r2cast/core";
 import { Schema } from "effect";
 import { recordRevision } from "./revisions";
 
 type Row = { document: string };
-export const storageError = (error: unknown) =>
-  error instanceof DomainError
-    ? error
+
+export const storageError = (cause: unknown) =>
+  cause instanceof DomainError
+    ? cause
     : fail("Storage", "Storage operation failed. Retry with the same idempotency key.");
+
 export function releaseStore(storage: DurableObjectStorage) {
   const sql = storage.sql;
   storage.transactionSync(() => {
@@ -28,15 +30,18 @@ export function releaseStore(storage: DurableObjectStorage) {
       CREATE TABLE IF NOT EXISTS upload_sessions (key TEXT PRIMARY KEY, document TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS preview_tokens (hash TEXT PRIMARY KEY, key TEXT NOT NULL, principal TEXT NOT NULL, expires_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS migration_notes (id INTEGER PRIMARY KEY, document TEXT NOT NULL);`);
+
     const migrated = sql
       .exec("SELECT version FROM podcast_schema_migrations WHERE version=2")
       .toArray().length;
+
     if (!migrated) {
       const legacy = sql.exec("SELECT id FROM episodes WHERE status != 'draft'").toArray();
       sql.exec(
         "INSERT OR IGNORE INTO released_manifest VALUES (1, ?)",
         JSON.stringify({ generation: 0, show: null, episodes: {} }),
       );
+
       if (
         legacy.length ||
         sql.exec("SELECT id FROM publication WHERE publishedRevision >= 0").toArray().length
@@ -53,12 +58,29 @@ export function releaseStore(storage: DurableObjectStorage) {
       sql.exec("INSERT INTO podcast_schema_migrations VALUES (2)");
     }
   });
-  const read = <T>(query: string, ...params: SqlStorageValue[]): T | null => {
+
+  const read = (query: string, ...params: SqlStorageValue[]): Schema.Json => {
     const row = sql.exec<Row>(query, ...params).toArray()[0];
-    return row ? (JSON.parse(row.document) as T) : null;
+
+    return row ? Schema.decodeUnknownSync(Schema.Json)(JSON.parse(row.document)) : null;
   };
-  const show = (data: unknown) => Schema.decodeUnknownSync(ShowSchema)(data);
-  const episode = (data: unknown) => Schema.decodeUnknownSync(EpisodeSchema)(data);
+
+  const show = Schema.decodeUnknownSync(ShowSchema);
+  const episode = Schema.decodeUnknownSync(EpisodeSchema);
+
+  function revision(kind: "show", id: string, revision: number): Show | null;
+  function revision(kind: "episode", id: string, revision: number): Episode | null;
+  function revision(kind: "show" | "episode", id: string, revision: number) {
+    const value = read(
+      "SELECT document FROM podcast_revisions WHERE kind=? AND resource_id=? AND revision=?",
+      kind,
+      id,
+      revision,
+    );
+
+    return value ? (kind === "show" ? show(value) : episode(value)) : null;
+  }
+
   const tx: Transaction = {
     nextRevision: (kind, id) =>
       sql
@@ -75,6 +97,7 @@ export function releaseStore(storage: DurableObjectStorage) {
     },
     episode: (id) => {
       const value = read("SELECT document FROM episodes WHERE id=?", id);
+
       return value ? episode(value) : null;
     },
     saveEpisode(value) {
@@ -93,16 +116,11 @@ export function releaseStore(storage: DurableObjectStorage) {
         value.audio?.key ?? null,
       );
     },
-    revision: ((kind: "show" | "episode", id: string, revision: number) => {
-      const value = read(
-        "SELECT document FROM podcast_revisions WHERE kind=? AND resource_id=? AND revision=?",
-        kind,
-        id,
-        revision,
-      );
-      return value ? (kind === "show" ? show(value) : episode(value)) : null;
-    }) as Transaction["revision"],
-    manifest: () => read<Manifest>("SELECT document FROM released_manifest WHERE id=1")!,
+    revision,
+    manifest: () =>
+      Schema.decodeUnknownSync(ManifestSchema)(
+        read("SELECT document FROM released_manifest WHERE id=1"),
+      ),
     saveManifest(value) {
       sql.exec("UPDATE released_manifest SET document=? WHERE id=1", JSON.stringify(value));
       sql.exec(
@@ -112,12 +130,15 @@ export function releaseStore(storage: DurableObjectStorage) {
         new Date().toISOString(),
       );
     },
-    release: (id) => read<Release>("SELECT document FROM releases WHERE id=?", id),
+    release: (id) =>
+      Schema.decodeUnknownSync(Schema.NullOr(ReleaseSchema))(
+        read("SELECT document FROM releases WHERE id=?", id),
+      ),
     releases: () =>
       sql
         .exec<Row>("SELECT document FROM releases ORDER BY id")
         .toArray()
-        .map((r) => JSON.parse(r.document) as Release),
+        .map((r) => Schema.decodeUnknownSync(ReleaseSchema)(JSON.parse(r.document))),
     saveRelease(value) {
       sql.exec(
         "INSERT INTO releases VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET document=excluded.document",
@@ -132,7 +153,13 @@ export function releaseStore(storage: DurableObjectStorage) {
           key,
         )
         .toArray()[0];
-      return row ? { fingerprint: row.fingerprint, result: JSON.parse(row.document) } : null;
+
+      return row
+        ? {
+            fingerprint: row.fingerprint,
+            result: Schema.decodeUnknownSync(Schema.Json)(JSON.parse(row.document)),
+          }
+        : null;
     },
     saveReceipt(key, fingerprint, result) {
       sql.exec(
@@ -146,6 +173,7 @@ export function releaseStore(storage: DurableObjectStorage) {
       sql.exec("INSERT INTO audit_records (document) VALUES (?)", JSON.stringify(value));
     },
   };
+
   return {
     tx,
     service: Repository.of({

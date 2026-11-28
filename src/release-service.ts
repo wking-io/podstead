@@ -11,17 +11,8 @@ import {
   publishDue,
   saveEpisode,
   saveShow,
-  validate,
 } from "@r2cast/core";
-import {
-  decode,
-  fail,
-  type Actor,
-  type DomainError,
-  type Episode,
-  type Input,
-  type Operation,
-} from "@r2cast/contracts";
+import { fail, type Actor, type DomainError, type Input } from "@r2cast/contracts";
 import { releaseStore, storageError } from "@r2cast/worker/storage/release-store";
 import { publicKey } from "./model";
 import { renderFeed, renderPage } from "./render";
@@ -64,20 +55,24 @@ export class ReleaseService {
                 !asset.type.startsWith(`${kind}/`)
               )
                 throw fail("Validation", "Invalid media for this podcast.");
+
               const transfer = this.storage.sql
                 .exec<{ state: string }>(
                   "SELECT json_extract(document,'$.state') AS state FROM upload_sessions WHERE key=?",
                   asset.key,
                 )
                 .toArray()[0];
+
               if (transfer && transfer.state !== "completed")
                 throw fail(
                   "Precondition",
                   "Finish upload validation before attaching or releasing this asset.",
                 );
+
               const object =
                 (await this.env.PRIVATE.head(asset.key)) ??
                 (await this.env.PUBLIC.head(publicKey(asset.key)));
+
               if (
                 !object ||
                 object.size !== asset.bytes ||
@@ -95,6 +90,7 @@ export class ReleaseService {
             try: async () => {
               const key = publicKey(asset.key);
               const existing = await this.env.PUBLIC.head(key);
+
               if (
                 existing &&
                 (existing.size !== asset.bytes || existing.httpMetadata?.contentType !== asset.type)
@@ -103,9 +99,12 @@ export class ReleaseService {
                   "Storage",
                   "Public media metadata does not match the release. Restore the correct immutable object.",
                 );
+
               if (!existing) {
                 const source = await this.env.PRIVATE.get(asset.key);
+
                 if (!source) throw fail("Storage", "Source media is missing.");
+
                 if (source.size !== asset.bytes || source.httpMetadata?.contentType !== asset.type)
                   throw fail("Storage", "Source media changed after release authorization.");
                 await this.env.PUBLIC.put(key, source.body, {
@@ -115,6 +114,7 @@ export class ReleaseService {
                   },
                 });
               }
+
               this.storage.sql.exec("INSERT OR IGNORE INTO public_assets VALUES (?)", key);
               // Keep originals. Deleting them before promotion is durably recorded
               // made old crash/retry paths fragile; retention is now explicit.
@@ -126,6 +126,7 @@ export class ReleaseService {
             try: async () => {
               const prefix = `shows/${show.slug}`;
               const metadata = { cacheControl: "public, max-age=60, must-revalidate" };
+
               for (const episode of episodes)
                 if (episode.markers.length)
                   await this.env.PUBLIC.put(
@@ -135,7 +136,7 @@ export class ReleaseService {
                       chapters: episode.markers.map((m) => ({
                         startTime: m.offset,
                         title: m.title,
-                        ...(m.url ? { url: m.url } : {}),
+                        url: m.url || undefined,
                       })),
                     }),
                     {
@@ -145,6 +146,7 @@ export class ReleaseService {
                       },
                     },
                   );
+
               if (show.publicPages)
                 await this.env.PUBLIC.put(
                   `${prefix}/index.html`,
@@ -163,12 +165,14 @@ export class ReleaseService {
                   },
                 },
               );
+
               if (!show.publicPages) await this.env.PUBLIC.delete(`${prefix}/index.html`);
             },
             catch: storageError,
           }),
       }),
     );
+
     return Effect.runPromise(task);
   }
   saveShow(input: Input<"save_podcast">, actor: Actor) {
@@ -188,6 +192,7 @@ export class ReleaseService {
     // An idle publisher must not delete the wakeup between acceptance's durable
     // alarm write and its transaction. Both requests share this DO instance.
     this.accepting++;
+
     try {
       return await this.run(acceptRelease(input, scheduled), actor);
     } finally {
@@ -202,14 +207,17 @@ export class ReleaseService {
   }
   async alarm() {
     await this.migrate();
+
     if (
       this.storage.sql
         .exec("SELECT id FROM migration_notes WHERE id=1 AND json_extract(document, '$.blocked')=1")
         .toArray().length
     ) {
       await this.storage.deleteAlarm();
+
       return;
     }
+
     return this.run(publishDue, { id: "publisher", kind: "owner", source: "alarm", grants: [] });
   }
 }

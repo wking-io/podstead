@@ -4,17 +4,24 @@ import { join, resolve } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { build } from "esbuild";
+
 const exec = promisify(execFile);
+
 const root = process.cwd();
+
 const directory = await mkdtemp(join(tmpdir(), "r2cast consumer-"));
+
 try {
   const tarballs = [];
+
   for (const name of ["sdk", "ui", "cli"]) {
     const { stdout } = await exec("npm", ["pack", "--json", "--pack-destination", directory], {
       cwd: resolve("packages", name),
     });
+
     tarballs.push(join(directory, JSON.parse(stdout)[0].filename));
   }
+
   await writeFile(
     join(directory, "package.json"),
     JSON.stringify({ type: "module", private: true }),
@@ -55,6 +62,7 @@ try {
     ],
     { cwd: directory, maxBuffer: 1024 * 1024 },
   );
+
   const bundle = await build({
     absWorkingDir: directory,
     entryPoints: ["app.tsx"],
@@ -65,6 +73,7 @@ try {
     metafile: true,
     logLevel: "silent",
   });
+
   if (Object.keys(bundle.metafile.inputs).some((path) => path.includes(root)))
     throw new Error("Consumer resolved monorepo source.");
   await exec(
@@ -94,12 +103,15 @@ try {
       env: { ...process.env, R2CAST_INSTALLATION: join(directory, "installation.json") },
     },
   );
+
   const assets = await readFile(
     join(directory, "node_modules/r2cast-cli/dist/deployment/public/task/inline.html"),
     "utf8",
   );
+
   if (!assets.includes('<script type="module">')) throw new Error("Missing inline task artifact");
   const shipped = await readdir(join(directory, "node_modules/r2cast-cli/dist/deployment/public"));
+
   if (["index.html", "app.js", "style.css"].some((file) => shipped.includes(file)))
     throw new Error("Deployment must not include the permanent compatibility studio.");
   console.log(

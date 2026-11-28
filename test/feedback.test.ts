@@ -1,6 +1,7 @@
 import { env, exports } from "cloudflare:workers";
 import {
   reset,
+  createExecutionContext,
   runInDurableObject,
   runDurableObjectAlarm,
   evictDurableObject,
@@ -20,8 +21,11 @@ import { Schema } from "effect";
 import worker from "../src/index";
 
 const origin = "http://localhost:8787";
+
 const repository = "example/ui-feedback";
+
 const owner: Actor = { id: "owner@example.com", kind: "owner", source: "api", grants: [] };
+
 const agent: Actor = {
   id: "test-agent",
   kind: "agent",
@@ -37,6 +41,7 @@ const agent: Actor = {
     },
   ],
 };
+
 const details: Input<"prepare_ui_feedback">["details"] = {
   category: "copy",
   evidence: "explicit",
@@ -46,31 +51,39 @@ const details: Input<"prepare_ui_feedback">["details"] = {
   viewport: "phone",
   host: "inline",
 };
+
 const stub = () => env.DIRECTORY.getByName("directory");
+
 async function setup(mode = "review", repo = repository) {
   const cfg = { ...env, FEEDBACK_MODE: mode, FEEDBACK_REPOSITORY: repo };
   await runInDurableObject(stub(), (instance) => {
     Object.defineProperty(instance, "env", { value: cfg, configurable: true });
   });
+
   return cfg;
 }
+
 async function context(actor = agent) {
   return (await stub().feedbackContext({ slug: "test-show", view: "distribution" }, actor))
     .contextId!;
 }
+
 const input = (contextId: string, key = "report-1") => ({
   contextId,
   idempotencyKey: key,
   details,
 });
+
 const prepare = async (data: Input<"prepare_ui_feedback">, cfg: Env, actor = agent) =>
   Schema.decodeUnknownSync(outputs.prepare_ui_feedback)(
     await execute("prepare_ui_feedback", data, actor, cfg, origin),
   );
+
 const list = async (cfg: Env) =>
   Schema.decodeUnknownSync(outputs.list_ui_feedback)(
     await execute("list_ui_feedback", {}, owner, cfg, origin),
   );
+
 afterEach(async () => {
   vi.restoreAllMocks();
   await reset();
@@ -78,6 +91,7 @@ afterEach(async () => {
 
 it("advertises preparation through real MCP, with collection off and no receiver tools", async () => {
   const client = new Client({ name: "feedback-test", version: "1" });
+
   try {
     await client.connect(
       new StreamableHTTPClientTransport(new URL(`${origin}/mcp`), {
@@ -95,6 +109,7 @@ it("advertises preparation through real MCP, with collection off and no receiver
       readOnlyHint: false,
       openWorldHint: false,
     });
+
     for (const name of [
       "report_ui_feedback",
       "send_ui_feedback",
@@ -143,6 +158,7 @@ it("prepares a minimized, reviewable GitHub issue without network calls or share
   expect(result.github.body).toContain(`<!-- ${result.github.marker} -->`);
   expect(result.github.body).toContain("- Viewport: phone");
   expect(result.github.body).toContain("- Design: 3");
+
   for (const excluded of [
     "test-show",
     agent.id,
@@ -184,6 +200,7 @@ it("retains one draft on retries, isolates callers and rechecks show access", as
 it("rejects private data, mentions and extra fields before storing any draft", async () => {
   const cfg = await setup();
   const request = input(await context());
+
   for (const extra of [
     { transcript: "private" },
     { githubToken: "private" },
@@ -192,6 +209,7 @@ it("rejects private data, mentions and extra fields before storing any draft", a
     await expect(
       execute("prepare_ui_feedback", { ...request, ...extra }, agent, cfg, origin),
     ).rejects.toThrow();
+
   for (const summary of [
     "Contact person@example.com",
     "See https://private.example.com",
@@ -204,6 +222,7 @@ it("rejects private data, mentions and extra fields before storing any draft", a
       "Remove links",
     );
   }
+
   expect((await list(cfg)).items).toEqual([]);
 });
 
@@ -223,6 +242,7 @@ it("keeps review consent on old drafts and makes automatic delivery a host opt-i
   expect(fetch).not.toHaveBeenCalled();
   const off = await setup("off");
   await expect(prepare(request, off)).rejects.toThrow("off");
+
   for (const item of (await list(off)).items) {
     expect(item.submissionAllowed).toBe(false);
     expect(item.github.issueUrl).toBeNull();
@@ -248,6 +268,7 @@ it("never invents or silently changes the GitHub destination", async () => {
   const old = (await list(changed)).items.find((item) => item.report.id === result.report.id)!;
   expect(old.submissionAllowed).toBe(false);
   expect(old.github.issueUrl).toBeNull();
+
   for (const invalid of [
     "https://github.com/owner/repo",
     "owner/../repo",
@@ -265,6 +286,7 @@ it("never invents or silently changes the GitHub destination", async () => {
 it("escapes GitHub markdown and falls back to pasteable content for oversized URLs", async () => {
   const cfg = await setup();
   const contextId = await context();
+
   const escaped = await prepare(
     {
       ...input(contextId),
@@ -272,9 +294,11 @@ it("escapes GitHub markdown and falls back to pasteable content for oversized UR
     },
     cfg,
   );
+
   expect(escaped.github.body).not.toContain("<details>");
   expect(escaped.github.body).toContain("&lt;details&gt;");
   expect(escaped.github.body).toContain("\\*\\*important\\*\\*");
+
   const long = await prepare(
     {
       ...input(contextId, "long"),
@@ -282,12 +306,15 @@ it("escapes GitHub markdown and falls back to pasteable content for oversized UR
     },
     cfg,
   );
+
   expect(long.github.prefilled).toBe(false);
   expect(long.github.issueUrl).toBe(`https://github.com/${repository}/issues/new`);
   expect(long.github.body).toContain("界".repeat(400));
 });
 
 it("keeps retired intake unavailable even with legacy flags and credentials present", async () => {
+  const legacyEnv = { ...env, FEEDBACK_RECEIVER: "true", FEEDBACK_TOKEN: "legacy" };
+
   const response = await worker.fetch(
     new Request(`${origin}/api/feedback/v1/reports`, {
       method: "POST",
@@ -297,9 +324,10 @@ it("keeps retired intake unavailable even with legacy flags and credentials pres
       },
       body: "x".repeat(9000),
     }),
-    { ...env, FEEDBACK_RECEIVER: "true", FEEDBACK_TOKEN: "legacy" } as Env,
-    {} as ExecutionContext,
+    legacyEnv,
+    createExecutionContext(),
   );
+
   expect(response.status).toBe(404);
   await runInDurableObject(stub(), (instance) => {
     for (const name of [
@@ -316,6 +344,7 @@ it("bounds local drafts, supports deletion and expires new and retired reports",
   const cfg = await setup();
   const contextId = await context();
   const first = await prepare(input(contextId, "0"), cfg);
+
   for (let i = 1; i < 20; i++) await prepare(input(contextId, String(i)), cfg);
   await expect(prepare(input(contextId, "limit"), cfg)).rejects.toThrow("limit reached");
   expect(await execute("delete_ui_feedback", { id: first.report.id }, owner, cfg, origin)).toEqual({
