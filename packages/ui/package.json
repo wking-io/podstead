@@ -1,0 +1,31 @@
+{
+  "name": "@r2cast/ui",
+  "version": "0.2.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./style.css": {
+      "types": "./dist/style.d.ts",
+      "default": "./dist/style.css"
+    },
+    "./registry": {
+      "types": "./dist/registry.d.ts",
+      "import": "./dist/registry.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "effect": "4.1.6"
+  },
+  "dependencies": {
+    "@cloudflare/kumo": "2.19.1",
+    "@phosphor-icons/react": "2.1.10"
+  }
+}

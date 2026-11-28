@@ -1,0 +1,51 @@
+name: Check
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run setup -- --local
+      - run: npm run types
+      - run: npm run build
+      - run: npm run check
+      - run: npm run check:ui
+      - run: npm run test:storage
+      - run: npm test
+      - run: npm run test:installer
+      - run: npm run test:packages
+      - run: node scripts/smoke-packages.mjs
+      - run: npm run dry-run
+      - run: npx playwright install --with-deps chromium webkit
+      - run: npm run test:browser
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: browser-failures
+          path: test-results/
+  visual:
+    # Screenshot references are reviewed on macOS; Linux runs behavior and axe checks.
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run setup -- --local
+      - run: npm run build
+      - run: npx playwright install chromium
+      - run: npm run test:visual
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: visual-diffs
+          path: test-results/

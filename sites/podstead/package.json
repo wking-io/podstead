@@ -1,0 +1,27 @@
+{
+  "name": "podstead-elastic-type",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5177",
+    "build": "tsc --noEmit && vite build",
+    "test": "playwright test",
+    "sync:ui": "node scripts/sync-ui.mjs"
+  },
+  "dependencies": {
+    "@cloudflare/kumo": "2.19.1",
+    "@phosphor-icons/react": "2.1.10",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@fontsource/inter": "5.3.0",
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.65.1",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "typescript": "6.0.3",
+    "vite": "8.4.0"
+  }
+}

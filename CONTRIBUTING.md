@@ -1,0 +1,33 @@
+# Contributing
+
+Use Node.js 24 LTS. Run `npm ci` and `npm run setup -- --local`, then `npm run build` and `npm run dev`. All local state is in `.wrangler/`; no Cloudflare account is needed.
+
+Before submitting changes:
+
+```sh
+npm run format
+npm run types
+npm run build
+npm run check
+npm run test:storage
+npm test
+npm run test:installer
+npm run test:packages
+npm run test:consumer
+npm run dry-run
+```
+
+For UI or upload changes, also install Chromium with `npx playwright install chromium` and run `npm run test:browser`. The browser suite starts an isolated local server on port 8788 and persists its state under `.wrangler/browser-tests/`.
+
+Keep public listening requests independent of the studio Worker. Add a regression test when changing publication order, scheduling, authentication, upload completion, or episode identity. Preserve GUIDs and immutable enclosure URLs. Do not add a paid service or an always-running job without explaining the cost and failure behavior.
+
+The project uses MIT licensing. Never include account credentials, development keys, production configuration, or real podcast media in a contribution.
+
+The repository uses npm workspaces with one root lockfile. The Worker entry remains in
+`src/` during migration. Its SQLite revision-history adapter lives in `apps/worker/storage/`.
+Run `npm run test:storage` for the socket-free SQLite migration tests.
+
+On first access, versioned migrations preserve working history and reconcile released
+metadata against the existing public feed. Publication reads only immutable references
+from a frozen release generation. See `docs/operations.md` for rollback boundaries;
+deploying the old mutable publisher over new data is not a safe rollback.

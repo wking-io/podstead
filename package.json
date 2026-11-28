@@ -1,0 +1,89 @@
+{
+  "name": "r2cast",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Open-source podcast hosting on your Cloudflare account.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24.11.1"
+  },
+  "scripts": {
+    "dev": "wrangler dev",
+    "setup": "node scripts/setup.mjs",
+    "types": "wrangler types --strict-vars false",
+    "check": "tsc --noEmit && tsc --noEmit -p apps/task-ui/tsconfig.json && tsc --noEmit -p infra/tsconfig.json",
+    "test": "vitest run",
+    "deploy": "node scripts/deploy.mjs",
+    "dry-run": "wrangler deploy --dry-run",
+    "backup": "node scripts/backup.mjs",
+    "test:browser": "playwright test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test:installer": "node --test test/*.test.mjs",
+    "mcp": "node packages/cli/dist/main.js mcp --stdio",
+    "test:storage": "node --experimental-sqlite --experimental-strip-types --test test/storage/*.test.mjs",
+    "build": "node scripts/build.mjs",
+    "cli": "node packages/cli/dist/main.js",
+    "infra:plan": "node scripts/install-alchemy.mjs --plan",
+    "infra:deploy": "node scripts/install-alchemy.mjs",
+    "test:packages": "node --import tsx --test test/consumer.node.mjs",
+    "infra:validate": "node scripts/install-alchemy.mjs --validate",
+    "test:consumer": "node scripts/smoke-packages.mjs",
+    "check:ui": "node scripts/check-ui.mjs",
+    "test:ui-rules": "node --test test/ui-rules.test.mjs",
+    "test:visual": "playwright test --config playwright.visual.config.ts",
+    "test:visual:update": "playwright test --config playwright.visual.config.ts --update-snapshots"
+  },
+  "dependencies": {
+    "@alchemy.run/cloudflare": "2.0.0-beta.87",
+    "@cloudflare/kumo": "2.19.1",
+    "@cloudflare/workers-oauth-provider": "1.4.0",
+    "@effect/platform-node": "4.1.6",
+    "@modelcontextprotocol/client": "^2.4.0",
+    "@modelcontextprotocol/ext-apps": "2.0.4",
+    "@modelcontextprotocol/server": "^2.4.0",
+    "@phosphor-icons/react": "2.1.10",
+    "@r2cast/worker": "0.1.0",
+    "agents": "^0.33.0",
+    "alchemy": "2.0.0-beta.87",
+    "effect": "4.1.6",
+    "fast-xml-parser": "5.12.1",
+    "jose": "^6.2.17",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@cloudflare/vitest-plugin": "^1.8.3",
+    "@cloudflare/workers-types": "^5.20261116.1",
+    "@fontsource/inter": "5.3.0",
+    "@playwright/test": "1.65.1",
+    "@tailwindcss/vite": "4.3.5",
+    "@types/node": "^26.6.6",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "jsonc-parser": "^3.3.1",
+    "postcss": "8.5.33",
+    "prettier": "^3.10.1",
+    "tailwindcss": "4.3.5",
+    "tsup": "8.5.1",
+    "tsx": "4.23.15",
+    "typescript": "6.0.3",
+    "vite": "8.4.0",
+    "vitest": "^4.1.12",
+    "wrangler": "^4.163.0"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/wking-io/podstead.git"
+  },
+  "bugs": {
+    "url": "https://github.com/wking-io/podstead/issues"
+  }
+}

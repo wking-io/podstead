@@ -1,0 +1,24 @@
+{
+  "name": "r2cast-cli",
+  "version": "0.2.0",
+  "type": "module",
+  "bin": {
+    "r2cast": "dist/main.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=24.11.1"
+  },
+  "dependencies": {
+    "effect": "4.1.6",
+    "@modelcontextprotocol/server": "2.4.0",
+    "zod": "4.6.7",
+    "alchemy": "2.0.0-beta.87",
+    "@alchemy.run/cloudflare": "2.0.0-beta.87",
+    "@effect/platform-node": "4.1.6",
+    "jsonc-parser": "3.3.1",
+    "@modelcontextprotocol/ext-apps": "2.0.4"
+  }
+}

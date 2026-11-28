@@ -1,0 +1,482 @@
+@import "@cloudflare/kumo/styles/standalone";
+
+/* Project layout tokens. Colors and typography come from Kumo 2.19.1. */
+.r2cast-task {
+  --r2cast-gap-text: 4px;
+  --r2cast-gap-control: 8px;
+  --r2cast-gap-field: 16px;
+  --r2cast-gap-section: 24px;
+  font-family: var(--font-sans, system-ui, sans-serif);
+  font-size: var(--text-base);
+  line-height: 1.5;
+  color: var(--text-color-kumo-default);
+  background: var(--color-kumo-canvas);
+  min-height: 100vh;
+  padding: 40px 24px;
+  overflow-wrap: anywhere;
+}
+.r2cast-task * {
+  box-sizing: border-box;
+}
+.r2cast-content {
+  max-width: 760px;
+  margin-inline: auto;
+  display: grid;
+  gap: var(--r2cast-gap-section);
+  min-width: 0;
+}
+.r2cast-task :is(h1, h2, h3, h4, p, ol, ul, dl, dd) {
+  margin: 0;
+}
+.r2cast-task h1 {
+  line-height: 1.4;
+}
+.r2cast-task strong {
+  font-weight: 500;
+}
+.r2cast-header {
+  display: grid;
+  gap: 16px;
+}
+.r2cast-context {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+  color: var(--text-color-kumo-subtle);
+}
+.r2cast-text-group {
+  display: grid;
+  gap: var(--r2cast-gap-text);
+  min-width: 0;
+}
+.r2cast-section {
+  display: grid;
+  gap: var(--r2cast-gap-field);
+  min-width: 0;
+}
+.r2cast-section-heading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  justify-content: space-between;
+}
+.r2cast-fields {
+  display: grid;
+  gap: var(--r2cast-gap-field);
+  min-width: 0;
+}
+.r2cast-task label {
+  display: grid;
+  gap: 8px;
+  font-size: var(--text-base);
+  font-weight: 500;
+  min-width: 0;
+}
+.r2cast-task :is(input, textarea, select) {
+  min-width: 0;
+  max-width: 100%;
+}
+.r2cast-task select {
+  width: 100%;
+  background: var(--color-kumo-control);
+  border: 1px solid var(--color-kumo-line);
+  border-radius: 8px;
+  padding: 8px 12px;
+  color: var(--text-color-kumo-default);
+  font: inherit;
+  font-weight: 400;
+}
+.r2cast-task select:focus-visible {
+  outline: 2px solid var(--color-kumo-brand);
+  outline-offset: 2px;
+}
+.r2cast-task textarea {
+  min-height: 96px;
+  resize: vertical;
+}
+.r2cast-task audio {
+  width: 100%;
+  margin-block: 16px;
+}
+.r2cast-art {
+  width: 150px;
+  height: 150px;
+  object-fit: cover;
+  border-radius: 8px;
+}
+.r2cast-actions {
+  display: flex;
+  gap: var(--r2cast-gap-control);
+  flex-wrap: wrap;
+  align-items: center;
+}
+.r2cast-task a:not([data-kumo-component]) {
+  color: var(--text-color-kumo-link);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.r2cast-marker {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: end;
+  margin-bottom: 16px;
+}
+.r2cast-notes {
+  white-space: pre-wrap;
+}
+.r2cast-muted {
+  font-size: var(--text-base);
+  color: var(--text-color-kumo-subtle);
+}
+.r2cast-error {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.r2cast-feedback {
+  display: flex;
+  gap: 8px;
+  align-items: start;
+  font-size: var(--text-base);
+}
+.r2cast-feedback:empty {
+  display: none;
+}
+.r2cast-feedback > svg {
+  flex: none;
+  margin-top: 3px;
+}
+.r2cast-task table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-base);
+  table-layout: fixed;
+}
+.r2cast-task :is(td, th) {
+  text-align: left;
+  padding: 12px 8px;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--color-kumo-hairline);
+}
+.r2cast-task th {
+  font-weight: 500;
+}
+.r2cast-task dd {
+  margin-bottom: 12px;
+}
+.r2cast-task dt {
+  color: var(--text-color-kumo-subtle);
+}
+.r2cast-task label:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+.r2cast-task input[type="checkbox"] {
+  width: auto;
+  margin: 0;
+}
+
+/* Distribution recipe: a feed surface, a compact check summary, one editable row. */
+.r2cast-feed-card {
+  padding: 24px;
+  display: grid;
+  gap: 20px;
+}
+.r2cast-feed-address {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+.r2cast-feed-address input {
+  font-family: var(--font-mono, monospace);
+  font-size: 13px;
+}
+.r2cast-feed-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: space-between;
+}
+.r2cast-readiness {
+  border-top: 1px solid var(--color-kumo-hairline);
+  padding-top: 16px;
+}
+.r2cast-readiness-trigger {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) 16px;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  padding: 4px 0;
+  cursor: pointer;
+  border-radius: 4px;
+}
+.r2cast-readiness-panel > div {
+  padding-top: 20px;
+}
+.r2cast-checks {
+  display: grid;
+  list-style: none;
+  padding: 0;
+  gap: 16px;
+}
+.r2cast-checks li {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+}
+.r2cast-checks li > svg {
+  margin-top: 3px;
+}
+.r2cast-success {
+  color: var(--text-color-kumo-success);
+}
+.r2cast-warning {
+  color: var(--text-color-kumo-warning);
+}
+.r2cast-disclosure + .r2cast-disclosure {
+  border-top: 1px solid var(--color-kumo-hairline);
+}
+.r2cast-disclosure-trigger {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 16px;
+  align-items: center;
+  gap: 16px;
+  padding: 20px 24px;
+  text-align: left;
+  cursor: pointer;
+}
+.r2cast-disclosure-trigger:hover {
+  background: var(--color-kumo-tint);
+}
+.r2cast-row-icon {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  background: var(--color-kumo-elevated);
+  border-radius: 8px;
+  color: var(--text-color-kumo-strong);
+}
+.r2cast-row-copy {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.r2cast-row-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.r2cast-chevron {
+  color: var(--text-color-kumo-subtle);
+  flex: none;
+}
+[aria-expanded="true"] > .r2cast-chevron {
+  transform: rotate(180deg);
+}
+.r2cast-panel-content {
+  padding: 4px 24px 24px;
+  display: grid;
+  gap: 24px;
+}
+.r2cast-steps {
+  display: grid;
+  list-style: none;
+  padding: 0;
+  gap: 12px;
+}
+.r2cast-steps li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+.r2cast-step-number {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  background: var(--color-kumo-elevated);
+  border-radius: 50%;
+  font-size: 12px;
+  color: var(--text-color-kumo-subtle);
+}
+.r2cast-progress-form {
+  display: grid;
+  gap: 16px;
+  padding-top: 24px;
+  border-top: 1px solid var(--color-kumo-hairline);
+}
+.r2cast-task :is(.r2cast-disclosure-trigger, .r2cast-readiness-trigger):focus-visible {
+  outline: 2px solid var(--color-kumo-brand);
+  outline-offset: -3px;
+}
+.r2cast-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 480px) {
+  .r2cast-task {
+    padding: 24px 16px;
+  }
+  .r2cast-feed-card {
+    padding: 16px;
+  }
+  .r2cast-disclosure-trigger {
+    padding: 16px;
+    gap: 12px;
+  }
+  .r2cast-panel-content {
+    padding: 4px 16px 20px;
+  }
+  .r2cast-feed-address {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .r2cast-feed-address > button {
+    justify-self: start;
+  }
+  .r2cast-task :is(input:not([type="checkbox"]), textarea, select) {
+    font-size: 16px;
+  }
+  .r2cast-task
+    :is(button, [data-kumo-component="LinkButton"], select, input:not([type="checkbox"])) {
+    min-height: 44px;
+  }
+  .r2cast-marker {
+    grid-template-columns: 110px minmax(0, 1fr);
+  }
+  .r2cast-marker button {
+    grid-column: 2;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .r2cast-task *,
+  .r2cast-task *::before,
+  .r2cast-task *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.r2cast-validation-checks {
+  padding-left: 20px;
+  list-style: disc;
+}
+.r2cast-validation-checks li + li {
+  margin-top: 4px;
+}
+
+.r2cast-feedback-error {
+  scroll-margin-block: 24px;
+  border-radius: 8px;
+}
+.r2cast-feedback-error:focus-visible {
+  outline: 2px solid var(--color-kumo-brand);
+  outline-offset: 3px;
+}
+
+/* Artwork editing: a live output, then the controls that change it. */
+[data-mode="dark"] .r2cast-range-field {
+  color-scheme: dark;
+}
+.r2cast-effect-preview {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 8px;
+  border: 1px solid var(--color-kumo-line);
+  background: var(--color-kumo-elevated);
+}
+.r2cast-effect-controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--r2cast-gap-field) var(--r2cast-gap-section);
+}
+.r2cast-range-field {
+  display: grid;
+  min-width: 0;
+  gap: var(--r2cast-gap-text);
+}
+.r2cast-range-field output {
+  color: var(--text-color-kumo-subtle);
+  font-variant-numeric: tabular-nums;
+}
+.r2cast-range-field input {
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  accent-color: var(--color-kumo-brand);
+  cursor: pointer;
+}
+.r2cast-range-field input:focus-visible {
+  outline: 2px solid var(--color-kumo-brand);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.r2cast-effect-options {
+  border-top: 1px solid var(--color-kumo-hairline);
+}
+.r2cast-effect-options .r2cast-disclosure-trigger {
+  grid-template-columns: minmax(0, 1fr) 16px;
+  padding-inline: 0;
+}
+.r2cast-effect-options .r2cast-panel-content {
+  padding-inline: 0;
+}
+.r2cast-effect-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--r2cast-gap-control);
+}
+.r2cast-effect-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--r2cast-gap-control);
+}
+.r2cast-effect-presets button[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--color-kumo-brand);
+}
+.r2cast-input-field,
+.r2cast-effect-color {
+  display: grid;
+  gap: var(--r2cast-gap-control);
+}
+.r2cast-effect-color input[type="color"] {
+  width: 100%;
+  height: 44px;
+  border: 1px solid var(--color-kumo-line);
+  border-radius: 8px;
+  padding: 4px;
+  background: var(--color-kumo-control);
+  cursor: pointer;
+}
+.r2cast-effect-file {
+  font: inherit;
+  padding-block: 8px;
+}
+@media (max-width: 480px) {
+  .r2cast-effect-controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

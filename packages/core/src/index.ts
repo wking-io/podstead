@@ -1,0 +1,547 @@
+import { Context, Effect } from "effect";
+import {
+  fail,
+  type Actor,
+  type Asset,
+  type Capability,
+  type DomainError,
+  type Episode,
+  type EpisodeInput,
+  type Input,
+  type Manifest,
+  type Operation,
+  type Release,
+  type Show,
+  type ShowInput,
+  type ValidationReport,
+} from "@r2cast/contracts";
+
+export type Audit = {
+  actor: string;
+  source: string;
+  operation: string;
+  resource: string;
+  time: string;
+  before: number | null;
+  after: number | null;
+  releaseId: string | null;
+};
+export interface Transaction {
+  nextRevision(kind: "show" | "episode", id: string): number;
+  show(): Show;
+  saveShow(show: Show): void;
+  episode(id: string): Episode | null;
+  saveEpisode(episode: Episode): void;
+  revision(kind: "show", id: string, revision: number): Show | null;
+  revision(kind: "episode", id: string, revision: number): Episode | null;
+  manifest(): Manifest;
+  saveManifest(manifest: Manifest): void;
+  release(id: string): Release | null;
+  releases(): Release[];
+  saveRelease(release: Release): void;
+  receipt(key: string): { fingerprint: string; result: unknown } | null;
+  saveReceipt(key: string, fingerprint: string, result: unknown): void;
+  audit(record: Audit): void;
+}
+export class Repository extends Context.Service<
+  Repository,
+  {
+    transaction: <A>(f: (tx: Transaction) => A) => Effect.Effect<A, DomainError>;
+  }
+>()("r2cast/Repository") {}
+export class Assets extends Context.Service<
+  Assets,
+  {
+    verify: (
+      asset: Asset,
+      slug: string,
+      kind: "audio" | "image",
+    ) => Effect.Effect<void, DomainError>;
+    promote: (asset: Asset) => Effect.Effect<void, DomainError>;
+    publish: (
+      show: Show,
+      episodes: readonly (Episode & { publishAt: string })[],
+      generation: number,
+      at: string,
+    ) => Effect.Effect<void, DomainError>;
+  }
+>()("r2cast/Assets") {}
+export class Scheduler extends Context.Service<
+  Scheduler,
+  { arm: (at: number) => Effect.Effect<void, DomainError>; sleep: Effect.Effect<void, DomainError> }
+>()("r2cast/Scheduler") {}
+export class ActorContext extends Context.Service<ActorContext, Actor>()("r2cast/Actor") {}
+export class Runtime extends Context.Service<Runtime, { now: () => number; id: () => string }>()(
+  "r2cast/Runtime",
+) {}
+
+export function allowed(
+  actor: Actor,
+  capability: Capability,
+  slug: string | undefined,
+  now: number,
+) {
+  return (
+    actor.kind === "owner" ||
+    actor.grants.some(
+      (g) =>
+        !g.revokedAt &&
+        (!g.expiresAt || Date.parse(g.expiresAt) > now) &&
+        g.capabilities.includes(capability) &&
+        (capability === "podcasts:create" || slug === undefined || g.shows.includes(slug)),
+    )
+  );
+}
+export function authorize(
+  actor: Actor,
+  capability: Capability,
+  slug: string | undefined,
+  now: number,
+) {
+  if (!allowed(actor, capability, slug, now))
+    throw fail(
+      "Forbidden",
+      `Requires ${capability}${slug ? ` for ${slug}` : ""}. Ask the owner to grant this capability.`,
+    );
+}
+export function validate(show: Show, episode?: Episode): ValidationReport {
+  const checks: Array<ValidationReport["checks"][number]> = [];
+  const missing = (id: string, path: string, value: unknown, message: string) => {
+    if (!value)
+      checks.push({
+        id,
+        path,
+        severity: "error",
+        message,
+        remediation: `Save a working revision with ${path}, then prepare a new release.`,
+      });
+  };
+  missing("show.description", "description", show.description, "Add a show description.");
+  missing("show.author", "author", show.author, "Add an author.");
+  missing("show.email", "email", show.email, "Add an owner email.");
+  missing("show.cover", "cover", show.cover, "Upload square artwork.");
+  if (episode)
+    missing("episode.audio", "audio", episode.audio, "Upload finished MP3 or M4A audio.");
+  return { valid: !checks.length, checks };
+}
+export function validateMarkers(episode: EpisodeInput) {
+  if (episode.markers.length && !episode.audio)
+    throw fail("Validation", "Markers require an audio asset.");
+  const seen = new Set<string>();
+  let previous = -1;
+  for (const marker of episode.markers) {
+    if (seen.has(marker.id) || marker.offset <= previous)
+      throw fail(
+        "Validation",
+        "Marker IDs and offsets must be unique and offsets strictly increasing.",
+      );
+    if (episode.duration > 0 && marker.offset >= episode.duration)
+      throw fail("Validation", "Markers must fall within the audio duration.");
+    if (marker.url) {
+      const url = new URL(marker.url);
+      if (url.protocol !== "https:" || url.username || url.password)
+        throw fail("Validation", "Marker links require HTTPS without credentials.");
+    }
+    seen.add(marker.id);
+    previous = marker.offset;
+  }
+}
+export function fingerprint(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(fingerprint).join(",")}]`;
+  if (value && typeof value === "object")
+    return `{${Object.entries(value)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([k, v]) => `${JSON.stringify(k)}:${fingerprint(v)}`)
+      .join(",")}}`;
+  return JSON.stringify(value) ?? "null";
+}
+const required = <T>(value: T | null, message: string): T => {
+  if (value === null) throw fail("NotFound", message);
+  return value;
+};
+
+function mutate<A>(
+  operation: string,
+  capability: Capability,
+  input: { slug: string; idempotencyKey: string },
+  f: (tx: Transaction, actor: Actor, now: string, id: () => string) => A,
+) {
+  return Effect.gen(function* () {
+    const actor = yield* ActorContext;
+    const runtime = yield* Runtime;
+    const repository = yield* Repository;
+    return yield* repository.transaction((tx) => {
+      authorize(actor, capability, input.slug, runtime.now());
+      const key = fingerprint([actor.id, operation, input.slug, input.idempotencyKey]);
+      const hash = fingerprint(input);
+      const prior = tx.receipt(key);
+      if (prior) {
+        if (prior.fingerprint !== hash)
+          throw fail("Conflict", "Idempotency key was already used with different input.");
+        return prior.result as A;
+      }
+      const result = f(tx, actor, new Date(runtime.now()).toISOString(), runtime.id);
+      tx.saveReceipt(key, hash, result);
+      return result;
+    });
+  });
+}
+export function saveShow(input: Input<"save_podcast">) {
+  return Effect.gen(function* () {
+    const actor = yield* ActorContext;
+    const runtime = yield* Runtime;
+    yield* Effect.try({
+      try: () => authorize(actor, "drafts:write", input.slug, runtime.now()),
+      catch: (e) => e as DomainError,
+    });
+    const assets = yield* Assets;
+    if (input.show.cover) yield* assets.verify(input.show.cover, input.slug, "image");
+    return yield* mutate("save_podcast", "drafts:write", input, (tx, a, now) => {
+      const previous = tx.show();
+      if (previous.revision !== input.revision)
+        throw fail("Conflict", "Show changed. Reload and merge your edits.");
+      const show = {
+        ...input.show,
+        slug: input.slug,
+        revision: tx.nextRevision("show", input.slug),
+      };
+      tx.saveShow(show);
+      tx.audit({
+        actor: a.id,
+        source: a.source,
+        operation: "save_podcast",
+        resource: input.slug,
+        time: now,
+        before: previous.revision,
+        after: show.revision,
+        releaseId: null,
+      });
+      return show;
+    });
+  });
+}
+export function saveEpisode(input: Input<"save_episode">) {
+  return Effect.gen(function* () {
+    const actor = yield* ActorContext;
+    const runtime = yield* Runtime;
+    yield* Effect.try({
+      try: () => authorize(actor, "drafts:write", input.slug, runtime.now()),
+      catch: (e) => e as DomainError,
+    });
+    const assets = yield* Assets;
+    if (input.episode.audio) yield* assets.verify(input.episode.audio, input.slug, "audio");
+    return yield* mutate("save_episode", "drafts:write", input, (tx, a, now) => {
+      const previous = tx.episode(input.id);
+      if ((previous?.revision ?? 0) !== input.revision)
+        throw fail("Conflict", "Episode changed. Reload and merge your edits.");
+      const changedAudio = !!previous && previous.audio?.key !== input.episode.audio?.key;
+      const data = {
+        ...input.episode,
+        markers: changedAudio && !input.carryMarkers ? [] : input.episode.markers,
+      };
+      validateMarkers(data);
+      const episode = {
+        ...data,
+        id: input.id,
+        guid: previous?.guid ?? `urn:uuid:${input.id}`,
+        revision: tx.nextRevision("episode", input.id),
+        createdAt: previous?.createdAt ?? now,
+      };
+      tx.saveEpisode(episode);
+      tx.audit({
+        actor: a.id,
+        source: a.source,
+        operation: "save_episode",
+        resource: episode.id,
+        time: now,
+        before: previous?.revision ?? null,
+        after: episode.revision,
+        releaseId: null,
+      });
+      return episode;
+    });
+  });
+}
+function releaseContent(
+  tx: Transaction,
+  release: Pick<Release, "showRevision" | "episodeId" | "episodeRevision" | "withdraw">,
+) {
+  const manifest = tx.manifest();
+  const revision = release.showRevision ?? manifest.show;
+  if (!revision)
+    throw fail("Precondition", "Release initial show settings explicitly with the first episode.");
+  const show = required(tx.revision("show", tx.show().slug, revision), "Show revision not found.");
+  const episode =
+    release.episodeId && release.episodeRevision
+      ? required(
+          tx.revision("episode", release.episodeId, release.episodeRevision),
+          "Episode revision not found.",
+        )
+      : undefined;
+  const report = validate(show, release.withdraw ? undefined : episode);
+  if (!report.valid) throw fail("Precondition", report.checks.map((c) => c.message).join(" "));
+  if (episode) validateMarkers(episode);
+  return { show, episode };
+}
+function checkBase(tx: Transaction, release: Release) {
+  const manifest = tx.manifest();
+  if (release.showRevision !== null && manifest.show !== release.expectedShow)
+    throw fail("Conflict", "Released show changed. Prepare a new release.");
+  if (
+    release.episodeId &&
+    (manifest.episodes[release.episodeId]?.revision ?? null) !== release.expectedEpisode
+  )
+    throw fail("Conflict", "Released episode changed. Prepare a new release.");
+}
+export function prepareRelease(input: Input<"prepare_release">) {
+  return mutate("prepare_release", "releases:prepare", input, (tx, actor, now, id) => {
+    if (!input.showRevision && !input.episodeId)
+      throw fail("Validation", "Select a show or episode revision.");
+    if (!!input.episodeId !== !!input.episodeRevision)
+      throw fail("Validation", "Episode ID and revision are required together.");
+    if (input.withdraw && !input.episodeId)
+      throw fail("Validation", "Withdrawal requires an episode.");
+    releaseContent(tx, input);
+    const release: Release = {
+      id: id(),
+      slug: input.slug,
+      showRevision: input.showRevision,
+      episodeId: input.episodeId,
+      episodeRevision: input.episodeRevision,
+      expectedShow: input.expectedShow,
+      expectedEpisode: input.expectedEpisode,
+      withdraw: input.withdraw,
+      status: "prepared",
+      actor: actor.id,
+      authority: [],
+      acceptedAt: null,
+      at: null,
+      createdAt: now,
+      attempts: 0,
+      error: null,
+      snapshot: null,
+      completedAt: null,
+    };
+    checkBase(tx, release);
+    tx.saveRelease(release);
+    return release;
+  });
+}
+export function acceptRelease(
+  input: Input<"publish_release"> | Input<"schedule_release">,
+  scheduled: boolean,
+) {
+  return Effect.gen(function* () {
+    const capability = scheduled ? "releases:schedule" : "releases:publish";
+    const actor = yield* ActorContext;
+    const runtime = yield* Runtime;
+    const repo = yield* Repository;
+    const assets = yield* Assets;
+    const content = yield* repo.transaction((tx) => {
+      authorize(actor, capability, input.slug, runtime.now());
+      return releaseContent(tx, required(tx.release(input.releaseId), "Release not found."));
+    });
+    if (content.show.cover) yield* assets.verify(content.show.cover, input.slug, "image");
+    if (content.episode?.audio) yield* assets.verify(content.episode.audio, input.slug, "audio");
+    const scheduler = yield* Scheduler;
+    // Arm before transaction; interruption cannot strand an accepted job. A no-op
+    // wake after a rejected command is harmless. Durable work outlives the client.
+    yield* scheduler.arm(runtime.now() + 1000);
+    return yield* mutate(
+      scheduled ? "schedule_release" : "publish_release",
+      capability,
+      input,
+      (tx, a, now) => {
+        const release = required(tx.release(input.releaseId), "Release not found.");
+        if (release.status !== "prepared")
+          throw fail(
+            "Conflict",
+            `Release is ${release.status}. Retry with the original idempotency key.`,
+          );
+        if (release.withdraw) authorize(a, "releases:withdraw", input.slug, runtime.now());
+        if (scheduled && (release.showRevision || !release.episodeId))
+          throw fail(
+            "Precondition",
+            "Schedules target an episode; release show settings immediately first.",
+          );
+        const at = "at" in input ? new Date(input.at).toISOString() : now;
+        if (scheduled && Date.parse(at) <= runtime.now())
+          throw fail("Validation", "Schedule time must be in the future.");
+        checkBase(tx, release);
+        if (
+          tx
+            .releases()
+            .some(
+              (r) =>
+                r.id !== release.id &&
+                ["queued", "scheduled", "publishing"].includes(r.status) &&
+                ((release.episodeId && r.episodeId === release.episodeId) ||
+                  (release.showRevision && r.showRevision)),
+            )
+        )
+          throw fail(
+            "Conflict",
+            "A pending release already targets this resource. Cancel it explicitly first.",
+          );
+        const accepted: Release = {
+          ...release,
+          status: scheduled ? "scheduled" : "queued",
+          at,
+          actor: a.id,
+          authority:
+            a.kind === "owner"
+              ? ["owner"]
+              : a.grants
+                  .filter(
+                    (g) =>
+                      g.capabilities.includes(capability) &&
+                      g.shows.includes(input.slug) &&
+                      !g.revokedAt &&
+                      (!g.expiresAt || Date.parse(g.expiresAt) > runtime.now()),
+                  )
+                  .map((g) => g.id),
+          acceptedAt: now,
+        };
+        tx.saveRelease(accepted);
+        tx.audit({
+          actor: a.id,
+          source: a.source,
+          operation: scheduled ? "schedule_release" : "publish_release",
+          resource: release.episodeId ?? input.slug,
+          time: now,
+          before: release.expectedEpisode ?? release.expectedShow,
+          after: release.episodeRevision ?? release.showRevision,
+          releaseId: release.id,
+        });
+        return accepted;
+      },
+    );
+  });
+}
+export function cancelRelease(input: Input<"cancel_release">) {
+  return mutate("cancel_release", "releases:cancel", input, (tx, actor, now) => {
+    const release = required(tx.release(input.releaseId), "Release not found.");
+    if (!["prepared", "queued", "scheduled"].includes(release.status)) return release;
+    const cancelled: Release = { ...release, status: "cancelled" };
+    tx.saveRelease(cancelled);
+    tx.audit({
+      actor: actor.id,
+      source: actor.source,
+      operation: "cancel_release",
+      resource: release.id,
+      time: now,
+      before: null,
+      after: null,
+      releaseId: release.id,
+    });
+    return cancelled;
+  });
+}
+export const publishDue = Effect.gen(function* () {
+  const repo = yield* Repository;
+  const runtime = yield* Runtime;
+  const scheduler = yield* Scheduler;
+  const assets = yield* Assets;
+  yield* scheduler.arm(runtime.now() + 60000);
+  // One frozen public generation at a time. Unrelated pending releases merge
+  // into the manifest after this generation commits, never into its render.
+  const job = yield* repo.transaction((tx) => {
+    const releases = tx.releases();
+    const release =
+      releases.find((r) => r.status === "publishing") ??
+      releases
+        .filter(
+          (r) => ["queued", "scheduled"].includes(r.status) && Date.parse(r.at!) <= runtime.now(),
+        )
+        .sort((a, b) => a.at!.localeCompare(b.at!) || a.id.localeCompare(b.id))[0];
+    if (!release) return null;
+    if (!release.snapshot) {
+      try {
+        checkBase(tx, release);
+        releaseContent(tx, release);
+      } catch (e) {
+        const error = e as DomainError;
+        tx.saveRelease({ ...release, status: "conflicted", error: error.message });
+        return null;
+      }
+    }
+    const next = release.snapshot ?? structuredClone(tx.manifest());
+    if (!release.snapshot) {
+      next.generation++;
+      if (release.showRevision) next.show = release.showRevision;
+      if (release.episodeId) {
+        if (release.withdraw) delete next.episodes[release.episodeId];
+        else
+          next.episodes[release.episodeId] = {
+            revision: release.episodeRevision!,
+            publishedAt: next.episodes[release.episodeId]?.publishedAt ?? release.at!,
+          };
+      }
+    }
+    const current: Release = {
+      ...release,
+      snapshot: next,
+      status: "publishing",
+      attempts: release.attempts + 1,
+    };
+    tx.saveRelease(current);
+    const show = required(
+      tx.revision("show", tx.show().slug, next.show!),
+      "Released show revision is missing.",
+    );
+    const episodes = Object.entries(next.episodes)
+      .map(([id, ref]) => ({
+        ...required(
+          tx.revision("episode", id, ref.revision),
+          "Released episode revision is missing.",
+        ),
+        publishAt: ref.publishedAt,
+      }))
+      .sort((a, b) => b.publishAt.localeCompare(a.publishAt) || b.id.localeCompare(a.id))
+      .slice(0, show.feedLimit);
+    return { release: current, show, episodes };
+  });
+  if (job) {
+    const result = yield* Effect.result(
+      Effect.gen(function* () {
+        if (job.show.cover) yield* assets.promote(job.show.cover);
+        for (const episode of job.episodes) if (episode.audio) yield* assets.promote(episode.audio);
+        yield* assets.publish(
+          job.show,
+          job.episodes,
+          job.release.snapshot!.generation,
+          job.release.at!,
+        );
+      }),
+    );
+    if (result._tag === "Failure") {
+      yield* repo.transaction((tx) =>
+        tx.saveRelease({
+          ...job.release,
+          error: "Publication failed; retry scheduled. Previously public objects remain available.",
+        }),
+      );
+      yield* scheduler.arm(runtime.now() + 60000);
+      return;
+    }
+    yield* repo.transaction((tx) => {
+      tx.saveManifest(job.release.snapshot!);
+      tx.saveRelease({
+        ...job.release,
+        status: "completed",
+        completedAt: new Date(runtime.now()).toISOString(),
+        error: null,
+      });
+    });
+  }
+  const next = yield* repo.transaction(
+    (tx) =>
+      tx
+        .releases()
+        .filter((r) => ["queued", "scheduled", "publishing"].includes(r.status))
+        .map((r) => Date.parse(r.at!))
+        .sort((a, b) => a - b)[0],
+  );
+  if (next !== undefined) yield* scheduler.arm(Math.max(runtime.now() + 100, next));
+  else yield* scheduler.sleep;
+});

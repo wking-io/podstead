@@ -1,0 +1,14 @@
+{
+  "name": "@r2cast/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./storage/*": "./storage/*.ts"
+  },
+  "dependencies": {
+    "@r2cast/contracts": "0.2.0",
+    "@r2cast/core": "0.2.0",
+    "effect": "4.1.6"
+  }
+}

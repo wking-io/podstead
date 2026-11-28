@@ -1,0 +1,110 @@
+import { mkdtemp, writeFile, cp, rm, readFile, readdir } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { build } from "esbuild";
+const exec = promisify(execFile);
+const root = process.cwd();
+const directory = await mkdtemp(join(tmpdir(), "r2cast consumer-"));
+try {
+  const tarballs = [];
+  for (const name of ["sdk", "ui", "cli"]) {
+    const { stdout } = await exec("npm", ["pack", "--json", "--pack-destination", directory], {
+      cwd: resolve("packages", name),
+    });
+    tarballs.push(join(directory, JSON.parse(stdout)[0].filename));
+  }
+  await writeFile(
+    join(directory, "package.json"),
+    JSON.stringify({ type: "module", private: true }),
+  );
+  await exec(
+    "npm",
+    [
+      "install",
+      "--ignore-scripts",
+      "--no-audit",
+      "--no-fund",
+      ...tarballs,
+      "@types/react@19.3.3",
+      "@types/react-dom@19.3.0",
+    ],
+    { cwd: directory, maxBuffer: 1024 * 1024 },
+  );
+  await writeFile(
+    join(directory, "app.tsx"),
+    `import React from 'react';import {Effect} from 'effect';import {createClient,type ShowInput} from '@r2cast/sdk';import {TaskView,type OperationClient} from '@r2cast/ui';import '@r2cast/ui/style.css';const sdk=createClient({url:'http://localhost:8787'});const client:OperationClient={call:(name,input)=>Effect.runPromise(sdk.call(name,input))};export const app=<TaskView view='show-setup' slug='consumer-show' client={client}/>;const show:ShowInput={title:'x',description:'',author:'',email:'',language:'en',category:'Technology',explicit:false,type:'episodic',cover:null,feedLimit:200,publicPages:false,website:null};export {show};`,
+  );
+  await exec(
+    process.execPath,
+    [
+      join(root, "node_modules/typescript/bin/tsc"),
+      "--noEmit",
+      "--strict",
+      "--skipLibCheck",
+      "--moduleResolution",
+      "bundler",
+      "--module",
+      "esnext",
+      "--target",
+      "es2022",
+      "--jsx",
+      "react-jsx",
+      "app.tsx",
+    ],
+    { cwd: directory, maxBuffer: 1024 * 1024 },
+  );
+  const bundle = await build({
+    absWorkingDir: directory,
+    entryPoints: ["app.tsx"],
+    bundle: true,
+    write: false,
+    outdir: "out",
+    platform: "browser",
+    metafile: true,
+    logLevel: "silent",
+  });
+  if (Object.keys(bundle.metafile.inputs).some((path) => path.includes(root)))
+    throw new Error("Consumer resolved monorepo source.");
+  await exec(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      "import {createClient} from '@r2cast/sdk';import {Effect} from 'effect';const c=createClient({url:'http://localhost:8787',fetch:async()=>Response.json({value:{items:[],next:null}})});const r=await Effect.runPromise(c.call('list_podcasts',{}));if(r.items.length!==0)process.exit(1);",
+    ],
+    { cwd: directory },
+  );
+  const cli = join(directory, "node_modules/r2cast-cli/dist/main.js");
+  await exec(process.execPath, [cli, "--help"], { cwd: directory });
+  await cp("infra/installation.example.json", join(directory, "installation.json"));
+  await exec(process.execPath, [cli, "install", "--validate", "--file", "installation.json"], {
+    cwd: directory,
+  });
+  await exec(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      "const stack=await import('./node_modules/r2cast-cli/dist/deployment/alchemy.run.mjs');if(!stack.default)throw new Error('Missing stack');",
+    ],
+    {
+      cwd: directory,
+      env: { ...process.env, R2CAST_INSTALLATION: join(directory, "installation.json") },
+    },
+  );
+  const assets = await readFile(
+    join(directory, "node_modules/r2cast-cli/dist/deployment/public/task/inline.html"),
+    "utf8",
+  );
+  if (!assets.includes('<script type="module">')) throw new Error("Missing inline task artifact");
+  const shipped = await readdir(join(directory, "node_modules/r2cast-cli/dist/deployment/public"));
+  if (["index.html", "app.js", "style.css"].some((file) => shipped.includes(file)))
+    throw new Error("Deployment must not include the permanent compatibility studio.");
+  console.log(
+    "Packed CLI/SDK/UI passed outside-repository runtime, TypeScript, browser bundle, installer validation and resource checks.",
+  );
+} finally {
+  await rm(directory, { recursive: true, force: true });
+}

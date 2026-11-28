@@ -1,0 +1,35 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "r2cast",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-16",
+  "compatibility_flags": ["nodejs_compat"],
+  "dev": { "ip": "127.0.0.1" },
+  "assets": {
+    "directory": "./.r2cast/assets",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*", "/local/*", "/mcp", "/authorize", "/oauth/*", "/.well-known/*"],
+  },
+  "vars": {
+    "PUBLIC_BASE_URL": "http://localhost:8787/local",
+    "LOCAL_MEDIA": "true",
+    "AUTH_MODE": "local",
+    "ACCESS_TEAM_DOMAIN": "",
+    "ACCESS_AUD": "",
+    "FEEDBACK_MODE": "off",
+    "FEEDBACK_REPOSITORY": "",
+  },
+  "r2_buckets": [
+    { "binding": "PUBLIC", "bucket_name": "r2cast-public" },
+    { "binding": "PRIVATE", "bucket_name": "r2cast-private" },
+  ],
+  "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "local-oauth-only" }],
+  "durable_objects": {
+    "bindings": [
+      { "name": "DIRECTORY", "class_name": "Directory" },
+      { "name": "PODCASTS", "class_name": "Podcast" },
+    ],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Directory", "Podcast"] }],
+  "observability": { "enabled": true, "head_sampling_rate": 0.1 },
+}

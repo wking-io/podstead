@@ -1,0 +1,16 @@
+node_modules
+.wrangler
+.dev.vars*
+*.local.json
+wrangler.production.jsonc
+worker-configuration.d.ts
+package-lock.json
+test-results
+backups
+
+**/dist
+public/task
+.alchemy
+.r2cast
+# Standalone Site repositories have their own source-generation and tooling.
+sites/

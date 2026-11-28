@@ -1,0 +1,44 @@
+# Architecture
+
+R2cast has one authorization and command vocabulary shared by HTTP, remote MCP, local stdio, CLI and task UI. Working content and released content are separate.
+
+| Path                          | Responsibility                                                                                                                     |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/contracts`          | Effect schemas, operation registry, capabilities, typed errors and outputs                                                         |
+| `packages/core`               | Effect services for transactions, assets, scheduler, runtime and actor; revision saves, validation, release transitions, publisher |
+| `apps/worker/storage`         | Versioned SQLite migrations, immutable history, manifest, releases, receipts and audit persistence                                 |
+| `src`                         | Durable Object/R2 adapters, HTTP/MCP/OAuth, legacy compatibility, rendering, distribution                                          |
+| `packages/sdk`                | Public Effect client, injected transport, schema decoding and bounded resumable transfer                                           |
+| `packages/cli`                | Headless product commands, checked local files, stdio and packaged installation                                                    |
+| `packages/ui`, `apps/task-ui` | Controlled Kumo primitives, task compositions, registry and browser/MCP Apps adapters                                              |
+| `infra`                       | Alchemy stack and shared validated installation configuration                                                                      |
+
+## Revision and publication model
+
+A save checks the caller's capability and expected working revision, verifies asset scope/metadata, inserts an immutable revision and advances only the working document. Receipts are scoped by actor, operation, resource and idempotency key. Different input with the same key conflicts. Authorization is evaluated before receipt replay.
+
+The manifest references exact released show/episode revisions and original episode publication timestamps. Preparing a release stores immutable target references and expected released state. It has no public effect. Publishing/scheduling records the authorizing principal and grant IDs, validates readiness, and durably arms the publisher. Expiry/revocation does not revoke an already accepted release.
+
+Only one publication generation activates at a time per show. The alarm checks target preconditions, freezes a manifest, promotes immutable media, writes chapters and an optional page, then writes RSS last. The manifest commits after public writes. A lost acknowledgement leaves the same frozen generation in `publishing`; retry writes identical content and then commits. Another episode's pending release merges into the next manifest. Draft fields never enter rendering.
+
+R2 objects cannot commit atomically with SQLite or each other. During a retry, RSS or the optional page can already show the accepted frozen generation while its release is still `publishing`. No feed refers to media before successful promotion. `completed` means all writes and the manifest commit finished. Old media is retained, including after withdrawal. An explicitly released `publicPages: false` removes the generated page after RSS is written.
+
+Scheduling targets an episode only; release show settings first. Later show releases apply normally to a scheduled episode's eventual feed generation. The episode revision remains pinned. Cancellation before activation changes the job to `cancelled`; an activated job reports its actual state. Pending releases for the same target must be cancelled explicitly. Changed base references become `conflicted` and require a new release.
+
+The scheduler arms a wake before acceptance commits. An in-flight acceptance guard prevents an idle publisher from deleting that wake. Alarms otherwise sleep when no work remains. Media/network failures retain a frozen snapshot and rearm a retry, with readable failure status.
+
+## Security and media
+
+Owner identity comes from verified Access JWTs, or loopback-only development. Grants bind agents to explicit shows and capabilities. New grants lack publication, scheduling, withdrawal and credential-administration capabilities. OAuth uses PKCE, bound one-use consent, default-unchecked publishing authority and the same persisted principal grants. Bearer tokens are not embedded in UI resources.
+
+Transfers use a separate bounded binary path, persisted part receipts and short-lived upload-scoped tokens. New completion checks signatures, artwork bounds and byte counts. Preview tokens are asset-scoped, expire after five minutes, and recheck agent revocation. The CLI holds an authorized file descriptor and reads one part at a time. Audio duration is supplied, not secretly estimated or verified. Replacement clears markers unless explicitly retained and revalidated. There are no audio editing/transcoding services.
+
+There is no permanent admin dashboard in the default local build, deployment or CLI package. The root returns machine-readable service discovery. Build output in `.r2cast/assets` contains only task resources and security headers. The old `public/` studio source remains a compatibility test fixture, explicitly enabled by the browser test configuration.
+
+Task UI calls the same operations. Only an explicit `open_view` carries MCP Apps UI metadata. Unsupported hosts receive a standalone authenticated URL. Private responses use no-store; the standalone task CSP remains restrictive. Inline resources are delivered through the MCP host's resource/CSP mechanism, without weakening standalone task headers.
+
+## Stable identities and compatibility
+
+`Directory`, `Podcast`, binding names, `directory`, show-slug DO names, feed URLs, UUID-based media keys and GUIDs remain stable. Existing SQL tables, distribution records, legacy upload mappings and promotion records remain available. Retained legacy API adapters invoke the shared release core. Changing status explicitly can authorize publication, withdrawal or cancellation; editing metadata of a live/scheduled episode only saves privately. A legacy first schedule requires an already released show. New task views make release preparation and authorization explicit.
+
+Listeners use the public R2 custom domain directly. A control-plane/Worker outage leaves the last published objects available. OAuth KV is control-plane storage, not a listener cache. See [operations](operations.md) for migrations and backups.

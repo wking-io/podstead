@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#213e31" />
+    <title>R2cast · Your voice, your home</title>
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <div id="login" class="login" hidden>
+      <div class="login-card">
+        <img src="/icon.svg" alt="" width="48" height="48" />
+        <h1>Your voice.<br />Your home.</h1>
+        <p>Welcome to R2cast. Sign in to your podcast studio.</p>
+        <button id="access-login" class="primary">
+          Continue with Cloudflare Access <span>↗</span>
+        </button>
+        <small id="login-help">Sign in with the account approved for this studio.</small>
+      </div>
+      <div class="login-art" aria-hidden="true">
+        <div class="big-wave">▂▅▇▃▆█▅▂▆▇▃</div>
+        <p>Independent by design.</p>
+      </div>
+    </div>
+    <div id="studio" class="shell" hidden>
+      <aside class="sidebar">
+        <a class="brand" href="#"
+          ><img src="/icon.svg" alt="" width="34" height="34" />r2cast<span>STUDIO</span></a
+        >
+        <div class="workspace">
+          <span class="workspace-avatar">Y</span>
+          <div>Your workspace<small>Self-hosted & independent</small></div>
+        </div>
+        <button class="nav-button active" id="all-shows">
+          ▦ <span>All podcasts</span><span id="show-count" class="count">0</span>
+        </button>
+        <div class="sidebar-label">
+          YOUR PODCASTS<button id="sidebar-new" aria-label="Create a podcast">+</button>
+        </div>
+        <nav id="show-nav" aria-label="Podcasts"></nav>
+        <button id="more-shows" class="quiet" hidden>Load more podcasts</button>
+        <div class="sidebar-bottom">
+          <div class="owned"><span class="dot"></span> Your account. Your content.</div>
+          <p id="signed-in">Open source. No per-show fees.</p>
+          <button id="logout" class="quiet">Sign out ↗</button>
+        </div>
+      </aside>
+      <div class="body">
+        <header class="topbar">
+          <span id="breadcrumb">Workspace <span>/</span> All podcasts</span
+          ><span class="topbar-right"
+            ><span class="dot"></span> Independent hosting <span class="user-avatar">Y</span></span
+          >
+        </header>
+        <main id="content" aria-live="polite"></main>
+        <footer class="app-footer">MADE FOR INDEPENDENT VOICES <span>R2cast · v0.1</span></footer>
+      </div>
+    </div>
+    <dialog id="create-dialog">
+      <form id="create-form">
+        <div class="dialog-heading">
+          <div>
+            <span class="eyebrow">A NEW BEGINNING</span>
+            <h2>Create a podcast</h2>
+          </div>
+          <button type="button" class="close" aria-label="Close">×</button>
+        </div>
+        <label
+          >Podcast name<input
+            name="title"
+            required
+            maxlength="200"
+            placeholder="A name worth listening to" /></label
+        ><label
+          >Podcast address<input
+            name="slug"
+            required
+            pattern="[a-z0-9]+(-[a-z0-9]+)*"
+            minlength="2"
+            maxlength="64"
+            placeholder="your-podcast"
+          /><small>A permanent address. Lowercase letters, numbers, and hyphens.</small></label
+        >
+        <div class="dialog-actions">
+          <button type="button" class="secondary close">Cancel</button
+          ><button class="primary" type="submit">Create podcast ↗</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="settings-dialog">
+      <form id="settings-form">
+        <div class="dialog-heading">
+          <div>
+            <span class="eyebrow">MAKE IT YOURS</span>
+            <h2>Podcast settings</h2>
+          </div>
+          <button type="button" class="close" aria-label="Close">×</button>
+        </div>
+        <fieldset>
+          <label>Podcast name<input name="title" required maxlength="200" /></label
+          ><label
+            >Description<textarea name="description" rows="4" required maxlength="10000"></textarea>
+          </label>
+          <div class="form-grid">
+            <label>Author<input name="author" required maxlength="200" /></label
+            ><label
+              >Owner email<input name="email" type="email" required /><small
+                >Included publicly in the RSS feed.</small
+              ></label
+            ><label
+              >Language<input
+                name="language"
+                required
+                placeholder="en"
+                pattern="[a-z]{2,3}(-[A-Za-z]{2,4})?" /></label
+            ><label>Category<select name="category"></select></label
+            ><label
+              >Show type<select name="type">
+                <option value="episodic">Episodic</option>
+                <option value="serial">Serial</option>
+              </select></label
+            ><label
+              >Episodes in RSS<input name="feedLimit" type="number" min="1" max="1000" required
+            /></label>
+          </div>
+          <label class="check"><input name="explicit" type="checkbox" /> Explicit content</label
+          ><label class="upload-box"
+            >Podcast artwork<input
+              name="coverFile"
+              type="file"
+              accept="image/jpeg,image/png"
+            /><small id="cover-status">Square JPG or PNG, 1400–3000 px. Up to 10 MiB.</small></label
+          ><progress hidden max="100"></progress>
+          <p class="upload-status" aria-live="polite"></p>
+        </fieldset>
+        <div class="dialog-actions">
+          <button type="button" class="secondary close">Cancel</button
+          ><button class="primary" type="submit">Save settings</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="episode-dialog">
+      <form id="episode-form">
+        <div class="dialog-heading">
+          <div>
+            <span class="eyebrow">SOMETHING TO SAY</span>
+            <h2 id="episode-heading">New episode</h2>
+          </div>
+          <button type="button" class="close" aria-label="Close">×</button>
+        </div>
+        <p id="review-notice" class="notice" hidden>
+          Submitted by your agent. Listen and check the details, then choose Publish now or Schedule
+          to approve. Saving as a private draft keeps it off the feed.
+        </p>
+        <audio
+          id="audio-preview"
+          controls
+          preload="none"
+          hidden
+          aria-label="Preview episode audio"
+        ></audio>
+        <fieldset>
+          <label
+            >Episode title<input
+              name="title"
+              required
+              maxlength="200"
+              placeholder="Give your episode a great name" /></label
+          ><label
+            >Show notes<textarea
+              name="description"
+              rows="5"
+              maxlength="20000"
+              placeholder="What will listeners take away?"
+            ></textarea
+            ><small
+              >Plain text. Links and rich formatting can be added in a future release.</small
+            ></label
+          ><label class="upload-box"
+            >Audio file<input
+              name="audioFile"
+              type="file"
+              accept=".mp3,.m4a,audio/mpeg,audio/mp4"
+            /><small id="audio-status"
+              >MP3 or M4A, up to 2 GiB. Files upload in retryable chunks.</small
+            ></label
+          ><progress hidden max="100"></progress>
+          <p class="upload-status" aria-live="polite"></p>
+          <div class="form-grid">
+            <label
+              >Duration (seconds)<input
+                name="duration"
+                type="number"
+                min="0"
+                max="604800"
+                value="0"
+                required /></label
+            ><label
+              >Episode type<select name="type">
+                <option value="full">Full episode</option>
+                <option value="trailer">Trailer</option>
+                <option value="bonus">Bonus</option>
+              </select></label
+            ><label>Episode number<input name="number" type="number" min="1" /></label
+            ><label>Season<input name="season" type="number" min="1" /></label>
+          </div>
+          <label class="check"><input name="explicit" type="checkbox" /> Explicit content</label>
+          <div class="form-grid">
+            <label
+              >Visibility<select name="status">
+                <option value="draft">Private draft</option>
+                <option value="published">Publish now</option>
+                <option value="scheduled">Schedule</option>
+              </select></label
+            ><label
+              >Publication date<input name="publishAt" type="datetime-local" /><small
+                >Your local time zone.</small
+              ></label
+            >
+          </div>
+          <p class="fine">
+            Publishing makes the audio public. Returning an episode to draft removes it from the
+            feed, but cannot recall downloaded or cached audio.
+          </p>
+        </fieldset>
+        <div class="dialog-actions">
+          <button type="button" class="secondary close">Cancel</button
+          ><button id="save-episode" class="primary" type="submit">Save episode</button>
+        </div>
+      </form>
+    </dialog>
+    <div id="toast" role="status" aria-live="polite" hidden></div>
+  </body>
+</html>

@@ -1,0 +1,15 @@
+# R2cast interface work
+
+Before creating or changing task views, read [the UI composition guide](docs/ui-design.md). Apply it to both standalone and inline MCP Apps delivery. User instructions take precedence.
+
+- Build from the shared components in `packages/ui/src/composition.tsx` and the recipes in `packages/ui/src/registry.ts`. Change the shared rule before adding a one-off override.
+- Use the installed Kumo declarations for component APIs. The bundled AI quick reference can lag behind them. The current package uses `Text variant="heading"`, with explicit semantic heading levels.
+- Follow the documented typography, spacing, color, surface, disclosure and action rules. Use Kumo primitives for their actual purpose; including a few Kumo inputs is not sufficient design work.
+- Keep one focused task per view. Do not introduce permanent admin navigation.
+- Treat an ad hoc view as a continuation of the requesting agent task/session. Use that context to remove repeated explanations. Descriptions and helper text are absent by default; keep only identity, labels, state, necessary decisions and action consequences. Use plain language and offer detailed help on demand. Apply the copy review in the UI guide.
+- A passing interaction test is not visual acceptance. Render and inspect the changed view at 320 px, 390 px and a desktop width, including dark mode. Inspect a representative sibling when changing shared styles. Resolve hierarchy, spacing, clipping, focus and empty/error-state problems before delivery.
+- For shared UI changes run build, type checks and the browser suite. For registry contract changes also run the Worker tests. Keep the public package usable without a Tailwind build in the consuming app.
+- Run `npm run check:ui` for source guardrails and `npm run test:visual` for reviewed screenshot comparisons. Follow [the verification workflow](docs/ui-verification.md); never automatically bless a failing image by updating references without inspecting it.
+- Use `DistributionRecipe` and `TaskActions` for distribution composition. Record new recipe scope, maturity and evidence in the registry; do not label advisory recipes as tested implementations.
+
+`list_views` exposes the same composition guidance and recipes to connected agents. Keep that guidance, the implementation and the guide in sync. The distribution view is the reference for summary-first, progressively disclosed tasks.

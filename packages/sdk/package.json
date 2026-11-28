@@ -1,0 +1,17 @@
+{
+  "name": "@r2cast/sdk",
+  "version": "0.2.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "peerDependencies": {
+    "effect": "4.1.6"
+  }
+}
