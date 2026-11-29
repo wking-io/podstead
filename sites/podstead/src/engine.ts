@@ -284,17 +284,11 @@ export function render(
   ctx.putImageData(image, 0, 0);
 }
 
-export async function exportPng(
-  mask: Mask,
-  effect: Effect,
-  palette: Palette,
-  width: number,
-  name: string,
-) {
+export async function encodePng(mask: Mask, effect: Effect, palette: Palette, width: number) {
   const canvas = document.createElement("canvas");
   render(canvas, mask, effect, palette, width, false);
 
-  const blob = await new Promise<Blob>((resolve, reject) => {
+  return new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(
       (blob) =>
         blob
@@ -303,6 +297,16 @@ export async function exportPng(
       "image/png",
     );
   });
+}
+
+export async function exportPng(
+  mask: Mask,
+  effect: Effect,
+  palette: Palette,
+  width: number,
+  name: string,
+) {
+  const blob = await encodePng(mask, effect, palette, width);
 
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");

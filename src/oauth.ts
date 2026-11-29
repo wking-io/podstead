@@ -5,11 +5,17 @@ import {
   CimdFetchError,
 } from "@cloudflare/workers-oauth-provider";
 import { capabilities, defaultAgentCapabilities, Capability } from "@r2cast/contracts";
-import type { Grant } from "@r2cast/contracts";
+import { transitionConsent } from "./consent-state";
+import type { Consent } from "./consent-state";
+
 import { identity, checkOrigin } from "./auth";
 import { escape } from "./render";
 import { json, readBytes } from "./http";
 import { tokenHash } from "./grants";
+
+export { transitionConsent } from "./consent-state";
+
+export type { Consent } from "./consent-state";
 
 export function oauthServer(origin: string) {
   return new OAuthAuthorizationServer<Env>({
@@ -166,39 +172,6 @@ async function consentForm(request: Request) {
 }
 
 type ConsentApi = ReturnType<ReturnType<typeof oauthServer>["getOAuthApi"]>;
-
-type Approval = Awaited<ReturnType<ConsentApi["approveConsent"]>>;
-
-export type Consent =
-  | { phase: "reviewing" }
-  | { phase: "approved"; approval: Approval }
-  | { phase: "granted"; approval: Approval; grant: Grant }
-  | { phase: "redirected" | "denied"; headers: Headers };
-
-export function transitionConsent(
-  state: Consent,
-  event:
-    | { type: "approved"; approval: Approval }
-    | { type: "granted"; grant: Grant }
-    | { type: "redirected" | "denied"; headers: Headers },
-): Consent {
-  if (event.type === "approved" && state.phase === "reviewing") {
-    return { phase: "approved", approval: event.approval };
-  }
-
-  if (event.type === "granted" && state.phase === "approved") {
-    return { phase: "granted", approval: state.approval, grant: event.grant };
-  }
-
-  if (
-    (event.type === "denied" && state.phase === "reviewing") ||
-    (event.type === "redirected" && state.phase === "granted")
-  ) {
-    return { phase: event.type, headers: event.headers };
-  }
-
-  throw new Error(`Cannot ${event.type} consent in ${state.phase}.`);
-}
 
 async function issueConsent(
   state: Consent,

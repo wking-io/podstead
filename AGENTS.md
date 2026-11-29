@@ -29,3 +29,9 @@ Before creating or changing task views, read [the UI composition guide](docs/ui-
 - Match async completions to their request or operation identity. A superseded completion must not change current state, and terminal states must not reopen implicitly.
 - Persist recovery information before irreversible effects. Validate correlated state fields when loading stored records and preserve existing wire/storage compatibility deliberately.
 - Update [the state-machine map](docs/state-machines.md) and test forbidden transitions, replay and interruption recovery when changing a workflow.
+
+## Performance benchmarks
+
+- Keep the state benchmark catalog in `bench/` aligned with the [state-machine map](docs/state-machines.md). New lifecycle states need a measured transition or a documented browser/workflow case.
+- Run `npm run check:bench` and the affected benchmark suites when changing state transitions or hot paths. Keep expected-outcome assertions; never accept a faster result caused by skipped work.
+- Use [the benchmark workflow](docs/performance.md) for measurements and comparisons. Keep network simulations, local Worker timings and browser timings separate. Compare baselines only on matching environments; do not automatically replace a baseline to clear a regression.

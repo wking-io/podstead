@@ -73,3 +73,7 @@ These checks use local storage and test fixtures; they do not deploy Cloudflare 
 R2cast handles finished media, playback, replacement and timestamp markers. It does not edit or transcode audio. Analytics, monetization, feed import, private subscriber feeds and automated full restores remain outside this release. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 For UI work, follow the [composition guide](docs/ui-design.md). Shared typography, layout recipes and mobile rules are also available through `list_views` and `@r2cast/ui/registry`.
+
+## Performance
+
+Run `npm run bench:all` after the local build and Chromium installation to measure state transitions, local Worker workflows, mobile/desktop task views and artwork rendering. Results are written to `test-results/benchmarks/` and uploaded by CI. See [the benchmark guide](docs/performance.md) for coverage, repeatable comparisons and measurement limits.

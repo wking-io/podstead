@@ -12,7 +12,7 @@
     "dev": "wrangler dev",
     "setup": "node scripts/setup.mjs",
     "types": "wrangler types --strict-vars false",
-    "check": "tsc --noEmit && tsc --noEmit -p apps/task-ui/tsconfig.json && tsc --noEmit -p infra/tsconfig.json && npm run check:tests",
+    "check": "tsc --noEmit && tsc --noEmit -p apps/task-ui/tsconfig.json && tsc --noEmit -p infra/tsconfig.json && npm run check:tests && npm run check:bench",
     "test": "vitest run",
     "deploy": "node scripts/deploy.mjs",
     "dry-run": "wrangler deploy --dry-run",
@@ -37,7 +37,13 @@
     "lint": "oxlint . --deny-warnings --report-unused-disable-directives",
     "lint:fix": "npm run lint -- --fix",
     "check:tests": "tsc --noEmit -p test/tsconfig.json && tsc --noEmit -p test/browser/tsconfig.json",
-    "test:lint": "node --test test/lint-policy.test.mjs"
+    "test:lint": "node --test test/lint-policy.test.mjs",
+    "bench": "node --import tsx bench/run.ts",
+    "bench:check": "npm run bench -- --check",
+    "check:bench": "tsc --noEmit -p bench/tsconfig.json",
+    "bench:browser": "playwright test --config bench/playwright.config.ts",
+    "bench:all": "npm run bench:check && npm run bench:browser",
+    "bench:compare": "node --import tsx bench/compare.ts"
   },
   "dependencies": {
     "@alchemy.run/cloudflare": "2.0.0-beta.87",

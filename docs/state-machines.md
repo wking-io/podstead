@@ -16,7 +16,7 @@ Workflow state lives in a named union. Events describe what happened; transition
 | Directory provider request          | [`src/distribution-state.ts`](../src/distribution-state.ts)                                                                                                      |
 | Legacy reconciliation               | `not-required`, `blocked` and `reconciled` in [`src/migration.ts`](../src/migration.ts)                                                                          |
 | Podcast creation                    | `creationState`, `claimCreate` and `completeCreate` in [`src/podcast.ts`](../src/podcast.ts)                                                                     |
-| Grant and consent                   | [`src/grants.ts`](../src/grants.ts) and [`src/oauth.ts`](../src/oauth.ts)                                                                                        |
+| Grant and consent                   | [`src/grants.ts`](../src/grants.ts), [`src/consent-state.ts`](../src/consent-state.ts), executed by [`src/oauth.ts`](../src/oauth.ts)                            |
 | Installer journal                   | [`scripts/installation-state.mjs`](../scripts/installation-state.mjs)                                                                                            |
 | CLI deployment and health           | [`packages/cli/src/install.ts`](../packages/cli/src/install.ts), [`health.ts`](../packages/cli/src/health.ts)                                                    |
 | Legacy agent upload                 | [`scripts/upload-state.mjs`](../scripts/upload-state.mjs)                                                                                                        |
@@ -96,6 +96,10 @@ Content loading uses `loading`, `missing`, `ready`, `failed` and `inactive`; dis
 - **Consent:** `reviewing → approved → granted → redirected`, or `reviewing → denied`. The OAuth provider continues to own one-use consent and token protocol state.
 - **Installation:** `pending/interrupted → running → complete/interrupted`. The saved journal preserves compatibility with existing installations; illegal journal transitions fail before mutation.
 - **Artwork:** wordmark loading, font loading and export each have independent states. A late wordmark response cannot replace a newer source.
+
+## Performance
+
+[Performance benchmarks](performance.md) cover the lifecycle states above, including failure, retry, stale-response and terminal paths. The typed benchmark maps require every state in each union. Browser and local Worker workloads measure the work around those transitions.
 
 ## Rules for changes
 

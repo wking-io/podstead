@@ -63,7 +63,7 @@ const ReconciledMigration = Schema.Struct({
 
 const MigrationNotes = Schema.Union([BlockedMigration, ReconciledMigration]);
 
-type MigrationState =
+export type MigrationState =
   | { kind: "not-required" }
   | { kind: "blocked"; notes: typeof BlockedMigration.Type }
   | { kind: "reconciled"; notes: typeof ReconciledMigration.Type };
@@ -73,16 +73,20 @@ function readMigration(storage: DurableObjectStorage): MigrationState {
     .exec<{ document: string }>("SELECT document FROM migration_notes WHERE id=1")
     .toArray()[0];
 
-  if (!row) {
+  return migrationState(row?.document ?? null);
+}
+
+export function migrationState(document: string | null): MigrationState {
+  if (document === null) {
     return { kind: "not-required" };
   }
 
-  const notes = Schema.decodeUnknownSync(MigrationNotes)(JSON.parse(row.document));
+  const notes = Schema.decodeUnknownSync(MigrationNotes)(JSON.parse(document));
 
   return notes.blocked ? { kind: "blocked", notes } : { kind: "reconciled", notes };
 }
 
-function transitionMigration(
+export function transitionMigration(
   state: MigrationState,
   event: { type: "reconciled"; at: string; episodeCount: number },
 ) {
