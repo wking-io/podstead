@@ -3,10 +3,10 @@ import { handleMcp } from "./mcp";
 import { operationRoute, transferRoute, previewRoute, errorStatus } from "./operations";
 import { DomainError, remoteError } from "@r2cast/contracts";
 import { oauthRoute } from "./oauth";
-import { body, json, serveObject } from "./http";
+import { body, json, serveObject, RequestBodyError } from "./http";
 import { uploads } from "./uploads";
 import { distributionUpdateSchema, providerSchema } from "./distribution";
-import { z } from "zod";
+import { z, ZodError } from "zod";
 import { agentAuthorized, identity, checkOrigin, localAuth, accessConfigured } from "./auth";
 import { publicKey, categories, episodeSchema, showSchema, slugSchema } from "./model";
 
@@ -16,28 +16,45 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
   const url = new URL(request.url);
 
   // Retired ingestion routes never authenticate, read a body or reach storage.
-  if (url.pathname.startsWith("/api/feedback/")) return json({ error: "Not found" }, 404);
+  if (url.pathname.startsWith("/api/feedback/")) {
+    return json({ error: "Not found" }, 404);
+  }
 
   if (url.pathname === "/" && ["GET", "HEAD"].includes(request.method)) {
     return serviceInformation(request, url);
   }
 
-  if (oauthPath(url.pathname)) return oauthRoute(request, env, ctx);
+  if (oauthPath(url.pathname)) {
+    return oauthRoute(request, env, ctx);
+  }
 
-  if (url.pathname.startsWith("/api/transfers/")) return transferRoute(request, env);
+  if (url.pathname.startsWith("/api/transfers/")) {
+    return transferRoute(request, env);
+  }
 
-  if (url.pathname.startsWith("/api/preview/")) return previewRoute(request, env);
+  if (url.pathname.startsWith("/api/preview/")) {
+    return previewRoute(request, env);
+  }
 
-  if (url.pathname.startsWith("/api/v1/"))
+  if (url.pathname.startsWith("/api/v1/")) {
     return operationRoute(request, env, url.pathname.slice(8));
+  }
 
-  if (localMedia(url, env)) return serveObject(request, env.PUBLIC, url.pathname.slice(7));
+  if (localMedia(url, env)) {
+    return serveObject(request, env.PUBLIC, url.pathname.slice(7));
+  }
 
-  if (url.pathname === "/mcp") return handleMcp(request, env, ctx);
+  if (url.pathname === "/mcp") {
+    return handleMcp(request, env, ctx);
+  }
 
-  if (url.pathname.startsWith("/api/agent/")) return legacyAgentRoute(request, env, url);
+  if (url.pathname.startsWith("/api/agent/")) {
+    return legacyAgentRoute(request, env, url);
+  }
 
-  if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
+  if (!url.pathname.startsWith("/api/")) {
+    return env.ASSETS.fetch(request);
+  }
 
   return legacyOwnerRoute(request, env, url);
 }
@@ -70,12 +87,15 @@ async function legacyOwnerRoute(request: Request, env: Env, url: URL): Promise<R
   const local = localAuth(request, env);
   const ready = local || accessConfigured(env);
 
-  if (url.pathname === "/api/session") return ownerSession(request, env, local, ready);
+  if (url.pathname === "/api/session") {
+    return ownerSession(request, env, local, ready);
+  }
 
-  if (!ready)
+  if (!ready) {
     return json({ error: "Cloudflare Access is not configured. See docs/access.md." }, 503);
+  }
 
-  if (!(await identity(request, env)))
+  if (!(await identity(request, env))) {
     return json(
       {
         error: local
@@ -84,13 +104,15 @@ async function legacyOwnerRoute(request: Request, env: Env, url: URL): Promise<R
       },
       401,
     );
+  }
 
   if (
     local &&
     !["GET", "HEAD"].includes(request.method) &&
     request.headers.get("origin") !== url.origin
-  )
+  ) {
     return json({ error: "Local admin writes require a matching Origin header." }, 403);
+  }
 
   return legacyShowsRoute(request, env, url);
 }
@@ -116,8 +138,9 @@ async function legacyShowsRoute(request: Request, env: Env, url: URL): Promise<R
   const directory = env.DIRECTORY.getByName("directory");
 
   if (url.pathname === "/api/shows") {
-    if (request.method === "GET")
+    if (request.method === "GET") {
       return json({ ...(await directory.list(url.searchParams.get("after") ?? "")), categories });
+    }
 
     if (request.method === "POST") {
       const { slug, title } = z
@@ -134,11 +157,17 @@ async function legacyShowsRoute(request: Request, env: Env, url: URL): Promise<R
 
   const match = /^\/api\/shows\/([^/]+)(?:\/(.*))?$/.exec(url.pathname);
 
-  if (!match) return json({ error: "Not found" }, 404);
+  if (!match) {
+    return json({ error: "Not found" }, 404);
+  }
+
   const slug = slugSchema.parse(match[1]);
   const rest = match[2] ?? "";
 
-  if (!(await directory.exists(slug))) return json({ error: "Podcast not found" }, 404);
+  if (!(await directory.exists(slug))) {
+    return json({ error: "Podcast not found" }, 404);
+  }
+
   const podcast = env.PODCASTS.getByName(slug);
   await podcast.initialize(slug);
 
@@ -153,11 +182,13 @@ async function legacyPodcastRoute(
   podcast: ReturnType<Env["PODCASTS"]["getByName"]>,
   rest: string,
 ): Promise<Response> {
-  if (rest === "distribution" || rest.startsWith("distribution/"))
+  if (rest === "distribution" || rest.startsWith("distribution/")) {
     return legacyDistributionRoute(request, podcast, rest);
+  }
 
-  if (rest === "" && request.method === "GET")
+  if (rest === "" && request.method === "GET") {
     return json(await podcast.snapshot(url.searchParams.get("after") ?? ""));
+  }
 
   if (rest === "" && request.method === "PUT") {
     const data = z
@@ -167,10 +198,13 @@ async function legacyPodcastRoute(
     return json(await podcast.saveShow(data.show, data.revision));
   }
 
-  if (rest === "publish" && request.method === "POST") return json(await podcast.republish(), 202);
+  if (rest === "publish" && request.method === "POST") {
+    return json(await podcast.republish(), 202);
+  }
 
-  if (rest === "uploads" || rest.startsWith("uploads/"))
+  if (rest === "uploads" || rest.startsWith("uploads/")) {
     return uploads(request, env, slug, rest.slice(8), url);
+  }
 
   return legacyEpisodeRoute(request, env, podcast, rest);
 }
@@ -183,14 +217,19 @@ async function legacyEpisodeRoute(
 ) {
   const episode = /^episodes\/([a-f0-9-]{36})$/.exec(rest);
 
-  if (episode && request.method === "GET")
+  if (episode && request.method === "GET") {
     return json(await podcast.getEpisode(z.uuid().parse(episode[1])));
+  }
+
   const preview = /^episodes\/([a-f0-9-]{36})\/audio$/.exec(rest);
 
   if (preview && ["GET", "HEAD"].includes(request.method)) {
     const item = await podcast.getEpisode(z.uuid().parse(preview[1]));
 
-    if (!item.audio) throw new Error("404:This episode has no audio.");
+    if (!item.audio) {
+      throw new Error("404:This episode has no audio.");
+    }
+
     const key = item.audio.key;
     const privateCopy = await env.PRIVATE.head(key);
 
@@ -220,8 +259,10 @@ async function legacyDistributionRoute(
   podcast: ReturnType<Env["PODCASTS"]["getByName"]>,
   rest: string,
 ) {
-  if (rest === "distribution" && request.method === "GET")
+  if (rest === "distribution" && request.method === "GET") {
     return json(await podcast.distributionSnapshot());
+  }
+
   const distribution = /^distribution\/([^/]+)(?:\/(submit|check))?$/.exec(rest);
 
   if (distribution) {
@@ -260,15 +301,21 @@ async function legacyDistributionRoute(
 async function legacyAgentRoute(request: Request, env: Env, url: URL) {
   checkOrigin(request);
 
-  if (!agentAuthorized(request, env)) return json({ error: "Invalid agent key." }, 401);
+  if (!agentAuthorized(request, env)) {
+    return json({ error: "Invalid agent key." }, 401);
+  }
 
   const match = /^\/api\/agent\/shows\/([^/]+)\/uploads(?:\/(part|complete))?$/.exec(url.pathname);
 
-  if (!match) return json({ error: "Not found" }, 404);
+  if (!match) {
+    return json({ error: "Not found" }, 404);
+  }
+
   const slug = slugSchema.parse(match[1]);
 
-  if (!(await env.DIRECTORY.getByName("directory").exists(slug)))
+  if (!(await env.DIRECTORY.getByName("directory").exists(slug))) {
     return json({ error: "Podcast not found" }, 404);
+  }
 
   return uploads(request, env, slug, match[2] ?? "", url, true);
 }
@@ -278,7 +325,9 @@ export default {
     const send = async (response: Response) => {
       const path = new URL(request.url).pathname;
 
-      if (response.ok || !/^\/api\/(transfers|preview)\//.test(path)) return response;
+      if (response.ok || !/^\/api\/(transfers|preview)\//.test(path)) {
+        return response;
+      }
 
       const body = Schema.decodeUnknownOption(
         Schema.Struct({ error: Schema.optionalKey(Schema.Json) }),
@@ -289,7 +338,9 @@ export default {
           .catch(() => null),
       ).pipe(Option.getOrNull);
 
-      if (Schema.is(Schema.JsonObject)(body?.error)) return response;
+      if (Schema.is(Schema.JsonObject)(body?.error)) {
+        return response;
+      }
 
       const code = Match.value(response.status).pipe(
         Match.when(Match.is(401, 403), () => "Forbidden"),
@@ -313,28 +364,41 @@ export default {
       for (const header of ["Content-Range", "Accept-Ranges", "Allow"]) {
         const value = response.headers.get(header);
 
-        if (value) result.headers.set(header, value);
+        if (value) {
+          result.headers.set(header, value);
+        }
       }
 
-      if (path.startsWith("/api/transfers/"))
+      if (path.startsWith("/api/transfers/")) {
         result.headers.set("Access-Control-Allow-Origin", "*");
+      }
 
       return result;
     };
 
     try {
-      return send(await route(request, env, ctx));
-    } catch (caught) {
-      const error = remoteError(caught) ?? caught;
+      return await send(await route(request, env, ctx));
+    } catch (error_) {
+      const error = remoteError(error_) ?? error_;
 
-      if (error instanceof DomainError)
+      if (error instanceof DomainError) {
         return send(json({ error: error.message }, errorStatus[error.code]));
+      }
 
-      if (error instanceof z.ZodError)
+      if (error instanceof ZodError) {
         return send(json({ error: error.issues.map((i) => i.message).join(" ") }, 400));
+      }
+
+      if (error instanceof RequestBodyError) {
+        return await send(json({ error: error.message }, error.status));
+      }
+
       const known = error instanceof Error && /^(4\d\d):([\s\S]*)$/.exec(error.message);
 
-      if (known) return send(json({ error: known[2] }, Number(known[1])));
+      if (known) {
+        return send(json({ error: known[2] }, Number(known[1])));
+      }
+
       console.error(
         JSON.stringify({
           event: "request_failed",

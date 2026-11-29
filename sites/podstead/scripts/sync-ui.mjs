@@ -25,4 +25,6 @@ await writeFile(
   "// Generated public feedback types from R2cast.\n" + types.trimEnd() + "\n",
 );
 
-console.log("Synced the shared R2cast composition, styles, registry, and feedback types.");
+process.stdout.write(
+  "Synced the shared R2cast composition, styles, registry, and feedback types.\n",
+);

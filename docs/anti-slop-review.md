@@ -1,5 +1,7 @@
 # Code quality review — 2026-11-28
 
+This records the initial lint cleanup. The subsequent [architecture review](architecture-review.md) includes the Cloudflare lint migration, retained safeguards and updated verification.
+
 Every owned-source lint finding is resolved. All 18 general anti-slop rules, all 5 Effect rules, the native accumulating-spread rule and the additional correctness checks are errors. Functions have a modified cyclomatic complexity limit of 12. CI runs lint as a separate job; repository branch protection is configured separately.
 
 The rules came from the existing Dillon Mulroy anti-slop installation in `shopify-table`. Oxlint and `@oxlint/plugins` are pinned together at 1.95.0. The plugin implementation and nested license are unchanged; [the provenance record](../tools/oxlint/anti-slop/UPSTREAM.md) identifies the recoverable source and file hashes. Generated files, dependencies and vendored tooling are excluded; application source, legacy compatibility code, tests, scripts and the standalone artwork editor are checked. No rule suppressions were added.

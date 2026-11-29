@@ -1,7 +1,8 @@
+import assert from "node:assert/strict";
 import { test, expect } from "@playwright/test";
 
 test("create a show, upload artwork and audio, publish, and listen", async ({ page, request }) => {
-  const failures: string[] = [];
+  const failures: Array<string> = [];
   page.on("pageerror", (error) => failures.push(error.message));
   await page.goto("/");
   await expect(page.locator("#signed-in")).toHaveText("Local development");
@@ -26,7 +27,12 @@ test("create a show, upload artwork and audio, publish, and listen", async ({ pa
     const canvas = document.createElement("canvas");
     canvas.width = 1400;
     canvas.height = 1400;
-    const ctx = canvas.getContext("2d")!;
+    const ctx = canvas.getContext("2d");
+
+    if (!ctx) {
+      throw new Error("Canvas 2D unavailable");
+    }
+
     ctx.fillStyle = "#28543e";
     ctx.fillRect(0, 0, 1400, 1400);
 
@@ -79,8 +85,9 @@ test("create a show, upload artwork and audio, publish, and listen", async ({ pa
 
   expect(parsed.valid).toBe(true);
   expect(parsed.url).toContain(`/media/${slug}/`);
-  expect((await request.head(parsed.url!)).status()).toBe(200);
-  const seek = await request.get(parsed.url!, { headers: { Range: "bytes=0-2" } });
+  assert.ok(parsed.url);
+  expect((await request.head(parsed.url)).status()).toBe(200);
+  const seek = await request.get(parsed.url, { headers: { Range: "bytes=0-2" } });
   expect(seek.status()).toBe(206);
   await page.getByRole("button", { name: "Refresh ↻" }).click();
   await page.screenshot({ path: "test-results/studio-desktop.png", fullPage: true });

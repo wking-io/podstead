@@ -27,15 +27,21 @@ Scheduling targets an episode only; release show settings first. Later show rele
 
 The scheduler arms a wake before acceptance commits. An in-flight acceptance guard prevents an idle publisher from deleting that wake. Alarms otherwise sleep when no work remains. Media/network failures retain a frozen snapshot and rearm a retry, with readable failure status.
 
+Canonical release reads and retry policy use the release module alongside prepare, accept and cancel. Receipt decoding and replay checks remain with release mutation policy; the dispatcher does not reconstruct them. Legacy projections and distribution retain their own documented storage responsibilities.
+
 ## Security and media
 
 Owner identity comes from verified Access JWTs, or loopback-only development. Grants bind agents to explicit shows and capabilities. New grants lack publication, scheduling, withdrawal and credential-administration capabilities. OAuth uses PKCE, bound one-use consent, default-unchecked publishing authority and the same persisted principal grants. Bearer tokens are not embedded in UI resources.
+
+JSON input, consent forms and provider responses share bounded byte reading, with protocol-specific limits and error responses. Malformed operation requests are non-retryable client errors.
 
 Transfers use a separate bounded binary path, persisted part receipts and short-lived upload-scoped tokens. New completion checks signatures, artwork bounds and byte counts. Preview tokens are asset-scoped, expire after five minutes, and recheck agent revocation. The CLI holds an authorized file descriptor and reads one part at a time. Audio duration is supplied, not secretly estimated or verified. Replacement clears markers unless explicitly retained and revalidated. There are no audio editing/transcoding services.
 
 There is no permanent admin dashboard in the default local build, deployment or CLI package. The root returns machine-readable service discovery. Build output in `.r2cast/assets` contains only task resources and security headers. The old `public/` studio source remains a compatibility test fixture, explicitly enabled by the browser test configuration.
 
-Task UI calls the same operations. Only an explicit `open_view` carries MCP Apps UI metadata. Unsupported hosts receive a standalone authenticated URL. Private responses use no-store; the standalone task CSP remains restrictive. Inline resources are delivered through the MCP host's resource/CSP mechanism, without weakening standalone task headers.
+Standalone and inline task delivery use the same SDK command and upload implementation. HTTP and MCP Apps adapters own their credential and delivery policies; resumption, receipt checks and completion belong to the SDK. A selected upload keeps its recovery identity independently of metadata edits.
+
+Task UI calls the same operations. Completed commands remain successful when a readiness refresh, preview or return to the host fails. Follow-up recovery retries that unfinished work without repeating the command, and saves preserve edits made while the request was in flight. Only an explicit `open_view` carries MCP Apps UI metadata. Unsupported hosts receive a standalone authenticated URL. Private responses use no-store; the standalone task CSP remains restrictive. Inline resources are delivered through the MCP host's resource/CSP mechanism, without weakening standalone task headers.
 
 ## Stable identities and compatibility
 

@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { readFile } from "node:fs/promises";
 
@@ -8,10 +9,10 @@ test.beforeEach(async ({ page }) => {
   await expect(page.locator("canvas")).toHaveAttribute("data-ready", "true");
 });
 
-const pixels = (page: import("@playwright/test").Page) =>
+const pixels = (page: Page) =>
   page.locator("canvas").evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
 
-const strip = async (page: import("@playwright/test").Page, left: number, width: number) => {
+const strip = async (page: Page, left: number, width: number) => {
   await expect(page.locator("canvas")).toHaveAttribute("data-ready", "true");
 
   return page.locator("canvas").evaluate(
@@ -19,19 +20,23 @@ const strip = async (page: import("@playwright/test").Page, left: number, width:
       const copy = document.createElement("canvas");
       copy.width = rect.width;
       copy.height = canvas.height;
-      copy
-        .getContext("2d")!
-        .drawImage(
-          canvas,
-          rect.left,
-          0,
-          rect.width,
-          canvas.height,
-          0,
-          0,
-          rect.width,
-          canvas.height,
-        );
+      const context = copy.getContext("2d");
+
+      if (!context) {
+        throw new Error("Canvas context is unavailable.");
+      }
+
+      context.drawImage(
+        canvas,
+        rect.left,
+        0,
+        rect.width,
+        canvas.height,
+        0,
+        0,
+        rect.width,
+        canvas.height,
+      );
 
       return copy.toDataURL();
     },
@@ -113,7 +118,13 @@ test("exports the rendered PNG with the selected size and alpha channel", async 
   await page.getByRole("button", { name: "Download PNG", exact: true }).click();
   const download = await downloading;
   expect(download.suggestedFilename()).toBe("podstead-elastic.png");
-  const buffer = await readFile((await download.path())!);
+  const path = await download.path();
+
+  if (!path) {
+    throw new Error("The PNG download did not produce a file.");
+  }
+
+  const buffer = await readFile(path);
   expect(buffer.readUInt32BE(16)).toBe(1200);
   expect(buffer.readUInt32BE(20)).toBe(600);
 
@@ -125,12 +136,21 @@ test("exports the rendered PNG with the selected size and alpha channel", async 
       const canvas = document.createElement("canvas");
       canvas.width = img.width;
       canvas.height = img.height;
-      const ctx = canvas.getContext("2d")!;
+      const ctx = canvas.getContext("2d");
+
+      if (!ctx) {
+        throw new Error("Canvas context is unavailable.");
+      }
+
       ctx.drawImage(img, 0, 0);
       const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
       let solid = 0;
 
-      for (let i = 3; i < pixels.length; i += 4) if (pixels[i] === 255) solid++;
+      for (let i = 3; i < pixels.length; i += 4) {
+        if (pixels[i] === 255) {
+          solid++;
+        }
+      }
 
       return { corner: pixels[3], solid };
     },
@@ -138,7 +158,7 @@ test("exports the rendered PNG with the selected size and alpha channel", async 
   );
 
   expect(alpha.corner).toBe(0);
-  expect(alpha.solid).toBeGreaterThan(10000);
+  expect(alpha.solid).toBeGreaterThan(10_000);
 });
 
 test("editable text has an honest font label, empty state, and recoverable upload errors", async ({
@@ -183,8 +203,9 @@ for (const width of [320, 390, 1280]) {
   test(`accessible controls and no overflow at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
 
-    for (const title of ["Fine tuning", "Text and font", "Color and export"])
+    for (const title of ["Fine tuning", "Text and font", "Color and export"]) {
       await page.getByRole("button", { name: `${title} details`, exact: true }).click();
+    }
 
     const results = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21aa"])

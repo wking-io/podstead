@@ -14,16 +14,8 @@ import {
   TaskFrame,
 } from "../packages/ui/src/composition";
 import type { TaskFeedback } from "../packages/ui/src/task-action";
-import {
-  exportPng,
-  loadWordmark,
-  presets,
-  render,
-  textMask,
-  type Effect,
-  type Mask,
-  type Palette,
-} from "./engine";
+import { exportPng, loadWordmark, presets, render, textMask } from "./engine";
+import type { Effect, Mask, Palette } from "./engine";
 import "../packages/ui/src/style.css";
 
 const initialPalette: Palette = { ink: "#ffffff", paper: "#080808", transparent: false };
@@ -41,7 +33,9 @@ function regionValue(value: string): Effect["region"] {
   const regions = ["both", "left", "right", "whole"] as const;
   const region = regions.find((item) => item === value);
 
-  if (!region) throw new Error("Unknown effect region");
+  if (!region) {
+    throw new Error("Unknown effect region");
+  }
 
   return region;
 }
@@ -92,9 +86,13 @@ function App() {
   }, []);
 
   const mask = useMemo(() => {
-    if (source === "wordmark") return wordmark;
+    if (source === "wordmark") {
+      return wordmark;
+    }
 
-    if (!text.trim()) return null;
+    if (!text.trim()) {
+      return null;
+    }
 
     return textMask(
       text,
@@ -113,10 +111,14 @@ function App() {
   )?.[0];
 
   useEffect(() => {
-    if (canvas.current) canvas.current.dataset.ready = "false";
+    if (canvas.current) {
+      canvas.current.dataset.ready = "false";
+    }
 
     const frame = requestAnimationFrame(() => {
-      if (!canvas.current) return;
+      if (!canvas.current) {
+        return;
+      }
 
       try {
         render(canvas.current, mask, shownEffect, palette);
@@ -140,16 +142,22 @@ function App() {
   }
 
   async function upload(file?: File) {
-    if (!file || uploadLock.current) return;
+    if (!file || uploadLock.current) {
+      return;
+    }
+
     uploadLock.current = true;
     setFontBusy(true);
     setFontError("");
 
     try {
-      if (file.size > 10 * 1024 * 1024) throw new Error("Choose a font file smaller than 10 MB.");
+      if (file.size > 10 * 1024 * 1024) {
+        throw new Error("Choose a font file smaller than 10 MB.");
+      }
 
-      if (!/\.(otf|ttf|woff2?)$/i.test(file.name))
+      if (!/\.(otf|ttf|woff2?)$/i.test(file.name)) {
         throw new Error("Choose an OTF, TTF, WOFF, or WOFF2 font file.");
+      }
 
       const next = new FontFace(`UploadedType${Date.now()}`, await file.arrayBuffer(), {
         weight: "900",
@@ -158,7 +166,10 @@ function App() {
       await next.load();
       document.fonts.add(next);
 
-      if (fontFace.current) document.fonts.delete(fontFace.current);
+      if (fontFace.current) {
+        document.fonts.delete(fontFace.current);
+      }
+
       fontFace.current = next;
       setFont({ family: next.family, name: file.name.replace(/\.[^.]+$/, "") });
       setSource("custom");
@@ -175,13 +186,18 @@ function App() {
   }
 
   async function download() {
-    if (!mask || downloadLock.current) return;
+    if (!mask || downloadLock.current) {
+      return;
+    }
+
     downloadLock.current = true;
     setBusy(true);
     setFeedback({ kind: "pending", message: "Preparing PNG…" });
 
     try {
-      await new Promise((resolve) => setTimeout(resolve, 30));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 30);
+      });
       await exportPng(
         mask,
         shownEffect,
@@ -261,7 +277,7 @@ function App() {
         <TaskActions
           primary={{
             label: busy ? "Preparing PNG…" : "Download PNG",
-            onAction: download,
+            onAction: () => void download(),
             disabled: !mask || busy,
           }}
           supporting={[
@@ -511,4 +527,10 @@ function App() {
   );
 }
 
-createRoot(document.getElementById("root")!).render(<App />);
+const root = document.getElementById("root");
+
+if (!root) {
+  throw new Error("Artwork root is missing.");
+}
+
+createRoot(root).render(<App />);

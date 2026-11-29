@@ -22,8 +22,10 @@ test("expanded controls, font error, and focus", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/");
 
-  for (const title of ["Fine tuning", "Text and font", "Color and export"])
+  for (const title of ["Fine tuning", "Text and font", "Color and export"]) {
     await page.getByRole("button", { name: `${title} details`, exact: true }).click();
+  }
+
   await page
     .getByLabel("Load font", { exact: true })
     .setInputFiles({ name: "invalid.otf", mimeType: "font/otf", buffer: Buffer.from("invalid") });

@@ -52,8 +52,9 @@ for (const state of ["blocked", "read-only", "conflict", "unavailable"] as const
     await page.setViewportSize({ width: 390, height: 844 });
     const control = await mountDistribution(page, { mode: state === "conflict" ? "ready" : state });
 
-    if (state === "unavailable") await expect(page.getByRole("alert")).toBeVisible();
-    else {
+    if (state === "unavailable") {
+      await expect(page.getByRole("alert")).toBeVisible();
+    } else {
       await page.getByRole("button", { name: "Spotify details", exact: true }).click();
 
       if (state === "conflict") {

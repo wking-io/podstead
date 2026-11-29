@@ -1,0 +1,262 @@
+import { expect, test } from "@playwright/test";
+import { build } from "esbuild";
+import { readFile, writeFile } from "node:fs/promises";
+import { operationData } from "../operation-response";
+
+test("inline upload recovers a lost acknowledgement after metadata edits without retransferring", async ({
+  page,
+  request,
+}, testInfo) => {
+  const slug = `inline-upload-${Date.now()}`;
+
+  const created = await request.post("/api/v1/create_podcast", {
+    headers: { Origin: "http://localhost:8788" },
+    data: { slug, title: "Inline upload", idempotencyKey: crypto.randomUUID() },
+  });
+
+  expect(created.ok()).toBe(true);
+
+  const host = await build({
+    stdin: {
+      contents: `import { AppBridge, PostMessageTransport } from '@modelcontextprotocol/ext-apps/app-bridge';
+        const iframe = document.querySelector('iframe');
+        const bridge = new AppBridge(null, { name: 'Upload host', version: '1' }, { serverTools: {}, updateModelContext: {} });
+        bridge.oncalltool = async (params) => {
+          const response = await fetch('/api/v1/' + params.name, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(params.arguments) });
+          const body = await response.json();
+          return response.ok ? { content: [], structuredContent: { result: body.value } } : { isError: true, content: [], structuredContent: { error: body.error } };
+        };
+        bridge.onupdatemodelcontext = async () => ({});
+        bridge.oninitialized = async () => bridge.sendToolResult({ content: [], structuredContent: { result: { context: { slug: ${JSON.stringify(slug)}, view: 'episode-create' } } } });
+        await bridge.connect(new PostMessageTransport(iframe.contentWindow, iframe.contentWindow));
+        iframe.src = '/__upload-resource';`,
+      resolveDir: process.cwd(),
+    },
+    bundle: true,
+    write: false,
+    format: "esm",
+    platform: "browser",
+  });
+
+  const script = host.outputFiles.at(0);
+
+  if (!script) {
+    throw new Error("MCP upload host did not build.");
+  }
+
+  await page.route("**/__upload-resource", async (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: await readFile("public/task/inline.html", "utf8"),
+    }),
+  );
+  await page.route("**/__upload-host.js", (route) =>
+    route.fulfill({ contentType: "text/javascript", body: script.text }),
+  );
+  await page.route("**/__upload-host", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: '<iframe title="Upload task" style="width:100%;height:900px"></iframe><script type="module" src="/__upload-host.js"></script>',
+    }),
+  );
+
+  let completions = 0;
+  let parts = 0;
+  page.on("request", (outgoing) => {
+    if (new URL(outgoing.url()).pathname.endsWith(`/transfers/${slug}/part`)) {
+      parts++;
+    }
+  });
+  await page.route(`**/api/transfers/${slug}/complete?*`, async (route) => {
+    completions++;
+    const response = await route.fetch();
+    expect(response.ok()).toBe(true);
+    await route.fulfill({
+      status: 503,
+      contentType: "application/json",
+      body: JSON.stringify({
+        error: { code: "Transport", message: "Connection interrupted.", retryable: true },
+      }),
+    });
+  });
+
+  await page.goto("/__upload-host");
+  const task = page.frameLocator("iframe");
+  const audio = task.getByLabel("Finished audio");
+  const file = testInfo.outputPath("episode.mp3");
+  await writeFile(file, "ID3audio");
+  await audio.setInputFiles(file);
+  await expect(task.getByRole("alert")).toContainText("Connection interrupted.");
+  await task.getByLabel("Episode title").fill("Edited while retrying");
+  await audio.setInputFiles(file);
+  await expect(
+    task.getByText("Upload ready. Save a private revision to keep these changes."),
+  ).toBeVisible();
+  await expect(task.getByLabel("Episode title")).toHaveValue("Edited while retrying");
+  expect(parts).toBe(1);
+  expect(completions).toBe(1);
+});
+
+for (const recovery of ["different-file", "aborted-session"]) {
+  test(`upload can restart after ${recovery}`, async ({ page, request }, testInfo) => {
+    const slug = `restart-${Date.now()}`;
+
+    const created = await request.post("/api/v1/create_podcast", {
+      headers: { Origin: "http://localhost:8788" },
+      data: { slug, title: "Upload recovery", idempotencyKey: crypto.randomUUID() },
+    });
+
+    expect(created.ok()).toBe(true);
+    const failedPart = `**/api/transfers/${slug}/part?*`;
+    await page.route(failedPart, async (route) => {
+      if (recovery === "aborted-session") {
+        const abort = new URL(route.request().url());
+        abort.pathname = abort.pathname.replace(/\/part$/, "");
+        abort.searchParams.delete("part");
+
+        const result = await request.delete(abort.href, {
+          headers: { Origin: "http://localhost:8788" },
+        });
+
+        expect(result.ok()).toBe(true);
+      }
+
+      await route.fulfill({
+        status: recovery === "aborted-session" ? 409 : 503,
+        contentType: "application/json",
+        body: JSON.stringify({
+          error: {
+            code: recovery === "aborted-session" ? "Conflict" : "Transport",
+            message:
+              recovery === "aborted-session" ? "Upload was aborted." : "Connection interrupted.",
+            retryable: recovery !== "aborted-session",
+          },
+        }),
+      });
+    });
+    await page.goto(`/task/index.html?view=episode-create&slug=${slug}`);
+    const audio = page.getByLabel("Finished audio");
+    const first = testInfo.outputPath("episode.mp3");
+    await writeFile(first, "ID3audio");
+    await audio.setInputFiles(first);
+    await expect(page.getByRole("alert")).toContainText(
+      recovery === "aborted-session" ? "Select the file again" : "Connection interrupted",
+    );
+    await page.unroute(failedPart);
+    const second = recovery === "different-file" ? testInfo.outputPath("replacement.mp3") : first;
+
+    if (recovery === "different-file") {
+      await writeFile(second, "ID3replacement-audio");
+    }
+
+    await audio.setInputFiles(second);
+    await expect(
+      page.getByText("Upload ready. Save a private revision to keep these changes."),
+    ).toBeVisible();
+    await expect(page.getByRole("alert")).toHaveCount(0);
+  });
+}
+
+for (const recovery of ["retry", "save-and-upload"]) {
+  test(`optional preview and readiness failures recover via ${recovery} without losing edits`, async ({
+    page,
+    request,
+  }) => {
+    const slug = `preview-failure-${Date.now()}`;
+
+    const created = await request.post("/api/v1/create_podcast", {
+      headers: { Origin: "http://localhost:8788" },
+      data: { slug, title: "Preview failure", idempotencyKey: crypto.randomUUID() },
+    });
+
+    expect(created.ok()).toBe(true);
+    await page.goto(`/task/index.html?view=episode-create&slug=${slug}`);
+    await page.getByLabel("Episode title").fill("Saved episode");
+    await page.getByLabel("Finished audio").setInputFiles({
+      name: "episode.mp3",
+      mimeType: "audio/mpeg",
+      buffer: Buffer.from("ID3audio"),
+    });
+    await expect(
+      page.getByText("Upload ready. Save a private revision to keep these changes."),
+    ).toBeVisible();
+    const saving = page.waitForResponse("**/api/v1/save_episode");
+    await page.getByRole("button", { name: "Save private revision", exact: true }).click();
+    const saved = (await operationData("save_episode", await saving)).value;
+    await page.route("**/api/v1/preview_asset", (route) =>
+      route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: JSON.stringify({
+          error: { code: "Transport", message: "Preview offline", retryable: true },
+        }),
+      }),
+    );
+    await page.route("**/api/v1/validate", (route) =>
+      route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: JSON.stringify({
+          error: { code: "Transport", message: "Checks offline", retryable: true },
+        }),
+      }),
+    );
+    await page.goto(`/task/index.html?view=episode-review&slug=${slug}&id=${saved.id}`);
+    await expect(page.getByLabel("Episode title")).toHaveValue("Saved episode");
+    await expect(page.getByRole("note")).toContainText(
+      "Audio preview is unavailable. Readiness checks are unavailable.",
+    );
+    await page.getByLabel("Episode title").fill("Unsaved edit");
+    await page.unroute("**/api/v1/validate");
+
+    if (recovery === "save-and-upload") {
+      await page.getByRole("button", { name: "Save private revision", exact: true }).click();
+      await expect(page.getByRole("note")).toHaveText("Audio preview is unavailable.");
+      await page.unroute("**/api/v1/preview_asset");
+      await page.getByLabel("Finished audio").setInputFiles({
+        name: "replacement.mp3",
+        mimeType: "audio/mpeg",
+        buffer: Buffer.from("ID3replacement"),
+      });
+      await expect(
+        page.getByText("Upload ready. Save a private revision to keep these changes."),
+      ).toBeVisible();
+    } else {
+      await page.unroute("**/api/v1/preview_asset");
+      await page.getByRole("button", { name: "Retry media and checks", exact: true }).click();
+    }
+
+    await expect(page.getByRole("note")).toHaveCount(0);
+    await expect(page.locator("audio")).toHaveAttribute("src", /preview/);
+    await expect(page.getByLabel("Episode title")).toHaveValue("Unsaved edit");
+  });
+}
+
+test("initial metadata load can retry in place without an agent-return action in standalone views", async ({
+  page,
+  request,
+}) => {
+  const slug = `load-retry-${Date.now()}`;
+
+  const created = await request.post("/api/v1/create_podcast", {
+    headers: { Origin: "http://localhost:8788" },
+    data: { slug, title: "Retry loaded show", idempotencyKey: crypto.randomUUID() },
+  });
+
+  expect(created.ok()).toBe(true);
+  await page.route("**/api/v1/get_podcast", (route) =>
+    route.fulfill({
+      status: 503,
+      contentType: "application/json",
+      body: JSON.stringify({
+        error: { code: "Transport", message: "Could not load podcast.", retryable: true },
+      }),
+    }),
+  );
+  await page.goto(`/task/index.html?view=show-setup&slug=${slug}`);
+  await expect(page.getByRole("alert")).toContainText("Could not load podcast.");
+  await page.unroute("**/api/v1/get_podcast");
+  await page.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(page.getByLabel("Show title")).toHaveValue("Retry loaded show");
+  await expect(page.getByRole("button", { name: "Return to agent", exact: true })).toHaveCount(0);
+});

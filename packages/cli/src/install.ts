@@ -20,9 +20,11 @@ export async function install(options: {
   const file = resolve(options.file);
   const config = readInstallation(file);
 
-  if (config.adopt) await validateAdoption(config, options.legacyConfig);
+  if (config.adopt) {
+    await validateAdoption(config, options.legacyConfig);
+  }
 
-  if (options.validateOnly)
+  if (options.validateOnly) {
     return {
       validated: true,
       name: config.name,
@@ -30,6 +32,8 @@ export async function install(options: {
       adoption: config.adopt,
       livePlan: false,
     };
+  }
+
   await mkdir(".r2cast", { recursive: true, mode: 0o700 });
   const lock = await acquireInstallLock();
 
@@ -61,12 +65,15 @@ export async function install(options: {
       child.on("exit", (code) => accept(code ?? 1));
     });
 
-    if (code)
+    if (code) {
       throw new Error(
         `Alchemy exited with status ${code}. State was retained; inspect the plan before retrying.`,
       );
+    }
 
-    if (!options.plan) await verifyInstallationHealth(`https://${config.studioHost}`);
+    if (!options.plan) {
+      await verifyInstallationHealth(`https://${config.studioHost}`);
+    }
 
     return {
       applied: !options.plan,
@@ -84,8 +91,9 @@ export async function install(options: {
 function assertSupportedNode() {
   const [major, minor, patch] = process.versions.node.split(".").map(Number);
 
-  if (major! < 24 || (major === 24 && (minor! < 11 || (minor === 11 && patch! < 1))))
+  if (major < 24 || (major === 24 && (minor < 11 || (minor === 11 && patch < 1)))) {
     throw new Error("Installation requires Node.js 24.11.1 or newer.");
+  }
 }
 
 const legacyWrangler = z.object({
@@ -121,23 +129,29 @@ async function validateAdoption(
     bucket("PUBLIC") !== config.publicBucket ||
     bucket("PRIVATE") !== config.privateBucket ||
     old.vars.PUBLIC_BASE_URL !== `https://${config.mediaHost}`
-  )
+  ) {
     throw new Error(
       "Adoption would change Worker, bucket, or public URL identity. Restore the existing names.",
     );
+  }
 
   if (
     old.vars.ACCESS_TEAM_DOMAIN !== config.teamDomain ||
     !old.routes.some((r) => r.pattern === config.studioHost)
-  )
+  ) {
     throw new Error("Adoption must preserve the existing studio and Access organization.");
+  }
 
   for (const [binding, className] of [
     ["DIRECTORY", "Directory"],
     ["PODCASTS", "Podcast"],
-  ])
-    if (!old.durable_objects.bindings.some((b) => b.name === binding && b.class_name === className))
+  ]) {
+    if (
+      !old.durable_objects.bindings.some((b) => b.name === binding && b.class_name === className)
+    ) {
       throw new Error(`Cannot safely adopt ${binding}; expected existing ${className} class.`);
+    }
+  }
 
   if (
     !old.migrations.some(
@@ -146,17 +160,22 @@ async function validateAdoption(
         m.new_sqlite_classes.includes("Directory") &&
         m.new_sqlite_classes.includes("Podcast"),
     )
-  )
+  ) {
     throw new Error("Unknown Durable Object migration history. Adoption requires review.");
+  }
 }
 
 async function acquireInstallLock() {
   try {
     return await open(".r2cast/install.lock", "wx", 0o600);
   } catch (error) {
-    if (!(error instanceof Error) || !("code" in error) || error.code !== "EEXIST") throw error;
+    if (!(error instanceof Error) || !("code" in error) || error.code !== "EEXIST") {
+      throw error;
+    }
+
     throw new Error(
       "Another installation may be running. Verify its process before removing .r2cast/install.lock.",
+      { cause: error },
     );
   }
 }

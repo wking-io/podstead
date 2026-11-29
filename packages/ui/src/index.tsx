@@ -11,6 +11,8 @@ import {
   EmptyState,
   ErrorState,
   TaskStatus,
+  TaskFeedbackRegion,
+  TaskActions,
 } from "./composition";
 
 export {
@@ -44,11 +46,12 @@ import type {
 import { Schema } from "effect";
 import {
   categories,
+  remoteError,
   ShowInput as ShowInputSchema,
   EpisodeInput as EpisodeInputSchema,
 } from "@r2cast/contracts";
-import { type ViewId } from "./registry";
-import { type DistributionReport, type DistributionDraft, type Destination } from "./distribution";
+import type { ViewId } from "./registry";
+import type { DistributionReport, DistributionDraft, Destination } from "./distribution";
 
 export { FeedAddress, DistributionReadiness, DistributionDestination } from "./distribution";
 
@@ -62,6 +65,7 @@ export { useTaskAction, type TaskFeedback, type TaskNotice } from "./task-action
 
 import { DistributionRecipe } from "./recipes";
 import { useTaskAction } from "./task-action";
+import type { TaskFollowUp } from "./task-action";
 
 export type OperationClient = {
   call: <K extends Operation>(name: K, input: EncodedInput<K>) => Promise<Output<K>>;
@@ -78,9 +82,11 @@ export const PermissionRequired = ({ capability }: { capability: string }) => (
   <p role="status">Ask the owner to grant {capability} for this podcast.</p>
 );
 
-export const EffectivePermissionSummary = ({ permissions }: { permissions: readonly string[] }) => (
-  <p className="r2cast-muted">Available actions: {permissions.join(", ") || "read only"}</p>
-);
+export const EffectivePermissionSummary = ({
+  permissions,
+}: {
+  permissions: ReadonlyArray<string>;
+}) => <p className="r2cast-muted">Available actions: {permissions.join(", ") || "read only"}</p>;
 
 export function PodcastPicker({
   items,
@@ -88,7 +94,7 @@ export function PodcastPicker({
   onChange,
   label = "Podcast",
 }: {
-  items: readonly { id: string; title: string }[];
+  items: ReadonlyArray<{ id: string; title: string }>;
   value: string;
   onChange: (id: string) => void;
   label?: string;
@@ -160,7 +166,10 @@ export function UploadControl({
         onChange={(e) => {
           const file = e.target.files?.[0];
 
-          if (file) onFile(file);
+          if (file) {
+            e.target.value = "";
+            onFile(file);
+          }
         }}
       />
     </label>
@@ -211,7 +220,7 @@ export const MarkerList = ({
   markers,
   onSeek,
 }: {
-  markers: readonly Marker[];
+  markers: ReadonlyArray<Marker>;
   onSeek: (seconds: number) => void;
 }) => (
   <ol className="r2cast-markers">
@@ -229,8 +238,8 @@ export function MarkerEditor({
   markers,
   onChange,
 }: {
-  markers: readonly Marker[];
-  onChange: (v: Marker[]) => void;
+  markers: ReadonlyArray<Marker>;
+  onChange: (v: Array<Marker>) => void;
 }) {
   return (
     <div>
@@ -276,7 +285,13 @@ export function MarkerEditor({
   );
 }
 
-export function AudioPlayer({ url, markers = [] }: { url?: string; markers?: readonly Marker[] }) {
+export function AudioPlayer({
+  url,
+  markers = [],
+}: {
+  url?: string;
+  markers?: ReadonlyArray<Marker>;
+}) {
   const audio = useRef<HTMLAudioElement>(null);
 
   return (
@@ -289,7 +304,9 @@ export function AudioPlayer({ url, markers = [] }: { url?: string; markers?: rea
       <MarkerList
         markers={markers}
         onSeek={(time) => {
-          if (audio.current) audio.current.currentTime = time;
+          if (audio.current) {
+            audio.current.currentTime = time;
+          }
         }}
       />
     </div>
@@ -573,6 +590,10 @@ function distributionDrafts(providers: DistributionReport["providers"] = []) {
   return drafts;
 }
 
+function draftOf(record: Destination["record"]): DistributionDraft {
+  return { status: record.status, listingUrl: record.listingUrl, notes: record.notes };
+}
+
 function DistributionTaskView({ slug, client }: Pick<TaskViewProps, "slug" | "client">) {
   const [report, setReport] = useState<DistributionReport | null>(null);
 
@@ -586,26 +607,35 @@ function DistributionTaskView({ slug, client }: Pick<TaskViewProps, "slug" | "cl
   const { busy, run, feedbackFor } = useTaskAction();
   useEffect(() => {
     let active = true;
-    Promise.all([client.call("get_distribution", { slug }), client.call("capabilities", { slug })])
-      .then(([next, caps]) => {
-        if (!active) return;
+
+    const load = async () => {
+      try {
+        const [next, caps] = await Promise.all([
+          client.call("get_distribution", { slug }),
+          client.call("capabilities", { slug }),
+        ]);
+
+        if (!active) {
+          return;
+        }
+
         setLoadError("");
         setReport(next);
         setDrafts(distributionDrafts(next.providers));
         setCanSave(caps.operations.some((op) => op.name === "save_distribution" && op.available));
-      })
-      .catch((e) => {
-        if (active) setLoadError(String(e.message ?? e));
-      });
+      } catch (error) {
+        if (active) {
+          setLoadError(error instanceof Error ? error.message : "Could not load distribution.");
+        }
+      }
+    };
+
+    void load();
 
     return () => {
       active = false;
     };
   }, [slug, client, attempt]);
-
-  function draftOf(record: Destination["record"]): DistributionDraft {
-    return { status: record.status, listingUrl: record.listingUrl, notes: record.notes };
-  }
 
   function updateRecord(id: Destination["id"], record: Destination["record"]) {
     setReport(
@@ -619,7 +649,7 @@ function DistributionTaskView({ slug, client }: Pick<TaskViewProps, "slug" | "cl
     delete keys.current[id];
   }
 
-  if (!report)
+  if (!report) {
     return (
       <DistributionRecipe
         slug={slug}
@@ -637,6 +667,7 @@ function DistributionTaskView({ slug, client }: Pick<TaskViewProps, "slug" | "cl
         }
       />
     );
+  }
 
   return (
     <DistributionRecipe
@@ -693,9 +724,13 @@ function DistributionTaskView({ slug, client }: Pick<TaskViewProps, "slug" | "cl
               void run(
                 scope,
                 "Opening link…",
-                () => client.openLink!(url),
+                async () => {
+                  await client.openLink?.(url);
+                },
                 () => {
-                  if (scope !== "feed") setExpanded(scope);
+                  if (scope !== "feed") {
+                    setExpanded(scope);
+                  }
                 },
               )
           : undefined,
@@ -704,7 +739,11 @@ function DistributionTaskView({ slug, client }: Pick<TaskViewProps, "slug" | "cl
             id,
             "Saving…",
             async () => {
-              const destination = report.providers.find((p) => p.id === id)!;
+              const destination = report.providers.find((p) => p.id === id);
+
+              if (!destination) {
+                throw new Error("This platform is unavailable. Your edits are still here.");
+              }
 
               const record = await client.call("save_distribution", {
                 slug,
@@ -716,18 +755,17 @@ function DistributionTaskView({ slug, client }: Pick<TaskViewProps, "slug" | "cl
 
               updateRecord(id, record);
 
-              try {
-                await client.result?.({ view: "distribution", slug, provider: id, record });
-              } catch {
-                return {
-                  tone: "warning",
-                  message: "Saved. Return to the agent to share it.",
-                };
-              }
-
               return {
                 tone: "success",
                 message: "Saved.",
+                followUp: [
+                  {
+                    run: async () => {
+                      await client.result?.({ view: "distribution", slug, provider: id, record });
+                    },
+                    failure: "Return to the agent to share it.",
+                  },
+                ],
               };
             },
             () => setExpanded(id),
@@ -740,8 +778,10 @@ function DistributionTaskView({ slug, client }: Pick<TaskViewProps, "slug" | "cl
               const next = await client.call("get_distribution", { slug });
               const latest = next.providers.find((p) => p.id === id);
 
-              if (!latest)
+              if (!latest) {
                 throw new Error("This platform is unavailable. Your edits are still here.");
+              }
+
               updateRecord(id, latest.record);
 
               return { tone: "info", message: "Reloaded." };
@@ -751,7 +791,7 @@ function DistributionTaskView({ slug, client }: Pick<TaskViewProps, "slug" | "cl
         onReturn: client.result
           ? () =>
               void run("return", "Returning progress…", async () => {
-                await client.result!({
+                await client.result?.({
                   view: "distribution",
                   slug,
                   feedUrl: report.feedUrl,
@@ -777,9 +817,51 @@ async function previewUrl(
   asset: Asset | null | undefined,
   enabled: boolean,
 ) {
-  if (!enabled || !asset) return undefined;
+  if (!enabled || !asset) {
+    return undefined;
+  }
 
   return (await client.call("preview_asset", { slug, key: asset.key })).url;
+}
+
+const extraUnavailable = {
+  audio: "Audio preview is unavailable.",
+  art: "Artwork preview is unavailable.",
+  checks: "Readiness checks are unavailable.",
+};
+
+async function loadContentExtras(
+  { view, slug, id, client }: Pick<TaskViewProps, "view" | "slug" | "id" | "client">,
+  media: { audio?: Asset | null; cover?: Asset | null; allowed: boolean },
+) {
+  const validationInput = id ? { slug, id } : { slug };
+
+  const [preview, art, report] = await Promise.allSettled([
+    previewUrl(client, slug, media.audio, media.allowed),
+    previewUrl(client, slug, media.cover, media.allowed),
+    view.startsWith("release") ? Promise.resolve(null) : client.call("validate", validationInput),
+  ]);
+
+  const unavailable: Array<keyof typeof extraUnavailable> = [];
+
+  if (preview.status === "rejected") {
+    unavailable.push("audio");
+  }
+
+  if (art.status === "rejected") {
+    unavailable.push("art");
+  }
+
+  if (report.status === "rejected") {
+    unavailable.push("checks");
+  }
+
+  return {
+    preview: preview.status === "fulfilled" ? preview.value : undefined,
+    art: art.status === "fulfilled" ? art.value : undefined,
+    report: report.status === "fulfilled" ? report.value : null,
+    unavailable,
+  };
 }
 
 async function loadContentTask({ view, slug, id, releaseId, client }: TaskViewProps) {
@@ -789,30 +871,33 @@ async function loadContentTask({ view, slug, id, releaseId, client }: TaskViewPr
 
   try {
     current = await client.call("get_podcast", { slug });
-  } catch (cause) {
-    if (view === "show-setup" && cause instanceof Error && /not found/i.test(cause.message))
+  } catch (error) {
+    if (view === "show-setup" && remoteError(error)?.code === "NotFound") {
       return { missing: true as const, permissions };
-    throw cause;
+    }
+
+    throw error;
   }
 
-  const canPreview = permissions.includes("preview_asset");
   const episode = id ? await client.call("get_episode", { slug, id }) : null;
-
-  const preview = await previewUrl(client, slug, episode?.working.audio, canPreview);
-  const art = await previewUrl(client, slug, current.show.cover, canPreview);
   const release = releaseId ? await client.call("get_release", { slug, releaseId }) : null;
-  const validationInput = id ? { slug, id } : { slug };
-  const report = view.startsWith("release") ? null : await client.call("validate", validationInput);
+
+  const extras = await loadContentExtras(
+    { view, slug, id, client },
+    {
+      audio: episode?.working.audio,
+      cover: current.show.cover,
+      allowed: permissions.includes("preview_asset"),
+    },
+  );
 
   return {
     missing: false as const,
     permissions,
     show: current.show,
     episode,
-    preview,
-    art,
     release,
-    report,
+    ...extras,
   };
 }
 
@@ -843,18 +928,24 @@ function ContentTaskView({
   const [live, setLive] = useState<Episode | null>(null);
   const [release, setRelease] = useState<Release | null>(null);
   const [report, setReport] = useState<ValidationReport | null>(null);
-  const [permissions, setPermissions] = useState<string[]>([]);
+  const [permissions, setPermissions] = useState<Array<string>>([]);
   const [preview, setPreview] = useState<string>();
   const [art, setArt] = useState<string>();
-  const [busy, setBusy] = useState(false);
+  const [unavailable, setUnavailable] = useState<Array<keyof typeof extraUnavailable>>([]);
+  const extrasWarning = unavailable.map((extra) => extraUnavailable[extra]).join(" ");
+
+  const uploadAttempts = useRef<Partial<Record<"audio" | "art", { source: string; key: string }>>>(
+    {},
+  );
+
+  const { busy, run, feedbackFor, retryFor } = useTaskAction();
   const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
-  const [noticeTone, setNoticeTone] = useState<"success" | "info" | "warning">("info");
-  const actionLock = useRef(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [at, setAt] = useState("");
   const [zone, setZone] = useState(Intl.DateTimeFormat().resolvedOptions().timeZone);
   const key = useRef(crypto.randomUUID());
   const episodeId = useRef(id ?? crypto.randomUUID());
+  const deliverResult = client.result;
 
   const dirty =
     view === "show-setup"
@@ -869,7 +960,10 @@ function ContentTaskView({
     setPermissions(data.permissions);
     setMissing(data.missing);
 
-    if (data.missing) return;
+    if (data.missing) {
+      return;
+    }
+
     setShow(data.show);
     setSavedShow(data.show);
 
@@ -883,159 +977,272 @@ function ContentTaskView({
     setArt(data.art);
     setRelease(data.release);
     setReport(data.report);
+    setUnavailable(data.unavailable);
   }, []);
 
-  async function refresh() {
-    applyLoaded(await loadContentTask({ view, slug, id, releaseId, client }));
+  async function refreshCreated(created: Output<"create_podcast">) {
+    const caps = await client.call("capabilities", { slug });
+
+    const available = caps.operations.flatMap((operation) =>
+      operation.available ? [operation.name] : [],
+    );
+
+    setPermissions(available);
+
+    const extras = await loadContentExtras(
+      { view, slug, client },
+      { cover: created.show.cover, allowed: available.includes("preview_asset") },
+    );
+
+    setArt(extras.art);
+    setReport(extras.report);
+    setUnavailable(extras.unavailable);
   }
 
   useEffect(() => {
     let active = true;
-    loadContentTask({ view, slug, id, releaseId, client })
-      .then((data) => {
-        if (active) applyLoaded(data);
-      })
-      .catch((cause) => {
-        if (active) setError(cause instanceof Error ? cause.message : "Could not load this task.");
-      });
+
+    const load = async () => {
+      try {
+        const data = await loadContentTask({ view, slug, id, releaseId, client });
+
+        if (active) {
+          applyLoaded(data);
+        }
+      } catch (error) {
+        if (active) {
+          setError(error instanceof Error ? error.message : "Could not load this task.");
+        }
+      }
+    };
+
+    void load();
 
     return () => {
       active = false;
     };
-  }, [view, slug, id, releaseId, client, applyLoaded]);
+  }, [view, slug, id, releaseId, client, applyLoaded, loadAttempt]);
 
-  const work = async <T,>(
-    f: () => Promise<T>,
-    successMessage = "Saved. The result is available to your agent.",
-  ) => {
-    if (actionLock.current) return;
-    actionLock.current = true;
-    setBusy(true);
-    setError("");
-    setMessage("");
-
-    try {
-      const value = await f();
-      setNoticeTone("success");
-      setMessage(successMessage);
+  const work = <T,>(
+    command: () => Promise<T>,
+    successMessage = "Saved.",
+    followUp?: { run: (value: T) => Promise<void>; failure: string },
+  ) =>
+    run("task", "Working…", async () => {
+      setError("");
+      const value = await command();
       key.current = crypto.randomUUID();
+      const steps: Array<TaskFollowUp> = [];
 
-      try {
-        await client.result?.(value);
-      } catch {
-        setNoticeTone("warning");
-        setMessage(
-          `${successMessage} The host could not receive the result. Return to your agent to retrieve it.`,
-        );
+      if (followUp) {
+        steps.push({ run: () => followUp.run(value), failure: followUp.failure });
       }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Operation failed.");
-    } finally {
-      actionLock.current = false;
-      setBusy(false);
-    }
-  };
+
+      const deliver = client.result;
+
+      if (deliver) {
+        steps.push({
+          run: () => deliver(value),
+          failure: "Return to the agent to share it.",
+        });
+      }
+
+      return { tone: "success", message: successMessage, followUp: steps };
+    });
 
   const upload = async (file: File, kind: "audio" | "art") =>
-    work(async () => {
-      if (!client.upload)
-        throw new Error(
-          "This host cannot transfer local files. Use the CLI upload command, then choose the returned asset.",
-        );
+    work(
+      async () => {
+        if (!client.upload) {
+          throw new Error(
+            "This host cannot transfer local files. Use the CLI upload command, then choose the returned asset.",
+          );
+        }
 
-      if (kind === "art") {
-        const image = await createImageBitmap(file);
-        const valid = image.width === image.height && image.width >= 1400 && image.width <= 3000;
-        image.close();
+        if (kind === "art") {
+          const image = await createImageBitmap(file);
+          const valid = image.width === image.height && image.width >= 1400 && image.width <= 3000;
+          image.close();
 
-        if (!valid) throw new Error("Artwork must be square, between 1400 and 3000 pixels.");
+          if (!valid) {
+            throw new Error("Artwork must be square, between 1400 and 3000 pixels.");
+          }
+        }
+
+        const source = JSON.stringify([file.name, file.size, file.type, file.lastModified]);
+        const previous = uploadAttempts.current[kind];
+        const uploadKey = previous?.source === source ? previous.key : crypto.randomUUID();
+        uploadAttempts.current[kind] = { source, key: uploadKey };
+        let asset;
+
+        try {
+          asset = await client.upload(slug, file, uploadKey);
+        } catch (error) {
+          if (remoteError(error)?.code === "Conflict") {
+            delete uploadAttempts.current[kind];
+            throw new Error("Upload stopped. Select the file again to start a new upload.", {
+              cause: error,
+            });
+          }
+
+          throw error;
+        }
+
+        delete uploadAttempts.current[kind];
+
+        if (kind === "art") {
+          setShow((s) => (s ? { ...s, cover: asset } : s));
+          setArt(undefined);
+        } else {
+          setDraft((d) => ({ ...d, audio: asset, markers: [], duration: 0 }));
+          setPreview(undefined);
+        }
+
+        return { asset };
+      },
+      "Upload ready. Save a private revision to keep these changes.",
+      {
+        run: async ({ asset }) => {
+          const { url } = await client.call("preview_asset", { slug, key: asset.key });
+
+          if (kind === "art") {
+            setArt(url);
+          } else {
+            setPreview(url);
+          }
+
+          setUnavailable((current) => current.filter((extra) => extra !== kind));
+        },
+        failure: "Preview is unavailable.",
+      },
+    );
+
+  const retryExtras = () =>
+    run("task", "Retrying…", async () => {
+      const extras = await loadContentExtras(
+        { view, slug, id: episode?.id ?? id, client },
+        {
+          audio: draft.audio,
+          cover: show?.cover,
+          allowed: permissions.includes("preview_asset"),
+        },
+      );
+
+      setPreview(extras.preview);
+      setArt(extras.art);
+      setReport(extras.report);
+      setUnavailable(extras.unavailable);
+
+      if (!extras.unavailable.length) {
+        return { tone: "success", message: "Media and checks loaded." };
       }
-
-      const asset = await client.upload(slug, file, key.current);
-      const url = (await client.call("preview_asset", { slug, key: asset.key })).url;
-
-      if (kind === "art") {
-        setShow((s) => (s ? { ...s, cover: asset } : s));
-        setArt(url);
-      } else {
-        setDraft((d) => ({ ...d, audio: asset, markers: [], duration: 0 }));
-        setPreview(url);
-      }
-
-      return { asset };
-    }, "Upload ready. Save a private revision to keep these changes.");
+    });
 
   const save = () =>
-    work(async () => {
-      if (view === "show-setup" && show) {
-        const { slug: _slug, revision, ...content } = show;
+    work(
+      async () => {
+        if (view === "show-setup" && show) {
+          const { slug: _slug, revision, ...content } = show;
 
-        const result = await client.call("save_podcast", {
+          const result = await client.call("save_podcast", {
+            slug,
+            show: content,
+            revision,
+            idempotencyKey: key.current,
+          });
+
+          setShow((current) =>
+            current === show ? result : current && { ...current, revision: result.revision },
+          );
+          setSavedShow(result);
+          setReport(null);
+
+          return result;
+        }
+
+        const content = Schema.decodeUnknownSync(EpisodeInputSchema)(draft);
+
+        const result = await client.call("save_episode", {
           slug,
-          show: content,
-          revision,
+          id: episodeId.current,
+          revision: episode?.revision ?? 0,
+          episode: content,
+          carryMarkers: true,
           idempotencyKey: key.current,
         });
 
-        setShow(result);
-        setSavedShow(result);
-        setReport(await client.call("validate", { slug }));
+        setEpisode(result);
+        setDraft((current) => (current === draft ? result : current));
+        setReport(null);
 
         return result;
-      }
-
-      const content = Schema.decodeUnknownSync(EpisodeInputSchema)(draft);
-
-      const result = await client.call("save_episode", {
-        slug,
-        id: episodeId.current,
-        revision: episode?.revision ?? 0,
-        episode: content,
-        carryMarkers: true,
-        idempotencyKey: key.current,
-      });
-
-      setEpisode(result);
-      setDraft(result);
-      setReport(await client.call("validate", { slug, id: result.id }));
-
-      return result;
-    });
+      },
+      "Saved.",
+      {
+        run: async (result) => {
+          const input = "id" in result ? { slug, id: result.id } : { slug };
+          setReport(await client.call("validate", input));
+          setUnavailable((current) => current.filter((extra) => extra !== "checks"));
+        },
+        failure: "Readiness checks are unavailable.",
+      },
+    );
 
   const prepare = () =>
-    work(async () => {
-      const current = await client.call("get_podcast", { slug });
+    work(
+      async () => {
+        const targetEpisode = view === "show-setup" ? null : episode;
 
-      const result = await client.call("prepare_release", {
-        slug,
-        episodeId: view === "show-setup" ? null : episode!.id,
-        episodeRevision: view === "show-setup" ? null : episode!.revision,
-        showRevision: view === "show-setup" || !current.manifest.show ? show!.revision : null,
-        expectedShow: current.manifest.show,
-        expectedEpisode:
-          view === "show-setup" ? null : (current.manifest.episodes[episode!.id]?.revision ?? null),
-        idempotencyKey: key.current,
-      });
+        if (!show || (view !== "show-setup" && !targetEpisode)) {
+          throw new Error("Save a private revision first.");
+        }
 
-      setRelease(result);
+        const current = await client.call("get_podcast", { slug });
 
-      const publish = await client.call("open_view", {
-        slug,
-        view: "release-publish",
-        releaseId: result.id,
-      });
+        const result = await client.call("prepare_release", {
+          slug,
+          episodeId: targetEpisode ? targetEpisode.id : null,
+          episodeRevision: targetEpisode ? targetEpisode.revision : null,
+          showRevision: view === "show-setup" || !current.manifest.show ? show.revision : null,
+          expectedShow: current.manifest.show,
+          expectedEpisode: targetEpisode
+            ? (current.manifest.episodes[targetEpisode.id]?.revision ?? null)
+            : null,
+          idempotencyKey: key.current,
+        });
 
-      const schedule = !result.showRevision
-        ? await client.call("open_view", { slug, view: "release-schedule", releaseId: result.id })
-        : null;
+        setRelease(result);
+        setReleaseLinks(null);
 
-      setReleaseLinks({ publish: publish.url, schedule: schedule?.url });
+        return result;
+      },
+      "Release prepared.",
+      {
+        run: async (result) => {
+          const publish = await client.call("open_view", {
+            slug,
+            view: "release-publish",
+            releaseId: result.id,
+          });
 
-      return result;
-    }, "Release prepared. Review it before authorizing publication.");
+          const schedule = !result.showRevision
+            ? await client.call("open_view", {
+                slug,
+                view: "release-schedule",
+                releaseId: result.id,
+              })
+            : null;
+
+          setReleaseLinks({ publish: publish.url, schedule: schedule?.url });
+        },
+        failure: "Review links are unavailable.",
+      },
+    );
 
   function renderDetails() {
-    if (!show) return null;
+    if (!show) {
+      return null;
+    }
 
     return view === "show-setup" ? (
       <Section title="Show details">
@@ -1176,28 +1383,48 @@ function ContentTaskView({
     );
   }
 
+  function renderFeedback() {
+    return (
+      <>
+        {error && <ErrorState message={error} />}
+        {extrasWarning && <Banner variant="alert" role="note" description={extrasWarning} />}
+        {feedbackFor("task") ? (
+          <TaskFeedbackRegion feedback={feedbackFor("task")} />
+        ) : (
+          <TaskStatus message="" />
+        )}
+      </>
+    );
+  }
+
   function renderCreation() {
     return (
       <TaskFrame>
         <ResourceHeader title="Create podcast" subtitle={slug} />
-        {error && <ErrorState message={error} />}
+        {renderFeedback()}
         <Input label="Show title" value={newTitle} onChange={(e) => setNewTitle(e.target.value)} />
         {permissions.includes("create_podcast") ? (
           <Button
             variant="primary"
             disabled={busy || !newTitle}
             onClick={() =>
-              void work(async () => {
-                const result = await client.call("create_podcast", {
-                  slug,
-                  title: newTitle,
-                  idempotencyKey: key.current,
-                });
+              void work(
+                async () => {
+                  const result = await client.call("create_podcast", {
+                    slug,
+                    title: newTitle,
+                    idempotencyKey: key.current,
+                  });
 
-                await refresh();
+                  setMissing(false);
+                  setShow(result.show);
+                  setSavedShow(result.show);
 
-                return result;
-              })
+                  return result;
+                },
+                "Podcast created.",
+                { run: refreshCreated, failure: "Could not refresh podcast details." },
+              )
             }
           >
             Create podcast
@@ -1250,10 +1477,30 @@ function ContentTaskView({
     );
   }
 
-  if (missing) return renderCreation();
+  if (missing) {
+    return renderCreation();
+  }
 
-  if (!show)
-    return <TaskFrame>{error ? <ErrorState message={error} /> : <LoadingState />}</TaskFrame>;
+  if (!show) {
+    return (
+      <TaskFrame>
+        {error ? (
+          <TaskActions
+            feedback={{ kind: "error", message: error }}
+            primary={{
+              label: "Try again",
+              onAction: () => {
+                setError("");
+                setLoadAttempt((attempt) => attempt + 1);
+              },
+            }}
+          />
+        ) : (
+          <LoadingState />
+        )}
+      </TaskFrame>
+    );
+  }
 
   return (
     <TaskFrame>
@@ -1270,19 +1517,34 @@ function ContentTaskView({
         }
         subtitle={show.title}
       />
-      {error &&
-        (/changed|conflict/i.test(error) ? <ConflictNotice /> : <ErrorState message={error} />)}
-      <TaskStatus message={message} tone={noticeTone} />
+      {renderFeedback()}
       {renderDetails()}
       {report && <ReadinessReport report={report} />} {renderReleasePermission()}
       <ActionBar>
         {renderSaveOrRelease()}
         {renderPreparedLinks()}
-        <ReturnToAgent
-          onReturn={() => void client.result?.({ slug, id: episode?.id, releaseId: release?.id })}
-        />
+        {extrasWarning && (
+          <Button variant="ghost" disabled={busy} onClick={() => void retryExtras()}>
+            Retry media and checks
+          </Button>
+        )}
+        {retryFor("task") && (
+          <Button variant="ghost" disabled={busy} onClick={() => void retryFor("task")?.()}>
+            Retry follow-up
+          </Button>
+        )}
+        {deliverResult && (
+          <ReturnToAgent
+            onReturn={() =>
+              void run("task", "Returning result…", async () => {
+                await deliverResult({ slug, id: episode?.id, releaseId: release?.id });
+
+                return { tone: "success", message: "Sent to agent." };
+              })
+            }
+          />
+        )}
       </ActionBar>
-      {busy && <LoadingState />}
     </TaskFrame>
   );
 }

@@ -7,7 +7,7 @@ import {
 import { capabilities, defaultAgentCapabilities, Capability } from "@r2cast/contracts";
 import { identity, checkOrigin } from "./auth";
 import { escape } from "./render";
-import { json } from "./http";
+import { json, readBytes } from "./http";
 import { tokenHash } from "./grants";
 
 export function oauthServer(origin: string) {
@@ -20,7 +20,7 @@ export function oauthServer(origin: string) {
     clientRegistrationEndpoint: "/oauth/register",
     scopesSupported: ["r2cast", "offline_access"],
     accessTokenTTL: 3600,
-    refreshTokenTTL: 2592000,
+    refreshTokenTTL: 2_592_000,
     clientIdMetadataDocumentEnabled: false,
   });
 }
@@ -28,7 +28,9 @@ export function oauthServer(origin: string) {
 export async function oauthActor(request: Request, env: Env, token: string) {
   const origin = new URL(request.url).origin;
 
-  if (!env.OAUTH_KV) return null;
+  if (!env.OAUTH_KV) {
+    return null;
+  }
 
   const valid = await oauthServer(origin).validateToken<{ principal?: string }>(
     `${origin}/mcp`,
@@ -36,8 +38,13 @@ export async function oauthActor(request: Request, env: Env, token: string) {
     env,
   );
 
-  if (!valid || !valid.scope.includes("r2cast") || !Schema.is(Schema.String)(valid.props.principal))
+  if (
+    !valid ||
+    !valid.scope.includes("r2cast") ||
+    !Schema.is(Schema.String)(valid.props.principal)
+  ) {
     return null;
+  }
 
   return env.DIRECTORY.getByName("directory").principal(valid.props.principal);
 }
@@ -46,43 +53,59 @@ export async function oauthRoute(request: Request, env: Env, ctx: ExecutionConte
   const url = new URL(request.url);
   const server = oauthServer(url.origin);
 
-  if (url.pathname.startsWith("/.well-known/oauth-protected-resource"))
+  if (url.pathname.startsWith("/.well-known/oauth-protected-resource")) {
     return json({
       resource: `${url.origin}/mcp`,
       authorization_servers: [url.origin],
       scopes_supported: ["r2cast"],
     });
+  }
 
-  if (url.pathname !== "/authorize") return server.fetch(request, env, ctx);
+  if (url.pathname !== "/authorize") {
+    return server.fetch(request, env, ctx);
+  }
+
   const user = await identity(request, env);
 
-  if (!user)
+  if (!user) {
     return new Response("Sign in through Cloudflare Access to authorize this connection.", {
       status: 401,
     });
+  }
+
   const api = server.getOAuthApi(env);
 
   try {
-    if (request.method === "GET") return await consentPage(request, env, api);
+    if (request.method === "GET") {
+      return await consentPage(request, env, api);
+    }
 
-    if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
+    if (request.method !== "POST") {
+      return new Response("Method not allowed", { status: 405 });
+    }
+
     checkOrigin(request);
 
-    if (request.headers.get("origin") !== url.origin)
+    if (request.headers.get("origin") !== url.origin) {
       return new Response("Origin required", { status: 403 });
+    }
 
     const form = await consentForm(request);
 
-    if (form instanceof Response) return form;
+    if ("status" in form) {
+      return form;
+    }
 
     return await completeConsent(request, env, api, form, user.email);
-  } catch (e) {
-    if (e instanceof AuthorizationError || e instanceof CimdFetchError)
+  } catch (error) {
+    if (error instanceof AuthorizationError || error instanceof CimdFetchError) {
       return new Response(
         "Authorization request expired, invalid, or could not be verified. Restart connection.",
         { status: 400 },
       );
-    throw e;
+    }
+
+    throw error;
   }
 }
 
@@ -94,7 +117,7 @@ async function consentPage(
   const auth = await api.parseAuthRequest(request);
   const details = await api.describeConsent(auth);
   const consent = await api.beginConsent(auth);
-  const shows: { slug: string }[] = [];
+  const shows: Array<{ slug: string }> = [];
   let after = "";
 
   do {
@@ -120,35 +143,25 @@ async function consentPage(
 }
 
 async function consentForm(request: Request) {
-  if (Number(request.headers.get("content-length") ?? 0) > 16384)
+  if (Number(request.headers.get("content-length") ?? 0) > 16_384) {
     return new Response("Form too large", { status: 413 });
+  }
 
-  if (!request.headers.get("content-type")?.startsWith("application/x-www-form-urlencoded"))
+  if (!request.headers.get("content-type")?.startsWith("application/x-www-form-urlencoded")) {
     return new Response("Use an encoded consent form", { status: 400 });
-  const reader = request.body?.getReader();
-  let text = "";
-  let bytes = 0;
-  const decoder = new TextDecoder();
+  }
 
-  if (reader)
-    while (true) {
-      const part = await reader.read();
+  try {
+    const bytes = await readBytes(request.body, 16_384);
 
-      if (part.done) break;
-      bytes += part.value.byteLength;
-
-      if (bytes > 16384) {
-        await reader.cancel();
-
-        return new Response("Form too large", { status: 413 });
-      }
-
-      text += decoder.decode(part.value, { stream: true });
+    return new URLSearchParams(bytes ? new TextDecoder().decode(bytes) : "");
+  } catch (error) {
+    if (error instanceof RangeError) {
+      return new Response("Form too large", { status: 413 });
     }
 
-  text += decoder.decode();
-
-  return new URLSearchParams(text);
+    throw error;
+  }
 }
 
 async function completeConsent(
@@ -173,12 +186,16 @@ async function completeConsent(
     .map(String)
     .filter((c): c is Capability => Schema.is(Capability)(c) && c !== "grants:manage");
 
-  if (!shows.length && !selected.includes("podcasts:create"))
+  if (!shows.length && !selected.includes("podcasts:create")) {
     return new Response("Choose at least one podcast.", { status: 400 });
+  }
 
-  for (const slug of shows)
-    if (!(await env.DIRECTORY.getByName("directory").exists(slug)))
+  for (const slug of shows) {
+    if (!(await env.DIRECTORY.getByName("directory").exists(slug))) {
       return new Response("Unknown podcast.", { status: 400 });
+    }
+  }
+
   const approved = await api.approveConsent(request, handle);
 
   const credential = await env.DIRECTORY.getByName("directory").createGrant(

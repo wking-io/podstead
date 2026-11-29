@@ -1,7 +1,7 @@
 const $ = (selector, parent = document) => parent.querySelector(selector);
 
 const esc = (value) =>
-  String(value ?? "").replace(
+  String(value ?? "").replaceAll(
     /[&<>"']/g,
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
   );
@@ -26,7 +26,7 @@ function toast(message, error = false) {
   t.className = error ? "error" : "";
   t.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (t.hidden = true), error ? 12000 : 5000);
+  toastTimer = setTimeout(() => (t.hidden = true), error ? 12_000 : 5000);
 }
 
 async function api(path, options = {}) {
@@ -51,7 +51,10 @@ async function api(path, options = {}) {
   const data = response.status === 204 ? null : await response.json();
 
   if (!response.ok) {
-    if (response.status === 401) showLogin();
+    if (response.status === 401) {
+      showLogin();
+    }
+
     throw new Error(data?.error ?? "Request failed");
   }
 
@@ -78,11 +81,13 @@ $("#access-login").onclick = () => location.reload();
 
 function handle(task) {
   return (...args) => {
-    try {
-      return Promise.resolve(task(...args)).catch((e) => toast(e.message, true));
-    } catch (e) {
-      toast(e.message, true);
-    }
+    void (async () => {
+      try {
+        await task(...args);
+      } catch (error) {
+        toast(error instanceof Error ? error.message : "Operation failed.", true);
+      }
+    })();
   };
 }
 
@@ -149,10 +154,16 @@ async function home() {
       try {
         const data = await api(`/shows/${s.slug}`);
 
-        if (selected) return;
+        if (selected) {
+          return;
+        }
+
         const card = $(`#cards [data-show="${s.slug}"]`);
 
-        if (!card) return;
+        if (!card) {
+          return;
+        }
+
         $("h3", card).textContent = data.show.title;
         $(".card-description", card).textContent =
           data.show.description || "Add your details and make this podcast yours.";
@@ -180,8 +191,9 @@ async function openShow(slug, more = false) {
 }
 
 function episodeStatus(episode) {
-  if (state(episode) === "draft")
+  if (state(episode) === "draft") {
     return episode.source === "agent" && !episode.approvedAt ? "Needs review" : "Draft";
+  }
 
   return state(episode) === "live" ? "Published" : "Scheduled";
 }
@@ -233,7 +245,10 @@ async function openDistribution() {
   const slug = selected;
   const data = await api(`/shows/${slug}/distribution`);
 
-  if (selected !== slug) return;
+  if (selected !== slug) {
+    return;
+  }
+
   distribution = data;
   $("#breadcrumb").innerHTML =
     `Workspace <span>/</span> ${esc(data.title)} <span>/</span> Distribution`;
@@ -278,7 +293,10 @@ document.addEventListener(
   handle(async (event) => {
     const form = event.target.closest("[data-distribution-form]");
 
-    if (!form) return;
+    if (!form) {
+      return;
+    }
+
     event.preventDefault();
     const provider = form.dataset.distributionForm;
     const current = distribution.providers.find((p) => p.id === provider).record;
@@ -292,7 +310,10 @@ document.addEventListener(
         }),
       );
 
-      if (selected === slug && distribution) await openDistribution();
+      if (selected === slug && distribution) {
+        await openDistribution();
+      }
+
       toast("Directory status saved. This does not submit or change the provider’s listing.");
     });
   }),
@@ -303,7 +324,9 @@ document.addEventListener(
   handle(async (event) => {
     const button = event.target.closest("[data-directory-action]");
 
-    if (!button || button.disabled) return;
+    if (!button || button.disabled) {
+      return;
+    }
 
     const slug = selected,
       provider = button.dataset.provider,
@@ -316,7 +339,10 @@ document.addEventListener(
         jsonOptions("POST", { revision: current.revision }),
       );
 
-      if (selected === slug && distribution) await openDistribution();
+      if (selected === slug && distribution) {
+        await openDistribution();
+      }
+
       toast(
         result.lastError ||
           (result.source === "api" && result.status === "listed"
@@ -333,10 +359,15 @@ document.addEventListener(
 function setField(form, key, value) {
   const f = form.elements.namedItem(key);
 
-  if (!f) return;
+  if (!f) {
+    return;
+  }
 
-  if (f.type === "checkbox") f.checked = !!value;
-  else f.value = value ?? "";
+  if (f.type === "checkbox") {
+    f.checked = !!value;
+  } else {
+    f.value = value ?? "";
+  }
 }
 
 function resetProgress(form) {
@@ -350,7 +381,10 @@ function settings() {
   resetProgress(form);
   form.elements.category.innerHTML = categories.map((c) => `<option>${esc(c)}</option>`).join("");
 
-  for (const [k, v] of Object.entries(snapshot.show)) setField(form, k, v);
+  for (const [k, v] of Object.entries(snapshot.show)) {
+    setField(form, k, v);
+  }
+
   $("#cover-status").textContent = snapshot.show.cover
     ? "Artwork saved. Upload a new image to replace it. Square JPG or PNG, 1400–3000 px."
     : "Square JPG or PNG, 1400–3000 px. Up to 10 MiB.";
@@ -360,7 +394,7 @@ function settings() {
 function localTime(iso) {
   const d = new Date(iso);
 
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 }
 
 function episode(id) {
@@ -376,7 +410,10 @@ function episode(id) {
   form.reset();
   resetProgress(form);
 
-  for (const [k, v] of Object.entries(editing)) setField(form, k, v);
+  for (const [k, v] of Object.entries(editing)) {
+    setField(form, k, v);
+  }
+
   setField(form, "publishAt", localTime(editing.publishAt ?? new Date().toISOString()));
   $("#episode-heading").textContent = editing.revision ? "Edit episode" : "New episode";
   $("#audio-status").textContent = editing.audio
@@ -385,12 +422,19 @@ function episode(id) {
   const pendingReview = editing.source === "agent" && !editing.approvedAt;
   $("#review-notice").hidden = !pendingReview;
 
-  if (pendingReview) $("#episode-heading").textContent = "Review agent draft";
+  if (pendingReview) {
+    $("#episode-heading").textContent = "Review agent draft";
+  }
+
   const preview = $("#audio-preview");
   preview.hidden = !editing.audio;
 
-  if (editing.audio) preview.src = `/api/shows/${selected}/episodes/${editing.id}/audio`;
-  else preview.removeAttribute("src");
+  if (editing.audio) {
+    preview.src = `/api/shows/${selected}/episodes/${editing.id}/audio`;
+  } else {
+    preview.removeAttribute("src");
+  }
+
   updateEpisodeAction();
   $("#episode-dialog").showModal();
 }
@@ -419,9 +463,14 @@ async function retry(task) {
   for (let i = 0; ; i++) {
     try {
       return await task();
-    } catch (e) {
-      if (i >= 2) throw e;
-      await new Promise((r) => setTimeout(r, 500 * 2 ** i));
+    } catch (error) {
+      if (i >= 2) {
+        throw error;
+      }
+
+      await new Promise((resolve) => {
+        setTimeout(resolve, 500 * 2 ** i);
+      });
     }
   }
 }
@@ -437,15 +486,22 @@ async function upload(file, form) {
     png: "image/png",
   }[ext];
 
-  if (!type) throw new Error("Choose an MP3, M4A, JPG, or PNG file.");
+  if (!type) {
+    throw new Error("Choose an MP3, M4A, JPG, or PNG file.");
+  }
 
   if (type.startsWith("image/")) {
-    if (file.size > 10 * 1024 ** 2) throw new Error("Artwork must be smaller than 10 MiB.");
+    if (file.size > 10 * 1024 ** 2) {
+      throw new Error("Artwork must be smaller than 10 MiB.");
+    }
+
     const image = await createImageBitmap(file);
     const valid = image.width === image.height && image.width >= 1400 && image.width <= 3000;
     image.close();
 
-    if (!valid) throw new Error("Artwork must be square, between 1400 and 3000 pixels.");
+    if (!valid) {
+      throw new Error("Artwork must be square, between 1400 and 3000 pixels.");
+    }
   }
 
   const root = `/shows/${selected}/uploads`;
@@ -481,14 +537,19 @@ async function upload(file, form) {
   } catch (error) {
     try {
       await api(`${root}?${query}`, { method: "DELETE" });
-    } catch {}
+    } catch {
+      // Report the original upload failure even if aborting also fails.
+    }
 
     throw error;
   }
 }
 
 async function withBusy(form, task) {
-  if (busy) return;
+  if (busy) {
+    return;
+  }
+
   busy = true;
   const buttons = [...form.querySelectorAll("button,fieldset")];
   buttons.forEach((b) => (b.disabled = true));
@@ -521,8 +582,8 @@ $("#create-form").elements.title.addEventListener("input", (event) => {
   $("#create-form").elements.slug.value = event.target.value
     .toLowerCase()
     .normalize("NFKD")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "")
+    .replaceAll(/[^a-z0-9]+/g, "-")
+    .replaceAll(/^-|-$/g, "")
     .slice(0, 64);
 });
 
@@ -535,7 +596,9 @@ $("#settings-form").addEventListener(
     await withBusy(form, async () => {
       let cover = snapshot.show.cover;
 
-      if (fields.coverFile.size) cover = await upload(fields.coverFile, form);
+      if (fields.coverFile.size) {
+        cover = await upload(fields.coverFile, form);
+      }
 
       const show = {
         title: fields.title,
@@ -556,8 +619,12 @@ $("#settings-form").addEventListener(
       );
       $("#settings-dialog").close();
 
-      if (distribution) await openDistribution();
-      else await openShow(selected);
+      if (distribution) {
+        await openDistribution();
+      } else {
+        await openShow(selected);
+      }
+
       toast("Private settings saved. Open the show setup task to prepare a release.");
     });
   }),
@@ -572,7 +639,9 @@ $("#episode-form").addEventListener(
     await withBusy(form, async () => {
       let audio = editing.audio;
 
-      if (fields.audioFile.size) audio = await upload(fields.audioFile, form);
+      if (fields.audioFile.size) {
+        audio = await upload(fields.audioFile, form);
+      }
 
       const episode = {
         title: fields.title,
@@ -612,7 +681,10 @@ $("#episode-form").addEventListener(
 $("#episode-form").elements.audioFile.addEventListener("change", () => {
   const file = $("#episode-form").elements.audioFile.files[0];
 
-  if (!file) return;
+  if (!file) {
+    return;
+  }
+
   const url = URL.createObjectURL(file);
   const audio = new Audio(url);
 
@@ -622,10 +694,12 @@ $("#episode-form").elements.audioFile.addEventListener("change", () => {
     audio.load();
   };
 
-  const timeout = setTimeout(cleanup, 10000);
+  const timeout = setTimeout(cleanup, 10_000);
   audio.onloadedmetadata = () => {
-    if (Number.isFinite(audio.duration))
+    if (Number.isFinite(audio.duration)) {
       $("#episode-form").elements.duration.value = Math.round(audio.duration);
+    }
+
     clearTimeout(timeout);
     cleanup();
   };
@@ -638,10 +712,14 @@ $("#episode-form").elements.audioFile.addEventListener("change", () => {
 
 for (const dialog of document.querySelectorAll("dialog")) {
   dialog.addEventListener("cancel", (e) => {
-    if (busy) e.preventDefault();
+    if (busy) {
+      e.preventDefault();
+    }
   });
   dialog.addEventListener("click", (e) => {
-    if (!busy && e.target.closest(".close")) dialog.close();
+    if (!busy && e.target.closest(".close")) {
+      dialog.close();
+    }
   });
 }
 
@@ -656,7 +734,9 @@ $("#all-shows").onclick = handle(home);
 $("#more-shows").onclick = handle(async () => {
   await loadShows(true);
 
-  if (!selected) await home();
+  if (!selected) {
+    await home();
+  }
 });
 
 $("#logout").onclick = () => location.assign("/cdn-cgi/access/logout");
@@ -682,7 +762,9 @@ document.addEventListener(
 
     const action = event.target.closest("[data-action]")?.dataset.action;
 
-    if (!action) return;
+    if (!action) {
+      return;
+    }
 
     await runAction(action);
   }),
@@ -745,7 +827,10 @@ async function start() {
     await openShow(show);
     const item = await api(`/shows/${show}/episodes/${id}`);
 
-    if (!episodes.some((e) => e.id === item.id)) episodes.push(item);
+    if (!episodes.some((e) => e.id === item.id)) {
+      episodes.push(item);
+    }
+
     episode(id);
     history.replaceState(null, "", "/");
   } else if (
@@ -756,10 +841,14 @@ async function start() {
     await openShow(show);
     await openDistribution();
     history.replaceState(null, "", "/");
-  } else await home();
+  } else {
+    await home();
+  }
 }
 
-start().catch((error) => {
+try {
+  await start();
+} catch (error) {
   showLogin();
-  toast(error.message, true);
-});
+  toast(error instanceof Error ? error.message : "Could not load the studio.", true);
+}

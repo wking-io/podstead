@@ -71,15 +71,15 @@ await viteBuild({ configFile: "apps/task-ui/vite.config.ts" });
 
 let html = await readFile("public/task/index.html", "utf8");
 
-for (const match of [...html.matchAll(/<script[^>]*src="([^"]+)"[^>]*><\/script>/g)]) {
+for (const match of html.matchAll(/<script[^>]*src="([^"]+)"[^>]*><\/script>/g)) {
   const js = await readFile(`public${match[1]}`, "utf8");
   html = html.replace(
     match[0],
-    () => `<script type="module">${js.replace(/<\/script/gi, "<\\/script")}</script>`,
+    () => `<script type="module">${js.replaceAll(/<\/script/gi, String.raw`<\/script`)}</script>`,
   );
 }
 
-for (const match of [...html.matchAll(/<link[^>]*href="([^"]+\.css)"[^>]*>/g)]) {
+for (const match of html.matchAll(/<link[^>]*href="([^"]+\.css)"[^>]*>/g)) {
   const css = await readFile(`public${match[1]}`, "utf8");
   html = html.replace(match[0], () => `<style>${css}</style>`);
 }

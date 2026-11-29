@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { endWeight } from "../src/engine";
 
 test("the end envelope has exact finite support and a smooth join", () => {
-  for (const reach of [0.05, 0.22, 0.4])
+  for (const reach of [0.05, 0.22, 0.4]) {
     for (const falloff of [1, 2, 4]) {
       expect(endWeight(-0.2, reach, falloff)).toBe(1);
       expect(endWeight(0, reach, falloff)).toBe(1);
@@ -21,4 +21,5 @@ test("the end envelope has exact finite support and a smooth join", () => {
         previous = current;
       }
     }
+  }
 });

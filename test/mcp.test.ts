@@ -1,5 +1,8 @@
+import { assert } from "vitest";
+import { publishedText } from "./published";
 import { Schema } from "effect";
-import { Asset, outputs, type Operation, type EncodedInput } from "../packages/contracts/src/index";
+import { Asset, outputs } from "../packages/contracts/src/index";
+import type { Operation, EncodedInput } from "../packages/contracts/src/index";
 import { commandData, operationData } from "./operation-response";
 import { mcpData, legacyDraft, legacyEpisode, legacyUpload } from "./mcp-response";
 import coverBase64 from "./fixtures/cover.base64?raw";
@@ -10,18 +13,35 @@ import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/cli
 import { publicKey } from "../src/model";
 import { agentAuthorized } from "../src/auth";
 
+const send = <T>(message: T) =>
+  exports.default.fetch(`${origin}/mcp`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${agent}`,
+      Host: "localhost:8787",
+      "Content-Type": "application/json",
+      Accept: "application/json, text/event-stream",
+      "MCP-Protocol-Version": "2025-06-18",
+    },
+    body: JSON.stringify(message),
+  });
+
+const key = () => crypto.randomUUID();
+
 const admin = "test-admin-key-not-for-production-1234567890";
 
 const agent = "test-agent-key-not-for-production-0987654321";
 
 const origin = "http://localhost:8787";
 
-const clients: Client[] = [];
+const clients: Array<Client> = [];
 
 const request = <T>(path: string, method = "GET", data?: T, token = "") => {
   const headers = new Headers({ Origin: origin, "Content-Type": "application/json" });
 
-  if (token) headers.set("Authorization", `Bearer ${token}`);
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
 
   return exports.default.fetch(`${origin}${path}`, {
     method,
@@ -49,10 +69,11 @@ async function connect(token = agent) {
 }
 
 async function fixture(slug = "agent-show") {
+  const key = `uploads/${slug}/${crypto.randomUUID()}.png`;
   expect((await request("/api/shows", "POST", { slug, title: "Agent show" })).status).toBe(201);
   const podcast = env.PODCASTS.getByName(slug);
   const snapshot = await podcast.snapshot();
-  const key = `uploads/${slug}/${crypto.randomUUID()}.png`;
+
   await env.PRIVATE.put(key, "cover", { httpMetadata: { contentType: "image/png" } });
   await podcast.saveShow(
     {
@@ -121,8 +142,10 @@ it("serves MCP discovery with only read and draft tools and isolates agent crede
     ).items,
   ).toEqual([]);
 
-  for (const token of ["wrong", admin])
+  for (const token of ["wrong", admin]) {
     expect((await request("/mcp", "POST", {}, token)).status).toBe(401);
+  }
+
   expect((await request("/api/shows", "GET", undefined, agent)).status).toBe(401);
   expect((await request("/api/session", "POST", { token: agent }, agent)).status).toBe(405);
 
@@ -203,9 +226,7 @@ it("uploads privately, requires owner approval, supports preview ranges, and kee
   expect(legacyEpisode.parse(await approved.json()).approvedAt).toBeTruthy();
   await runDurableObjectAlarm(podcast);
   expect(await env.PUBLIC.head(publicKey(session.key))).not.toBeNull();
-  expect(await (await env.PUBLIC.get("shows/agent-show/feed.xml"))!.text()).toContain(
-    "Owner approved title",
-  );
+  expect(await publishedText("shows/agent-show/feed.xml")).toContain("Owner approved title");
 
   const retried = legacyDraft.parse(
     mcpData(await client.callTool({ name: "submit_episode_draft", arguments: args })),
@@ -277,7 +298,7 @@ it("rejects forged publication metadata, incomplete uploads, and another show's 
   )(await ownerUpload.json());
 
   const forged = await request(
-    `/api/agent/shows/agent-show/uploads/complete?${new URLSearchParams({ key: owner.key, uploadId: owner.uploadId })}`,
+    `/api/agent/shows/agent-show/uploads/complete?${new URLSearchParams({ key: owner.key, uploadId: owner.uploadId }).toString()}`,
     "POST",
     [{ partNumber: 1, etag: "fake" }],
     agent,
@@ -288,19 +309,6 @@ it("rejects forged publication metadata, incomplete uploads, and another show's 
 });
 
 it("accepts legacy Streamable HTTP clients without allocating a server session", async () => {
-  const send = <T>(message: T) =>
-    exports.default.fetch(`${origin}/mcp`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${agent}`,
-        Host: "localhost:8787",
-        "Content-Type": "application/json",
-        Accept: "application/json, text/event-stream",
-        "MCP-Protocol-Version": "2025-06-18",
-      },
-      body: JSON.stringify(message),
-    });
-
   const initialized = await send({
     jsonrpc: "2.0",
     id: 1,
@@ -378,7 +386,6 @@ it("publishes a new podcast entirely through scoped MCP and binary transfer, wit
     return commandData(name, { value: mcpData(response) }).value;
   };
 
-  const key = () => crypto.randomUUID();
   await call("create_podcast", { slug, title: "MCP show", idempotencyKey: key() });
 
   const upload = async (type: Asset["type"], bytes: Uint8Array) => {
@@ -449,21 +456,23 @@ it("publishes a new podcast entirely through scoped MCP and binary transfer, wit
   await call("publish_release", { slug, releaseId: release.id, idempotencyKey: key() });
   await runDurableObjectAlarm(env.PODCASTS.getByName(slug));
   expect((await call("get_release", { slug, releaseId: release.id })).status).toBe("completed");
-  const feed = await (await env.PUBLIC.get(`shows/${slug}/feed.xml`))!.text();
+  const feed = await publishedText(`shows/${slug}/feed.xml`);
   expect(feed).toContain("MCP episode");
   expect(feed).toContain(episode.guid);
   expect(await env.PUBLIC.head(publicKey(audio.key))).not.toBeNull();
   const viewCatalog = await call("list_views", {});
   expect(viewCatalog.views).toHaveLength(7);
+  assert.ok(viewCatalog.design);
   expect(viewCatalog.design.recipes.some((r) => r.id === "distribution")).toBe(true);
   expect(viewCatalog.design.rules.join(" ")).toContain("Kumo Text");
 
   const distributionRecipe = viewCatalog.design.recipes.find((r) => r.id === "distribution");
 
-  expect(distributionRecipe!.maturity).toBe("tested");
-  expect(distributionRecipe!.implementation).toBe("@r2cast/ui#DistributionRecipe");
-  expect(distributionRecipe!.testedStates).toContain("conflict");
-  expect(distributionRecipe!.evidence).toContain("test/browser/ui-guardrails.spec.ts");
+  assert.ok(distributionRecipe);
+  expect(distributionRecipe.maturity).toBe("tested");
+  expect(distributionRecipe.implementation).toBe("@r2cast/ui#DistributionRecipe");
+  expect(distributionRecipe.testedStates).toContain("conflict");
+  expect(distributionRecipe.evidence).toContain("test/browser/ui-guardrails.spec.ts");
   expect(viewCatalog.design.generationPolicy).toContain("Unsupported tasks fall back");
   expect((await call("open_view", { slug, view: "distribution" })).url).toContain(
     "view=distribution",

@@ -44,7 +44,7 @@ export const categories = [
 
 export const showSchema = z.object({
   title: text(200).min(1),
-  description: text(10000).default(""),
+  description: text(10_000).default(""),
   author: text(200).default(""),
   email: z.union([z.email(), z.literal("")]).default(""),
   language: z
@@ -61,9 +61,9 @@ export const showSchema = z.object({
 export const episodeSchema = z
   .object({
     title: text(200).min(1),
-    description: text(20000).default(""),
+    description: text(20_000).default(""),
     audio: assetSchema.nullable().default(null),
-    duration: z.number().int().min(0).max(604800).default(0),
+    duration: z.number().int().min(0).max(604_800).default(0),
     explicit: z.boolean().default(false),
     type: z.enum(["full", "trailer", "bonus"]).default("full"),
     season: z.number().int().positive().nullable().default(null),
@@ -72,14 +72,16 @@ export const episodeSchema = z
     publishAt: z.iso.datetime().nullable().default(null),
   })
   .superRefine((e, ctx) => {
-    if (e.status !== "draft" && (!e.audio || !e.publishAt))
+    if (e.status !== "draft" && (!e.audio || !e.publishAt)) {
       ctx.addIssue({
         code: "custom",
         message: "Publishing requires an audio file and a publication date.",
       });
+    }
 
-    if (e.audio && !e.audio.type.startsWith("audio/"))
+    if (e.audio && !e.audio.type.startsWith("audio/")) {
       ctx.addIssue({ code: "custom", message: "Choose an MP3 or M4A audio file." });
+    }
   });
 
 export type Asset = z.infer<typeof assetSchema>;
@@ -127,7 +129,7 @@ export function publicUrl(base: string, slug: string, file: string) {
   return `${base.replace(/\/$/, "")}/shows/${slug}/${file}`;
 }
 
-export function readiness(show: Show): string[] {
+export function readiness(show: Show): Array<string> {
   return [
     !show.description && "Add a show description",
     !show.author && "Add an author",

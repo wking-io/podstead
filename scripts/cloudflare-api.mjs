@@ -17,11 +17,14 @@ async function readResponse(response) {
   const chunks = [];
   let size = 0;
 
-  if (reader)
+  if (reader) {
     for (;;) {
       const { value, done } = await reader.read();
 
-      if (done) break;
+      if (done) {
+        break;
+      }
+
       size += value.length;
 
       if (size > 8 * 1024 ** 2) {
@@ -31,21 +34,25 @@ async function readResponse(response) {
 
       chunks.push(value);
     }
+  }
 
   return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 }
 
 export function cloudflareApi(token, fetcher = fetch) {
-  if (!z.string().min(20).regex(/^\S+$/).safeParse(token).success)
+  if (!z.string().min(20).regex(/^\S+$/).safeParse(token).success) {
     throw new Error(
       "Supply a Cloudflare API token through CLOUDFLARE_API_TOKEN or --token-file. See docs/install.md.",
     );
+  }
 
   async function request(path, method = "GET", body) {
-    if (!path.startsWith("/") || path.startsWith("//") || path.includes(".."))
+    if (!path.startsWith("/") || path.startsWith("//") || path.includes("..")) {
       throw new Error("Invalid Cloudflare API path.");
+    }
+
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 30000);
+    const timeout = setTimeout(() => controller.abort(), 30_000);
 
     try {
       const response = await fetcher(`https://api.cloudflare.com/client/v4${path}`, {
@@ -58,19 +65,24 @@ export function cloudflareApi(token, fetcher = fetch) {
 
       const data = await readResponse(response);
 
-      if (!response.ok || data.success !== true)
+      if (!response.ok || data.success !== true) {
         throw new CloudflareError(
           response.status,
           (data.errors ?? []).map((e) => e.code).filter(Number.isInteger),
           path.split("?")[0],
         );
+      }
 
       return data;
     } catch (error) {
-      if (error instanceof CloudflareError) throw error;
+      if (error instanceof CloudflareError) {
+        throw error;
+      }
+
       // Upstream responses and fetch errors may contain credentials. Do not relay them.
       throw new Error(
         `Cloudflare ${method} ${path.split("?")[0]} could not be completed. Rerun setup to reconcile saved progress; no write is retried automatically.`,
+        { cause: error },
       );
     } finally {
       clearTimeout(timeout);
@@ -92,11 +104,15 @@ export function cloudflareApi(token, fetcher = fetch) {
           `${path}${path.includes("?") ? "&" : "?"}page=${page}&per_page=50`,
         );
 
-        if (!Array.isArray(data.result)) throw new Error(`Expected a list from ${path}.`);
+        if (!Array.isArray(data.result)) {
+          throw new Error(`Expected a list from ${path}.`);
+        }
+
         items.push(...data.result);
 
-        if (data.result.length < 50 || page >= (data.result_info?.total_pages ?? Infinity))
+        if (data.result.length < 50 || page >= (data.result_info?.total_pages ?? Infinity)) {
           return items;
+        }
       }
 
       throw new Error("Too many Cloudflare results; narrow the account scope.");

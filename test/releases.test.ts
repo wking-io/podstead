@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { Schema } from "effect";
 import { ErrorCode } from "@r2cast/contracts";
 import { env, exports } from "cloudflare:workers";
@@ -14,7 +15,9 @@ const op = async <K extends Operation, T>(name: K, input: T, token?: string) => 
     Origin: "http://localhost:8787",
   });
 
-  if (token) headers.set("Authorization", `Bearer ${token}`);
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
 
   const response = await exports.default.fetch(`http://localhost:8787/api/v1/${name}`, {
     method: "POST",
@@ -110,8 +113,13 @@ it("publishes frozen revisions; later show/episode edits and markers stay privat
   });
 
   expect(edited.status).toBe(200);
+  const pending = (await op("get_episode", { slug, id })).data.value;
+  expect(pending.pending.map((job) => job.id)).toEqual([release.id]);
+  expect(pending.released).toBeNull();
   await runDurableObjectAlarm(env.PODCASTS.getByName(slug));
-  const feed = await (await env.PUBLIC.get(`shows/${slug}/feed.xml`))!.text();
+  const published = await env.PUBLIC.get(`shows/${slug}/feed.xml`);
+  assert(published);
+  const feed = await published.text();
   expect(feed).toContain("Original episode");
   expect(feed).not.toContain("PRIVATE");
   expect(feed).toContain("podcast:chapters");
@@ -119,9 +127,22 @@ it("publishes frozen revisions; later show/episode edits and markers stay privat
     "completed",
   );
   expect((await op("get_episode", { slug, id })).data.value.working.title).toBe("PRIVATE EPISODE");
-  expect((await op("get_episode", { slug, id })).data.value.released.title).toBe(
+  expect((await op("get_episode", { slug, id })).data.value.released?.title).toBe(
     "Original episode",
   );
+  expect((await op("get_episode", { slug, id })).data.value.pending).toEqual([]);
+  const podcast = (await op("get_podcast", { slug })).data.value;
+  expect(podcast.show.title).toBe("PRIVATE SHOW");
+  expect(podcast.releasedShow?.title).toBe("Original show");
+  expect(podcast.releases).toEqual([]);
+  expect((await op("get_revision", { slug, kind: "episode", id, revision })).data.value).toEqual(
+    episode,
+  );
+  expect((await op("validate", { slug, id, revision })).data.value.valid).toBe(true);
+  expect(
+    (await op("get_revision", { slug, kind: "episode", id, revision: 999 })).data.error?.code,
+  ).toBe("NotFound");
+  expect((await op("validate", { slug, id, revision: 999 })).data.error?.code).toBe("NotFound");
 });
 
 it("denies default agents, allows scoped grants, and rejects revoked credentials and mismatched replays", async () => {
@@ -143,7 +164,7 @@ it("denies default agents, allows scoped grants, and rejects revoked credentials
         {
           slug,
           releaseId: release.id,
-          at: new Date(Date.now() + 3600000).toISOString(),
+          at: new Date(Date.now() + 3_600_000).toISOString(),
           idempotencyKey: key(),
         },
         grant.token,
@@ -211,7 +232,7 @@ it("pins scheduled content, preserves unrelated jobs, and cancels before activat
     })
   ).data.value;
 
-  const at = new Date(Date.now() + 3600000).toISOString();
+  const at = new Date(Date.now() + 3_600_000).toISOString();
   const schedule = { slug, releaseId: prep.id, at, idempotencyKey: key() };
   expect((await op("schedule_release", schedule)).status).toBe(200);
   expect((await op("schedule_release", schedule)).data.value.id).toBe(prep.id);
@@ -222,7 +243,8 @@ it("pins scheduled content, preserves unrelated jobs, and cancels before activat
     episode: { ...content, title: "Private revision after scheduling" },
     idempotencyKey: key(),
   });
-  const otherAudio = { ...content.audio!, key: `uploads/${slug}/${key()}.mp3` };
+  assert(content.audio);
+  const otherAudio = { ...content.audio, key: `uploads/${slug}/${key()}.mp3` };
   await env.PRIVATE.put(otherAudio.key, "ID3xx", {
     httpMetadata: { contentType: otherAudio.type },
   });
@@ -265,7 +287,9 @@ it("pins scheduled content, preserves unrelated jobs, and cancels before activat
     now.mockRestore();
   }
 
-  const feed = await (await env.PUBLIC.get(`shows/${slug}/feed.xml`))!.text();
+  const published = await env.PUBLIC.get(`shows/${slug}/feed.xml`);
+  assert(published);
+  const feed = await published.text();
   expect(feed).toContain("Scheduled revision");
   expect(feed).not.toContain("Private revision");
   expect(feed).not.toContain("Cancelled episode");
@@ -289,7 +313,9 @@ it("retries a frozen generation after the feed write succeeded but its acknowled
     const fault = vi.spyOn(bucket, "put").mockImplementation(async (...args) => {
       const value = await put(...args);
 
-      if (args[0].endsWith("feed.xml")) throw new Error("lost acknowledgement");
+      if (args[0].endsWith("feed.xml")) {
+        throw new Error("lost acknowledgement");
+      }
 
       return value;
     });
@@ -304,14 +330,104 @@ it("retries a frozen generation after the feed write succeeded but its acknowled
     status: "publishing",
     attempts: 1,
   });
-  const feed = await (await env.PUBLIC.get(`shows/${slug}/feed.xml`))!.text();
-  expect(await env.PUBLIC.head(episode.audio!.key.replace("uploads/", "media/"))).not.toBeNull();
+  const published = await env.PUBLIC.get(`shows/${slug}/feed.xml`);
+  assert(published);
+  const feed = await published.text();
+  assert(episode.audio);
+  expect(await env.PUBLIC.head(episode.audio.key.replace("uploads/", "media/"))).not.toBeNull();
   await runDurableObjectAlarm(stub);
-  expect(await (await env.PUBLIC.get(`shows/${slug}/feed.xml`))!.text()).toBe(feed);
+  expect(await (await env.PUBLIC.get(`shows/${slug}/feed.xml`))?.text()).toBe(feed);
   expect((await op("get_release", { slug, releaseId: release.id })).data.value).toMatchObject({
     status: "completed",
     attempts: 2,
   });
+});
+
+it("retries accepted work without changing its authority, and authorizes receipt replays", async () => {
+  const { slug, release } = await setup();
+  const stub = env.PODCASTS.getByName(slug);
+  const reader = (await op("create_grant", { shows: [slug], idempotencyKey: key() })).data.value;
+
+  const publisher = (
+    await op("create_grant", {
+      shows: [slug],
+      capabilities: ["podcasts:read", "releases:publish"],
+      idempotencyKey: key(),
+    })
+  ).data.value;
+
+  const input = { slug, releaseId: release.id, idempotencyKey: key() };
+  expect((await op("retry_release", input, reader.token)).status).toBe(403);
+  const accepted = (await op("publish_release", { ...input, idempotencyKey: key() })).data.value;
+  const retried = await op("retry_release", input, publisher.token);
+  expect(retried.status).toBe(200);
+  expect(retried.data.value).toEqual(accepted);
+  expect(await runInDurableObject(stub, (_, state) => state.storage.getAlarm())).not.toBeNull();
+  expect(
+    (await op("retry_release", { ...input, releaseId: key() }, publisher.token)).data.error?.code,
+  ).toBe("Conflict");
+
+  await runDurableObjectAlarm(stub);
+  expect((await op("get_release", { slug, releaseId: release.id })).data.value.status).toBe(
+    "completed",
+  );
+  expect((await op("retry_release", input, publisher.token)).data.value).toEqual(accepted);
+  expect(await runInDurableObject(stub, (_, state) => state.storage.getAlarm())).toBeNull();
+  expect(
+    (await op("retry_release", { ...input, idempotencyKey: key() }, publisher.token)).data.value
+      .status,
+  ).toBe("completed");
+  expect(await runInDurableObject(stub, (_, state) => state.storage.getAlarm())).toBeNull();
+  await op("revoke_grant", { id: publisher.grant.id, idempotencyKey: key() });
+  expect((await op("retry_release", input, publisher.token)).status).toBe(401);
+});
+
+it("does not activate prepared or cancelled releases when retrying", async () => {
+  const { slug, release } = await setup();
+  const stub = env.PODCASTS.getByName(slug);
+  const input = { slug, releaseId: release.id, idempotencyKey: key() };
+  expect((await op("retry_release", input)).data.value.status).toBe("prepared");
+  expect(await runInDurableObject(stub, (_, state) => state.storage.getAlarm())).toBeNull();
+  await op("publish_release", { ...input, idempotencyKey: key() });
+  await op("cancel_release", { ...input, idempotencyKey: key() });
+  await runDurableObjectAlarm(stub);
+  expect((await op("retry_release", { ...input, idempotencyKey: key() })).data.value.status).toBe(
+    "cancelled",
+  );
+  expect(await runInDurableObject(stub, (_, state) => state.storage.getAlarm())).toBeNull();
+  expect(
+    (await op("retry_release", { ...input, releaseId: key(), idempotencyKey: key() })).status,
+  ).toBe(404);
+  expect(await env.PUBLIC.head(`shows/${slug}/feed.xml`)).toBeNull();
+});
+
+it("pages release history without omitting or repeating jobs", async () => {
+  const { slug, show, episode, release } = await setup();
+  const ids = [release.id];
+
+  for (let i = 0; i < 51; i++) {
+    const next = await op("prepare_release", {
+      slug,
+      showRevision: show.revision,
+      episodeId: episode.id,
+      episodeRevision: episode.revision,
+      expectedShow: null,
+      expectedEpisode: null,
+      idempotencyKey: key(),
+    });
+
+    expect(next.status).toBe(200);
+    ids.push(next.data.value.id);
+  }
+
+  const first = (await op("list_releases", { slug })).data.value;
+  expect(first.items).toHaveLength(50);
+  assert(first.next);
+  const last = (await op("list_releases", { slug, after: first.next })).data.value;
+  expect(last.items).toHaveLength(2);
+  expect(last.next).toBeNull();
+  expect([...first.items, ...last.items].map((job) => job.id)).toEqual(ids.sort());
+  expect((await op("get_release", { slug, releaseId: key() })).data.error?.code).toBe("NotFound");
 });
 
 it("validates markers, clears them on replacement, and rejects stale edits", async () => {
@@ -341,7 +457,8 @@ it("validates markers, clears them on replacement, and rejects stale edits", asy
       })
     ).status,
   ).toBe(400);
-  const audio = { ...content.audio!, key: `uploads/${slug}/${key()}.mp3` };
+  assert(content.audio);
+  const audio = { ...content.audio, key: `uploads/${slug}/${key()}.mp3` };
   await env.PRIVATE.put(audio.key, "ID3xx", { httpMetadata: { contentType: audio.type } });
 
   const changed = await op("save_episode", {
@@ -422,6 +539,117 @@ it("resumes and aborts uploads, renews access, supports private ranges and revok
   expect((await complete()).status).toBe(403);
 });
 
+it("bounds transfer parts to the declared file without discarding valid progress", async () => {
+  const { slug } = await setup();
+  const input = { slug, type: "audio/mpeg", bytes: 8, idempotencyKey: key() };
+  const transfer = (await op("prepare_upload", input)).data.value;
+
+  const part = (number: number, contents: string) =>
+    exports.default.fetch(`${transfer.partUrl}&part=${number}`, {
+      method: "PUT",
+      headers: { "Content-Length": String(contents.length) },
+      body: contents,
+    });
+
+  const unexpectedCreation = await exports.default.fetch(transfer.abortUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ type: "audio/mpeg", bytes: 8 }),
+  });
+
+  expect(unexpectedCreation.status).toBe(405);
+  expect(unexpectedCreation.headers.get("Allow")).toBe("DELETE");
+  expect((await part(2, "ID3audio")).status).toBe(400);
+  expect((await part(1, "ID3audiox")).status).toBe(400);
+  expect((await part(1, "ID3")).status).toBe(400);
+  expect((await op("prepare_upload", input)).data.value.parts).toEqual([]);
+  expect((await part(1, "ID3audio")).status).toBe(200);
+  expect((await part(1, "ID3audio")).status).toBe(200);
+  const resumed = (await op("prepare_upload", input)).data.value;
+  expect(resumed.parts).toHaveLength(1);
+
+  const complete = (parts: typeof resumed.parts) =>
+    exports.default.fetch(resumed.completeUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(parts),
+    });
+
+  expect((await complete([...resumed.parts, { partNumber: 2, etag: "unexpected" }])).status).toBe(
+    400,
+  );
+  const unchanged = (await op("prepare_upload", input)).data.value;
+  expect(unchanged.state).toBe("uploading");
+  expect(unchanged.parts).toEqual(resumed.parts);
+  expect((await complete(resumed.parts)).status).toBe(200);
+  expect((await complete(resumed.parts)).status).toBe(200);
+  expect((await op("prepare_upload", input)).data.value.state).toBe("completed");
+  expect(await env.PRIVATE.head(transfer.key)).toMatchObject({ size: 8 });
+  expect((await exports.default.fetch(transfer.completeUrl)).status).toBe(405);
+});
+
+it("marks size-rejected completed uploads aborted so resume never returns dead multipart receipts", async () => {
+  const { slug } = await setup();
+  const input = { slug, type: "audio/mpeg", bytes: 8, idempotencyKey: key() };
+  const transfer = (await op("prepare_upload", input)).data.value;
+  const multipart = env.PRIVATE.resumeMultipartUpload(transfer.key, transfer.uploadId);
+  const part = await multipart.uploadPart(1, new TextEncoder().encode("ID3xx"));
+
+  const response = await exports.default.fetch(transfer.completeUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify([part]),
+  });
+
+  expect(response.status).toBe(400);
+  expect(await env.PRIVATE.head(transfer.key)).toBeNull();
+  const resumed = (await op("prepare_upload", input)).data.value;
+  expect(resumed.state).toBe("aborted");
+  expect((await exports.default.fetch(transfer.completeUrl, { method: "POST" })).status).toBe(409);
+  const fresh = (await op("prepare_upload", { ...input, idempotencyKey: key() })).data.value;
+  expect(fresh.state).toBe("uploading");
+  expect(fresh.uploadId).not.toBe(transfer.uploadId);
+});
+
+it("preserves a completed R2 object across malformed completion and expired access", async () => {
+  const { slug } = await setup();
+  const input = { slug, type: "audio/mpeg", bytes: 8, idempotencyKey: key() };
+  const transfer = (await op("prepare_upload", input)).data.value;
+  const multipart = env.PRIVATE.resumeMultipartUpload(transfer.key, transfer.uploadId);
+  const part = await multipart.uploadPart(1, new TextEncoder().encode("ID3audio"));
+  await multipart.complete([part]);
+
+  const complete = (parts: Array<R2UploadedPart>) =>
+    exports.default.fetch(transfer.completeUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(parts),
+    });
+
+  expect((await complete([part, part])).status).toBe(400);
+  expect((await op("prepare_upload", input)).data.value.state).toBe("uploading");
+  expect(await env.PRIVATE.head(transfer.key)).toMatchObject({ size: 8 });
+  const expired = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 3_600_001);
+
+  try {
+    expect((await complete([part])).status).toBe(401);
+    expect(await env.PRIVATE.head(transfer.key)).toMatchObject({ size: 8 });
+
+    const renewed = await op("get_upload", {
+      slug,
+      key: transfer.key,
+      uploadId: transfer.uploadId,
+    });
+
+    expect(renewed.status).toBe(200);
+    expect((await complete([part])).status).toBe(200);
+    expect((await complete([part])).status).toBe(200);
+    expect((await op("prepare_upload", input)).data.value.state).toBe("completed");
+  } finally {
+    expired.mockRestore();
+  }
+});
+
 it("returns original creation receipts and never exposes them to unauthorized callers", async () => {
   const input = { slug: "created-once", title: "Initial", idempotencyKey: key() };
   const first = await op("create_podcast", input);
@@ -463,9 +691,12 @@ it("exports immutable history consistently and rejects a changed export", async 
 it("does not leak inaccessible show names through pagination and denies expired grants", async () => {
   const directory = env.DIRECTORY.getByName("directory");
 
-  for (let i = 0; i < 52; i++) await directory.create(`hidden-${String(i).padStart(3, "0")}`);
+  for (let i = 0; i < 52; i++) {
+    await directory.create(`hidden-${String(i).padStart(3, "0")}`);
+  }
+
   await directory.create("visible-show");
-  const expiresAt = new Date(Date.now() + 60000).toISOString();
+  const expiresAt = new Date(Date.now() + 60_000).toISOString();
 
   const grant = (
     await op("create_grant", { shows: ["visible-show"], expiresAt, idempotencyKey: key() })

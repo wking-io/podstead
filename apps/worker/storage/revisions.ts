@@ -3,8 +3,11 @@
 export function migrateRevisionHistory(sql: Pick<SqlStorage, "exec">) {
   sql.exec("CREATE TABLE IF NOT EXISTS podcast_schema_migrations (version INTEGER PRIMARY KEY)");
 
-  if (sql.exec("SELECT version FROM podcast_schema_migrations WHERE version = 1").toArray().length)
+  if (
+    sql.exec("SELECT version FROM podcast_schema_migrations WHERE version = 1").toArray().length
+  ) {
     return;
+  }
 
   sql.exec(`CREATE TABLE podcast_revisions (
     kind TEXT NOT NULL CHECK (kind IN ('show', 'episode')),

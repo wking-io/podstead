@@ -12,14 +12,8 @@ import {
   TaskFeedbackRegion,
   TaskActions,
 } from "./composition";
-import {
-  FeedAddress,
-  DistributionReadiness,
-  DistributionDestination,
-  type DistributionReport,
-  type DistributionDraft,
-  type Destination,
-} from "./distribution";
+import { FeedAddress, DistributionReadiness, DistributionDestination } from "./distribution";
+import type { DistributionReport, DistributionDraft, Destination } from "./distribution";
 import type { TaskFeedback } from "./task-action";
 
 type Provider = Destination["id"];
@@ -62,15 +56,18 @@ export function DistributionRecipe({ slug, state }: DistributionRecipeProps) {
 }
 
 function DistributionContent({ state }: Pick<DistributionRecipeProps, "state">) {
-  if (state.kind === "loading") return <LoadingState />;
+  if (state.kind === "loading") {
+    return <LoadingState />;
+  }
 
-  if (state.kind === "unavailable")
+  if (state.kind === "unavailable") {
     return (
       <TaskActions
         feedback={{ kind: "error", message: state.message }}
         supporting={[{ label: "Try again", variant: "secondary", onAction: state.onRetry }]}
       />
     );
+  }
 
   return (
     <>
@@ -85,7 +82,7 @@ function DistributionContent({ state }: Pick<DistributionRecipeProps, "state">) 
             feedUrl={state.report.feedUrl}
             ownerEmail={state.report.ownerEmail}
             onCopy={state.onCopy}
-            onOpenLink={state.onOpenLink ? (url) => state.onOpenLink!(url, "feed") : undefined}
+            onOpenLink={state.onOpenLink ? (url) => state.onOpenLink?.(url, "feed") : undefined}
           />
           <TaskFeedbackRegion feedback={state.feedbackFor("feed")} />
         </Section>
@@ -129,7 +126,7 @@ function DistributionContent({ state }: Pick<DistributionRecipeProps, "state">) 
                 onSave={() => state.onSave(destination.id)}
                 onReload={() => state.onReload(destination.id)}
                 onOpenLink={
-                  state.onOpenLink ? (url) => state.onOpenLink!(url, destination.id) : undefined
+                  state.onOpenLink ? (url) => state.onOpenLink?.(url, destination.id) : undefined
                 }
                 feedback={state.feedbackFor(destination.id)}
               />

@@ -1,6 +1,7 @@
 import { XMLParser } from "fast-xml-parser";
 import { Schema, Option } from "effect";
-import { Show, Episode, fail, Asset, type Manifest, type Release } from "@r2cast/contracts";
+import { Show, Episode, fail, Asset } from "@r2cast/contracts";
+import type { Manifest, Release } from "@r2cast/contracts";
 import { recordRevision } from "@r2cast/worker/storage/revisions";
 import type { Transaction } from "@r2cast/core";
 
@@ -55,40 +56,50 @@ export async function reconcileLegacy(storage: DurableObjectStorage, env: Env, t
       .exec("SELECT id FROM migration_notes WHERE id=1 AND json_extract(document,'$.blocked')=1")
       .toArray().length > 0;
 
-  if (!pending()) return;
+  if (!pending()) {
+    return;
+  }
+
   const current = tx.show();
   const object = await env.PUBLIC.get(`shows/${current.slug}/feed.xml`);
 
-  if (!object)
+  if (!object) {
     throw fail(
       "Precondition",
       "Legacy published/scheduled documents have no public feed to reconcile. Export metadata and reconcile deliberately before publishing.",
     );
+  }
 
   const channel = await readLegacyFeed(object);
 
   const asset = async (url: string, bytes?: number, type?: Asset["type"]): Promise<Asset> => {
     const prefix = `${env.PUBLIC_BASE_URL.replace(/\/$/, "")}/media/${current.slug}/`;
 
-    if (!url.startsWith(prefix))
+    if (!url.startsWith(prefix)) {
       throw fail(
         "Precondition",
         "Legacy enclosure/artwork URL does not match this installation's immutable media path.",
       );
+    }
+
     const publicKey = `media/${current.slug}/${url.slice(prefix.length)}`;
 
-    if (!/^media\/[a-z0-9-]+\/[a-f0-9-]{36}\.(mp3|m4a|jpg|png)$/.test(publicKey))
+    if (!/^media\/[a-z0-9-]+\/[a-f0-9-]{36}\.(mp3|m4a|jpg|png)$/.test(publicKey)) {
       throw fail("Precondition", "Legacy media path is unsupported.");
+    }
+
     const head = await env.PUBLIC.head(publicKey);
 
-    if (!head)
+    if (!head) {
       throw fail(
         "Precondition",
         "Referenced public media is missing. Restore it before migrating.",
       );
+    }
 
-    if (bytes !== undefined && head.size !== bytes)
+    if (bytes !== undefined && head.size !== bytes) {
       throw fail("Precondition", "Legacy enclosure byte length differs from R2.");
+    }
 
     return {
       key: publicKey.replace(/^media\//, "uploads/"),
@@ -106,17 +117,19 @@ export async function reconcileLegacy(storage: DurableObjectStorage, env: Env, t
     .map((r) => Schema.decodeUnknownSync(legacyEpisode)(JSON.parse(r.document)));
 
   const items = channel.item ?? [];
-  const published: { episode: typeof Episode.Type; at: string }[] = [];
+  const published: Array<{ episode: typeof Episode.Type; at: string }> = [];
 
   for (const item of items) {
     const guid = Schema.is(Schema.String)(item.guid) ? item.guid : item.guid["#text"];
     const original = legacy.find((e) => e.guid === guid);
 
-    if (!original)
+    if (!original) {
       throw fail(
         "Precondition",
         "A public episode has no matching local GUID. Migration requires reconciliation.",
       );
+    }
+
     const enclosure = item.enclosure;
 
     const audio = await asset(
@@ -129,18 +142,26 @@ export async function reconcileLegacy(storage: DurableObjectStorage, env: Env, t
 
     const date = Date.parse(item.pubDate);
 
-    if (!Number.isFinite(date)) throw fail("Precondition", "Legacy publication date is invalid.");
+    if (!Number.isFinite(date)) {
+      throw fail("Precondition", "Legacy publication date is invalid.");
+    }
+
     published.push({ episode, at: new Date(date).toISOString() });
   }
 
   // Guard against a concurrent feed replacement during asynchronous media HEADs.
   const latest = await env.PUBLIC.head(`shows/${current.slug}/feed.xml`);
 
-  if (latest?.etag !== object.etag)
+  if (latest?.etag !== object.etag) {
     throw fail("Conflict", "Public feed changed during migration. Retry.");
+  }
+
   await storage.setAlarm(Date.now() + 1000);
   storage.transactionSync(() => {
-    if (!pending()) return;
+    if (!pending()) {
+      return;
+    }
+
     const show = { ...publicShow, revision: tx.nextRevision("show", current.slug) };
     recordRevision(storage.sql, "show", current.slug, show.revision, JSON.stringify(show));
     const manifest: Manifest = { generation: 0, show: show.revision, episodes: {} };
@@ -158,8 +179,9 @@ export async function reconcileLegacy(storage: DurableObjectStorage, env: Env, t
         episode.status !== "scheduled" ||
         !episode.publishAt ||
         !(Date.parse(episode.publishAt) > Date.now())
-      )
+      ) {
         continue;
+      }
 
       const release: Release = {
         id: crypto.randomUUID(),
@@ -209,19 +231,24 @@ export async function reconcileLegacy(storage: DurableObjectStorage, env: Env, t
 
   const next = tx
     .releases()
-    .flatMap((r) => (r.status === "scheduled" ? [Date.parse(r.at!)] : []))
+    .flatMap((r) => (r.status === "scheduled" && r.at ? [Date.parse(r.at)] : []))
     .sort((a, b) => a - b)[0];
 
-  if (next) await storage.setAlarm(next);
+  if (next) {
+    await storage.setAlarm(next);
+  }
 }
 
 async function readLegacyFeed(object: R2ObjectBody) {
-  if (object.size > 32 * 1024 * 1024)
+  if (object.size > 32 * 1024 * 1024) {
     throw fail("Precondition", "Legacy feed exceeds the automatic migration size limit.");
+  }
+
   const xml = await object.text();
 
-  if (/<!DOCTYPE|<!ENTITY/i.test(xml))
+  if (/<!DOCTYPE|<!ENTITY/i.test(xml)) {
     throw fail("Precondition", "Legacy feed includes unsupported XML declarations.");
+  }
 
   const parsed = Schema.decodeUnknownOption(legacyFeed)(
     new XMLParser({
@@ -232,11 +259,12 @@ async function readLegacyFeed(object: R2ObjectBody) {
     }).parse(xml),
   );
 
-  if (Option.isNone(parsed))
+  if (Option.isNone(parsed)) {
     throw fail(
       "Precondition",
       "Cannot read the existing public feed. Public objects were preserved.",
     );
+  }
 
   return parsed.value.rss.channel;
 }

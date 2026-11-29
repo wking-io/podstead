@@ -1,5 +1,6 @@
+import type { Podcast, Transfer } from "./podcast";
 import { tokenHash } from "./grants";
-import { Schema } from "effect";
+import { Match, Schema } from "effect";
 import {
   defaultAgentCapabilities,
   DomainError,
@@ -7,15 +8,14 @@ import {
   operations,
   decodeCommand,
   outputs,
-  type Output,
   operationNames,
   fail,
-  type Actor,
   Operation,
 } from "@r2cast/contracts";
+import type { Output, Actor } from "@r2cast/contracts";
 import { allowed, authorize } from "@r2cast/core";
 import { agentAuthorized, identity, localAuth, checkOrigin } from "./auth";
-import { body, json, serveObject } from "./http";
+import { body, json, serveObject, RequestBodyError } from "./http";
 import { uploads } from "./uploads";
 import { publicKey } from "./model";
 import { registry } from "../packages/ui/src/registry";
@@ -28,15 +28,20 @@ export async function actorFor(request: Request, env: Env): Promise<Actor | null
   const bearer = request.headers.get("authorization");
 
   if (bearer) {
-    if (!bearer.startsWith("Bearer ") || bearer.length > 2000) return null;
+    if (!bearer.startsWith("Bearer ") || bearer.length > 2000) {
+      return null;
+    }
+
     const actor = await env.DIRECTORY.getByName("directory").actor(bearer.slice(7));
 
-    if (actor) return actor;
+    if (actor) {
+      return actor;
+    }
 
     // Explicit compatibility grant for installations created before scoped
     // credentials. It never includes publication or credential administration.
     if (agentAuthorized(request, env)) {
-      const shows: string[] = [];
+      const shows: Array<string> = [];
       let after = "";
 
       do {
@@ -67,7 +72,9 @@ export async function actorFor(request: Request, env: Env): Promise<Actor | null
 
   const user = await identity(request, env);
 
-  if (!user) return null;
+  if (!user) {
+    return null;
+  }
 
   return { id: user.email, kind: "owner", source: "api", grants: [] };
 }
@@ -87,9 +94,11 @@ async function listPodcasts(
   after: string,
   actor: Actor,
 ) {
-  if (actor.kind === "owner") return directory.list(after);
+  if (actor.kind === "owner") {
+    return directory.list(after);
+  }
 
-  const items: { slug: string; createdAt: string }[] = [];
+  const items: Array<{ slug: string; createdAt: string }> = [];
   let cursor = after;
 
   do {
@@ -101,7 +110,7 @@ async function listPodcasts(
   } while (cursor && items.length < 51);
 
   // Cursors must not disclose an inaccessible podcast.
-  return { items: items.slice(0, 50), next: items.length > 50 ? items[49]!.slug : null };
+  return { items: items.slice(0, 50), next: items.length > 50 ? items[49].slug : null };
 }
 
 export async function execute(
@@ -116,8 +125,8 @@ export async function execute(
 
   try {
     command = decodeCommand(operation, raw);
-  } catch (e) {
-    throw fail("Validation", e instanceof Error ? e.message : "Invalid input.");
+  } catch (error) {
+    throw fail("Validation", error instanceof Error ? error.message : "Invalid input.");
   }
 
   const data = command.input;
@@ -160,7 +169,7 @@ export async function execute(
 
       return {
         view: d.view,
-        url: `${origin}/task/index.html?${params}`,
+        url: `${origin}/task/index.html?${params.toString()}`,
         resourceUri: registry.resourceUri,
         context: d,
         feedback: await directory.feedbackContext(d, actor),
@@ -210,9 +219,14 @@ export async function execute(
       const d = command.input;
       const claim = await directory.claimCreate(d, actor);
 
-      if (claim.error) throw fail("Conflict", claim.error);
+      if (claim.error) {
+        throw fail("Conflict", claim.error);
+      }
 
-      if (claim.result) return JSON.parse(claim.result);
+      if (claim.result) {
+        return Schema.decodeUnknownSync(outputs.create_podcast)(JSON.parse(claim.result));
+      }
+
       const podcast = env.PODCASTS.getByName(d.slug);
       await podcast.initialize(d.slug, d.title, false);
 
@@ -224,11 +238,19 @@ export async function execute(
         ),
       );
 
-      return JSON.parse(await directory.completeCreate(d, actor, JSON.stringify(created)));
+      return Schema.decodeUnknownSync(outputs.create_podcast)(
+        JSON.parse(await directory.completeCreate(d, actor, JSON.stringify(created))),
+      );
     }
+
+    default:
+      break;
   }
 
-  if (!slug || !(await directory.exists(slug))) throw fail("NotFound", "Podcast not found.");
+  if (!slug || !(await directory.exists(slug))) {
+    throw fail("NotFound", "Podcast not found.");
+  }
+
   const podcast = env.PODCASTS.getByName(slug);
 
   switch (command.operation) {
@@ -260,9 +282,9 @@ export async function execute(
 
       return {
         ...safe,
-        partUrl: `${root}/part?${query}`,
-        completeUrl: `${root}/complete?${query}`,
-        abortUrl: `${root}?${query}`,
+        partUrl: `${root}/part?${query.toString()}`,
+        completeUrl: `${root}/complete?${query.toString()}`,
+        abortUrl: `${root}?${query.toString()}`,
       };
     }
 
@@ -275,6 +297,9 @@ export async function execute(
         expiresAt: new Date(preview.expiresAt).toISOString(),
       };
     }
+
+    default:
+      break;
   }
 
   const result = unwrap(await env.PODCASTS.getByName(slug).command(operation, data, actor));
@@ -302,9 +327,12 @@ async function transferActor(
   const stub = env.PODCASTS.getByName(slug);
 
   if (url.searchParams.has("token")) {
-    const access = await stub.transferAccess(key, uploadId, url.searchParams.get("token")!);
+    const access = await stub.transferAccess(key, uploadId, url.searchParams.get("token") ?? "");
 
-    if (!access) return json({ error: "Upload authorization expired." }, 401);
+    if (!access) {
+      return json({ error: "Upload authorization expired." }, 401);
+    }
+
     actor = await env.DIRECTORY.getByName("directory").principal(access.principal);
 
     if (
@@ -312,7 +340,7 @@ async function transferActor(
       access.principal === "legacy-agent" &&
       env.MCP_TOKEN &&
       access.legacyEpoch === tokenHash(env.MCP_TOKEN)
-    )
+    ) {
       actor = {
         id: "legacy-agent",
         kind: "agent",
@@ -328,37 +356,51 @@ async function transferActor(
           },
         ],
       };
+    }
 
     if (!actor) {
       // Owner-minted transfer tokens carry only this upload's authority. They
       // cannot authorize metadata changes, grants, preview or publication.
-      if (access.actorKind !== "owner") return json({ error: "Upload permission revoked." }, 403);
+      if (access.actorKind !== "owner") {
+        return json({ error: "Upload permission revoked." }, 403);
+      }
+
       actor = { id: access.principal, kind: "owner", source: "upload-token", grants: [] };
     }
-  } else actor = await actorFor(request, env);
+  } else {
+    actor = await actorFor(request, env);
+  }
 
   return actor;
+}
+
+function checkLocalOrigin(request: Request, env: Env, actor: Actor) {
+  if (
+    actor.kind === "owner" &&
+    localAuth(request, env) &&
+    request.headers.get("origin") !== new URL(request.url).origin
+  ) {
+    throw fail("Forbidden", "Local owner writes require a matching Origin header.");
+  }
 }
 
 function authorizeUpload(request: Request, env: Env, url: URL, slug: string, actor: Actor) {
   authorize(actor, "assets:upload", slug, Date.now());
 
-  if (
-    !url.searchParams.has("token") &&
-    actor.kind === "owner" &&
-    localAuth(request, env) &&
-    request.headers.get("origin") !== url.origin
-  )
-    throw fail("Forbidden", "Local owner uploads require a matching Origin header.");
+  if (!url.searchParams.has("token")) {
+    checkLocalOrigin(request, env, actor);
+  }
 }
 
 export async function transferRoute(request: Request, env: Env) {
   const url = new URL(request.url);
   const match = /^\/api\/transfers\/([a-z0-9-]+)(?:\/(part|complete))?$/.exec(url.pathname);
 
-  if (!match) return json({ error: "Not found." }, 404);
+  if (!match) {
+    return json({ error: "Not found." }, 404);
+  }
 
-  if (request.method === "OPTIONS")
+  if (request.method === "OPTIONS") {
     return new Response(null, {
       status: 204,
       headers: {
@@ -368,31 +410,64 @@ export async function transferRoute(request: Request, env: Env) {
         "Access-Control-Max-Age": "300",
       },
     });
+  }
+
   const stub = env.PODCASTS.getByName(match[1]);
   const key = url.searchParams.get("key") ?? "";
   const uploadId = url.searchParams.get("uploadId") ?? "";
   const actor = await transferActor(request, env, match[1], url, key, uploadId);
 
-  if (actor instanceof Response) return actor;
+  if (actor && "status" in actor) {
+    return actor;
+  }
 
-  if (!actor) return json({ error: "Authentication required." }, 401);
+  if (!actor) {
+    return json({ error: "Authentication required." }, 401);
+  }
+
   authorizeUpload(request, env, url, match[1], actor);
+  const action = match[2] ?? "";
+
+  const method = Match.value(action).pipe(
+    Match.when("part", () => "PUT"),
+    Match.when("complete", () => "POST"),
+    Match.orElse(() => "DELETE"),
+  );
+
+  if (request.method !== method) {
+    const response = json({ error: "Method not allowed." }, 405);
+    response.headers.set("Allow", method);
+
+    return response;
+  }
+
   const transfer = await stub.transfer(key, uploadId, actor);
 
-  const completed = completedUpload(transfer, match[2] ?? "");
+  const completed = completedUpload(transfer, action);
 
-  if (completed) return completed;
-  const response = await uploads(request, env, match[1], match[2] ?? "", url);
+  if (completed) {
+    return completed;
+  }
 
-  await recordUploadResult(request, env, match[1], match[2] ?? "", response, transfer, actor);
+  const response = await uploads(request, env, match[1], action, url, false, {
+    bytes: transfer.bytes,
+    partBytes: transfer.partBytes,
+    onInvalidCompletion: async () => {
+      await stub.recordTransfer(key, uploadId, actor, { state: "aborted" });
+    },
+  });
+
+  await recordUploadResult(request, env, match[1], action, response, transfer, actor);
 
   response.headers.set("Access-Control-Allow-Origin", "*");
 
   return response;
 }
 
-function completedUpload(transfer: import("./podcast").Transfer, action: string) {
-  if (transfer.state === "aborted") throw fail("Conflict", "Upload was aborted.");
+function completedUpload(transfer: Transfer, action: string) {
+  if (transfer.state === "aborted") {
+    throw fail("Conflict", "Upload was aborted.");
+  }
 
   if (transfer.state === "completed" && action === "complete") {
     const response = json({ key: transfer.key, bytes: transfer.bytes, type: transfer.type });
@@ -401,7 +476,9 @@ function completedUpload(transfer: import("./podcast").Transfer, action: string)
     return response;
   }
 
-  if (transfer.state !== "uploading") throw fail("Conflict", "Upload already completed.");
+  if (transfer.state !== "uploading") {
+    throw fail("Conflict", "Upload already completed.");
+  }
 }
 
 async function recordUploadResult(
@@ -410,39 +487,44 @@ async function recordUploadResult(
   slug: string,
   action: string,
   response: Response,
-  transfer: import("./podcast").Transfer,
+  transfer: Transfer,
   actor: Actor,
 ) {
   const { key, uploadId } = transfer;
   const stub = env.PODCASTS.getByName(slug);
 
   if (response.ok) {
-    if (action === "part")
+    if (action === "part") {
       await stub.recordTransfer(key, uploadId, actor, {
         part: Schema.decodeUnknownSync(
           Schema.Struct({ partNumber: Schema.Number, etag: Schema.String }),
         )(await response.clone().json()),
       });
+    }
 
     if (action === "complete") {
-      const object = await env.PRIVATE.get(key, { range: { offset: 0, length: 65536 } });
+      const object = await env.PRIVATE.get(key, { range: { offset: 0, length: 65_536 } });
 
-      if (!object) throw fail("Precondition", "Completed asset missing.");
+      if (!object) {
+        throw fail("Precondition", "Completed asset missing.");
+      }
+
       const bytes = new Uint8Array(await object.arrayBuffer());
 
       try {
         inspectMediaHeader(bytes, transfer.type);
       } catch (error) {
-        await env.PRIVATE.delete(key);
         await stub.recordTransfer(key, uploadId, actor, { state: "aborted" });
+        await env.PRIVATE.delete(key);
         throw error;
       }
 
       await stub.recordTransfer(key, uploadId, actor, { state: "completed" });
     }
 
-    if (request.method === "DELETE")
+    if (request.method === "DELETE") {
       await stub.recordTransfer(key, uploadId, actor, { state: "aborted" });
+    }
   }
 }
 
@@ -450,18 +532,23 @@ export async function previewRoute(request: Request, env: Env) {
   const url = new URL(request.url);
   const slug = url.pathname.slice("/api/preview/".length);
 
-  if (!["GET", "HEAD"].includes(request.method) || !/^[a-z0-9-]+$/.test(slug))
+  if (!["GET", "HEAD"].includes(request.method) || !/^[a-z0-9-]+$/.test(slug)) {
     return json({ error: "Not found." }, 404);
+  }
 
   const entry = await env.PODCASTS.getByName(slug).previewAccess(
     url.searchParams.get("token") ?? "",
   );
 
-  if (!entry) return json({ error: "Preview expired or unavailable." }, 401);
+  if (!entry) {
+    return json({ error: "Preview expired or unavailable." }, 401);
+  }
 
   const denial = await previewAuthorization(env, slug, entry.principal);
 
-  if (denial) return denial;
+  if (denial) {
+    return denial;
+  }
 
   const privateCopy = await env.PRIVATE.head(entry.key);
 
@@ -475,23 +562,25 @@ export async function previewRoute(request: Request, env: Env) {
 
 async function previewAuthorization(env: Env, slug: string, principal: string) {
   if (principal.startsWith("legacy:")) {
-    if (!env.MCP_TOKEN || principal !== `legacy:${tokenHash(env.MCP_TOKEN)}`)
+    if (!env.MCP_TOKEN || principal !== `legacy:${tokenHash(env.MCP_TOKEN)}`) {
       return json({ error: "Preview permission revoked." }, 403);
+    }
   } else if (principal !== "owner") {
     const actor =
       principal === "legacy-agent"
         ? null
         : await env.DIRECTORY.getByName("directory").principal(principal);
 
-    if (!actor || !allowed(actor, "assets:preview", slug, Date.now()))
+    if (!actor || !allowed(actor, "assets:preview", slug, Date.now())) {
       return json({ error: "Preview permission revoked." }, 403);
+    }
   }
 }
 
-function unwrap(
-  result: Awaited<ReturnType<DurableObjectStub<import("./podcast").Podcast>["command"]>>,
-) {
-  if (!result.ok) throw new DomainError(result.error);
+function unwrap(result: Awaited<ReturnType<DurableObjectStub<Podcast>["command"]>>) {
+  if (!result.ok) {
+    throw new DomainError(result.error);
+  }
 
   return Schema.decodeUnknownSync(Schema.Json)(result.value);
 }
@@ -500,7 +589,7 @@ export async function operationRoute(request: Request, env: Env, operation: stri
   try {
     const actor = await actorFor(request, env);
 
-    if (!actor)
+    if (!actor) {
       return json(
         {
           error: {
@@ -511,36 +600,40 @@ export async function operationRoute(request: Request, env: Env, operation: stri
         },
         401,
       );
+    }
 
-    if (!Schema.is(Operation)(operation)) throw fail("NotFound", "Operation not found.");
+    if (!Schema.is(Operation)(operation)) {
+      throw fail("NotFound", "Operation not found.");
+    }
 
-    if (request.method !== "POST")
+    if (request.method !== "POST") {
       return json(
         { error: { code: "Validation", message: "Use POST with a JSON input.", retryable: false } },
         405,
       );
+    }
 
-    if (
-      actor.kind === "owner" &&
-      localAuth(request, env) &&
-      request.headers.get("origin") !== new URL(request.url).origin
-    )
-      throw fail("Forbidden", "Local owner commands require a matching Origin header.");
+    checkLocalOrigin(request, env, actor);
 
     return json({
       value: await execute(operation, await body(request), actor, env, new URL(request.url).origin),
     });
-  } catch (caught) {
-    const e = remoteError(caught) ?? caught;
+  } catch (error) {
+    const e = remoteError(error) ?? error;
 
-    if (e instanceof DomainError)
+    if (e instanceof DomainError) {
       return json(
         { error: { code: e.code, message: e.message, retryable: e.retryable } },
         errorStatus[e.code],
       );
+    }
 
-    if (Schema.isSchemaError(e))
-      return json({ error: { code: "Validation", message: e.message, retryable: false } }, 400);
+    if (e instanceof RequestBodyError || Schema.isSchemaError(e)) {
+      return json(
+        { error: { code: "Validation", message: e.message, retryable: false } },
+        e instanceof RequestBodyError ? e.status : 400,
+      );
+    }
 
     return json(
       {

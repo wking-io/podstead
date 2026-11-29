@@ -4,11 +4,11 @@ import { tsImport } from "tsx/esm/api";
 
 const { uploads } = await tsImport("../src/uploads.ts", import.meta.url);
 
-test("multipart completion validates persisted metadata omitted from the completion response", async () => {
+await test("multipart completion validates persisted metadata omitted from the completion response", async () => {
   const key = "uploads/test-show/00000000-0000-0000-0000-000000000001.jpg";
 
   const stored = {
-    size: 202501,
+    size: 202_501,
     customMetadata: { bytes: "202501" },
     httpMetadata: { contentType: "image/jpeg" },
   };
@@ -22,7 +22,7 @@ test("multipart completion validates persisted metadata omitted from the complet
         complete: async () => {
           completed = true;
 
-          return { size: 202501 };
+          return { size: 202_501 };
         },
       }),
       delete: async () => assert.fail("A valid completed upload must not be deleted"),
@@ -41,5 +41,5 @@ test("multipart completion validates persisted metadata omitted from the complet
 
   const response = await uploads(request, env, "test-show", "complete", url);
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { key, bytes: 202501, type: "image/jpeg" });
+  assert.deepEqual(await response.json(), { key, bytes: 202_501, type: "image/jpeg" });
 });

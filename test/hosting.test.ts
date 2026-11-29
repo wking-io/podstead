@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { publishedText } from "./published";
 import { commandData } from "./operation-response";
 import { env, exports } from "cloudflare:workers";
 import {
@@ -7,8 +7,9 @@ import {
   runInDurableObject,
   evictDurableObject,
 } from "cloudflare:test";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { publicKey, type Asset, type Episode } from "../src/model";
+import { afterEach, beforeEach, describe, expect, it, vi, assert } from "vitest";
+import { publicKey } from "../src/model";
+import type { Asset, Episode } from "../src/model";
 
 let baseSlug = "first-show";
 
@@ -24,7 +25,9 @@ const call = <T>(
 ) => {
   const headers = new Headers({ Origin: "http://localhost:8787", ...extraHeaders });
 
-  if (data) headers.set("Content-Type", "application/json");
+  if (data) {
+    headers.set("Content-Type", "application/json");
+  }
 
   return exports.default.fetch(`http://localhost:8787/api${path}`, {
     method,
@@ -94,8 +97,8 @@ async function show(slug = baseSlug) {
   return stub;
 }
 
-async function episode(slug = baseSlug, extra: Schema.JsonObject = {}): Promise<Episode> {
-  return env.PODCASTS.getByName(slug).saveEpisode(
+async function episode(slug = baseSlug, extra: Partial<Episode> = {}) {
+  const saved = await env.PODCASTS.getByName(slug).saveEpisode(
     crypto.randomUUID(),
     {
       title: "An episode <script> & friends",
@@ -108,6 +111,10 @@ async function episode(slug = baseSlug, extra: Schema.JsonObject = {}): Promise<
     },
     0,
   );
+
+  assert.ok(saved.audio, "Fixture episode must contain audio");
+
+  return { ...saved, audio: saved.audio };
 }
 
 describe("authentication and API boundaries", () => {
@@ -121,8 +128,10 @@ describe("authentication and API boundaries", () => {
     });
     expect(session.headers.get("Set-Cookie")).toBeNull();
 
-    for (const host of ["studio.example.com", "localhost.example.com", "192.168.1.2"])
+    for (const host of ["studio.example.com", "localhost.example.com", "192.168.1.2"]) {
       expect((await exports.default.fetch(`https://${host}/api/shows`)).status).toBe(503);
+    }
+
     expect(
       (
         await call(
@@ -159,19 +168,23 @@ describe("authentication and API boundaries", () => {
   });
   it("rejects malformed, oversized, and missing-show requests", async () => {
     expect((await call("/shows", "POST", { slug: "../../x", title: "Bad" })).status).toBe(400);
-    expect((await call("/shows", "POST", { slug: "huge", title: "x".repeat(140000) })).status).toBe(
-      413,
-    );
+    expect(
+      (await call("/shows", "POST", { slug: "huge", title: "x".repeat(140_000) })).status,
+    ).toBe(413);
     expect((await call("/shows/unknown")).status).toBe(404);
   });
   it("paginates the directory without imposing a show-count limit", async () => {
     const directory = env.DIRECTORY.getByName("directory");
 
-    for (let i = 0; i < 65; i++) await directory.create(`show-${String(i).padStart(3, "0")}`);
+    for (let i = 0; i < 65; i++) {
+      await directory.create(`show-${String(i).padStart(3, "0")}`);
+    }
+
     const first = await directory.list();
     expect(first.items.length).toBe(50);
     expect(first.total).toBe(65);
-    const second = await directory.list(first.next!);
+    assert.ok(first.next);
+    const second = await directory.list(first.next);
     expect(second.items.length).toBe(15);
     expect(second.next).toBe(null);
   });
@@ -244,7 +257,7 @@ describe("publishing", () => {
     await runDurableObjectAlarm(stub);
     const final = (await stub.snapshot()).publication;
     expect(final.revision).toBe(final.publishedRevision);
-    const feed = await (await env.PUBLIC.get(`shows/${baseSlug}/feed.xml`))!.text();
+    const feed = await publishedText(`shows/${baseSlug}/feed.xml`);
     expect(feed).toContain("Intermediate");
     expect(feed).not.toContain("Latest edit");
     expect((await stub.getEpisode(saved.id)).title).toBe("Latest edit");
@@ -254,9 +267,9 @@ describe("publishing", () => {
     const stub = await show();
     const draft = await episode(baseSlug, { status: "draft", publishAt: null });
     await runDurableObjectAlarm(stub);
-    expect(await env.PUBLIC.head(publicKey(draft.audio!.key))).toBe(null);
-    let feed = await env.PUBLIC.get(`shows/${baseSlug}/feed.xml`);
-    expect(await feed!.text()).not.toContain("<item>");
+    expect(await env.PUBLIC.head(publicKey(draft.audio.key))).toBe(null);
+    let feed = await publishedText(`shows/${baseSlug}/feed.xml`);
+    expect(feed).not.toContain("<item>");
 
     const published = await stub.saveEpisode(
       draft.id,
@@ -265,16 +278,16 @@ describe("publishing", () => {
     );
 
     await runDurableObjectAlarm(stub);
-    expect(await env.PUBLIC.head(publicKey(draft.audio!.key))).not.toBe(null);
-    expect(await env.PRIVATE.head(draft.audio!.key)).not.toBe(null);
-    feed = await env.PUBLIC.get(`shows/${baseSlug}/feed.xml`);
-    const xml = await feed!.text();
+    expect(await env.PUBLIC.head(publicKey(draft.audio.key))).not.toBe(null);
+    expect(await env.PRIVATE.head(draft.audio.key)).not.toBe(null);
+    feed = await publishedText(`shows/${baseSlug}/feed.xml`);
+    const xml = feed;
     expect(xml).toContain("An episode &lt;script&gt; &amp; friends");
     expect(xml).toContain(`<guid isPermaLink="false">${published.guid}</guid>`);
-    expect(xml).toContain(`length="${draft.audio!.bytes}" type="audio/mpeg"`);
+    expect(xml).toContain(`length="${draft.audio.bytes}" type="audio/mpeg"`);
     expect(xml).not.toContain("<script>");
-    const page = await env.PUBLIC.get(`shows/${baseSlug}/index.html`);
-    expect(await page!.text()).not.toContain("<script>");
+    const page = await publishedText(`shows/${baseSlug}/index.html`);
+    expect(page).not.toContain("<script>");
     expect((await stub.snapshot()).publication.error).toBe(null);
     // Static delivery still works without any podcast RPC invocation.
     await evictDurableObject(stub);
@@ -332,10 +345,10 @@ describe("publishing", () => {
   });
   it("arms the next release, excludes future audio, and publishes it when due", async () => {
     const stub = await show();
-    const release = new Date(Date.now() + 3600000).toISOString();
+    const release = new Date(Date.now() + 3_600_000).toISOString();
     const future = await episode(baseSlug, { status: "scheduled", publishAt: release });
     await runDurableObjectAlarm(stub);
-    expect(await env.PUBLIC.head(publicKey(future.audio!.key))).toBe(null);
+    expect(await env.PUBLIC.head(publicKey(future.audio.key))).toBe(null);
     expect(await runInDurableObject(stub, (_, state) => state.storage.getAlarm())).toBe(
       Date.parse(release),
     );
@@ -347,28 +360,28 @@ describe("publishing", () => {
       now.mockRestore();
     }
 
-    expect(await env.PUBLIC.head(publicKey(future.audio!.key))).not.toBe(null);
+    expect(await env.PUBLIC.head(publicKey(future.audio.key))).not.toBe(null);
     expect(await runInDurableObject(stub, (_, state) => state.storage.getAlarm())).toBe(null);
   });
   it("retains the last feed and retries after a failed publication", async () => {
     const stub = await show();
     await episode();
     await runDurableObjectAlarm(stub);
-    const old = await (await env.PUBLIC.get(`shows/${baseSlug}/feed.xml`))!.text();
+    const old = await publishedText(`shows/${baseSlug}/feed.xml`);
     const next = await episode();
-    await env.PRIVATE.delete(next.audio!.key);
+    await env.PRIVATE.delete(next.audio.key);
     await runDurableObjectAlarm(stub);
-    expect(await (await env.PUBLIC.get(`shows/${baseSlug}/feed.xml`))!.text()).toBe(old);
+    expect(await publishedText(`shows/${baseSlug}/feed.xml`)).toBe(old);
     expect((await stub.snapshot()).publication.error).toContain("retry");
     expect(await runInDurableObject(stub, (_, state) => state.storage.getAlarm())).toBeGreaterThan(
       Date.now(),
     );
-    await env.PRIVATE.put(next.audio!.key, "ID3-podcast-audio", {
+    await env.PRIVATE.put(next.audio.key, "ID3-podcast-audio", {
       httpMetadata: { contentType: "audio/mpeg" },
     });
     await runDurableObjectAlarm(stub);
     expect((await stub.snapshot()).publication.error).toBe(null);
-    expect(await (await env.PUBLIC.get(`shows/${baseSlug}/feed.xml`))!.text()).toContain(next.guid);
+    expect(await publishedText(`shows/${baseSlug}/feed.xml`)).toContain(next.guid);
   });
   it("removes unpublished items but retains immutable enclosure files", async () => {
     const stub = await show();
@@ -376,10 +389,8 @@ describe("publishing", () => {
     await runDurableObjectAlarm(stub);
     await stub.saveEpisode(live.id, { ...live, status: "draft" }, live.revision);
     await runDurableObjectAlarm(stub);
-    expect(await (await env.PUBLIC.get(`shows/${baseSlug}/feed.xml`))!.text()).not.toContain(
-      live.guid,
-    );
-    expect(await env.PUBLIC.head(publicKey(live.audio!.key))).not.toBe(null);
+    expect(await publishedText(`shows/${baseSlug}/feed.xml`)).not.toContain(live.guid);
+    expect(await env.PUBLIC.head(publicKey(live.audio.key))).not.toBe(null);
   });
 });
 
@@ -397,7 +408,7 @@ describe("media transfer", () => {
     const query = new URLSearchParams(upload);
 
     const part = await exports.default.fetch(
-      `http://localhost:8787/api/shows/${baseSlug}/uploads/part?${query}&part=1`,
+      `http://localhost:8787/api/shows/${baseSlug}/uploads/part?${query.toString()}&part=1`,
       {
         method: "PUT",
         headers: { Origin: "http://localhost:8787", "Content-Length": "17" },
@@ -407,12 +418,18 @@ describe("media transfer", () => {
 
     expect(part.status).toBe(200);
     const parts = [await part.json()];
-    const completed = await call(`/shows/${baseSlug}/uploads/complete?${query}`, "POST", parts);
+
+    const completed = await call(
+      `/shows/${baseSlug}/uploads/complete?${query.toString()}`,
+      "POST",
+      parts,
+    );
+
     expect(completed.status).toBe(200);
     expect((await completed.json<{ bytes: number }>()).bytes).toBe(17);
-    expect((await call(`/shows/${baseSlug}/uploads/complete?${query}`, "POST", parts)).status).toBe(
-      200,
-    );
+    expect(
+      (await call(`/shows/${baseSlug}/uploads/complete?${query.toString()}`, "POST", parts)).status,
+    ).toBe(200);
     expect((await exports.default.fetch(`http://localhost:8787/local/${upload.key}`)).status).toBe(
       404,
     );
@@ -425,9 +442,11 @@ describe("media transfer", () => {
     const p = await mp.uploadPart(1, new TextEncoder().encode("short"));
     expect(
       (
-        await call(`/shows/${baseSlug}/uploads/complete?${new URLSearchParams(mismatch)}`, "POST", [
-          p,
-        ])
+        await call(
+          `/shows/${baseSlug}/uploads/complete?${new URLSearchParams(mismatch).toString()}`,
+          "POST",
+          [p],
+        )
       ).status,
     ).toBe(400);
   });
@@ -449,10 +468,12 @@ describe("media transfer", () => {
     expect((await exports.default.fetch(url, { headers: { Range: "bytes=20-30" } })).status).toBe(
       416,
     );
+    const etag = head.headers.get("ETag");
+    assert.ok(etag);
     expect(
       (
         await exports.default.fetch(url, {
-          headers: { "If-None-Match": head.headers.get("ETag")! },
+          headers: { "If-None-Match": etag },
         })
       ).status,
     ).toBe(304);

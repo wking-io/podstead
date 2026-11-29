@@ -1,3 +1,4 @@
+import { assert } from "vitest";
 import { Schema } from "effect";
 import { operationData } from "./operation-response";
 import { env, exports } from "cloudflare:workers";
@@ -55,12 +56,13 @@ it("completes OAuth PKCE consent with publishing unchecked, and revocation inval
     state: "state-123",
   });
 
-  const consent = await request(`/authorize?${query}`);
+  const consent = await request(`/authorize?${query.toString()}`);
   expect(consent.status).toBe(200);
   const html = await consent.text();
   expect(html).toContain('value="releases:publish" >');
   expect(html).not.toContain('value="releases:publish" checked');
-  const handle = /name="handle" value="([^"]+)"/.exec(html)![1];
+  const handle = /name="handle" value="([^"]+)"/.exec(html)?.[1];
+  assert.ok(handle);
 
   const cookies = consent.headers
     .getSetCookie()
@@ -83,13 +85,17 @@ it("completes OAuth PKCE consent with publishing unchecked, and revocation inval
   });
 
   expect(approved.status, await approved.clone().text()).toBe(302);
-  const redirect = new URL(approved.headers.get("Location")!);
+  const location = approved.headers.get("Location");
+  assert.ok(location);
+  const redirect = new URL(location);
+  const code = redirect.searchParams.get("code");
+  assert.ok(code);
   expect(redirect.searchParams.get("state")).toBe("state-123");
 
   const tokenBody = new URLSearchParams({
     grant_type: "authorization_code",
     client_id: client.client_id,
-    code: redirect.searchParams.get("code")!,
+    code,
     redirect_uri: callback,
     code_verifier: verifier,
     resource,
@@ -122,7 +128,7 @@ it("completes OAuth PKCE consent with publishing unchecked, and revocation inval
   expect(
     (await operationData("capabilities", permissions)).value.operations.find(
       (o) => o.name === "publish_release",
-    ).available,
+    )?.available,
   ).toBe(false);
   const grants = await env.DIRECTORY.getByName("directory").listGrants();
   await env.DIRECTORY.getByName("directory").revokeGrant(

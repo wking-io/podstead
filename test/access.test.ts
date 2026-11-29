@@ -1,8 +1,10 @@
 import { operationData } from "./operation-response";
+import { bindings } from "./bindings";
 import { env } from "cloudflare:workers";
 import { createExecutionContext, reset } from "cloudflare:test";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
-import { exportJWK, generateKeyPair, SignJWT, type JWTPayload } from "jose";
+import { exportJWK, generateKeyPair, SignJWT } from "jose";
+import type { JWTPayload } from "jose";
 import worker from "../src/index";
 
 let signing: Awaited<ReturnType<typeof generateKeyPair>>;
@@ -61,14 +63,20 @@ async function keys() {
 
 function call<T>(
   path = "/api/shows",
-  headers: Record<string, string> = {},
+  headers: HeadersInit = {},
   method = "GET",
   data?: T,
   settings = config,
 ) {
-  const requestHeaders = new Headers({ Host: new URL(origin).host, ...headers });
+  const requestHeaders = new Headers(headers);
 
-  if (data) requestHeaders.set("Content-Type", "application/json");
+  if (!requestHeaders.has("Host")) {
+    requestHeaders.set("Host", new URL(origin).host);
+  }
+
+  if (data) {
+    requestHeaders.set("Content-Type", "application/json");
+  }
 
   return worker.fetch(
     new Request(`${origin}${path}`, {
@@ -125,16 +133,20 @@ it("does not trust spoofed email headers, old keys, old cookies, or agent creden
   const fetch = await keys();
 
   for (const headers of [
-    {},
-    { "Cf-Access-Authenticated-User-Email": "owner@example.com" },
-    { Authorization: `Bearer ${env.ADMIN_TOKEN}` },
-    { Authorization: `Bearer ${env.MCP_TOKEN}` },
-    { Cookie: "r2cast_session=9999999999999.forged" },
-    { "Cf-Access-Jwt-Assertion": "not-a-jwt" },
-  ])
+    new Headers({}),
+    new Headers({ "Cf-Access-Authenticated-User-Email": "owner@example.com" }),
+    new Headers({ Authorization: `Bearer ${bindings.ADMIN_TOKEN}` }),
+    new Headers({ Authorization: `Bearer ${env.MCP_TOKEN}` }),
+    new Headers({ Cookie: "r2cast_session=9999999999999.forged" }),
+    new Headers({ "Cf-Access-Jwt-Assertion": "not-a-jwt" }),
+  ]) {
     expect((await call("/api/shows", headers)).status).toBe(401);
+  }
+
   expect(fetch).not.toHaveBeenCalled();
-  expect((await call("/api/session", {}, "POST", { token: env.ADMIN_TOKEN })).status).toBe(405);
+  expect((await call("/api/session", {}, "POST", { token: bindings.ADMIN_TOKEN })).status).toBe(
+    405,
+  );
   expect((await call("/api/session", {}, "DELETE")).status).toBe(405);
 });
 
@@ -214,10 +226,12 @@ it("rejects wrong issuer, wrong audience, expired and not-yet-valid tokens, and 
     { sub: "" },
     { type: "org" },
     { email: undefined, common_name: "agent.access" },
-  ])
+  ]) {
     expect(
       (await call("/api/shows", { "Cf-Access-Jwt-Assertion": await token(claims) })).status,
     ).toBe(401);
+  }
+
   expect(
     (await call("/api/shows", { "Cf-Access-Jwt-Assertion": await token({}, rotated.privateKey) }))
       .status,
@@ -229,7 +243,7 @@ it("refreshes public signing keys for a rotation after the cooldown", async () =
   expect((await call("/api/shows", { "Cf-Access-Jwt-Assertion": await token() })).status).toBe(200);
   const second = { ...(await exportJWK(rotated.publicKey)), kid: "second", alg: "RS256" };
   const now = Date.now();
-  vi.spyOn(Date, "now").mockReturnValue(now + 31000);
+  vi.spyOn(Date, "now").mockReturnValue(now + 31_000);
   fetch.mockImplementation(async () => Response.json({ keys: [second] }));
   expect(
     (
@@ -251,18 +265,19 @@ it("fails closed when Access is missing, misconfigured, unavailable, or on a rem
     { ...config, ACCESS_TEAM_DOMAIN: "evil.example" },
     { ...config, AUTH_MODE: "unknown" },
     { ...env },
-  ])
+  ]) {
     expect(
       (
         await call(
           "/api/shows",
-          { Authorization: `Bearer ${env.ADMIN_TOKEN}` },
+          { Authorization: `Bearer ${bindings.ADMIN_TOKEN}` },
           "GET",
           undefined,
           settings,
         )
       ).status,
     ).toBe(503);
+  }
 
   const fetch = vi
     .spyOn(globalThis, "fetch")

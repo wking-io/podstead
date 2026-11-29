@@ -1,7 +1,8 @@
+import { publishedText } from "./published";
 import { commandData } from "./operation-response";
 import { env } from "cloudflare:workers";
 import { reset, runInDurableObject, evictDurableObject } from "cloudflare:test";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, assert } from "vitest";
 import { renderFeed } from "../src/render";
 import { publicKey } from "../src/model";
 
@@ -51,6 +52,9 @@ it("reconstructs only released RSS, preserves private edits, schedules and mappi
     0,
   );
 
+  const audio = live.audio;
+  assert.ok(audio);
+
   const future = await stub.saveEpisode(
     crypto.randomUUID(),
     { title: "Future episode", audio: await asset("audio") },
@@ -68,7 +72,7 @@ it("reconstructs only released RSS, preserves private edits, schedules and mappi
 
   const feed = renderFeed(
     { ...snapshot.show, publicPages: true, website: null },
-    [{ ...live, markers: [], durationProvenance: "supplied", publishAt: at }],
+    [{ ...live, markers: [], publishAt: at }],
     env.PUBLIC_BASE_URL,
     new Date(at),
   );
@@ -91,7 +95,7 @@ it("reconstructs only released RSS, preserves private edits, schedules and mappi
     },
     0,
   );
-  const scheduledAt = new Date(Date.now() + 86400000).toISOString();
+  const scheduledAt = new Date(Date.now() + 86_400_000).toISOString();
   await runInDurableObject(stub, (_, state) => {
     const sql = state.storage.sql;
 
@@ -99,7 +103,7 @@ it("reconstructs only released RSS, preserves private edits, schedules and mappi
       [live.id, "published", at],
       [future.id, "scheduled", scheduledAt],
       [invalidSchedule.id, "scheduled", "invalid-date"],
-    ])
+    ]) {
       sql.exec(
         "UPDATE episodes SET status=?,publish_at=?,document=json_set(document,'$.status',?,'$.publishAt',?) WHERE id=?",
         status,
@@ -108,9 +112,11 @@ it("reconstructs only released RSS, preserves private edits, schedules and mappi
         date,
         id,
       );
+    }
+
     sql.exec("UPDATE publication SET revision=9,publishedRevision=8,lastPublishedAt=?", at);
-    sql.exec("INSERT INTO agent_uploads VALUES (?, ?, ?)", live.audio!.key, "old-upload", live.id);
-    sql.exec("INSERT OR IGNORE INTO public_assets VALUES (?)", publicKey(live.audio!.key));
+    sql.exec("INSERT INTO agent_uploads VALUES (?, ?, ?)", audio.key, "old-upload", live.id);
+    sql.exec("INSERT OR IGNORE INTO public_assets VALUES (?)", publicKey(audio.key));
     sql.exec("DELETE FROM podcast_schema_migrations WHERE version=2");
   });
   await evictDurableObject(stub);
@@ -118,17 +124,19 @@ it("reconstructs only released RSS, preserves private edits, schedules and mappi
   expect(first.ok, JSON.stringify(first)).toBe(true);
   const value = commandData("get_podcast", first).value;
   expect(value.show.title).toBe("PRIVATE SHOW");
-  expect(value.releasedShow!.title).toBe("Public show");
+  assert.ok(value.releasedShow);
+  expect(value.releasedShow.title).toBe("Public show");
 
   const episode = commandData(
     "get_episode",
     await stub.command("get_episode", { slug, id: live.id }, owner),
   ).value;
 
+  assert.ok(episode.released);
   expect(episode.working.title).toBe("PRIVATE EDIT");
-  expect(episode.released!.title).toBe("Public episode");
+  expect(episode.released.title).toBe("Public episode");
   expect(episode.publishedAt).toBe(at);
-  expect(episode.released!.guid).toBe(live.guid);
+  expect(episode.released.guid).toBe(live.guid);
   expect(value.manifest.episodes[draft.id]).toBeUndefined();
   expect(value.releases).toHaveLength(1);
   expect(value.releases[0]).toMatchObject({
@@ -137,8 +145,8 @@ it("reconstructs only released RSS, preserves private edits, schedules and mappi
     at: scheduledAt,
   });
   expect((await stub.snapshot()).distribution[0].notes).toBe("Keep this");
-  expect(await stub.checkAgentUpload(live.audio!.key, "old-upload")).toBe(live.id);
-  expect(await (await env.PUBLIC.get(`shows/${slug}/feed.xml`))!.text()).toBe(feed);
+  expect(await stub.checkAgentUpload(audio.key, "old-upload")).toBe(live.id);
+  expect(await publishedText(`shows/${slug}/feed.xml`)).toBe(feed);
   await evictDurableObject(stub);
   expect(
     commandData("get_podcast", await stub.command("get_podcast", { slug }, owner)).value.manifest,
@@ -161,6 +169,6 @@ it("reconstructs only released RSS, preserves private edits, schedules and mappi
 
   expect(saved.ok).toBe(true);
   expect(commandData("save_episode", saved).value.revision).toBeGreaterThan(
-    episode.released!.revision,
+    episode.released.revision,
   );
 });

@@ -74,8 +74,10 @@ try {
     logLevel: "silent",
   });
 
-  if (Object.keys(bundle.metafile.inputs).some((path) => path.includes(root)))
+  if (Object.keys(bundle.metafile.inputs).some((path) => path.includes(root))) {
     throw new Error("Consumer resolved monorepo source.");
+  }
+
   await exec(
     process.execPath,
     [
@@ -109,11 +111,16 @@ try {
     "utf8",
   );
 
-  if (!assets.includes('<script type="module">')) throw new Error("Missing inline task artifact");
+  if (!assets.includes('<script type="module">')) {
+    throw new Error("Missing inline task artifact");
+  }
+
   const shipped = await readdir(join(directory, "node_modules/r2cast-cli/dist/deployment/public"));
 
-  if (["index.html", "app.js", "style.css"].some((file) => shipped.includes(file)))
+  if (["index.html", "app.js", "style.css"].some((file) => shipped.includes(file))) {
     throw new Error("Deployment must not include the permanent compatibility studio.");
+  }
+
   console.log(
     "Packed CLI/SDK/UI passed outside-repository runtime, TypeScript, browser bundle, installer validation and resource checks.",
   );

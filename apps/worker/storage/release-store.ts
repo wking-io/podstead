@@ -6,10 +6,10 @@ import {
   fail,
   ManifestSchema,
   ReleaseSchema,
-  type Show,
-  type Episode,
 } from "@r2cast/contracts";
-import { Repository, type Transaction } from "@r2cast/core";
+import type { Show, Episode } from "@r2cast/contracts";
+import { Repository } from "@r2cast/core";
+import type { Transaction } from "@r2cast/core";
 import { Schema } from "effect";
 import { recordRevision } from "./revisions";
 
@@ -45,7 +45,7 @@ export function releaseStore(storage: DurableObjectStorage) {
       if (
         legacy.length ||
         sql.exec("SELECT id FROM publication WHERE publishedRevision >= 0").toArray().length
-      )
+      ) {
         sql.exec(
           "INSERT OR IGNORE INTO migration_notes VALUES (1, ?)",
           JSON.stringify({
@@ -55,11 +55,13 @@ export function releaseStore(storage: DurableObjectStorage) {
             episodeCount: legacy.length,
           }),
         );
+      }
+
       sql.exec("INSERT INTO podcast_schema_migrations VALUES (2)");
     }
   });
 
-  const read = (query: string, ...params: SqlStorageValue[]): Schema.Json => {
+  const read = (query: string, ...params: Array<SqlStorageValue>): Schema.Json => {
     const row = sql.exec<Row>(query, ...params).toArray()[0];
 
     return row ? Schema.decodeUnknownSync(Schema.Json)(JSON.parse(row.document)) : null;
@@ -106,8 +108,10 @@ export function releaseStore(storage: DurableObjectStorage) {
         sql
           .exec("SELECT id FROM episodes WHERE audio_key=? AND id!=?", value.audio.key, value.id)
           .toArray().length
-      )
+      ) {
         throw fail("Validation", "This audio is already attached to another episode.");
+      }
+
       recordRevision(sql, "episode", value.id, value.revision, JSON.stringify(value));
       sql.exec(
         "INSERT INTO episodes VALUES (?, ?, 'draft', NULL, ?) ON CONFLICT(id) DO UPDATE SET document=excluded.document, audio_key=excluded.audio_key",

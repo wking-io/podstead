@@ -27,7 +27,9 @@ export function mcpData(response: Awaited<ReturnType<Client["callTool"]>>) {
 
   const text = envelope.content.find((item) => item.type === "text")?.text;
 
-  if (!text) throw new Error("Missing MCP text result");
+  if (!text) {
+    throw new Error("Missing MCP text result");
+  }
 
   return z.json().parse(JSON.parse(text));
 }

@@ -1,3 +1,4 @@
+import { assert } from "vitest";
 import { Schema } from "effect";
 import { outputs } from "../packages/contracts/src/index";
 import { env, exports } from "cloudflare:workers";
@@ -15,7 +16,8 @@ import {
   submitToPodcastIndex,
   validListingUrl,
 } from "../src/distribution";
-import { publicKey, type Asset } from "../src/model";
+import { publicKey } from "../src/model";
+import type { Asset } from "../src/model";
 import { createHash } from "node:crypto";
 
 const agent = "test-agent-key-not-for-production-0987654321";
@@ -26,7 +28,9 @@ const call = <T>(path: string, method = "GET", data?: T, token = "") => {
     "Content-Type": "application/json",
   });
 
-  if (token) headers.set("Authorization", `Bearer ${token}`);
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
 
   return exports.default.fetch(`http://localhost:8787/api/shows/distribution-show${path}`, {
     method,
@@ -101,7 +105,8 @@ it("reports localhost and drafts as blockers and constructs Apple's prefilled su
   expect(data.checks.flatMap((c) => (!c.passed ? [c.id] : []))).toContain("address");
   expect(data.checks.find((c) => c.id === "episode")?.passed).toBe(false);
   const apple = data.providers.find((p) => p.id === "apple");
-  expect(new URL(apple!.submitUrl).searchParams.get("submitfeed")).toBe(data.feedUrl);
+  assert.ok(apple);
+  expect(new URL(apple.submitUrl).searchParams.get("submitfeed")).toBe(data.feedUrl);
   expect(data.providers.find((p) => p.id === "podcast_index")?.mode).toBe("setup_required");
   expect((await call("/distribution", "GET", undefined, agent)).status).toBe(401);
 });
@@ -138,7 +143,7 @@ it("checks publication state and the real stored media, including missing enclos
   const future = {
     ...episode,
     status: "scheduled" as const,
-    publishAt: new Date(Date.now() + 60000).toISOString(),
+    publishAt: new Date(Date.now() + 60_000).toISOString(),
   };
 
   const stale = await checkDistribution(env, snapshot.show, snapshot.publication, future);
@@ -222,8 +227,9 @@ it("rejects unsafe or wrong-directory URLs, forged API verification and unsuppor
     "https://[::1]/feed.xml",
     "https://local.localhost/feed.xml",
     "https://user:pass@media.example.com/feed.xml",
-  ])
+  ]) {
     expect(publicFeedAddress(url)).toBe(false);
+  }
 });
 
 it("signs the real Podcast Index protocol, handles receipts separately from listing confirmation", async () => {
@@ -240,8 +246,9 @@ it("signs the real Podcast Index protocol, handles receipts separately from list
     listingUrl: "https://podcastindex.org/podcast/123",
   });
   const [url, options] = fetch.mock.calls[0];
-  expect(new URL(String(url)).searchParams.get("url")).toBe(feedUrl);
-  expect(new URL(String(url)).pathname).toBe("/api/1.0/add/byfeedurl");
+  const target = new URL(new Request(url).url);
+  expect(target.searchParams.get("url")).toBe(feedUrl);
+  expect(target.pathname).toBe("/api/1.0/add/byfeedurl");
   expect(options?.method).toBe("POST");
   expect(options?.redirect).toBe("error");
   const headers = new Headers(options?.headers);
@@ -342,7 +349,8 @@ it("retains actionable failure state and does not overwrite owner changes made d
 
   const result = await runInDurableObject(stub, async (instance) => {
     fetch.mockImplementationOnce(async () => {
-      const pending = instance.snapshot().distribution.find((r) => r.provider === "podcast_index")!;
+      const pending = instance.snapshot().distribution.find((r) => r.provider === "podcast_index");
+      assert.ok(pending);
       instance.saveDistribution(
         "podcast_index",
         { status: "needs_attention", notes: "Owner is investigating" },

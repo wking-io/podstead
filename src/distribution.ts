@@ -1,14 +1,8 @@
+import { readBytes } from "./http";
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import {
-  publicKey,
-  publicUrl,
-  readiness,
-  type Asset,
-  type Episode,
-  type Publication,
-  type Show,
-} from "./model";
+import { publicKey, publicUrl, readiness } from "./model";
+import type { Asset, Episode, Publication, Show } from "./model";
 
 export const providerSchema = z.enum(["apple", "spotify", "amazon", "podcast_index"]);
 
@@ -50,12 +44,16 @@ export function emptyDistribution(provider: Provider): DistributionRecord {
 }
 
 export function validListingUrl(provider: Provider, value: string) {
-  if (!value) return true;
+  if (!value) {
+    return true;
+  }
 
   try {
     const url = new URL(value);
 
-    if (url.protocol !== "https:" || url.username || url.password || url.port) return false;
+    if (url.protocol !== "https:" || url.username || url.password || url.port) {
+      return false;
+    }
 
     return providerListing(provider, url);
   } catch {
@@ -64,18 +62,21 @@ export function validListingUrl(provider: Provider, value: string) {
 }
 
 function providerListing(provider: Provider, url: URL) {
-  if (provider === "apple")
+  if (provider === "apple") {
     return url.hostname === "podcasts.apple.com" && /\/id\d+\/?$/.test(url.pathname);
+  }
 
-  if (provider === "spotify")
+  if (provider === "spotify") {
     return url.hostname === "open.spotify.com" && /^\/show\/[a-zA-Z0-9]+\/?$/.test(url.pathname);
+  }
 
-  if (provider === "amazon")
+  if (provider === "amazon") {
     return (
       /^music\.amazon\.(com|co\.uk|de|fr|it|es|co\.jp|ca|com\.au|com\.br|in|com\.mx)$/.test(
         url.hostname,
       ) && url.pathname.startsWith("/podcasts/")
     );
+  }
 
   return url.hostname === "podcastindex.org" && /^\/podcast\/\d+\/?$/.test(url.pathname);
 }
@@ -244,7 +245,9 @@ function currentFeed(
 ) {
   const metadata = feed?.customMetadata;
 
-  if (!metadata) return false;
+  if (!metadata) {
+    return false;
+  }
 
   return (
     !!publication.lastPublishedAt &&
@@ -254,7 +257,7 @@ function currentFeed(
     metadata.revision === String(publication.revision) &&
     (latest
       ? metadata.latestEpisodeId === latest.id &&
-        Date.parse(latest.publishAt!) <= Date.parse(publication.lastPublishedAt!)
+        Date.parse(latest.publishAt ?? "") <= Date.parse(publication.lastPublishedAt)
       : !metadata.latestEpisodeId)
   );
 }
@@ -331,8 +334,10 @@ const positiveId = z
 async function indexRequest(env: Env, feedUrl: string, operation: "submit" | "check") {
   const credentials = podcastIndexCredentials(env);
 
-  if (!credentials)
+  if (!credentials) {
     throw new Error("400:Configure Podcast Index credentials before using this integration.");
+  }
+
   const time = String(Math.floor(Date.now() / 1000));
 
   const url = new URL(
@@ -369,10 +374,12 @@ async function indexRequest(env: Env, feedUrl: string, operation: "submit" | "ch
     if (!response.ok) {
       await response.body?.cancel();
 
-      if ([401, 403].includes(response.status))
+      if ([401, 403].includes(response.status)) {
         throw new Error(
           "400:Podcast Index rejected the credentials. Check the key and its write permission before submitting.",
         );
+      }
+
       throw new Error(
         `502:Podcast Index returned HTTP ${response.status}. Check listing before retrying.`,
       );
@@ -385,33 +392,20 @@ async function indexRequest(env: Env, feedUrl: string, operation: "submit" | "ch
 }
 
 async function readIndexResponse(response: Response) {
-  // Bound external responses and never surface provider-controlled errors or secrets.
-  const reader = response.body?.getReader();
+  let bytes;
 
-  if (!reader) throw new Error("502:Podcast Index returned an empty response.");
-  let size = 0;
-  const chunks: Uint8Array[] = [];
-
-  while (true) {
-    const { done, value } = await reader.read();
-
-    if (done) break;
-    size += value.length;
-
-    if (size > 256 * 1024) {
-      await reader.cancel();
-      throw new Error("502:Podcast Index returned an oversized response.");
+  try {
+    bytes = await readBytes(response.body, 256 * 1024);
+  } catch (error) {
+    if (error instanceof RangeError) {
+      throw new Error("502:Podcast Index returned an oversized response.", { cause: error });
     }
 
-    chunks.push(value);
+    throw error;
   }
 
-  const bytes = new Uint8Array(size);
-  let offset = 0;
-
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.length;
+  if (!bytes) {
+    throw new Error("502:Podcast Index returned an empty response.");
   }
 
   try {
@@ -428,8 +422,9 @@ export async function submitToPodcastIndex(env: Env, feedUrl: string) {
     .object({ status: truth, feedId: positiveId.optional(), existed: truth.optional() })
     .safeParse(await indexRequest(env, feedUrl, "submit"));
 
-  if (!result.success || !result.data.status)
+  if (!result.success || !result.data.status) {
     throw new Error("502:Podcast Index did not confirm acceptance. Check listing before retrying.");
+  }
 
   return {
     status: "submitted" as const,
@@ -442,17 +437,21 @@ export async function checkPodcastIndex(env: Env, feedUrl: string) {
     .object({ status: truth, feed: z.object({ id: positiveId, url: z.string() }).nullish() })
     .safeParse(await indexRequest(env, feedUrl, "check"));
 
-  if (!result.success || !result.data.status)
+  if (!result.success || !result.data.status) {
     throw new Error(
       "502:Podcast Index did not confirm a listing. Your saved status has been kept.",
     );
+  }
 
-  if (!result.data.feed) return null;
+  if (!result.data.feed) {
+    return null;
+  }
 
-  if (result.data.feed.url !== feedUrl)
+  if (result.data.feed.url !== feedUrl) {
     throw new Error(
       "502:Podcast Index returned a different feed. Check the listing before changing your saved status.",
     );
+  }
 
   return {
     status: "listed" as const,

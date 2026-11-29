@@ -2,7 +2,7 @@ import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./test/browser",
-  timeout: 60000,
+  timeout: 60_000,
   workers: 1,
   projects: [
     { name: "chromium", use: { browserName: "chromium" } },
@@ -18,6 +18,6 @@ export default defineConfig({
       "npx wrangler dev --assets ./public --port 8788 --persist-to .wrangler/browser-tests --var PUBLIC_BASE_URL:http://localhost:8788/local",
     url: "http://localhost:8788",
     reuseExistingServer: false,
-    timeout: 30000,
+    timeout: 30_000,
   },
 });

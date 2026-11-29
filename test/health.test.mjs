@@ -9,7 +9,7 @@ const { verifyInstallationHealth } = await tsImport(
 
 const origin = "https://studio.example.com";
 
-test("deployment health waits through DNS and domain activation, then verifies owner protection", async () => {
+await test("deployment health waits through DNS and domain activation, then verifies owner protection", async () => {
   let discovery = 0;
   let waits = 0;
   await verifyInstallationHealth(origin, {
@@ -18,12 +18,19 @@ test("deployment health waits through DNS and domain activation, then verifies o
     fetch: async (url, options) => {
       assert.equal(options.redirect, "manual");
 
-      if (url.endsWith("/api/shows")) return new Response(null, { status: 302 });
+      if (url.endsWith("/api/shows")) {
+        return new Response(null, { status: 302 });
+      }
+
       discovery++;
 
-      if (discovery === 1) throw new TypeError("fetch failed", { cause: { code: "ENOTFOUND" } });
+      if (discovery === 1) {
+        throw new TypeError("fetch failed", { cause: { code: "ENOTFOUND" } });
+      }
 
-      if (discovery === 2) return new Response("Activating", { status: 503 });
+      if (discovery === 2) {
+        return new Response("Activating", { status: 503 });
+      }
 
       return Response.json({ resource: `${origin}/mcp` });
     },
@@ -31,7 +38,7 @@ test("deployment health waits through DNS and domain activation, then verifies o
   assert.equal(waits, 2);
 });
 
-test("deployment health reports retained resources when DNS never resolves", async () => {
+await test("deployment health reports retained resources when DNS never resolves", async () => {
   await assert.rejects(
     verifyInstallationHealth(origin, {
       attempts: 2,
@@ -44,7 +51,7 @@ test("deployment health reports retained resources when DNS never resolves", asy
   );
 });
 
-test("deployment health never accepts an unprotected owner route or incorrect discovery", async () => {
+await test("deployment health never accepts an unprotected owner route or incorrect discovery", async () => {
   await assert.rejects(
     verifyInstallationHealth(origin, {
       fetch: async (url) =>

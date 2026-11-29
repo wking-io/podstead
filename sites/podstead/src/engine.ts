@@ -65,9 +65,13 @@ export const presets = {
  * at both ends of the transition. Distance and reach are fractions of word width.
  * Exterior pixels retain full influence so folds can form outside the letter. */
 export function endWeight(distance: number, reach: number, falloff: number) {
-  if (distance >= reach || reach <= 0) return 0;
+  if (distance >= reach || reach <= 0) {
+    return 0;
+  }
 
-  if (distance <= 0) return 1;
+  if (distance <= 0) {
+    return 1;
+  }
 
   return (0.5 + 0.5 * Math.cos((Math.PI * distance) / reach)) ** falloff;
 }
@@ -75,7 +79,9 @@ export function endWeight(distance: number, reach: number, falloff: number) {
 function context(canvas: HTMLCanvasElement) {
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
 
-  if (!ctx) throw new Error("Your browser could not open the artwork canvas. Try reloading.");
+  if (!ctx) {
+    throw new Error("Your browser could not open the artwork canvas. Try reloading.");
+  }
 
   return ctx;
 }
@@ -133,17 +139,22 @@ export function textMask(text: string, font: string, tracking: number): Mask {
   const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
   const alpha = new Uint8ClampedArray(canvas.width * canvas.height);
 
-  for (let i = 0; i < alpha.length; i++) alpha[i] = pixels[i * 4 + 3];
+  for (let i = 0; i < alpha.length; i++) {
+    alpha[i] = pixels[i * 4 + 3];
+  }
 
   return { width: canvas.width, height: canvas.height, alpha };
 }
 
 function rgb(hex: string) {
-  return [1, 3, 5].map((offset) => parseInt(hex.slice(offset, offset + 2), 16));
+  return [1, 3, 5].map((offset) => Number.parseInt(hex.slice(offset, offset + 2), 16));
 }
 
 function sample(mask: Mask, x: number, y: number) {
-  if (x < 0 || y < 0 || x >= mask.width - 1 || y >= mask.height - 1) return 0;
+  if (x < 0 || y < 0 || x >= mask.width - 1 || y >= mask.height - 1) {
+    return 0;
+  }
+
   const ix = Math.floor(x);
   const iy = Math.floor(y);
   const dx = x - ix;
@@ -261,8 +272,10 @@ export function render(
         // The checkerboard is artwork preview content, never an interface color.
         const checker = (Math.floor(x / (16 * scale)) + Math.floor(y / (16 * scale))) % 2 ? 75 : 61;
 
-        for (let c = 0; c < 3; c++)
+        for (let c = 0; c < 3; c++) {
           out[i + c] = ink[c] * alpha + (palette.transparent ? checker : paper[c]) * (1 - alpha);
+        }
+
         out[i + 3] = 255;
       }
     }
@@ -281,25 +294,25 @@ export async function exportPng(
   const canvas = document.createElement("canvas");
   render(canvas, mask, effect, palette, width, false);
 
-  const blob = await new Promise<Blob>((resolve, reject) =>
+  const blob = await new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(
       (blob) =>
         blob
           ? resolve(blob)
           : reject(new Error("Could not export the artwork. Try a smaller size.")),
       "image/png",
-    ),
-  );
+    );
+  });
 
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.download = `${
     name
       .toLowerCase()
-      .replace(/[^a-z0-9-]+/g, "-")
+      .replaceAll(/[^a-z0-9-]+/g, "-")
       .slice(0, 40) || "type"
   }-elastic.png`;
   link.href = url;
   link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }

@@ -11,7 +11,7 @@ export const viewIds = [
 export type ViewId = (typeof viewIds)[number];
 
 export const designSystem = {
-  version: "3",
+  version: "4",
   guide: "docs/ui-design.md",
   foundation: "Kumo 2.19.1; @r2cast/ui/style.css",
   rules: [
@@ -24,6 +24,7 @@ export const designSystem = {
     "Use one primary action in the active task, secondary for supporting actions, ghost for refresh/reload, and LinkButton for navigation. Badge communicates status; Banner explains a problem.",
     "Group related content in one LayerCard; use rows and dividers inside it. Do not nest cards or turn every paragraph into a panel.",
     "Distribution keeps one platform form open and preserves other drafts. Other recipes must choose disclosure for their task; never hide required decisions or blockers.",
+    "A completed save stays successful if refresh, preview or host delivery fails. Show a warning and retry only unfinished follow-up work. Preserve edits made during requests, keep upload recovery separate from form edits, and retain the specific conflict message.",
     "At phone widths use one column, 16px page gutters, 44px interactive targets and 16px form input text. Preserve browser zoom and keyboard focus.",
     "Verify screenshots at 320px, 390px and desktop in light and dark modes. Check hierarchy, first-screen usefulness, long text, keyboard behavior and errors, not just overflow.",
   ],
@@ -268,7 +269,7 @@ export const registry = {
     "DistributionRecipe",
   ].map((id) => ({
     id,
-    purpose: id.replace(/([a-z])([A-Z])/g, "$1 $2"),
+    purpose: id.replaceAll(/([a-z])([A-Z])/g, "$1 $2"),
     controlled: true,
     propsTypes: `@r2cast/ui#${id}`,
     states: ["ready", "disabled", "error"],

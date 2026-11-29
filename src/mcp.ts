@@ -5,8 +5,8 @@ import {
   feedbackInstructions,
   DomainError,
   remoteError,
-  type Actor,
 } from "@r2cast/contracts";
+import type { Actor } from "@r2cast/contracts";
 import { allowed } from "@r2cast/core";
 import { actorFor, execute } from "./operations";
 import {
@@ -14,9 +14,10 @@ import {
   registerAppResource,
   RESOURCE_MIME_TYPE,
 } from "@modelcontextprotocol/ext-apps/server";
-import { McpServer, type CallToolResult } from "@modelcontextprotocol/server";
+import { McpServer } from "@modelcontextprotocol/server";
+import type { CallToolResult } from "@modelcontextprotocol/server";
 import { createMcpHandler } from "agents/mcp/server";
-import { z } from "zod";
+import { z, ZodError } from "zod";
 import { checkOrigin } from "./auth";
 import { agentMetadataSchema, slugSchema } from "./model";
 import { startUpload } from "./uploads";
@@ -31,10 +32,10 @@ const result = <T>(value: T): CallToolResult => ({
 async function safe<T>(task: () => Promise<T>): Promise<CallToolResult> {
   try {
     return result(await task());
-  } catch (caught) {
-    const error = remoteError(caught) ?? caught;
+  } catch (error_) {
+    const error = remoteError(error_) ?? error_;
 
-    if (error instanceof DomainError)
+    if (error instanceof DomainError) {
       return {
         isError: true,
         structuredContent: {
@@ -42,22 +43,25 @@ async function safe<T>(task: () => Promise<T>): Promise<CallToolResult> {
         },
         content: [{ type: "text", text: error.message }],
       };
+    }
+
     const known = error instanceof Error && /^(4\d\d):([\s\S]*)$/.exec(error.message);
 
     const message =
-      error instanceof z.ZodError
+      error instanceof ZodError
         ? error.issues.map((i) => i.message).join(" ")
         : known
           ? known[2]
           : "Request failed. Retry the same upload before starting another.";
 
-    if (!known && !(error instanceof z.ZodError))
+    if (!known && !(error instanceof ZodError)) {
       console.error(
         JSON.stringify({
           event: "mcp_failed",
           message: error instanceof Error ? error.message : "Unknown error",
         }),
       );
+    }
 
     return { isError: true, content: [{ type: "text", text: message }] };
   }
@@ -76,7 +80,10 @@ function createServer(env: Env, origin: string, actor: Actor) {
   for (const name of operationNames) {
     const definition = operations[name];
 
-    if (!allowed(actor, definition.capability, undefined, Date.now())) continue;
+    if (!allowed(actor, definition.capability, undefined, Date.now())) {
+      continue;
+    }
+
     const document = Schema.toJsonSchemaDocument(definition.input);
 
     const config = {
@@ -104,21 +111,24 @@ function createServer(env: Env, origin: string, actor: Actor) {
         ),
       );
 
-    if (name === "open_view")
+    if (name === "open_view") {
       registerAppTool(
         server,
         name,
         { ...config, _meta: { ui: { resourceUri: "ui://r2cast/task-v1.html" } } },
         handler,
       );
-    else server.registerTool(name, config, handler);
+    } else {
+      server.registerTool(name, config, handler);
+    }
   }
 
   registerAppResource(server, "r2cast-task", "ui://r2cast/task-v1.html", {}, async () => {
     const response = await env.ASSETS.fetch(new Request(`${origin}/task/inline.html`));
 
-    if (!response.ok)
+    if (!response.ok) {
       throw new Error("Task resources are not built. Use the browser fallback URL.");
+    }
 
     return {
       contents: [
@@ -132,7 +142,9 @@ function createServer(env: Env, origin: string, actor: Actor) {
     };
   });
 
-  if (actor.source !== "legacy") return server;
+  if (actor.source !== "legacy") {
+    return server;
+  }
 
   async function podcast(slug: string) {
     const capabilities =
@@ -144,10 +156,13 @@ function createServer(env: Env, origin: string, actor: Actor) {
           g.capabilities.includes("drafts:write"),
       );
 
-    if (!capabilities) throw new Error("403:Missing draft/upload grant for this podcast.");
+    if (!capabilities) {
+      throw new Error("403:Missing draft/upload grant for this podcast.");
+    }
 
-    if (!(await env.DIRECTORY.getByName("directory").exists(slug)))
+    if (!(await env.DIRECTORY.getByName("directory").exists(slug))) {
       throw new Error("404:Podcast not found.");
+    }
 
     return env.PODCASTS.getByName(slug);
   }
@@ -179,9 +194,9 @@ function createServer(env: Env, origin: string, actor: Actor) {
 
         return {
           ...upload,
-          partUrl: `${root}/part?${query}`,
-          completeUrl: `${root}/complete?${query}`,
-          abortUrl: `${root}?${query}`,
+          partUrl: `${root}/part?${query.toString()}`,
+          completeUrl: `${root}/complete?${query.toString()}`,
+          abortUrl: `${root}?${query.toString()}`,
         };
       }),
   );
@@ -222,7 +237,7 @@ export async function handleMcp(request: Request, env: Env, ctx: ExecutionContex
   checkOrigin(request);
   const actor = await actorFor(request, env);
 
-  if (!actor)
+  if (!actor) {
     return new Response(
       JSON.stringify({ error: "Authenticate with OAuth or your scoped agent credential." }),
       {
@@ -234,6 +249,8 @@ export async function handleMcp(request: Request, env: Env, ctx: ExecutionContex
         },
       },
     );
+  }
+
   const url = new URL(request.url);
 
   const response = await createMcpHandler(() => createServer(env, url.origin, actor), {

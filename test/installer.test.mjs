@@ -74,7 +74,7 @@ const legacy = {
   migrations: [{ tag: "v1", new_sqlite_classes: ["Directory", "Podcast"] }],
 };
 
-test("local setup writes private credentials, preserves existing credentials and never prints them", () =>
+await test("local setup writes private credentials, preserves existing credentials and never prints them", () =>
   fixture(async (root) => {
     await writeFile(join(root, ".dev.vars"), "ADMIN_TOKEN=existing-admin\n");
     const first = run(root, "setup.mjs", ["--local"]);
@@ -88,7 +88,7 @@ test("local setup writes private credentials, preserves existing credentials and
     assert.equal(await readFile(join(root, ".dev.vars"), "utf8"), vars);
   }));
 
-test("setup and deploy validate the same Alchemy configuration without remote changes", () =>
+await test("setup and deploy validate the same Alchemy configuration without remote changes", () =>
   fixture(async (root) => {
     await save(root);
 
@@ -101,7 +101,7 @@ test("setup and deploy validate the same Alchemy configuration without remote ch
     await assert.rejects(readFile(join(root, "wrangler.production.jsonc")));
   }));
 
-test("production installation refuses absent or unsafe configuration", () =>
+await test("production installation refuses absent or unsafe configuration", () =>
   fixture(async (root) => {
     assert.equal(run(root, "deploy.mjs", ["--validate"]).code, 1);
     await save(root, { ...config, studioHost: config.mediaHost });
@@ -110,7 +110,7 @@ test("production installation refuses absent or unsafe configuration", () =>
     assert.match(result.output, /distinct/);
   }));
 
-test("GitHub feedback configuration accepts a repository and rejects retired intake settings", () =>
+await test("GitHub feedback configuration accepts a repository and rejects retired intake settings", () =>
   fixture(async (root) => {
     await save(root, {
       ...config,
@@ -132,7 +132,7 @@ test("GitHub feedback configuration accepts a repository and rejects retired int
     }
   }));
 
-test("adoption preserves Worker, bucket, hostname and DO identities and requires Access IDs", () =>
+await test("adoption preserves Worker, bucket, hostname and DO identities and requires Access IDs", () =>
   fixture(async (root) => {
     await writeFile(join(root, "wrangler.production.jsonc"), JSON.stringify(legacy));
     await save(root, { ...config, adopt: true });
@@ -160,7 +160,7 @@ test("adoption preserves Worker, bucket, hostname and DO identities and requires
     assert.match(run(root, "setup.mjs", ["--validate"]).output, /Cannot safely adopt/);
   }));
 
-test("an existing apply lock prevents even a concurrent live plan", () =>
+await test("an existing apply lock prevents even a concurrent live plan", () =>
   fixture(async (root) => {
     await save(root);
     await mkdir(join(root, ".r2cast"));
@@ -171,7 +171,7 @@ test("an existing apply lock prevents even a concurrent live plan", () =>
     assert.equal(await readFile(join(root, ".r2cast/install.lock"), "utf8"), "12345\n");
   }));
 
-test("metadata backup is consistent, includes release history, and does not print or save credentials", () =>
+await test("metadata backup is consistent, includes release history, and does not print or save credentials", () =>
   fixture(async (root) => {
     const secret = "test-credential-not-for-logs";
     const credential = join(root, "credential.local.json");

@@ -18,14 +18,12 @@ import {
   operations,
   operationNames,
   feedbackInstructions,
-  type Asset,
-  type EncodedInput,
   decodeCommand,
   outputs,
   ReleaseSchema,
-  type Command,
   Operation,
 } from "../../sdk/src/index";
+import type { Asset, EncodedInput, Command } from "../../sdk/src/index";
 import { McpServer } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { z } from "zod";
@@ -46,38 +44,57 @@ const booleanFlags = new Set([
 
 const args = process.argv.slice(2);
 
-const positional: string[] = [];
+const positional: Array<string> = [];
 
 const flags: Record<string, string | true | undefined> = {};
 
 for (let i = 0; i < args.length; i++) {
-  const arg = args[i]!;
+  const arg = args[i];
 
-  if (!arg.startsWith("--")) positional.push(arg);
-  else {
+  if (!arg.startsWith("--")) {
+    positional.push(arg);
+  } else {
     const [name, ...rest] = arg.slice(2).split("=");
-    flags[name!] = rest.length
+    flags[name] = rest.length
       ? rest.join("=")
-      : booleanFlags.has(name!)
+      : booleanFlags.has(name)
         ? true
-        : args[i + 1] && !args[i + 1]!.startsWith("--")
-          ? args[++i]!
+        : args[i + 1] && !args[i + 1].startsWith("--")
+          ? args[++i]
           : true;
   }
 }
 
-const option = (name: string, fallback?: string) => {
+function option(name: string, fallback: string): string;
+function option(name: string, fallback?: string): string | undefined;
+function option(name: string, fallback?: string) {
   const value = flags[name];
 
   return Schema.is(Schema.String)(value) ? value : fallback;
-};
+}
 
 const configPath = option(
   "profile",
   process.env.R2CAST_PROFILE ?? resolve(homedir(), ".config/r2cast/connection.json"),
-)!;
+);
 
-type Profile = { url: string; headers?: Record<string, string>; uploadRoot?: string };
+const ProfileSchema = Schema.Struct({
+  url: Schema.String.check(Schema.isMinLength(1)),
+  headers: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
+  uploadRoot: Schema.optionalKey(Schema.String),
+});
+
+type Profile = typeof ProfileSchema.Type;
+
+const AgentCredential = Schema.Union([
+  Schema.Struct({ token: Schema.String.check(Schema.isMinLength(1)) }),
+  Schema.Struct({ MCP_TOKEN: Schema.String.check(Schema.isMinLength(1)) }),
+]);
+
+const AccessCredential = Schema.Struct({
+  CF_ACCESS_CLIENT_ID: Schema.String.check(Schema.isMinLength(1)),
+  CF_ACCESS_CLIENT_SECRET: Schema.String.check(Schema.isMinLength(1)),
+});
 
 const privateWrite = async <T>(path: string, value: T) => {
   await mkdir(dirname(path), { recursive: true, mode: 0o700 });
@@ -91,34 +108,56 @@ const output = <T>(value: T) =>
 async function fileInput() {
   const path = option("file");
 
-  if (!path) throw new Error("Supply --file with a JSON input file.");
+  if (!path) {
+    throw new Error("Supply --file with a JSON input file.");
+  }
 
   return Schema.decodeUnknownSync(Schema.JsonObject)(JSON.parse(await readFile(path, "utf8")));
+}
+
+async function connectionDocument<A>(path: string, schema: Schema.Decoder<A>, label: string) {
+  const contents = await readFile(path, "utf8");
+
+  try {
+    return Schema.decodeUnknownSync(schema)(JSON.parse(contents));
+  } catch (error) {
+    // Validation errors can include credential contents; the CLI prints only this message.
+    throw new Error(`Invalid ${label}: ${path}`, { cause: error });
+  }
 }
 
 async function profile(): Promise<Profile> {
   let saved: Profile = { url: process.env.R2CAST_URL ?? "http://localhost:8787" };
 
   try {
-    saved = JSON.parse(await readFile(configPath, "utf8"));
-  } catch (e) {
-    if (!(e instanceof Error) || !("code" in e) || e.code !== "ENOENT") throw e;
+    saved = await connectionDocument(configPath, ProfileSchema, "connection profile");
+  } catch (error) {
+    if (!(error instanceof Error) || !("code" in error) || error.code !== "ENOENT") {
+      throw error;
+    }
   }
 
-  const url = option("url", process.env.R2CAST_URL ?? saved.url)!;
+  const url = option("url", process.env.R2CAST_URL ?? saved.url);
   const headers = { ...saved.headers };
   const tokenFile = option("token-file", process.env.R2CAST_MCP_TOKEN_FILE);
 
   if (tokenFile) {
-    const data = JSON.parse(await readFile(tokenFile, "utf8"));
-    headers.Authorization = `Bearer ${data.token ?? data.MCP_TOKEN}`;
+    const data = await connectionDocument(tokenFile, AgentCredential, "agent credential");
+
+    headers.Authorization = `Bearer ${"token" in data ? data.token : data.MCP_TOKEN}`;
   }
 
-  if (process.env.R2CAST_MCP_TOKEN)
+  if (process.env.R2CAST_MCP_TOKEN) {
     headers.Authorization = `Bearer ${process.env.R2CAST_MCP_TOKEN}`;
+  }
 
   if (process.env.R2CAST_ACCESS_TOKEN_FILE) {
-    const a = JSON.parse(await readFile(process.env.R2CAST_ACCESS_TOKEN_FILE, "utf8"));
+    const a = await connectionDocument(
+      process.env.R2CAST_ACCESS_TOKEN_FILE,
+      AccessCredential,
+      "Access credential",
+    );
+
     headers["CF-Access-Client-Id"] = a.CF_ACCESS_CLIENT_ID;
     headers["CF-Access-Client-Secret"] = a.CF_ACCESS_CLIENT_SECRET;
   }
@@ -131,8 +170,10 @@ async function profile(): Promise<Profile> {
 }
 
 async function uploadFile(config: Profile, slug: string, file: string, key: string) {
-  if (!config.uploadRoot)
+  if (!config.uploadRoot) {
     throw new Error("Set --upload-root or R2CAST_UPLOAD_ROOT to the authorized folder.");
+  }
+
   const checked = await checkedFile(config.uploadRoot, file);
 
   const types = new Map<string, Asset["type"]>([
@@ -146,7 +187,10 @@ async function uploadFile(config: Profile, slug: string, file: string, key: stri
   try {
     const type = types.get(extname(checked.path).toLowerCase());
 
-    if (!type) throw new Error("Use MP3, M4A, PNG, or JPEG.");
+    if (!type) {
+      throw new Error("Use MP3, M4A, PNG, or JPEG.");
+    }
+
     process.stderr.write(`Upload recovery key: ${key}\n`);
 
     const source = {
@@ -154,10 +198,12 @@ async function uploadFile(config: Profile, slug: string, file: string, key: stri
       slice: async (start: number, end: number) => {
         const current = await checked.handle.stat();
 
-        if (current.size !== checked.size || current.mtimeMs !== checked.modified)
+        if (current.size !== checked.size || current.mtimeMs !== checked.modified) {
           throw new Error(
             "Source file changed during upload. Retry with the original file or start a new upload.",
           );
+        }
+
         const bytes = Buffer.alloc(Math.min(end, checked.size) - start);
         let offset = 0;
 
@@ -169,7 +215,10 @@ async function uploadFile(config: Profile, slug: string, file: string, key: stri
             start + offset,
           );
 
-          if (!read.bytesRead) throw new Error("Source file changed during upload.");
+          if (!read.bytesRead) {
+            throw new Error("Source file changed during upload.");
+          }
+
           offset += read.bytesRead;
         }
 
@@ -183,6 +232,28 @@ async function uploadFile(config: Profile, slug: string, file: string, key: stri
   }
 }
 
+const result = <T>(value: T) => ({
+  content: [{ type: "text" as const, text: JSON.stringify(value) }],
+  structuredContent: { result: value },
+});
+
+const failure = (cause: unknown) => {
+  const value =
+    cause instanceof DomainError
+      ? { code: cause.code, message: cause.message, retryable: cause.retryable }
+      : {
+          code: "Validation",
+          message: cause instanceof Error ? cause.message : "Operation failed.",
+          retryable: false,
+        };
+
+  return {
+    isError: true,
+    structuredContent: { error: value },
+    content: [{ type: "text" as const, text: value.message }],
+  };
+};
+
 async function stdio(config: Profile) {
   const client = createClient(config);
 
@@ -194,28 +265,6 @@ async function stdio(config: Profile) {
         feedbackInstructions,
     },
   );
-
-  const result = <T>(value: T) => ({
-    content: [{ type: "text" as const, text: JSON.stringify(value) }],
-    structuredContent: { result: value },
-  });
-
-  const failure = (cause: unknown) => {
-    const value =
-      cause instanceof DomainError
-        ? { code: cause.code, message: cause.message, retryable: cause.retryable }
-        : {
-            code: "Validation",
-            message: cause instanceof Error ? cause.message : "Operation failed.",
-            retryable: false,
-          };
-
-    return {
-      isError: true,
-      structuredContent: { error: value },
-      content: [{ type: "text" as const, text: value.message }],
-    };
-  };
 
   for (const name of operationNames) {
     const definition = operations[name];
@@ -245,19 +294,21 @@ async function stdio(config: Profile) {
             ),
           ),
         );
-      } catch (e) {
-        return failure(e);
+      } catch (error) {
+        return failure(error);
       }
     };
 
-    if (name === "open_view")
+    if (name === "open_view") {
       registerAppTool(
         server,
         name,
         { ...config, _meta: { ui: { resourceUri: "ui://r2cast/task-v1.html" } } },
         handler,
       );
-    else server.registerTool(name, config, handler);
+    } else {
+      server.registerTool(name, config, handler);
+    }
   }
 
   registerAppResource(server, "r2cast-task", "ui://r2cast/task-v1.html", {}, async () => ({
@@ -285,12 +336,12 @@ async function stdio(config: Profile) {
     async (input) => {
       try {
         return result(await uploadFile(config, input.slug, input.path, input.idempotencyKey));
-      } catch (e) {
-        return failure(e);
+      } catch (error) {
+        return failure(error);
       }
     },
   );
-  await serveStdio(() => server);
+  serveStdio(() => server);
 }
 
 async function podcastCommand(
@@ -301,11 +352,11 @@ async function podcastCommand(
 ): Promise<Command> {
   switch (action) {
     case "list":
-      return decodeCommand("list_podcasts", { after: option("after", "")! });
+      return decodeCommand("list_podcasts", { after: option("after", "") });
     case "create":
       return decodeCommand("create_podcast", {
-        slug: option("slug", slug)!,
-        title: option("title", slug)!,
+        slug: option("slug", slug),
+        title: option("title", slug),
         idempotencyKey: key,
       });
     case "get":
@@ -333,7 +384,9 @@ async function episodeCommand(
   id: string | undefined,
   key: string,
 ): Promise<Command> {
-  if (action === "get") return decodeCommand("get_episode", { slug, id: id ?? "" });
+  if (action === "get") {
+    return decodeCommand("get_episode", { slug, id: id ?? "" });
+  }
 
   if (action === "validate") {
     const input = id ? { slug, id } : { slug };
@@ -341,7 +394,9 @@ async function episodeCommand(
     return decodeCommand("validate", input);
   }
 
-  if (action !== "create" && action !== "update") throw new Error("Unknown episode action.");
+  if (action !== "create" && action !== "update") {
+    throw new Error("Unknown episode action.");
+  }
 
   const revision =
     action === "create"
@@ -367,7 +422,7 @@ async function releaseCommand(
   client: ReturnType<typeof createClient>,
   action: string,
   slug: string,
-  rest: string[],
+  rest: Array<string>,
   key: string,
 ): Promise<Command> {
   if (action === "prepare") {
@@ -390,7 +445,7 @@ async function releaseCommand(
 
   switch (action) {
     case "list":
-      return decodeCommand("list_releases", { slug, after: option("after", "")! });
+      return decodeCommand("list_releases", { slug, after: option("after", "") });
     case "get":
       return decodeCommand("get_release", { slug, releaseId });
     case "schedule":
@@ -412,9 +467,13 @@ async function releaseCommand(
 }
 
 async function grantCommand(action: string, id: string, key: string): Promise<Command> {
-  if (action === "list") return decodeCommand("list_grants", {});
+  if (action === "list") {
+    return decodeCommand("list_grants", {});
+  }
 
-  if (action === "revoke") return decodeCommand("revoke_grant", { id, idempotencyKey: key });
+  if (action === "revoke") {
+    return decodeCommand("revoke_grant", { id, idempotencyKey: key });
+  }
 
   return decodeCommand("create_grant", { ...(await fileInput()), idempotencyKey: key });
 }
@@ -430,9 +489,13 @@ function viewInput(slug: string | undefined, view: string | undefined) {
   const id = option("episode");
   const releaseId = option("release");
 
-  if (id) context.id = id;
+  if (id) {
+    context.id = id;
+  }
 
-  if (releaseId) context.releaseId = releaseId;
+  if (releaseId) {
+    context.releaseId = releaseId;
+  }
 
   return Schema.decodeUnknownSync(operations.open_view.input)(context);
 }
@@ -470,7 +533,7 @@ async function main() {
   if (family === "install") {
     output(
       await install({
-        file: option("file", "installation.local.json")!,
+        file: option("file", "installation.local.json"),
         plan: !!flags.plan,
         yes: !!flags.yes,
         noInput: !!flags["no-input"],
@@ -483,7 +546,10 @@ async function main() {
   }
 
   if (family === "connect") {
-    if (!action) throw new Error("Supply a control-plane origin.");
+    if (!action) {
+      throw new Error("Supply a control-plane origin.");
+    }
+
     const saved = { ...(await profile()), url: action };
     const jwt = option("access-jwt-file");
 
@@ -508,7 +574,7 @@ async function main() {
   }
 
   if (family === "upload") {
-    output(await uploadFile(config, action!, rest[0]!, option("key", crypto.randomUUID())!));
+    output(await uploadFile(config, action, rest[0], option("key", crypto.randomUUID())));
 
     return;
   }
@@ -519,17 +585,20 @@ async function main() {
 async function invokeCommand(
   client: ReturnType<typeof createClient>,
   family: string,
-  action: string | undefined,
-  rest: string[],
+  action = "",
+  rest: Array<string>,
 ) {
-  const key = option("key", crypto.randomUUID())!;
-  const slug = option("show", rest[0]);
+  const key = option("key", crypto.randomUUID());
+  const slug = option("show", rest[0] ?? "");
   let name: Operation;
   let input: EncodedInput<Operation>;
 
   switch (family) {
     case "call": {
-      if (!Schema.is(Operation)(action)) throw new Error("Unknown operation.");
+      if (!Schema.is(Operation)(action)) {
+        throw new Error("Unknown operation.");
+      }
+
       name = action;
       input = Schema.decodeUnknownSync(operations[name].input, { onExcessProperty: "error" })(
         await fileInput(),
@@ -538,28 +607,29 @@ async function invokeCommand(
     }
 
     case "podcast": {
-      const command = await podcastCommand(client, action!, slug ?? "", key);
+      const command = await podcastCommand(client, action, slug, key);
       name = command.operation;
       input = command.input;
       break;
     }
 
     case "episode": {
-      const command = await episodeCommand(client, action!, slug ?? "", option("id", rest[1]), key);
+      const command = await episodeCommand(client, action, slug, option("id", rest[1]), key);
+
       name = command.operation;
       input = command.input;
       break;
     }
 
     case "release": {
-      const command = await releaseCommand(client, action!, slug ?? "", rest, key);
+      const command = await releaseCommand(client, action, slug, rest, key);
       name = command.operation;
       input = command.input;
       break;
     }
 
     case "grant": {
-      const command = await grantCommand(action!, rest[0] ?? "", key);
+      const command = await grantCommand(action, rest[0] ?? "", key);
       name = command.operation;
       input = command.input;
       break;
@@ -584,7 +654,7 @@ async function invokeCommand(
     const path = option(
       "output-credential",
       resolve(dirname(configPath), `grant-${created.grant.id}.json`),
-    )!;
+    );
 
     await privateWrite(path, { token: created.token });
     output({ grant: created.grant, credentialFile: path });
@@ -600,7 +670,9 @@ async function invokeCommand(
     let release = Schema.decodeUnknownSync(ReleaseSchema)(result);
 
     while (["queued", "scheduled", "publishing"].includes(release.status)) {
-      await new Promise((r) => setTimeout(r, 1000));
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 1000);
+      });
       release = await Effect.runPromise(client.call("get_release", d));
     }
 
@@ -610,7 +682,9 @@ async function invokeCommand(
   output(result);
 }
 
-main().catch((error) => {
+try {
+  await main();
+} catch (error) {
   const known = Schema.decodeUnknownOption(
     Schema.Struct({ code: Schema.String, retryable: Schema.optionalKey(Schema.Boolean) }),
   )(error).pipe(Option.getOrNull);
@@ -634,4 +708,4 @@ main().catch((error) => {
       ["Forbidden", 3],
       ["Conflict", 4],
     ]).get(code) ?? 1;
-});
+}

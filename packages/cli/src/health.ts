@@ -22,22 +22,25 @@ export async function verifyInstallationHealth(
     if (ready) {
       const response = await request(`${origin}/api/shows`, {
         redirect: "manual",
-        signal: AbortSignal.timeout(10000),
+        signal: AbortSignal.timeout(10_000),
       }).catch(() => null);
 
       if (!response) {
         detail = "the owner route is unreachable";
       } else {
-        if (![302, 401, 403].includes(response.status))
+        if (![302, 401, 403].includes(response.status)) {
           throw new Error(
             "Deployment finished, but the owner authentication health check failed. Inspect Access before use; state was retained.",
           );
+        }
 
         return;
       }
     }
 
-    if (attempt + 1 < attempts) await wait(5000);
+    if (attempt + 1 < attempts) {
+      await wait(5000);
+    }
   }
 
   throw new Error(
@@ -47,12 +50,12 @@ export async function verifyInstallationHealth(
 
 async function discoveryHealth(origin: string, request: typeof fetch) {
   let ready = false;
-  let detail = "MCP discovery is not ready";
+  let detail: string;
 
   try {
     const response = await request(`${origin}/.well-known/oauth-protected-resource/mcp`, {
       redirect: "manual",
-      signal: AbortSignal.timeout(10000),
+      signal: AbortSignal.timeout(10_000),
     });
 
     ready =

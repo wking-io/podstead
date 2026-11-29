@@ -14,7 +14,7 @@ The standalone PODSTEAD artwork editor in `sites/podstead` has its own browser a
 
 Feedback appears by the action that caused it. A failed platform save reopens that row and focuses its recovery message. Invalid or missing listening links receive an associated error, `aria-invalid` and focus before a request is sent. Network, permission and revision failures retain input. Reload is an explicit replacement of that platform’s draft, with its consequence beside the button. Read-only text remains selectable; controls without a read-only mode, such as native selects, remain disabled.
 
-A committed save and failed return to the inline host produce a warning that the save succeeded. Copy fallback instructions are informational, not success. The inline transport preserves structured error codes; recovery does not guess a conflict from words in an error message. Automatic directory registration remains outside this recipe.
+A committed save remains successful when readiness, preview or host delivery fails. Recovery retries the failed follow-up without repeating the mutation. Initial preview/readiness failures leave editable metadata available. Upload attempts keep their recovery identity independently of metadata edits. Copy fallback instructions are informational, not success. The inline transport preserves structured error codes; recovery does not guess a conflict from words in an error message. Automatic directory registration remains outside this recipe.
 
 ## Automated checks
 

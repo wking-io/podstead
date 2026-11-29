@@ -4,7 +4,7 @@ import { Stack } from "alchemy/Stack";
 import { localState } from "alchemy/State";
 import { protect } from "alchemy/RemovalPolicy";
 import { adopt } from "alchemy/AdoptPolicy";
-import * as Cloudflare from "@alchemy.run/cloudflare";
+import { Access, DurableObject, KV, R2, Worker, providers } from "@alchemy.run/cloudflare";
 import type { ApplicationProps } from "@alchemy.run/cloudflare/Access/Application";
 
 export function podcastStack(configPath: string, entry: string, assets: string) {
@@ -12,9 +12,9 @@ export function podcastStack(configPath: string, entry: string, assets: string) 
 
   return Stack(
     config.name,
-    { providers: Cloudflare.providers(), state: localState() },
+    { providers: providers(), state: localState() },
     Effect.gen(function* () {
-      const publicBucket = yield* Cloudflare.R2.Bucket("Public", {
+      const publicBucket = yield* R2.Bucket("Public", {
         name: config.publicBucket,
         domains: [{ name: config.mediaHost, minTLS: "1.2" }],
         cors: [
@@ -27,27 +27,26 @@ export function podcastStack(configPath: string, entry: string, assets: string) 
         ],
       }).pipe(protect(), adopt(config.adopt));
 
-      const privateBucket = yield* Cloudflare.R2.Bucket("Private", {
+      const privateBucket = yield* R2.Bucket("Private", {
         name: config.privateBucket,
         lifecycleRules: [
           {
             id: "abort-incomplete-uploads",
             prefix: "uploads/",
-            abortMultipartUploadsTransition: { condition: { type: "Age", maxAge: 86400 } },
+            abortMultipartUploadsTransition: { condition: { type: "Age", maxAge: 86_400 } },
           },
         ],
       }).pipe(protect(), adopt(config.adopt));
 
-      const oauth = yield* Cloudflare.KV.Namespace("OAuth", { title: `${config.name}-oauth` }).pipe(
-        protect(),
-      );
+      const oauth = yield* KV.Namespace("OAuth", { title: `${config.name}-oauth` }).pipe(protect());
 
-      if (config.createEmailIdentityProvider)
-        yield* Cloudflare.Access.IdentityProvider("EmailLogin", {
+      if (config.createEmailIdentityProvider) {
+        yield* Access.IdentityProvider("EmailLogin", {
           name: `${config.name} email login`,
           type: "onetimepin",
           config: {},
         }).pipe(protect());
+      }
 
       const ownerConfig: ApplicationProps = {
         type: "self_hosted",
@@ -55,12 +54,15 @@ export function podcastStack(configPath: string, entry: string, assets: string) 
         domain: config.studioHost,
       };
 
-      if (config.accessApplicationId) ownerConfig.applicationId = config.accessApplicationId;
+      if (config.accessApplicationId) {
+        ownerConfig.applicationId = config.accessApplicationId;
+      }
 
-      if (!config.adopt)
+      if (!config.adopt) {
         ownerConfig.policies = [{ decision: "allow", include: [{ email: config.ownerEmail }] }];
+      }
 
-      const owner = yield* Cloudflare.Access.Application("Owner", ownerConfig).pipe(
+      const owner = yield* Access.Application("Owner", ownerConfig).pipe(
         protect(),
         adopt(config.adopt),
       );
@@ -81,13 +83,12 @@ export function podcastStack(configPath: string, entry: string, assets: string) 
         policies: [{ decision: "bypass", include: ["everyone"] }],
       };
 
-      if (config.protocolApplicationId) protocolConfig.applicationId = config.protocolApplicationId;
+      if (config.protocolApplicationId) {
+        protocolConfig.applicationId = config.protocolApplicationId;
+      }
 
-      yield* Cloudflare.Access.Application("Protocol", protocolConfig).pipe(
-        protect(),
-        adopt(config.adopt),
-      );
-      yield* Cloudflare.Worker("Application", {
+      yield* Access.Application("Protocol", protocolConfig).pipe(protect(), adopt(config.adopt));
+      yield* Worker("Application", {
         name: config.name,
         main: entry,
         assets: {
@@ -102,11 +103,11 @@ export function podcastStack(configPath: string, entry: string, assets: string) 
           PUBLIC: publicBucket,
           PRIVATE: privateBucket,
           OAUTH_KV: oauth,
-          DIRECTORY: Cloudflare.DurableObject("DIRECTORY", {
+          DIRECTORY: DurableObject("DIRECTORY", {
             className: "Directory",
             storage: "sqlite",
           }),
-          PODCASTS: Cloudflare.DurableObject("PODCASTS", {
+          PODCASTS: DurableObject("PODCASTS", {
             className: "Podcast",
             storage: "sqlite",
           }),

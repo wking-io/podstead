@@ -2,7 +2,6 @@ import ts from "typescript";
 import postcss from "postcss";
 import { readFile, readdir } from "node:fs/promises";
 import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 
 const components = new Set([
   "text",
@@ -30,18 +29,20 @@ export function checkTsx(text, file) {
       if (
         module.startsWith("@cloudflare/kumo") &&
         !components.has(module.replace("@cloudflare/kumo/components/", ""))
-      )
+      ) {
         fail(
           node,
           "Use a reviewed Kumo component subpath; deprecated/broad imports are not allowed.",
         );
+      }
 
       if (
         module.endsWith(".css") &&
         module !== "../../../packages/ui/src/style.css" &&
         !(file.startsWith("sites/podstead/src/") && module === "../packages/ui/src/style.css")
-      )
+      ) {
         fail(node, "Extend the shared stylesheet instead of adding view CSS.");
+      }
     }
   }
 
@@ -52,11 +53,13 @@ export function checkTsx(text, file) {
       variant &&
       ts.isStringLiteral(variant) &&
       !["heading", "secondary", "body"].includes(variant.text)
-    )
+    ) {
       fail(node, "Use the approved Kumo typography roles.");
+    }
 
-    if (variant && ts.isStringLiteral(variant) && variant.text === "heading" && !attrs.has("as"))
+    if (variant && ts.isStringLiteral(variant) && variant.text === "heading" && !attrs.has("as")) {
       fail(node, "A heading needs an explicit semantic element.");
+    }
   }
 
   function checkElement(node) {
@@ -69,16 +72,22 @@ export function checkTsx(text, file) {
           .map((a) => [a.name.getText(source), a]),
       );
 
-      if (attrs.has("style"))
+      if (attrs.has("style")) {
         fail(attrs.get("style"), "Inline styles bypass the shared design tokens.");
+      }
 
-      if ((tag === "Button" || tag === "LinkButton") && !attrs.has("variant"))
+      if ((tag === "Button" || tag === "LinkButton") && !attrs.has("variant")) {
         fail(node, "Choose an explicit action variant.");
+      }
 
-      if (tag === "Text") checkTypography(node, attrs);
+      if (tag === "Text") {
+        checkTypography(node, attrs);
+      }
 
-      if (/^h[1-6]$/.test(tag) && !(file.endsWith("composition.tsx") && tag === "h3"))
+      if (/^h[1-6]$/.test(tag) && !(file.endsWith("composition.tsx") && tag === "h3")) {
         fail(node, "Use ResourceHeader, Section, or Kumo Text for heading typography.");
+      }
+
       const classes = attrs.get("className");
 
       if (classes) {
@@ -86,11 +95,13 @@ export function checkTsx(text, file) {
           if (
             ts.isStringLiteral(child) &&
             child.text.split(/\s+/).some((c) => c && !/^r2cast-[\w-]+$/.test(c))
-          )
+          ) {
             fail(
               child,
               "Use shared r2cast classes; arbitrary utility styles require a reviewed foundation change.",
             );
+          }
+
           ts.forEachChild(child, check);
         };
 
@@ -116,33 +127,42 @@ export function checkCss(text, file, foundation) {
   const known = new Set([...foundation.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]));
   const css = postcss.parse(text, { from: file });
   css.walkDecls((decl) => {
-    if (decl.prop.startsWith("--r2cast-")) known.add(decl.prop);
+    if (decl.prop.startsWith("--r2cast-")) {
+      known.add(decl.prop);
+    }
   });
   css.walkDecls((decl) => {
     const fail = (message) => errors.push(`${file}:${decl.source.start.line}: ${message}`);
 
-    for (const [, token] of decl.value.matchAll(/var\(\s*(--[\w-]+)/g))
-      if (!known.has(token)) fail(`Unknown installed token ${token}.`);
+    for (const [, token] of decl.value.matchAll(/var\(\s*(--[\w-]+)/g)) {
+      if (!known.has(token)) {
+        fail(`Unknown installed token ${token}.`);
+      }
+    }
 
-    if (/(?:#[\da-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab)\s*\()/i.test(decl.value))
+    if (/(?:#[\da-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab)\s*\()/i.test(decl.value)) {
       fail("Literal colors bypass semantic Kumo tokens.");
+    }
 
     if (
       /^(?:color|background(?:-color)?|border(?:-(?:top|right|bottom|left))?-color)$/.test(
         decl.prop,
       ) &&
       !/^(?:var\(|transparent$|currentColor$|inherit$|none$)/i.test(decl.value)
-    )
+    ) {
       fail("Use a semantic color token.");
+    }
 
-    if (decl.prop === "letter-spacing" && !["normal", "0"].includes(decl.value))
+    if (decl.prop === "letter-spacing" && !["normal", "0"].includes(decl.value)) {
       fail("Use normal tracking.");
+    }
 
     if (
       decl.prop === "font-size" &&
       !["var(--text-base)", "13px", "12px", "16px"].includes(decl.value)
-    )
+    ) {
       fail("Use the documented type roles or a reviewed mobile/technical-value exception.");
+    }
   });
 
   return errors;
@@ -178,11 +198,15 @@ export async function checkUi() {
   for (const file of files) {
     const text = await readFile(file, "utf8");
 
-    if (/\.tsx?$/.test(file)) errors.push(...checkTsx(text, file));
+    if (/\.tsx?$/.test(file)) {
+      errors.push(...checkTsx(text, file));
+    }
 
     if (file.endsWith(".css")) {
-      if (file !== "packages/ui/src/style.css")
+      if (file !== "packages/ui/src/style.css") {
         errors.push(`${file}: CSS belongs in the shared foundation.`);
+      }
+
       errors.push(...checkCss(text, file, foundation));
     }
   }
@@ -190,11 +214,13 @@ export async function checkUi() {
   return errors;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
   const errors = await checkUi();
 
   if (errors.length) {
     console.error(errors.join("\n"));
     process.exitCode = 1;
-  } else console.log("UI imports, typography, action variants and semantic tokens passed.");
+  } else {
+    console.log("UI imports, typography, action variants and semantic tokens passed.");
+  }
 }

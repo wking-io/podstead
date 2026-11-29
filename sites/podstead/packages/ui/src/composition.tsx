@@ -1,4 +1,5 @@
-import React, { useEffect, useId, useRef, type ReactNode } from "react";
+import React, { useEffect, useId, useRef } from "react";
+import type { ReactNode } from "react";
 import { Button } from "@cloudflare/kumo/components/button";
 import { Text } from "@cloudflare/kumo/components/text";
 import { Badge } from "@cloudflare/kumo/components/badge";
@@ -179,28 +180,35 @@ export function TaskFeedbackRegion({ feedback }: { feedback?: TaskFeedback }) {
   const ref = useRef<HTMLDivElement>(null);
   const isError = feedback?.kind === "error" || feedback?.kind === "conflict";
   useEffect(() => {
-    if (isError) ref.current?.focus();
+    if (isError) {
+      ref.current?.focus();
+    }
   }, [feedback, isError]);
 
-  if (!feedback) return null;
+  if (!feedback) {
+    return null;
+  }
 
-  if (isError)
+  if (isError) {
     return (
       <div ref={ref} tabIndex={-1} className="r2cast-feedback-error">
         <ErrorState message={feedback.message} />
       </div>
     );
+  }
 
-  if (feedback.kind === "pending")
+  if (feedback.kind === "pending") {
     return (
       <div className="r2cast-feedback" role="status">
         <CircleNotchIcon size={16} aria-hidden="true" />
         <Text>{feedback.message}</Text>
       </div>
     );
+  }
 
-  if (feedback.kind === "notice")
+  if (feedback.kind === "notice") {
     return <TaskStatus message={feedback.message} tone={feedback.tone} />;
+  }
 
   return null;
 }

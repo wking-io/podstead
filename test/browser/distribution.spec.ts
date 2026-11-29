@@ -1,10 +1,13 @@
+import assert from "node:assert/strict";
+import { Schema } from "effect";
+import { DistributionReport } from "../../packages/contracts/src/index";
 import { test, expect } from "@playwright/test";
 
 test("distribution deep link, readiness blockers, owner status persistence and mobile layout", async ({
   page,
   request,
 }) => {
-  const failures: string[] = [];
+  const failures: Array<string> = [];
   page.on("pageerror", (error) => failures.push(error.message));
   const slug = `distribution-${Date.now()}`;
   const headers = { Origin: "http://localhost:8788" };
@@ -41,8 +44,9 @@ test("distribution deep link, readiness blockers, owner status persistence and m
   );
   await expect(page.locator('[data-directory="podcast_index"]')).toContainText("setup required");
   const response = await request.get(`/api/shows/${slug}/distribution`, { headers });
-  const data = await response.json();
-  const apple = data.providers.find((p: { id: string }) => p.id === "apple");
+  const data = Schema.decodeUnknownSync(DistributionReport)(await response.json());
+  const apple = data.providers.find((p) => p.id === "apple");
+  assert.ok(apple);
   expect(new URL(apple.submitUrl).searchParams.get("submitfeed")).toBe(data.feedUrl);
   await page.screenshot({ path: "test-results/distribution-desktop.png", fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });

@@ -1,6 +1,7 @@
 import { Option, Schema } from "effect";
 import { createHash, timingSafeEqual } from "node:crypto";
-import { createRemoteJWKSet, jwtVerify, jwksCache, type JWKSCacheInput } from "jose";
+import { createRemoteJWKSet, jwtVerify, jwksCache } from "jose";
+import type { JWKSCacheInput } from "jose";
 import { fail } from "@r2cast/contracts";
 
 // Cache public signing keys only. Each request owns its resolver and fetch promises.
@@ -25,15 +26,18 @@ export function accessConfigured(env: Env) {
 }
 
 function localIdentity(request: Request): { email: string } | null {
-  if (request.headers.has("authorization")) return null;
+  if (request.headers.has("authorization")) {
+    return null;
+  }
 
   const origin = request.headers.get("origin");
 
   if (
     (origin && origin !== new URL(request.url).origin) ||
     request.headers.get("sec-fetch-site") === "cross-site"
-  )
+  ) {
     return null;
+  }
 
   return { email: "Local development" };
 }
@@ -57,18 +61,25 @@ function ownerToken(request: Request) {
   return (
     request.headers.get("cf-access-jwt-assertion") ??
     request.headers.get("cf-access-token") ??
-    (cookies.length === 1 ? cookies[0]!.slice("CF_Authorization=".length) : null)
+    (cookies.length === 1 ? cookies[0].slice("CF_Authorization=".length) : null)
   );
 }
 
 export async function identity(request: Request, env: Env): Promise<{ email: string } | null> {
-  if (localAuth(request, env)) return localIdentity(request);
+  if (localAuth(request, env)) {
+    return localIdentity(request);
+  }
 
-  if (!accessConfigured(env)) return null;
+  if (!accessConfigured(env)) {
+    return null;
+  }
 
   const token = ownerToken(request);
 
-  if (!token || token.length > 16384) return null;
+  if (!token || token.length > 16_384) {
+    return null;
+  }
+
   const issuer = `https://${env.ACCESS_TEAM_DOMAIN}`;
   const cache: JWKSCacheInput = publicKeys?.issuer === issuer ? { ...publicKeys.cache } : {};
 
@@ -94,7 +105,9 @@ export async function identity(request: Request, env: Env): Promise<{ email: str
   } catch {
     return null;
   } finally {
-    if ("jwks" in cache) publicKeys = { issuer, cache };
+    if ("jwks" in cache) {
+      publicKeys = { issuer, cache };
+    }
   }
 }
 
@@ -108,20 +121,28 @@ export function agentAuthorized(
 ): boolean {
   const token = env.MCP_TOKEN;
 
-  if (!token || token.length < 32 || equal(token, env.ADMIN_TOKEN ?? "")) return false;
+  if (!token || token.length < 32 || equal(token, env.ADMIN_TOKEN ?? "")) {
+    return false;
+  }
+
   const bearer = request.headers.get("authorization");
 
   return !!bearer?.startsWith("Bearer ") && equal(bearer.slice(7), token);
 }
 
 export function checkOrigin(request: Request) {
-  if (["GET", "HEAD"].includes(request.method)) return;
+  if (["GET", "HEAD"].includes(request.method)) {
+    return;
+  }
+
   const origin = request.headers.get("origin");
 
-  if (origin && origin !== new URL(request.url).origin)
+  if (origin && origin !== new URL(request.url).origin) {
     throw fail("Forbidden", "Cross-origin requests are not allowed.");
+  }
 
   // Non-browser tools authenticate with a bearer key. Cookie writes must carry Origin.
-  if (!origin && request.headers.has("cookie") && !request.headers.has("authorization"))
+  if (!origin && request.headers.has("cookie") && !request.headers.has("authorization")) {
     throw fail("Forbidden", "Missing request origin.");
+  }
 }

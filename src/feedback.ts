@@ -1,17 +1,10 @@
 import { Schema } from "effect";
 import { authorize, fingerprint } from "@r2cast/core";
-import {
-  fail,
-  GitHubRepository,
-  feedbackInstructions,
-  type Actor,
-  type FeedbackDraft,
-  type FeedbackPayload,
-  type Input,
-} from "@r2cast/contracts";
+import { fail, GitHubRepository, feedbackInstructions, FeedbackPayload } from "@r2cast/contracts";
+import type { Actor, FeedbackDraft, Input } from "@r2cast/contracts";
 import { registry } from "../packages/ui/src/registry";
 
-const day = 86400_000;
+const day = 86_400_000;
 
 export function feedbackPolicy(env: Env) {
   const mode =
@@ -37,14 +30,19 @@ export function validateFeedbackPrivacy(report: FeedbackPayload) {
     /(?:https?:\/\/|www\.|[\w.+-]+@[\w.-]+\.[a-z]{2,}|@[a-z\d][a-z\d-]*|\bBearer\s+|\b(?:gh[pousr]_|github_pat_|sk-|r2c_|r2f_)[\w.-]+|\beyJ[\w-]+\.[\w-]+\.|-----BEGIN|\b(?:password|api[_ -]?key|token|secret)\s*[:=]\s*\S+)/i.test(
       content,
     )
-  )
+  ) {
     throw fail(
       "Validation",
       "Remove links, contact details, mentions and credentials. Describe only the UI problem.",
     );
+  }
 }
 
-type Context = { actor: string; slug: string; ui: FeedbackPayload["ui"] };
+const FeedbackContext = Schema.Struct({
+  actor: Schema.String,
+  slug: Schema.String,
+  ui: FeedbackPayload.fields.ui,
+});
 
 type Row = {
   id: string;
@@ -58,15 +56,15 @@ type Row = {
 
 const prose = (value: string) =>
   value
-    .replace(/\s+/g, " ")
+    .replaceAll(/\s+/g, " ")
     .trim()
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/([\\`*_{}[\]()#+.!|~-])/g, "\\$1");
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll(/([\\`*_{}[\]()#+.!|~-])/g, String.raw`\$1`);
 
 function draft(row: Row, env: Env): FeedbackDraft {
-  const report: FeedbackPayload = JSON.parse(row.document);
+  const report = Schema.decodeUnknownSync(FeedbackPayload)(JSON.parse(row.document));
   const policy = feedbackPolicy(env);
 
   const submissionAllowed =
@@ -110,7 +108,7 @@ function draft(row: Row, env: Env): FeedbackDraft {
     // the result for host tools or for pasting into GitHub's issue editor.
     prefilled = url.href.length <= 6000;
     issueUrl = prefilled ? url.href : `${base}/issues/new`;
-    duplicateSearchUrl = `${base}/issues?${new URLSearchParams({ q: `is:issue in:body "${marker}"` })}`;
+    duplicateSearchUrl = `${base}/issues?${new URLSearchParams({ q: `is:issue in:body "${marker}"` }).toString()}`;
   }
 
   return {
@@ -155,11 +153,14 @@ export class FeedbackStore {
     this.sql.exec("DELETE FROM feedback_drafts WHERE created < ?", Date.now() - 30 * day);
 
     // Preserve expiry for retired pilot reports; never import or retry them.
-    if (this.legacyReports)
+    if (this.legacyReports) {
       this.sql.exec("DELETE FROM ui_feedback WHERE created < ?", Date.now() - 30 * day);
+    }
   }
   async scheduleCleanup() {
-    if (!(await this.storage.getAlarm())) await this.storage.setAlarm(Date.now() + day);
+    if (!(await this.storage.getAlarm())) {
+      await this.storage.setAlarm(Date.now() + day);
+    }
   }
   async alarm() {
     this.prune();
@@ -168,16 +169,20 @@ export class FeedbackStore {
       this.sql.exec("SELECT id FROM feedback_drafts LIMIT 1").toArray().length ||
       this.sql.exec("SELECT id FROM feedback_contexts LIMIT 1").toArray().length ||
       (this.legacyReports && this.sql.exec("SELECT id FROM ui_feedback LIMIT 1").toArray().length)
-    )
+    ) {
       await this.storage.setAlarm(Date.now() + day);
+    }
   }
   context(input: Input<"open_view">, actor: Actor, env: Env) {
     const policy = feedbackPolicy(env);
 
-    if (policy.mode === "off") return { ...policy, contextId: null };
+    if (policy.mode === "off") {
+      return { ...policy, contextId: null };
+    }
+
     this.prune();
 
-    const context: Context = {
+    const context: typeof FeedbackContext.Type = {
       actor: actor.id,
       slug: input.slug,
       ui: {
@@ -211,11 +216,14 @@ export class FeedbackStore {
   prepare(input: Input<"prepare_ui_feedback">, actor: Actor, env: Env): FeedbackDraft {
     const policy = feedbackPolicy(env);
 
-    if (policy.mode === "off")
+    if (policy.mode === "off") {
       throw fail("Precondition", "UI feedback is off. Nothing was collected.");
+    }
 
-    if (policy.mode === "automatic" && !policy.configured)
+    if (policy.mode === "automatic" && !policy.configured) {
       throw fail("Precondition", "The owner must configure a GitHub feedback repository first.");
+    }
+
     this.prune();
     const receipt = fingerprint([actor.id, input.idempotencyKey]);
 
@@ -224,12 +232,15 @@ export class FeedbackStore {
       .toArray()[0];
 
     if (prior) {
-      if (prior.inputFingerprint !== fingerprint(input))
+      if (prior.inputFingerprint !== fingerprint(input)) {
         throw fail("Conflict", "Idempotency key reused with different feedback.");
+      }
+
       authorize(actor, "podcasts:read", prior.slug, Date.now());
 
-      if (prior.repository !== policy.repository)
+      if (prior.repository !== policy.repository) {
         throw fail("Conflict", "The feedback repository changed. Prepare a new draft for review.");
+      }
 
       return draft(prior, env);
     }
@@ -241,15 +252,19 @@ export class FeedbackStore {
       )
       .toArray()[0];
 
-    if (!saved)
+    if (!saved) {
       throw fail(
         "NotFound",
         "Feedback context expired. Use a context from a recently opened view.",
       );
-    const context: Context = JSON.parse(saved.document);
+    }
 
-    if (context.actor !== actor.id)
+    const context = Schema.decodeUnknownSync(FeedbackContext)(JSON.parse(saved.document));
+
+    if (context.actor !== actor.id) {
       throw fail("Forbidden", "Feedback context belongs to another agent.");
+    }
+
     authorize(actor, "podcasts:read", context.slug, Date.now());
 
     const report: FeedbackPayload = {
@@ -278,11 +293,12 @@ export class FeedbackStore {
       )
       .one().n;
 
-    if (n >= 1000 || recent >= 100 || personal >= 20)
+    if (n >= 1000 || recent >= 100 || personal >= 20) {
       throw fail(
         "Precondition",
         "Feedback limit reached. Continue the user's task without preparing more reports.",
       );
+    }
 
     const row: Row = {
       id: report.id,
@@ -321,7 +337,7 @@ export class FeedbackStore {
 
     return {
       items: rows.slice(0, 50).map((row) => draft(row, env)),
-      next: rows.length > 50 ? rows[49]!.id : null,
+      next: rows.length > 50 ? rows[49].id : null,
     };
   }
   remove(id: string) {

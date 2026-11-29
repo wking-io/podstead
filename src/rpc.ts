@@ -1,7 +1,10 @@
 import { DomainError } from "@r2cast/contracts";
 
 function rethrow(cause: unknown): never {
-  if (cause instanceof DomainError) throw new Error(`R2cast/${cause.code}:${cause.message}`);
+  if (cause instanceof DomainError) {
+    throw new Error(`R2cast/${cause.code}:${cause.message}`);
+  }
+
   throw cause;
 }
 

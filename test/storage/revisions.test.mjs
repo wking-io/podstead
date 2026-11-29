@@ -20,7 +20,7 @@ function fixture() {
   return { db, sql };
 }
 
-test("migration seeds only known working revisions and reruns safely", () => {
+await test("migration seeds only known working revisions and reruns safely", () => {
   const { db, sql } = fixture();
   const show = JSON.stringify({ slug: "test-show", revision: 8 });
   sql.exec("INSERT INTO config VALUES (1, ?)", show);
@@ -53,7 +53,7 @@ test("migration seeds only known working revisions and reruns safely", () => {
   db.close();
 });
 
-test("a failed migration rolls back and can be retried", () => {
+await test("a failed migration rolls back and can be retried", () => {
   const { db, sql } = fixture();
   sql.exec("INSERT INTO episodes VALUES ('broken', '{}')");
   db.exec("BEGIN");

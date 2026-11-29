@@ -9,9 +9,9 @@ try {
   const url = new URL(process.argv[2] ?? "");
   const headers = {};
 
-  if (process.env.R2CAST_MCP_TOKEN_FILE)
+  if (process.env.R2CAST_MCP_TOKEN_FILE) {
     headers.Authorization = `Bearer ${JSON.parse(await readFile(process.env.R2CAST_MCP_TOKEN_FILE, "utf8")).token}`;
-  else if (!["localhost", "127.0.0.1"].includes(url.hostname)) {
+  } else if (!["localhost", "127.0.0.1"].includes(url.hostname)) {
     const { stdout } = await promisify(execFile)("cloudflared", [
       "access",
       "token",
@@ -25,7 +25,7 @@ try {
 
   const client = createClient({ url: url.href, headers });
   const call = (op, input) => Effect.runPromise(client.call(op, input));
-  const directory = resolve("backups", new Date().toISOString().replace(/[:.]/g, "-"));
+  const directory = resolve("backups", new Date().toISOString().replaceAll(/[:.]/g, "-"));
   await mkdir(directory, { recursive: true, mode: 0o700 });
   let after = "";
 
@@ -43,7 +43,10 @@ try {
         do {
           const input = { slug, after: cursor };
 
-          if (version) input.version = version;
+          if (version) {
+            input.version = version;
+          }
+
           const page = await call("export_metadata", input);
 
           version = page.version;

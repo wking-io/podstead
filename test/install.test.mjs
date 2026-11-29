@@ -29,17 +29,20 @@ function fixtureApi() {
 
   function readResource(path) {
     if (path === "/access/organizations") {
-      if (!records.organization)
-        return Response.json({ success: false, errors: [] }, { status: 404 });
-
       return records.organization;
-    } else if (path === "/access/identity_providers") return records.providers;
-    else if (path === "/access/apps") return records.apps;
-    else if (path === "/access/service_tokens") return records.services;
-    else if (path === "/r2/buckets") return { buckets: records.buckets };
-    else if (path === "/workers/scripts") return records.scripts;
-    else if (path.endsWith("/domains/custom")) return { domains: [] };
-    else if (path.startsWith("/access/apps/")) {
+    } else if (path === "/access/identity_providers") {
+      return records.providers;
+    } else if (path === "/access/apps") {
+      return records.apps;
+    } else if (path === "/access/service_tokens") {
+      return records.services;
+    } else if (path === "/r2/buckets") {
+      return { buckets: records.buckets };
+    } else if (path === "/workers/scripts") {
+      return records.scripts;
+    } else if (path.endsWith("/domains/custom")) {
+      return { domains: [] };
+    } else if (path.startsWith("/access/apps/")) {
       const app = records.apps.find((a) => a.id === path.split("/")[3]);
       assert.ok(app);
 
@@ -58,17 +61,18 @@ function fixtureApi() {
     let result;
 
     if (options.method === "GET") {
-      const read = readResource(path);
+      if (path === "/access/organizations" && !records.organization) {
+        return Response.json({ success: false, errors: [] }, { status: 404 });
+      }
 
-      if (read instanceof Response) return read;
-      result = read;
+      result = readResource(path);
     } else if (options.method === "POST") {
-      if (path === "/access/organizations")
+      if (path === "/access/organizations") {
         result = records.organization = {
           ...body,
           auth_domain: "generated-team.cloudflareaccess.com",
         };
-      else if (path === "/access/identity_providers") {
+      } else if (path === "/access/identity_providers") {
         result = { ...body, id: "new-provider" };
         records.providers.push(result);
       } else if (path === "/access/service_tokens") {
@@ -135,7 +139,7 @@ async function withDirectory(task) {
   }
 }
 
-test("installation provisions owner-only Access, isolated agent scopes and private credentials; reruns reconcile", async () =>
+await test("installation provisions owner-only Access, isolated agent scopes and private credentials; reruns reconcile", async () =>
   withDirectory(async (directory) => {
     const { api, records, calls } = fixtureApi();
     const saved = state();
@@ -185,7 +189,7 @@ test("installation provisions owner-only Access, isolated agent scopes and priva
     assert.equal(calls.filter((c) => c.method === "POST").length, writes);
   }));
 
-test("a response lost after application creation is reconciled without duplicate applications or token rotation", async () =>
+await test("a response lost after application creation is reconciled without duplicate applications or token rotation", async () =>
   withDirectory(async (directory) => {
     const fixture = fixtureApi();
     const saved = state();
@@ -213,7 +217,7 @@ test("a response lost after application creation is reconciled without duplicate
     assert.equal(fixture.records.services.length, 1);
   }));
 
-test("existing Access policies are never silently replaced and missing service secrets stop recovery", async () =>
+await test("existing Access policies are never silently replaced and missing service secrets stop recovery", async () =>
   withDirectory(async (directory) => {
     const { api, records, calls } = fixtureApi();
     const saved = state();
@@ -237,7 +241,7 @@ test("existing Access policies are never silently replaced and missing service s
     assert.equal(calls.filter((c) => c.method === "POST").length, writes);
   }));
 
-test("new accounts get an organization and email login, while existing organizations are not modified", async () =>
+await test("new accounts get an organization and email login, while existing organizations are not modified", async () =>
   withDirectory(async (directory) => {
     const { api, records, calls } = fixtureApi();
     const saved = state();
@@ -258,7 +262,7 @@ test("new accounts get an organization and email login, while existing organizat
     assert.ok(calls.every((c) => !["PUT", "PATCH", "DELETE"].includes(c.method)));
   }));
 
-test("conflicting hosts, wildcard Access policies, buckets and Workers block automatic adoption", () => {
+await test("conflicting hosts, wildcard Access policies, buckets and Workers block automatic adoption", () => {
   const saved = state();
   const empty = { apps: [], buckets: [], scripts: [] };
 
@@ -268,11 +272,13 @@ test("conflicting hosts, wildcard Access policies, buckets and Workers block aut
     "podcasts.example.com/shows/*",
     "*.example.com",
     "*.example.com/admin/*",
-  ])
+  ]) {
     assert.throws(
       () => checkConflicts(saved, { ...empty, apps: [{ domain, name: "Someone else's app" }] }),
       /overlaps/,
     );
+  }
+
   assert.throws(
     () =>
       checkConflicts(saved, {
@@ -291,7 +297,7 @@ test("conflicting hosts, wildcard Access policies, buckets and Workers block aut
   );
 });
 
-test("management API errors cannot echo tokens, provider messages, or response bodies", async () => {
+await test("management API errors cannot echo tokens, provider messages, or response bodies", async () => {
   const api = cloudflareApi(apiToken, async () =>
     Response.json({ success: false, errors: [{ code: 9109, message: apiToken }] }, { status: 403 }),
   );
@@ -312,7 +318,7 @@ test("management API errors cannot echo tokens, provider messages, or response b
   );
 });
 
-test("runtime provisioning records progress, uses stdin for secrets and emits a ready MCP configuration", async () =>
+await test("runtime provisioning records progress, uses stdin for secrets and emits a ready MCP configuration", async () =>
   withDirectory(async (directory) => {
     const previous = process.cwd();
     process.chdir(directory);

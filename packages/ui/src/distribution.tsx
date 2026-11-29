@@ -1,4 +1,5 @@
-import React, { useRef, useState, type ReactNode } from "react";
+import React, { useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { Button, LinkButton } from "@cloudflare/kumo/components/button";
 import { Input, Textarea } from "@cloudflare/kumo/components/input";
 import { Text } from "@cloudflare/kumo/components/text";
@@ -126,7 +127,9 @@ export function DistributionReadiness({
   if (previousReady !== report.ready) {
     setPreviousReady(report.ready);
 
-    if (!report.ready) setOpen(true);
+    if (!report.ready) {
+      setOpen(true);
+    }
   }
 
   const passed = report.checks.filter((check) => check.passed).length;

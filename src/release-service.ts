@@ -9,10 +9,13 @@ import {
   cancelRelease,
   prepareRelease,
   publishDue,
+  retryRelease,
+  validate,
   saveEpisode,
   saveShow,
 } from "@r2cast/core";
-import { fail, type Actor, type DomainError, type Input } from "@r2cast/contracts";
+import { fail } from "@r2cast/contracts";
+import type { Actor, DomainError, Input } from "@r2cast/contracts";
 import { releaseStore, storageError } from "@r2cast/worker/storage/release-store";
 import { publicKey } from "./model";
 import { renderFeed, renderPage } from "./render";
@@ -27,7 +30,7 @@ export class ReleaseService {
   ) {
     this.store = releaseStore(storage);
   }
-  run<A>(
+  private run<A>(
     effect: Effect.Effect<A, DomainError, Repository | Assets | Runtime | Scheduler | ActorContext>,
     actor: Actor,
   ) {
@@ -53,8 +56,9 @@ export class ReleaseService {
                   asset.key,
                 ) ||
                 !asset.type.startsWith(`${kind}/`)
-              )
+              ) {
                 throw fail("Validation", "Invalid media for this podcast.");
+              }
 
               const transfer = this.storage.sql
                 .exec<{ state: string }>(
@@ -63,11 +67,12 @@ export class ReleaseService {
                 )
                 .toArray()[0];
 
-              if (transfer && transfer.state !== "completed")
+              if (transfer && transfer.state !== "completed") {
                 throw fail(
                   "Precondition",
                   "Finish upload validation before attaching or releasing this asset.",
                 );
+              }
 
               const object =
                 (await this.env.PRIVATE.head(asset.key)) ??
@@ -77,11 +82,12 @@ export class ReleaseService {
                 !object ||
                 object.size !== asset.bytes ||
                 object.httpMetadata?.contentType !== asset.type
-              )
+              ) {
                 throw fail(
                   "Precondition",
                   "Media upload is incomplete or its metadata does not match.",
                 );
+              }
             },
             catch: storageError,
           }),
@@ -94,19 +100,27 @@ export class ReleaseService {
               if (
                 existing &&
                 (existing.size !== asset.bytes || existing.httpMetadata?.contentType !== asset.type)
-              )
+              ) {
                 throw fail(
                   "Storage",
                   "Public media metadata does not match the release. Restore the correct immutable object.",
                 );
+              }
 
               if (!existing) {
                 const source = await this.env.PRIVATE.get(asset.key);
 
-                if (!source) throw fail("Storage", "Source media is missing.");
+                if (!source) {
+                  throw fail("Storage", "Source media is missing.");
+                }
 
-                if (source.size !== asset.bytes || source.httpMetadata?.contentType !== asset.type)
+                if (
+                  source.size !== asset.bytes ||
+                  source.httpMetadata?.contentType !== asset.type
+                ) {
                   throw fail("Storage", "Source media changed after release authorization.");
+                }
+
                 await this.env.PUBLIC.put(key, source.body, {
                   httpMetadata: {
                     contentType: asset.type,
@@ -127,8 +141,8 @@ export class ReleaseService {
               const prefix = `shows/${show.slug}`;
               const metadata = { cacheControl: "public, max-age=60, must-revalidate" };
 
-              for (const episode of episodes)
-                if (episode.markers.length)
+              for (const episode of episodes) {
+                if (episode.markers.length) {
                   await this.env.PUBLIC.put(
                     `${prefix}/chapters/${episode.id}-${episode.revision}.json`,
                     JSON.stringify({
@@ -146,13 +160,17 @@ export class ReleaseService {
                       },
                     },
                   );
+                }
+              }
 
-              if (show.publicPages)
+              if (show.publicPages) {
                 await this.env.PUBLIC.put(
                   `${prefix}/index.html`,
                   renderPage(show, episodes, this.env.PUBLIC_BASE_URL),
                   { httpMetadata: { ...metadata, contentType: "text/html; charset=utf-8" } },
                 );
+              }
+
               await this.env.PUBLIC.put(
                 `${prefix}/feed.xml`,
                 renderFeed(show, episodes, this.env.PUBLIC_BASE_URL, new Date(at)),
@@ -166,7 +184,9 @@ export class ReleaseService {
                 },
               );
 
-              if (!show.publicPages) await this.env.PUBLIC.delete(`${prefix}/index.html`);
+              if (!show.publicPages) {
+                await this.env.PUBLIC.delete(`${prefix}/index.html`);
+              }
             },
             catch: storageError,
           }),
@@ -201,6 +221,89 @@ export class ReleaseService {
   }
   cancel(input: Input<"cancel_release">, actor: Actor) {
     return this.run(cancelRelease(input), actor);
+  }
+  retry(input: Input<"retry_release">, actor: Actor) {
+    return this.run(retryRelease(input), actor);
+  }
+  pending() {
+    return this.store.tx
+      .releases()
+      .filter((release) => ["queued", "scheduled", "publishing"].includes(release.status));
+  }
+  get(id: string) {
+    const release = this.store.tx.release(id);
+
+    if (!release) {
+      throw fail("NotFound", "Release not found.");
+    }
+
+    return release;
+  }
+  list(after: string) {
+    const rows = this.store.tx
+      .releases()
+      .filter((release) => release.id > after)
+      .slice(0, 51);
+
+    return { items: rows.slice(0, 50), next: rows.length > 50 ? rows[49].id : null };
+  }
+  podcast() {
+    const tx = this.store.tx;
+    const show = tx.show();
+    const manifest = tx.manifest();
+
+    return {
+      show,
+      manifest,
+      releasedShow: manifest.show ? tx.revision("show", show.slug, manifest.show) : null,
+      releases: this.pending(),
+    };
+  }
+  episode(id: string) {
+    const tx = this.store.tx;
+    const working = tx.episode(id);
+
+    if (!working) {
+      throw fail("NotFound", "Episode not found.");
+    }
+
+    const ref = tx.manifest().episodes[id];
+
+    return {
+      working,
+      released: ref ? tx.revision("episode", id, ref.revision) : null,
+      publishedAt: ref?.publishedAt ?? null,
+      pending: this.pending().filter((release) => release.episodeId === id),
+    };
+  }
+  revision(input: Input<"get_revision">) {
+    const tx = this.store.tx;
+
+    const value =
+      input.kind === "show"
+        ? tx.revision("show", input.id, input.revision)
+        : tx.revision("episode", input.id, input.revision);
+
+    if (!value) {
+      throw fail("NotFound", "Revision not found.");
+    }
+
+    return value;
+  }
+  validate(input: Input<"validate">) {
+    const tx = this.store.tx;
+
+    const episode = input.id
+      ? input.revision
+        ? tx.revision("episode", input.id, input.revision)
+        : tx.episode(input.id)
+      : undefined;
+
+    if (input.id && !episode) {
+      throw fail("NotFound", "Episode revision not found.");
+    }
+
+    return validate(tx.show(), episode ?? undefined);
   }
   async migrate() {
     await reconcileLegacy(this.storage, this.env, this.store.tx);

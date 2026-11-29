@@ -1,15 +1,11 @@
 import type { Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { Schema } from "effect";
-import {
-  Operation,
-  decodeCommand,
-  type Command,
-  type Output,
-} from "../../packages/contracts/src/index";
+import { Operation, decodeCommand } from "../../packages/contracts/src/index";
+import type { Command, Output } from "../../packages/contracts/src/index";
 
 type FixtureControl = {
-  calls: Command[];
+  calls: Array<Command>;
   failLoad: boolean;
   failure: null | "Conflict" | "Transport" | "Forbidden";
   holdSave: boolean;
@@ -98,24 +94,32 @@ export async function mountDistribution(page: Page, options: FixtureOptions = {}
   let report = distributionFixture();
 
   if (options.mode === "blocked") {
-    report.ready = false;
-    report.checks = [
-      {
-        id: "feed",
-        label: "Public feed",
-        passed: false,
-        detail: "Publish a show revision before sharing your feed.",
-      },
-    ];
+    report = {
+      ...report,
+      ready: false,
+      checks: [
+        {
+          id: "feed",
+          label: "Public feed",
+          passed: false,
+          detail: "Publish a show revision before sharing your feed.",
+        },
+      ],
+    };
   }
 
-  if (options.mode === "empty") report.providers = [];
+  if (options.mode === "empty") {
+    report = { ...report, providers: [] };
+  }
 
   if (options.long) {
-    report.title =
-      "No One Asked Us — conversations about making independent podcasts, creative work and everything we are still learning together";
-    report.feedUrl = `https://media.example.com/${"long-feed-address-".repeat(12)}/feed.xml`;
-    report.ownerEmail = "a-long-verification-address@independent-podcast.example.com";
+    report = {
+      ...report,
+      title:
+        "No One Asked Us — conversations about making independent podcasts, creative work and everything we are still learning together",
+      feedUrl: `https://media.example.com/${"long-feed-address-".repeat(12)}/feed.xml`,
+      ownerEmail: "a-long-verification-address@independent-podcast.example.com",
+    };
   }
 
   const control: FixtureControl = {
@@ -147,7 +151,7 @@ export async function mountDistribution(page: Page, options: FixtureOptions = {}
         json: { error: { code, message, retryable: code === "Transport" } },
       });
 
-    if (name === "capabilities")
+    if (name === "capabilities") {
       return ok({
         version: "0.2.0",
         actor: { id: "fixture", kind: "owner" },
@@ -163,29 +167,40 @@ export async function mountDistribution(page: Page, options: FixtureOptions = {}
         features: {},
         scheduleRevocationPolicy: "Explicit cancellation",
       });
+    }
 
     if (name === "get_distribution") {
-      if (options.mode === "loading") await loadGate;
+      if (options.mode === "loading") {
+        await loadGate;
+      }
 
-      if (control.failLoad)
+      if (control.failLoad) {
         return error("Transport", "The service is unavailable. Try again.", 503);
+      }
 
       return ok(report);
     }
 
     if (name === "save_distribution") {
-      if (control.holdSave)
+      if (control.holdSave) {
         await new Promise<void>((resolve) => {
           control.releaseSave = resolve;
         });
+      }
 
-      if (control.failure)
+      if (control.failure) {
         return error(
           control.failure,
           failures[control.failure].message,
           failures[control.failure].status,
         );
-      const destination = report.providers.find((p) => p.id === input.provider)!;
+      }
+
+      const destination = report.providers.find((p) => p.id === input.provider);
+
+      if (!destination) {
+        throw new Error("Fixture platform is missing.");
+      }
 
       const record = {
         ...destination.record,

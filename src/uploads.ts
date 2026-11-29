@@ -6,14 +6,21 @@ const partBytes = 10 * 1024 * 1024;
 
 const maxBytes = 2 * 1024 ** 3;
 
+type UploadSession = {
+  bytes: number;
+  partBytes: number;
+  onInvalidCompletion: () => Promise<void>;
+};
+
 export async function startUpload(
   env: Env,
   slug: string,
   input: { type: "audio/mpeg" | "audio/mp4" | "image/jpeg" | "image/png"; bytes: number },
   agent = false,
 ) {
-  if (input.type.startsWith("image/") && input.bytes > 10 * 1024 ** 2)
+  if (input.type.startsWith("image/") && input.bytes > 10 * 1024 ** 2) {
     throw new Error("400:Artwork must be smaller than 10 MiB.");
+  }
 
   const extension = {
     "audio/mpeg": "mp3",
@@ -29,7 +36,9 @@ export async function startUpload(
     customMetadata: { bytes: String(input.bytes) },
   });
 
-  if (agent) await env.PODCASTS.getByName(slug).registerAgentUpload(key, upload.uploadId);
+  if (agent) {
+    await env.PODCASTS.getByName(slug).registerAgentUpload(key, upload.uploadId);
+  }
 
   return { key, uploadId: upload.uploadId, partBytes };
 }
@@ -41,6 +50,7 @@ export async function uploads(
   action: string,
   url: URL,
   agent = false,
+  session?: UploadSession,
 ) {
   if (action === "" && request.method === "POST") {
     const input = z
@@ -50,20 +60,28 @@ export async function uploads(
       })
       .parse(await body(request));
 
-    if (agent) throw new Error("405:Create agent uploads through MCP.");
+    if (agent) {
+      throw new Error("405:Create agent uploads through MCP.");
+    }
 
     return json(await startUpload(env, slug, input));
   }
 
   const { key, uploadId } = uploadAddress(url, slug);
 
-  if (agent) await env.PODCASTS.getByName(slug).checkAgentUpload(key, uploadId);
+  if (agent) {
+    await env.PODCASTS.getByName(slug).checkAgentUpload(key, uploadId);
+  }
+
   const upload = env.PRIVATE.resumeMultipartUpload(key, uploadId);
 
-  if (action === "part" && request.method === "PUT") return uploadPart(request, upload, url);
+  if (action === "part" && request.method === "PUT") {
+    return uploadPart(request, upload, url, session);
+  }
 
-  if (action === "complete" && request.method === "POST")
-    return completeUpload(request, env, key, upload);
+  if (action === "complete" && request.method === "POST") {
+    return completeUpload(request, env, key, upload, session);
+  }
 
   if (action === "" && request.method === "DELETE") {
     await upload.abort();
@@ -74,18 +92,32 @@ export async function uploads(
   return json({ error: "Not found" }, 404);
 }
 
-async function uploadPart(request: Request, upload: R2MultipartUpload, url: URL) {
+async function uploadPart(
+  request: Request,
+  upload: R2MultipartUpload,
+  url: URL,
+  session?: UploadSession,
+) {
   const part = z.coerce
     .number()
     .int()
     .min(1)
-    .max(Math.ceil(maxBytes / partBytes))
+    .max(session ? Math.ceil(session.bytes / session.partBytes) : Math.ceil(maxBytes / partBytes))
     .parse(url.searchParams.get("part"));
 
   const length = Number(request.headers.get("content-length"));
 
-  if (!request.body || !length || length > partBytes)
+  if (!request.body || !Number.isSafeInteger(length) || length <= 0 || length > partBytes) {
     throw new Error("413:Send a nonempty part of at most 10 MiB with Content-Length.");
+  }
+
+  if (
+    session &&
+    length !== Math.min(session.partBytes, session.bytes - (part - 1) * session.partBytes)
+  ) {
+    throw fail("Validation", "Upload part size does not match the declared file.");
+  }
+
   let seen = 0;
 
   const bounded = request.body.pipeThrough(
@@ -93,7 +125,10 @@ async function uploadPart(request: Request, upload: R2MultipartUpload, url: URL)
       transform(chunk, controller) {
         seen += chunk.byteLength;
 
-        if (seen > partBytes) throw new Error("Part exceeds limit");
+        if (seen > partBytes) {
+          throw new Error("Part exceeds limit");
+        }
+
         controller.enqueue(chunk);
       },
     }),
@@ -107,15 +142,27 @@ async function uploadPart(request: Request, upload: R2MultipartUpload, url: URL)
   return json(uploaded[0]);
 }
 
-async function completeUpload(request: Request, env: Env, key: string, upload: R2MultipartUpload) {
+async function completeUpload(
+  request: Request,
+  env: Env,
+  key: string,
+  upload: R2MultipartUpload,
+  session?: UploadSession,
+) {
   const parts = z
     .array(z.object({ partNumber: z.number().int().positive(), etag: z.string().min(1).max(200) }))
     .min(1)
     .max(Math.ceil(maxBytes / partBytes))
     .parse(await body(request));
 
-  if (parts.some((p, i) => p.partNumber !== i + 1))
+  if (parts.some((p, i) => p.partNumber !== i + 1)) {
     throw new Error("400:Upload parts must be consecutive and ordered.");
+  }
+
+  if (session && parts.length !== Math.ceil(session.bytes / session.partBytes)) {
+    throw fail("Validation", "Complete the expected upload parts before finishing the file.");
+  }
+
   let object = await env.PRIVATE.head(key);
 
   if (!object) {
@@ -125,11 +172,18 @@ async function completeUpload(request: Request, env: Env, key: string, upload: R
     object = await env.PRIVATE.head(key);
   }
 
-  if (!object) throw fail("Storage", "Completed upload is unavailable. Retry completion.");
+  if (!object) {
+    throw fail("Storage", "Completed upload is unavailable. Retry completion.");
+  }
 
-  if (object.size > maxBytes || object.size !== Number(object.customMetadata?.bytes)) {
+  const declaredBytes = session ? session.bytes : Number(object.customMetadata?.bytes);
+
+  if (object.size > maxBytes || object.size !== declaredBytes) {
+    // Persist a terminal session before deleting the consumed multipart's object.
+    // A failed state write leaves the object available for a safe validation retry.
+    await session?.onInvalidCompletion();
     await env.PRIVATE.delete(key);
-    throw new Error("400:Upload size does not match the original file. Please retry.");
+    throw fail("Validation", "Upload size does not match the original file. Start a new upload.");
   }
 
   return json({ key, bytes: object.size, type: object.httpMetadata?.contentType });
@@ -143,8 +197,9 @@ function uploadAddress(url: URL, slug: string) {
     !new RegExp(`^uploads/${slug}/[a-f0-9-]{36}\\.(mp3|m4a|jpg|png)$`).test(key) ||
     !uploadId ||
     uploadId.length > 4096
-  )
+  ) {
     throw new Error("400:Invalid upload.");
+  }
 
   return { key, uploadId };
 }

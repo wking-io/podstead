@@ -1,13 +1,10 @@
+import type { AppBridge } from "@modelcontextprotocol/ext-apps/app-bridge";
 import { Schema } from "effect";
-import { outputs, ErrorCode } from "../../packages/contracts/src/index";
+import { outputs, ErrorCode, Asset } from "../../packages/contracts/src/index";
 
 declare global {
   interface Window {
-    result?: Parameters<
-      NonNullable<
-        import("@modelcontextprotocol/ext-apps/app-bridge").AppBridge["onupdatemodelcontext"]
-      >
-    >[0];
+    result?: Parameters<NonNullable<AppBridge["onupdatemodelcontext"]>>[0];
   }
 }
 
@@ -32,30 +29,32 @@ test("CLI publishes without a studio; task edits stay private and run in an MCP 
   const directory = await mkdtemp(join(tmpdir(), "r2cast-cli-flow-"));
   const slug = `cli-${Date.now()}`;
 
-  const run = async (...args: string[]) =>
-    JSON.parse(
-      (
-        await promisify(execFile)(
-          process.execPath,
-          [
-            resolve("packages/cli/dist/main.js"),
-            ...args,
-            "--url",
-            origin,
-            "--profile",
-            join(directory, "profile.json"),
-            "--json",
-          ],
-          {
-            env: {
-              ...process.env,
-              R2CAST_MCP_TOKEN: "",
-              R2CAST_MCP_TOKEN_FILE: "",
-              R2CAST_ACCESS_TOKEN_FILE: "",
+  const run = async <A>(schema: Schema.Codec<A>, ...args: Array<string>) =>
+    Schema.decodeUnknownSync(schema)(
+      JSON.parse(
+        (
+          await promisify(execFile)(
+            process.execPath,
+            [
+              resolve("packages/cli/dist/main.js"),
+              ...args,
+              "--url",
+              origin,
+              "--profile",
+              join(directory, "profile.json"),
+              "--json",
+            ],
+            {
+              env: {
+                ...process.env,
+                R2CAST_MCP_TOKEN: "",
+                R2CAST_MCP_TOKEN_FILE: "",
+                R2CAST_ACCESS_TOKEN_FILE: "",
+              },
             },
-          },
-        )
-      ).stdout,
+          )
+        ).stdout,
+      ),
     );
 
   const input = async <T>(name: string, value: T) => {
@@ -73,9 +72,24 @@ test("CLI publishes without a studio; task edits stay private and run in an MCP 
   };
 
   try {
-    await run("podcast", "create", slug, "--title", "CLI show", "--key", "create");
+    await run(
+      outputs.create_podcast,
+      "podcast",
+      "create",
+      slug,
+      "--title",
+      "CLI show",
+      "--key",
+      "create",
+    );
     await expect(
-      run("call", "get_podcast", "--file", await input("invalid-read", { slug, unexpected: true })),
+      run(
+        Schema.Json,
+        "call",
+        "get_podcast",
+        "--file",
+        await input("invalid-read", { slug, unexpected: true }),
+      ),
     ).rejects.toThrow(/unexpected/);
     await page.goto("/");
 
@@ -89,6 +103,7 @@ test("CLI publishes without a studio; task edits stay private and run in an MCP 
     await writeFile(join(directory, "cover.png"), Buffer.from(png, "base64"));
 
     const cover = await run(
+      Asset,
       "upload",
       slug,
       "cover.png",
@@ -99,6 +114,7 @@ test("CLI publishes without a studio; task edits stay private and run in an MCP 
     );
 
     const show = await run(
+      outputs.save_podcast,
       "podcast",
       "update",
       slug,
@@ -113,6 +129,7 @@ test("CLI publishes without a studio; task edits stay private and run in an MCP 
     );
 
     const audio = await run(
+      Asset,
       "upload",
       slug,
       resolve("test/fixtures/silence.mp3"),
@@ -123,6 +140,7 @@ test("CLI publishes without a studio; task edits stay private and run in an MCP 
     );
 
     const episode = await run(
+      outputs.save_episode,
       "episode",
       "create",
       slug,
@@ -132,12 +150,15 @@ test("CLI publishes without a studio; task edits stay private and run in an MCP 
       "episode",
     );
 
-    expect((await run("episode", "validate", slug, "--id", episode.id)).valid).toBe(true);
-    expect((await run("episode", "validate", slug)).valid).toBe(true);
-    const openedShow = await run("view", "show-setup", "--show", slug);
+    expect(
+      (await run(outputs.validate, "episode", "validate", slug, "--id", episode.id)).valid,
+    ).toBe(true);
+    expect((await run(outputs.validate, "episode", "validate", slug)).valid).toBe(true);
+    const openedShow = await run(outputs.open_view, "view", "show-setup", "--show", slug);
     expect(new URL(openedShow.url).searchParams.get("view")).toBe("show-setup");
 
     const release = await run(
+      outputs.prepare_release,
       "release",
       "prepare",
       "--show",
@@ -152,7 +173,17 @@ test("CLI publishes without a studio; task edits stay private and run in an MCP 
       "prepare",
     );
 
-    await run("release", "publish", "--show", slug, "--id", release.id, "--key", "publish");
+    await run(
+      outputs.publish_release,
+      "release",
+      "publish",
+      "--show",
+      slug,
+      "--id",
+      release.id,
+      "--key",
+      "publish",
+    );
     await expect
       .poll(async () => {
         const f = await request.get(`/local/shows/${slug}/feed.xml`);
@@ -169,11 +200,55 @@ test("CLI publishes without a studio; task edits stay private and run in an MCP 
     expect(await (await request.get(`/local/shows/${slug}/feed.xml`)).text()).not.toContain(
       "Private browser correction",
     );
+    let linkRequestsFail = true;
+    let preparations = 0;
+    page.on("request", (request) => {
+      if (request.url().endsWith("/api/v1/prepare_release")) {
+        preparations += 1;
+      }
+    });
+    await page.route("**/api/v1/open_view", async (route) => {
+      if (linkRequestsFail) {
+        await route.fulfill({
+          status: 503,
+          json: { error: { code: "Storage", message: "Unavailable", retryable: true } },
+        });
+      } else {
+        await route.continue();
+      }
+    });
+    await page.getByRole("button", { name: "Prepare release", exact: true }).click();
+    await expect(page.getByRole("status").filter({ hasText: /^Release prepared/ })).toContainText(
+      "Release prepared. Review links are unavailable.",
+    );
+    expect(preparations).toBe(1);
+    linkRequestsFail = false;
+    await page.getByRole("button", { name: "Retry follow-up", exact: true }).click();
+    await expect(page.getByRole("link", { name: "Review publication" })).toBeVisible();
+    expect(preparations).toBe(1);
+    await page.unroute("**/api/v1/open_view");
     await page.setViewportSize({ width: 320, height: 844 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
     await page.screenshot({ path: "test-results/task-review-mobile.png", fullPage: true });
+    await page.goto(`/task/index.html?view=show-setup&slug=${slug}&id=${episode.id}`);
+
+    const showPreparation = page.waitForResponse((response) =>
+      response.url().endsWith("/api/v1/prepare_release"),
+    );
+
+    await page.getByRole("button", { name: "Prepare release", exact: true }).click();
+
+    const preparedShow = Schema.decodeUnknownSync(
+      Schema.Struct({ value: outputs.prepare_release }),
+    )(await (await showPreparation).json()).value;
+
+    expect(preparedShow.showRevision).not.toBeNull();
+    expect(preparedShow.episodeId).toBeNull();
+    expect(preparedShow.episodeRevision).toBeNull();
+    expect(preparedShow.expectedEpisode).toBeNull();
+
     const local = new Client({ name: "Product CLI test", version: "1" });
 
     try {
@@ -189,7 +264,7 @@ test("CLI publishes without a studio; task edits stay private and run in an MCP 
             "--profile",
             join(directory, "profile.json"),
           ],
-          env: { PATH: process.env.PATH!, R2CAST_MCP_TOKEN: "" },
+          env: { PATH: process.env.PATH ?? "", R2CAST_MCP_TOKEN: "" },
         }),
       );
 
@@ -296,4 +371,119 @@ test("show task creates private metadata and reports conflicts without losing fo
   await page.keyboard.press("Enter");
   await expect(page.getByRole("alert")).toContainText("changed");
   await expect(page.getByLabel("Show title")).toHaveValue("My unsaved changes");
+});
+
+for (const view of ["show-setup", "episode-review"] as const) {
+  test(`${view} keeps a saved result and new edits when readiness refresh fails`, async ({
+    page,
+    request,
+  }) => {
+    const slug = `outcome-${view}-${Date.now()}`;
+
+    const call = async <K extends Operation, T>(operation: K, data: T) => {
+      const response = await request.post(`/api/v1/${operation}`, {
+        headers: { Origin: origin },
+        data,
+      });
+
+      expect(response.ok()).toBe(true);
+
+      return (await operationData(operation, response)).value;
+    };
+
+    await call("create_podcast", { slug, title: "Original", idempotencyKey: "create" });
+
+    const episode =
+      view === "episode-review"
+        ? await call("save_episode", {
+            slug,
+            id: crypto.randomUUID(),
+            revision: 0,
+            episode: { title: "Original" },
+            idempotencyKey: "episode",
+          })
+        : null;
+
+    await page.goto(
+      `/task/index.html?view=${view}&slug=${slug}${episode ? `&id=${episode.id}` : ""}`,
+    );
+
+    const title = page.getByLabel(view === "show-setup" ? "Show title" : "Episode title", {
+      exact: true,
+    });
+
+    await expect(title).toHaveValue("Original");
+    let unavailable = true;
+    await page.route("**/api/v1/validate", async (route) => {
+      if (unavailable) {
+        await route.fulfill({
+          status: 503,
+          json: { error: { code: "Storage", message: "Unavailable", retryable: true } },
+        });
+      } else {
+        await route.continue();
+      }
+    });
+    const saving = Promise.withResolvers<void>();
+    const releaseSave = Promise.withResolvers<void>();
+    let saves = 0;
+    await page.route(
+      `**/api/v1/${view === "show-setup" ? "save_podcast" : "save_episode"}`,
+      async (route) => {
+        saves += 1;
+        saving.resolve();
+        await releaseSave.promise;
+        await route.continue();
+      },
+    );
+    await title.fill("Submitted revision");
+    await page.getByRole("button", { name: "Save private revision" }).click();
+    await saving.promise;
+    await title.fill("Keep these later edits");
+    releaseSave.resolve();
+    await expect(page.getByRole("status").filter({ hasText: /^Saved\./ })).toContainText(
+      "Saved. Readiness checks are unavailable.",
+    );
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    await expect(title).toHaveValue("Keep these later edits");
+
+    const savedTitle = episode
+      ? (await call("get_episode", { slug, id: episode.id })).working.title
+      : (await call("get_podcast", { slug })).show.title;
+
+    expect(savedTitle).toBe("Submitted revision");
+    unavailable = false;
+    await page.getByRole("button", { name: "Retry follow-up", exact: true }).click();
+    await expect(page.getByRole("status").filter({ hasText: /^Saved\./ })).toHaveText("Saved.");
+    await expect(title).toHaveValue("Keep these later edits");
+    expect(saves).toBe(1);
+    await page.getByRole("button", { name: "Save private revision" }).click();
+    await expect(page.getByRole("status").filter({ hasText: /^Saved\./ })).toHaveText("Saved.");
+    expect(saves).toBe(2);
+  });
+}
+
+test("creation refresh preserves edits made after the podcast was created", async ({ page }) => {
+  const slug = `creation-edits-${Date.now()}`;
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  let reads = 0;
+  await page.route("**/api/v1/capabilities", async (route) => {
+    reads += 1;
+
+    if (reads === 2) {
+      entered.resolve();
+      await release.promise;
+    }
+
+    await route.continue();
+  });
+  await page.goto(`/task/index.html?view=show-setup&slug=${slug}`);
+  await page.getByLabel("Show title", { exact: true }).fill("Created title");
+  await page.getByRole("button", { name: "Create podcast", exact: true }).click();
+  await entered.promise;
+  await page.getByLabel("Show title", { exact: true }).fill("Edits during refresh");
+  release.resolve();
+  await expect(page.getByRole("status").filter({ hasText: "Podcast created." })).toBeVisible();
+  await expect(page.getByLabel("Show title", { exact: true })).toHaveValue("Edits during refresh");
 });

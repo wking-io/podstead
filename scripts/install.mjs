@@ -10,7 +10,10 @@ export async function readJson(file) {
   try {
     return JSON.parse(await readFile(file, "utf8"));
   } catch (error) {
-    if (error.code === "ENOENT") return null;
+    if (error.code === "ENOENT") {
+      return null;
+    }
+
     throw error;
   }
 }
@@ -28,8 +31,11 @@ export async function inspectAccount(api, account) {
   try {
     organization = await api.get(`${root}/access/organizations`);
   } catch (error) {
-    if (error instanceof CloudflareError && error.status === 404) organization = null;
-    else throw error;
+    if (error instanceof CloudflareError && error.status === 404) {
+      organization = null;
+    } else {
+      throw error;
+    }
   }
 
   // All permission/prerequisite reads precede resource creation.
@@ -62,8 +68,8 @@ function matches(pattern, target) {
   // Installing reserves the entire hostname, including paths protected by another app.
   const regex = pattern
     .split("/")[0]
-    .replace(/[.+?^${}()|[\]\\]/g, "\\$&")
-    .replace(/\*/g, ".*");
+    .replaceAll(/[.+?^${}()|[\]\\]/g, String.raw`\$&`)
+    .replaceAll("*", ".*");
 
   return new RegExp(`^${regex}$`, "i").test(target);
 }
@@ -74,19 +80,26 @@ export function checkConflicts(state, snapshot) {
   if (
     snapshot.organization?.deny_unmatched_requests &&
     !snapshot.organization.deny_unmatched_requests_exempted_zone_names?.includes(plan.zoneName)
-  )
+  ) {
     throw new Error(
       "This Zero Trust organization blocks unmatched public hostnames. Configure an appropriate public-media exception in Cloudflare before installing; setup will not change the organization's existing security policy.",
     );
-  const ownedNames = ["studio", "mcp", "uploads"].map((key) => `r2cast-${installId}-${key}`);
+  }
+
+  const ownedNames = new Set(
+    ["studio", "mcp", "uploads"].map((key) => `r2cast-${installId}-${key}`),
+  );
 
   for (const app of snapshot.apps) {
-    if (ownedNames.includes(app.name)) continue;
+    if (ownedNames.has(app.name)) {
+      continue;
+    }
 
-    if (appDomains(app).some((d) => matches(d, plan.studio) || matches(d, plan.media)))
+    if (appDomains(app).some((d) => matches(d, plan.studio) || matches(d, plan.media))) {
       throw new Error(
         `Existing Access application ${app.name ?? app.id} overlaps this installation. Choose unused hostnames or use --manual-access for an existing application.`,
       );
+    }
   }
 
   checkStorageConflicts(state, snapshot);
@@ -98,16 +111,21 @@ function checkStorageConflicts(state, snapshot) {
   for (const kind of ["public", "private"]) {
     const name = `${plan.name}-${kind}`;
 
-    if (snapshot.buckets.some((b) => b.name === name) && !state.started?.includes(`${kind}-bucket`))
+    if (
+      snapshot.buckets.some((b) => b.name === name) &&
+      !state.started?.includes(`${kind}-bucket`)
+    ) {
       throw new Error(
         `Bucket ${name} already exists and is not owned by this installation. Choose another installation name.`,
       );
+    }
   }
 
-  if (snapshot.scripts.some((s) => s.id === plan.name) && !state.started?.includes("deploy"))
+  if (snapshot.scripts.some((s) => s.id === plan.name) && !state.started?.includes("deploy")) {
     throw new Error(
       `Worker ${plan.name} already exists. Choose another installation name or restore its original setup files.`,
     );
+  }
 }
 
 function policyRules(policy) {
@@ -125,18 +143,20 @@ function validateAgentToken(service, credentials) {
     credentials.id !== service.id ||
     credentials.CF_ACCESS_CLIENT_ID !== service.client_id ||
     !credentials.CF_ACCESS_CLIENT_SECRET
-  )
+  ) {
     throw new Error(
       "The agent Access token exists but its private credential file is missing or does not match. Restore access-agent.local.json. Its secret cannot be recovered; see docs/install.md for deliberate replacement and policy updates.",
     );
+  }
 
   if (
     service.enabled === false ||
     (service.expires_at && Date.parse(service.expires_at) <= Date.now())
-  )
+  ) {
     throw new Error(
       "The agent Access token is disabled or expired. Renew it in Cloudflare, or follow docs/install.md to replace the token and update its policies.",
     );
+  }
 }
 
 async function provisionAgentToken({ api, root, prefix, snapshot, directory }) {
@@ -153,10 +173,12 @@ async function provisionAgentToken({ api, root, prefix, snapshot, directory }) {
       duration: "8760h",
     });
 
-    if (!service.id || !service.client_id || !service.client_secret)
+    if (!service.id || !service.client_id || !service.client_secret) {
       throw new Error(
         "Cloudflare did not return complete agent credentials. Inspect the new service token before retrying.",
       );
+    }
+
     credentials = {
       id: service.id,
       CF_ACCESS_CLIENT_ID: service.client_id,
@@ -183,22 +205,26 @@ export async function provisionAccess({ api, state, snapshot, save, directory = 
 
   const team = snapshot.organization.auth_domain;
 
-  if (!/^[a-z0-9-]+\.cloudflareaccess\.com$/.test(team ?? ""))
+  if (!/^[a-z0-9-]+\.cloudflareaccess\.com$/.test(team ?? "")) {
     throw new Error("Cloudflare did not return a valid Access team domain.");
+  }
+
   let provider = snapshot.providers.find((p) => p.id === state.plan.provider);
 
-  if (!provider && state.plan.provider !== "new-otp")
+  if (!provider && state.plan.provider !== "new-otp") {
     throw new Error("The chosen identity provider no longer exists. Review setup.local.json.");
+  }
 
   if (!provider) {
     provider = snapshot.providers.find((p) => p.type === "onetimepin");
 
-    if (!provider)
+    if (!provider) {
       provider = await api.post(`${root}/access/identity_providers`, {
         name: `${prefix}-email-login`,
         type: "onetimepin",
         config: {},
       });
+    }
   }
 
   const service = await provisionAgentToken({ api, root, prefix, snapshot, directory });
@@ -216,28 +242,32 @@ export async function provisionAccess({ api, state, snapshot, save, directory = 
       if (
         existing.type !== "self_hosted" ||
         JSON.stringify(appDomains(existing)) !== JSON.stringify([domain])
-      )
+      ) {
         throw new Error(
           `Access application ${name} has changed. Inspect it before rerunning setup.`,
         );
+      }
 
       if (
         human &&
         (JSON.stringify(existing.allowed_idps) !== JSON.stringify([provider.id]) ||
           existing.allow_authenticate_via_warp === true)
-      )
+      ) {
         throw new Error(
           `Studio identity settings have changed. Inspect ${name} before rerunning setup.`,
         );
+      }
+
       const policies = await api.list(`${root}/access/apps/${existing.id}/policies`);
 
       if (
         policies.length !== 1 ||
         JSON.stringify(policyRules(policies[0])) !== JSON.stringify(policyRules(policy))
-      )
+      ) {
         throw new Error(
           `Access policies for ${name} differ from the saved installation plan. Setup will not overwrite them.`,
         );
+      }
     } else {
       const application = {
         name,
@@ -288,8 +318,9 @@ export async function provisionAccess({ api, state, snapshot, save, directory = 
   await app("mcp", `${state.plan.studio}/mcp`, agentPolicy);
   await app("uploads", `${state.plan.studio}/api/agent/*`, agentPolicy);
 
-  if (!/^[a-f0-9]{64}$/.test(studio.aud ?? ""))
+  if (!/^[a-f0-9]{64}$/.test(studio.aud ?? "")) {
     throw new Error("Cloudflare did not return a valid studio AUD tag.");
+  }
 
   return { team, audience: studio.aud };
 }
@@ -298,7 +329,9 @@ export async function provisionRuntime({ state, snapshot, config, save, wrangler
   const options = { env: { CLOUDFLARE_ACCOUNT_ID: state.plan.account } };
 
   async function step(name, action) {
-    if (state.steps.includes(name)) return;
+    if (state.steps.includes(name)) {
+      return;
+    }
 
     if (!state.started.includes(name)) {
       state.started.push(name);
@@ -313,8 +346,9 @@ export async function provisionRuntime({ state, snapshot, config, save, wrangler
   for (const kind of ["public", "private"]) {
     const bucket = config.r2_buckets.find((b) => b.binding === kind.toUpperCase()).bucket_name;
     await step(`${kind}-bucket`, async () => {
-      if (!snapshot.buckets.some((b) => b.name === bucket))
+      if (!snapshot.buckets.some((b) => b.name === bucket)) {
         await wrangler(["r2", "bucket", "create", bucket], options);
+      }
     });
   }
 
@@ -328,8 +362,9 @@ export async function provisionRuntime({ state, snapshot, config, save, wrangler
     const existing = domains.domains.find((d) => d.domain === state.plan.media);
 
     if (existing) {
-      if (!existing.enabled)
+      if (!existing.enabled) {
         throw new Error("The media domain is disabled. Enable it in Cloudflare and rerun setup.");
+      }
 
       return;
     }
@@ -372,16 +407,20 @@ export async function provisionRuntime({ state, snapshot, config, save, wrangler
   let key = await readJson("mcp-key.local.json");
 
   if (!key) {
-    if (state.started.includes("mcp-secret"))
+    if (state.started.includes("mcp-secret")) {
       throw new Error(
         "Restore mcp-key.local.json before resuming. The remote agent key may already be installed; setup will not silently replace it. See docs/install.md for deliberate key rotation.",
       );
+    }
+
     key = { MCP_TOKEN: randomBytes(32).toString("hex") };
     await saveJson("mcp-key.local.json", key);
   }
 
-  if (!z.string().min(32).safeParse(key.MCP_TOKEN).success)
+  if (!z.string().min(32).safeParse(key.MCP_TOKEN).success) {
     throw new Error("Invalid mcp-key.local.json.");
+  }
+
   await step("deploy", () =>
     wrangler(["deploy", "--config", "wrangler.production.jsonc"], options),
   );
@@ -412,7 +451,7 @@ export async function verifyDeployment(studio, fetcher = fetch) {
   try {
     const response = await fetcher(`https://${studio}/api/session`, {
       redirect: "manual",
-      signal: AbortSignal.timeout(10000),
+      signal: AbortSignal.timeout(10_000),
       headers: { "X-Requested-With": "XMLHttpRequest" },
     });
 
@@ -424,8 +463,9 @@ export async function verifyDeployment(studio, fetcher = fetch) {
         : "Unexpected redirect; verify the studio's Access configuration.";
     }
 
-    if ([401, 403].includes(response.status))
+    if ([401, 403].includes(response.status)) {
       return "The studio rejects unauthenticated requests. Open it to verify Access sign-in as the owner.";
+    }
 
     return "The studio is deployed, but Access protection could not be confirmed. Check DNS, TLS and the Access application before use.";
   } catch {

@@ -1,16 +1,6 @@
 import { Context, Effect, Layer, Option, Schema } from "effect";
-import {
-  DomainError,
-  ErrorCode,
-  fail,
-  operations,
-  outputs,
-  type Asset,
-  type EncodedInput,
-  type Input,
-  type Operation,
-  type Output,
-} from "@r2cast/contracts";
+import { DomainError, ErrorCode, fail, operations, outputs, Asset } from "@r2cast/contracts";
+import type { EncodedInput, Input, Operation, Output } from "@r2cast/contracts";
 
 export * from "@r2cast/contracts";
 
@@ -46,20 +36,24 @@ export function httpTransport(connection: Connection) {
     base.hash ||
     (base.protocol !== "https:" &&
       !(base.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(base.hostname)))
-  )
+  ) {
     throw fail("Validation", "Use an HTTPS origin, or loopback HTTP for local development.");
+  }
+
   const fetcher = connection.fetch ?? globalThis.fetch;
 
   const send = (url: string, method: string, body?: Blob | string) =>
     Effect.tryPromise({
       try: async (signal) => {
-        if (new URL(url).origin !== base.origin)
+        if (new URL(url).origin !== base.origin) {
           throw fail("Transport", "Refusing to send credentials to another origin.");
+        }
 
         const headers = new Headers({ Origin: base.origin, ...connection.headers });
 
-        if (Schema.is(Schema.String)(body) && !headers.has("Content-Type"))
+        if (Schema.is(Schema.String)(body) && !headers.has("Content-Type")) {
           headers.set("Content-Type", "application/json");
+        }
 
         const response = await fetcher(url, {
           method,
@@ -69,8 +63,10 @@ export function httpTransport(connection: Connection) {
           body,
         });
 
-        if (!response.headers.get("content-type")?.includes("application/json"))
+        if (!response.headers.get("content-type")?.includes("application/json")) {
           throw fail("Transport", "Expected JSON. Check authentication and the API origin.");
+        }
+
         const result = Schema.decodeUnknownSync(Schema.JsonObject)(await response.json());
 
         if (!response.ok || result.error) {
@@ -138,6 +134,16 @@ export function createClient(connection: Connection) {
   };
 }
 
+function validPartReceipts(session: Output<"prepare_upload">) {
+  const numbers = new Set(session.parts.map((part) => part.partNumber));
+  const total = Math.ceil(session.bytes / session.partBytes);
+
+  return (
+    numbers.size === session.parts.length &&
+    session.parts.every((part) => part.partNumber <= total && part.etag.length > 0)
+  );
+}
+
 export function upload(
   slug: string,
   blob: UploadSource,
@@ -148,15 +154,28 @@ export function upload(
     const transport = yield* Transport;
     const session = yield* call("prepare_upload", { slug, type, bytes: blob.size, idempotencyKey });
 
-    if (session.state === "aborted")
-      return yield* fail("Conflict", "Upload was aborted. Start with a new idempotency key.");
+    if (session.bytes !== blob.size || session.type !== type) {
+      return yield* fail("Transport", "Upload session does not match the source.");
+    }
 
-    if (session.state === "completed")
+    if (session.state === "aborted") {
+      return yield* fail("Conflict", "Upload was aborted. Start with a new idempotency key.");
+    }
+
+    if (session.state === "completed") {
       return { key: session.key, bytes: session.bytes, type: session.type };
+    }
+
+    if (!validPartReceipts(session)) {
+      return yield* fail("Transport", "Invalid saved upload part receipts.");
+    }
+
     const parts = [...session.parts];
 
     for (let offset = 0, part = 1; offset < blob.size; offset += session.partBytes, part++) {
-      if (parts.some((p) => p.partNumber === part)) continue;
+      if (parts.some((p) => p.partNumber === part)) {
+        continue;
+      }
 
       const chunk = yield* Effect.tryPromise({
         try: () => Promise.resolve(blob.slice(offset, offset + session.partBytes)),
@@ -170,7 +189,10 @@ export function upload(
       const value = yield* transport.binary(`${session.partUrl}&part=${part}`, "PUT", chunk);
 
       const parsed = yield* Schema.decodeUnknownEffect(
-        Schema.Struct({ partNumber: Schema.Number, etag: Schema.String }),
+        Schema.Struct({
+          partNumber: Schema.Literal(part),
+          etag: Schema.String.check(Schema.isMinLength(1)),
+        }),
       )(value).pipe(Effect.mapError(() => fail("Transport", "Invalid upload part receipt.")));
 
       parts.push(parsed);
@@ -182,12 +204,14 @@ export function upload(
       JSON.stringify(parts.sort((a, b) => a.partNumber - b.partNumber)),
     );
 
-    return yield* Schema.decodeUnknownEffect(
-      Schema.Struct({
-        key: Schema.String,
-        bytes: Schema.Number,
-        type: Schema.Literals(["audio/mpeg", "audio/mp4", "image/jpeg", "image/png"]),
-      }),
-    )(completed).pipe(Effect.mapError(() => fail("Transport", "Invalid completion receipt.")));
+    const asset = yield* Schema.decodeUnknownEffect(Asset)(completed).pipe(
+      Effect.mapError(() => fail("Transport", "Invalid completion receipt.")),
+    );
+
+    if (asset.key !== session.key || asset.bytes !== session.bytes || asset.type !== session.type) {
+      return yield* fail("Transport", "Completion receipt does not match the upload.");
+    }
+
+    return asset;
   });
 }

@@ -7,7 +7,7 @@ import { Effect } from "effect";
 import { createClient } from "../packages/sdk/dist/index.js";
 import { checkedFile } from "../packages/cli/src/files.ts";
 
-test("SDK validates envelopes and preserves typed policy failures", async () => {
+await test("SDK validates envelopes and preserves typed policy failures", async () => {
   const error = { code: "Forbidden", message: "Permission required", retryable: false };
 
   const denied = createClient({
@@ -48,7 +48,7 @@ test("SDK validates envelopes and preserves typed policy failures", async () => 
   assert.equal(called, false);
 });
 
-test("SDK accepts production R2 multipart IDs in preparation and recovery", async () => {
+await test("SDK accepts production R2 multipart IDs in preparation and recovery", async () => {
   const transfer = {
     key: "uploads/test-show/audio.mp3",
     uploadId: "opaque-r2-" + "a".repeat(333),
@@ -65,8 +65,9 @@ test("SDK accepts production R2 multipart IDs in preparation and recovery", asyn
   const client = createClient({
     url: "https://studio.example.com",
     fetch: async (url, options) => {
-      if (url.endsWith("/get_upload"))
+      if (url.endsWith("/get_upload")) {
         assert.equal(JSON.parse(options.body).uploadId, transfer.uploadId);
+      }
 
       return Response.json({ value: transfer });
     },
@@ -95,7 +96,7 @@ test("SDK accepts production R2 multipart IDs in preparation and recovery", asyn
   );
 });
 
-test("upload boundary rejects traversal, directories and escaping symlinks", async () => {
+await test("upload boundary rejects traversal, directories and escaping symlinks", async () => {
   const dir = await mkdtemp(join(tmpdir(), "r2cast-boundary-"));
   const root = join(dir, "allowed");
   await mkdir(root);
@@ -104,8 +105,10 @@ test("upload boundary rejects traversal, directories and escaping symlinks", asy
   await symlink(join(dir, "outside.mp3"), join(root, "escape.mp3"));
 
   try {
-    for (const path of ["../outside.mp3", "escape.mp3", "."])
+    for (const path of ["../outside.mp3", "escape.mp3", "."]) {
       await assert.rejects(checkedFile(root, path));
+    }
+
     const file = await checkedFile(root, "episode.mp3");
     assert.equal(file.size, 3);
     await file.handle.close();

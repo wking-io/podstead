@@ -1,9 +1,12 @@
+import assert from "node:assert/strict";
+import { Schema } from "effect";
+import { Provider, DistributionInput } from "../../packages/contracts/src/index";
 import type { AppBridge } from "@modelcontextprotocol/ext-apps/app-bridge";
 
 declare global {
   interface Window {
     bridge: AppBridge;
-    calls: string[];
+    calls: Array<string>;
     requestedLink?: string;
     failLink?: boolean;
     failResult?: boolean;
@@ -38,12 +41,13 @@ test("distribution task tracks progress, preserves conflicts, and fits a phone w
     idempotencyKey: crypto.randomUUID(),
   });
   const opened = await op("open_view", { slug, view: "distribution" });
-  const calls: string[] = [];
-  const errors: string[] = [];
+  const calls: Array<string> = [];
+  const errors: Array<string> = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("request", (request) => {
-    if (request.url().includes("/api/v1/"))
-      calls.push(new URL(request.url()).pathname.split("/").at(-1)!);
+    if (request.url().includes("/api/v1/")) {
+      calls.push(new URL(request.url()).pathname.split("/").at(-1) ?? "");
+    }
   });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(opened.url);
@@ -96,7 +100,9 @@ test("distribution task tracks progress, preserves conflicts, and fits a phone w
 
   // Another tab saves a newer revision; this view must preserve the owner's unsaved text.
   const report = await op("get_distribution", { slug });
-  const saved = report.providers.find((p) => p.id === "spotify").record;
+  const destination = report.providers.find((p) => p.id === "spotify");
+  assert.ok(destination);
+  const saved = destination.record;
   await op("save_distribution", {
     slug,
     provider: "spotify",
@@ -139,7 +145,13 @@ test("distribution task tracks progress, preserves conflicts, and fits a phone w
   const lightCanvas = await page.evaluate(() => {
     document.documentElement.dataset.mode = "light";
 
-    return getComputedStyle(document.querySelector("main")!).backgroundColor;
+    const main = document.querySelector("main");
+
+    if (!main) {
+      throw new Error("Missing task content");
+    }
+
+    return getComputedStyle(main).backgroundColor;
   });
 
   await page.evaluate(() => {
@@ -300,8 +312,14 @@ test("inline distribution uses the MCP Apps bridge for tools, links and saved re
   await expect(frame.getByRole("status")).toContainText("Saved.");
   await expect.poll(() => page.evaluate(() => Boolean(window.savedResult))).toBe(true);
 
-  const saved = await page.evaluate(() =>
-    JSON.parse(window.savedResult?.content?.find((block) => block.type === "text")?.text ?? "null"),
+  const saved = Schema.decodeUnknownSync(
+    Schema.Struct({ record: Schema.Struct({ notes: Schema.String }) }),
+  )(
+    JSON.parse(
+      await page.evaluate(
+        () => window.savedResult?.content?.find((block) => block.type === "text")?.text ?? "null",
+      ),
+    ),
   );
 
   expect(saved.record.notes).toBe("Prepared in the inline view");
@@ -321,8 +339,23 @@ test("inline distribution uses the MCP Apps bridge for tools, links and saved re
   await frame.getByRole("button", { name: "Return to agent" }).click();
   await expect(frame.getByRole("status")).toContainText("Sent to agent");
 
-  const result = await page.evaluate(() =>
-    JSON.parse(window.savedResult?.content?.find((block) => block.type === "text")?.text ?? "null"),
+  const result = Schema.decodeUnknownSync(
+    Schema.Struct({
+      view: Schema.Literal("distribution"),
+      providers: Schema.Array(
+        Schema.Struct({
+          id: Provider,
+          status: DistributionInput.fields.status,
+          listingUrl: Schema.String,
+        }),
+      ),
+    }),
+  )(
+    JSON.parse(
+      await page.evaluate(
+        () => window.savedResult?.content?.find((block) => block.type === "text")?.text ?? "null",
+      ),
+    ),
   );
 
   expect(result.view).toBe("distribution");

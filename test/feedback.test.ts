@@ -1,3 +1,4 @@
+import { assert } from "vitest";
 import { env, exports } from "cloudflare:workers";
 import {
   reset,
@@ -10,13 +11,8 @@ import { afterEach, expect, it, vi } from "vitest";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { execute } from "../src/operations";
 import { feedbackPolicy } from "../src/feedback";
-import {
-  feedbackInstructions,
-  GitHubRepository,
-  outputs,
-  type Actor,
-  type Input,
-} from "@r2cast/contracts";
+import { feedbackInstructions, GitHubRepository, outputs } from "@r2cast/contracts";
+import type { Actor, Input } from "@r2cast/contracts";
 import { Schema } from "effect";
 import worker from "../src/index";
 
@@ -64,8 +60,10 @@ async function setup(mode = "review", repo = repository) {
 }
 
 async function context(actor = agent) {
-  return (await stub().feedbackContext({ slug: "test-show", view: "distribution" }, actor))
-    .contextId!;
+  const result = await stub().feedbackContext({ slug: "test-show", view: "distribution" }, actor);
+  assert.ok(result.contextId);
+
+  return result.contextId;
 }
 
 const input = (contextId: string, key = "report-1") => ({
@@ -117,8 +115,10 @@ it("advertises preparation through real MCP, with collection off and no receiver
       "list_ui_feedback_keys",
       "revoke_ui_feedback_key",
       "list_ui_feedback",
-    ])
+    ]) {
       expect(tools.some((t) => t.name === name)).toBe(false);
+    }
+
     expect(
       (await client.callTool({ name: "feedback_policy", arguments: {} })).structuredContent,
     ).toMatchObject({ result: { mode: "off", configured: false, delivery: "host-github" } });
@@ -148,16 +148,18 @@ it("prepares a minimized, reviewable GitHub issue without network calls or share
   const result = await prepare(request, cfg);
   expect(result).toMatchObject({ status: "prepared", approval: "review", submissionAllowed: true });
   expect(result.github.repository).toBe(repository);
-  const url = new URL(result.github.issueUrl!);
+  assert.ok(result.github.issueUrl);
+  assert.ok(result.github.duplicateSearchUrl);
+  const url = new URL(result.github.issueUrl);
   expect(url.origin + url.pathname).toBe(`https://github.com/${repository}/issues/new`);
   expect(url.searchParams.get("title")).toBe(result.github.title);
   expect(url.searchParams.get("body")).toBe(result.github.body);
-  expect(new URL(result.github.duplicateSearchUrl!).searchParams.get("q")).toContain(
+  expect(new URL(result.github.duplicateSearchUrl).searchParams.get("q")).toContain(
     result.github.marker,
   );
   expect(result.github.body).toContain(`<!-- ${result.github.marker} -->`);
   expect(result.github.body).toContain("- Viewport: phone");
-  expect(result.github.body).toContain("- Design: 3");
+  expect(result.github.body).toContain("- Design: 4");
 
   for (const excluded of [
     "test-show",
@@ -165,8 +167,10 @@ it("prepares a minimized, reviewable GitHub issue without network calls or share
     owner.id,
     request.contextId,
     request.idempotencyKey,
-  ])
+  ]) {
     expect(JSON.stringify(result)).not.toContain(excluded);
+  }
+
   expect(result.instructions).toContain("own authorized GitHub connection");
   expect(result.instructions).toContain("a GitHub account is required");
   expect(fetch).not.toHaveBeenCalled();
@@ -186,7 +190,7 @@ it("retains one draft on retries, isolates callers and rechecks show access", as
     prepare(input(request.contextId, "another"), cfg, { ...agent, id: "another" }),
   ).rejects.toThrow("another agent");
   await expect(
-    prepare(request, cfg, { ...agent, grants: [{ ...agent.grants[0]!, shows: ["other-show"] }] }),
+    prepare(request, cfg, { ...agent, grants: [{ ...agent.grants[0], shows: ["other-show"] }] }),
   ).rejects.toThrow("for test-show");
   await expect(prepare(request, cfg, { ...agent, grants: [] })).rejects.toThrow("podcasts:read");
   await expect(execute("list_ui_feedback", {}, agent, cfg, origin)).rejects.toThrow(
@@ -201,14 +205,11 @@ it("rejects private data, mentions and extra fields before storing any draft", a
   const cfg = await setup();
   const request = input(await context());
 
-  for (const extra of [
-    { transcript: "private" },
-    { githubToken: "private" },
-    { repository: "someone/else" },
-  ])
+  for (const field of ["transcript", "githubToken", "repository"]) {
     await expect(
-      execute("prepare_ui_feedback", { ...request, ...extra }, agent, cfg, origin),
+      execute("prepare_ui_feedback", { ...request, [field]: "private" }, agent, cfg, origin),
     ).rejects.toThrow();
+  }
 
   for (const summary of [
     "Contact person@example.com",
@@ -265,7 +266,8 @@ it("never invents or silently changes the GitHub destination", async () => {
   await expect(prepare(request, configured)).rejects.toThrow("repository changed");
   const result = await prepare(input(request.contextId, "configured"), configured);
   const changed = await setup("review", "example/different");
-  const old = (await list(changed)).items.find((item) => item.report.id === result.report.id)!;
+  const old = (await list(changed)).items.find((item) => item.report.id === result.report.id);
+  assert.ok(old);
   expect(old.submissionAllowed).toBe(false);
   expect(old.github.issueUrl).toBeNull();
 
@@ -276,8 +278,10 @@ it("never invents or silently changes the GitHub destination", async () => {
     "owner/repo?redirect=bad",
     "owner/repo#bad",
     "owner/repo/extra",
-  ])
+  ]) {
     expect(feedbackPolicy({ ...env, FEEDBACK_REPOSITORY: invalid }).configured).toBe(false);
+  }
+
   expect(Schema.decodeUnknownSync(GitHubRepository)("owner/repository.name")).toBe(
     "owner/repository.name",
   );
@@ -297,7 +301,7 @@ it("escapes GitHub markdown and falls back to pasteable content for oversized UR
 
   expect(escaped.github.body).not.toContain("<details>");
   expect(escaped.github.body).toContain("&lt;details&gt;");
-  expect(escaped.github.body).toContain("\\*\\*important\\*\\*");
+  expect(escaped.github.body).toContain(String.raw`\*\*important\*\*`);
 
   const long = await prepare(
     {
@@ -335,8 +339,9 @@ it("keeps retired intake unavailable even with legacy flags and credentials pres
       "feedbackSender",
       "manageFeedbackKeys",
       "reportFeedback",
-    ])
+    ]) {
       expect(name in instance).toBe(false);
+    }
   });
 });
 
@@ -345,7 +350,10 @@ it("bounds local drafts, supports deletion and expires new and retired reports",
   const contextId = await context();
   const first = await prepare(input(contextId, "0"), cfg);
 
-  for (let i = 1; i < 20; i++) await prepare(input(contextId, String(i)), cfg);
+  for (let i = 1; i < 20; i++) {
+    await prepare(input(contextId, String(i)), cfg);
+  }
+
   await expect(prepare(input(contextId, "limit"), cfg)).rejects.toThrow("limit reached");
   expect(await execute("delete_ui_feedback", { id: first.report.id }, owner, cfg, origin)).toEqual({
     deleted: true,

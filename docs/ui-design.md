@@ -84,7 +84,7 @@ Do not make every link a prominent button. Do not color a platform's untouched s
 
 Choose a recipe before choosing components. State the user's decision, the data required for that decision, the primary action, and the detail that can wait.
 
-**Edit:** context → grouped fields → save feedback → save and supporting action. Preserve entered data on failure. Do not scatter several equally prominent save buttons across one form.
+**Edit:** context → grouped fields → save feedback → save and supporting action. Preserve entered data on failure and edits made while saving. A committed save stays successful if readiness, preview or host delivery fails; show a warning and retry only the failed follow-up. Keep upload recovery separate from metadata edits and preserve the specific conflict message. Do not scatter several equally prominent save buttons across one form.
 
 **Review:** context → playback and working/live state → editable notes or markers → optional revision details. Put the media and the decision before internal metadata.
 

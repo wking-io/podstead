@@ -7,25 +7,62 @@ import { constants } from "node:fs";
 import { isAbsolute, relative, sep, extname } from "node:path";
 import { z } from "zod";
 
+const result = (value) => ({ content: [{ type: "text", text: JSON.stringify(value) }] });
+
+const unwrap = (response) => JSON.parse(response.content.find((c) => c.type === "text").text);
+
+async function retry(task) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await task();
+    } catch (error) {
+      if (attempt >= 2 || error.retryable === false) {
+        throw error;
+      }
+
+      await new Promise((resolve) => {
+        setTimeout(resolve, 500 * 2 ** attempt);
+      });
+    }
+  }
+}
+
+function validateAudioFile(before) {
+  if (!before.isFile() || before.size <= 0 || before.size > 2 * 1024 ** 3) {
+    throw new Error("Choose a nonempty audio file of at most 2 GiB.");
+  }
+}
+
+const safe = (task) => async (args) => {
+  try {
+    return await task(args);
+  } catch (error) {
+    return { isError: true, content: [{ type: "text", text: error.message }] };
+  }
+};
+
 // stdout is exclusively the MCP wire protocol; credentials never appear in tool results.
 try {
   const base = new URL(process.env.R2CAST_URL);
 
-  if (base.username || base.password || base.search || base.hash || base.pathname !== "/")
+  if (base.username || base.password || base.search || base.hash || base.pathname !== "/") {
     throw new Error("R2CAST_URL must be the studio origin, without a path or credentials.");
+  }
 
   if (
     base.protocol !== "https:" &&
     !(base.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(base.hostname))
-  )
+  ) {
     throw new Error("R2CAST_URL requires HTTPS (except localhost).");
+  }
 
   const token = process.env.R2CAST_MCP_TOKEN_FILE
     ? JSON.parse(await readFile(process.env.R2CAST_MCP_TOKEN_FILE, "utf8")).MCP_TOKEN
     : process.env.R2CAST_MCP_TOKEN;
 
-  if (!z.string().min(32).safeParse(token).success)
+  if (!z.string().min(32).safeParse(token).success) {
     throw new Error("Set R2CAST_MCP_TOKEN_FILE or R2CAST_MCP_TOKEN to the separate agent key.");
+  }
 
   const access = process.env.R2CAST_ACCESS_TOKEN_FILE
     ? JSON.parse(await readFile(process.env.R2CAST_ACCESS_TOKEN_FILE, "utf8"))
@@ -41,18 +78,22 @@ try {
           CF_ACCESS_CLIENT_SECRET: z.string().min(1),
         })
         .safeParse(access).success
-    )
+    ) {
       throw new Error(
         "Access token file requires CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET.",
       );
+    }
+
     credentials["CF-Access-Client-Id"] = access.CF_ACCESS_CLIENT_ID;
     credentials["CF-Access-Client-Secret"] = access.CF_ACCESS_CLIENT_SECRET;
   }
 
-  if (!process.env.R2CAST_UPLOAD_ROOT || !isAbsolute(process.env.R2CAST_UPLOAD_ROOT))
+  if (!process.env.R2CAST_UPLOAD_ROOT || !isAbsolute(process.env.R2CAST_UPLOAD_ROOT)) {
     throw new Error(
       "Set R2CAST_UPLOAD_ROOT to an absolute folder containing approved audio files.",
     );
+  }
+
   const uploadRoot = await realpath(process.env.R2CAST_UPLOAD_ROOT);
 
   const slug = z
@@ -64,8 +105,8 @@ try {
   const metadata = z
     .object({
       title: z.string().trim().min(1).max(200),
-      description: z.string().max(20000).default(""),
-      duration: z.number().int().min(0).max(604800).default(0),
+      description: z.string().max(20_000).default(""),
+      duration: z.number().int().min(0).max(604_800).default(0),
       explicit: z.boolean().default(false),
       type: z.enum(["full", "trailer", "bonus"]).default("full"),
       season: z.number().int().positive().nullable().default(null),
@@ -74,7 +115,6 @@ try {
     .strict();
 
   const readOnly = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
-  const result = (value) => ({ content: [{ type: "text", text: JSON.stringify(value) }] });
 
   async function remote(name, args) {
     const client = new Client({ name: "r2cast-local-upload", version: "0.1.0" });
@@ -87,13 +127,14 @@ try {
       );
       const response = await client.callTool({ name, arguments: args });
 
-      if (response.isError)
+      if (response.isError) {
         throw new Error(
           response.content
             .filter((c) => c.type === "text")
             .map((c) => c.text)
             .join(" "),
         );
+      }
 
       return response;
     } finally {
@@ -101,18 +142,17 @@ try {
     }
   }
 
-  const unwrap = (response) => JSON.parse(response.content.find((c) => c.type === "text").text);
-
   async function request(url, options) {
     const target = new URL(url);
 
-    if (target.origin !== base.origin || !target.pathname.startsWith("/api/agent/shows/"))
+    if (target.origin !== base.origin || !target.pathname.startsWith("/api/agent/shows/")) {
       throw new Error("Server returned an unexpected upload destination.");
+    }
 
     const response = await fetch(target, {
       ...options,
       redirect: "error",
-      signal: AbortSignal.timeout(120000),
+      signal: AbortSignal.timeout(120_000),
       headers: { ...options.headers, ...credentials },
     });
 
@@ -125,29 +165,25 @@ try {
     return response.json();
   }
 
-  async function retry(task) {
-    for (let attempt = 0; ; attempt++) {
-      try {
-        return await task();
-      } catch (error) {
-        if (attempt >= 2 || error.retryable === false) throw error;
-        await new Promise((resolve) => setTimeout(resolve, 500 * 2 ** attempt));
-      }
-    }
-  }
-
   async function audioPath(filePath) {
-    if (!isAbsolute(filePath)) throw new Error("filePath must be absolute.");
+    if (!isAbsolute(filePath)) {
+      throw new Error("filePath must be absolute.");
+    }
+
     const actual = await realpath(filePath);
     const rel = relative(uploadRoot, actual);
 
-    if (!rel || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel))
+    if (!rel || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
       throw new Error(
         "File must be inside R2CAST_UPLOAD_ROOT. Symlinks outside that folder are rejected.",
       );
+    }
+
     const type = { ".mp3": "audio/mpeg", ".m4a": "audio/mp4" }[extname(actual).toLowerCase()];
 
-    if (!type) throw new Error("Choose an MP3 or M4A file.");
+    if (!type) {
+      throw new Error("Choose an MP3 or M4A file.");
+    }
 
     return { actual, type };
   }
@@ -157,8 +193,10 @@ try {
       !Number.isInteger(session.partBytes) ||
       session.partBytes < 1 ||
       session.partBytes > 10 * 1024 ** 2
-    )
+    ) {
       throw new Error("Server returned an invalid chunk size.");
+    }
+
     const parts = [];
 
     for (let offset = 0, part = 1; offset < size; offset += session.partBytes, part++) {
@@ -173,8 +211,10 @@ try {
           offset + filled,
         );
 
-        if (!bytesRead)
+        if (!bytesRead) {
           throw new Error("File changed during upload. Export a finished audio file and retry.");
+        }
+
         filled += bytesRead;
       }
 
@@ -192,15 +232,13 @@ try {
     return parts;
   }
 
-  function validateAudioFile(before) {
-    if (!before.isFile() || before.size <= 0 || before.size > 2 * 1024 ** 3)
-      throw new Error("Choose a nonempty audio file of at most 2 GiB.");
-  }
-
   let uploading = false;
 
   async function uploadEpisode({ slug: show, filePath, metadata: info }) {
-    if (uploading) throw new Error("Another upload is in progress. Retry after it finishes.");
+    if (uploading) {
+      throw new Error("Another upload is in progress. Retry after it finishes.");
+    }
+
     uploading = true;
 
     let file,
@@ -221,8 +259,10 @@ try {
 
       const after = await file.stat();
 
-      if (after.size !== before.size || after.mtimeMs !== before.mtimeMs)
+      if (after.size !== before.size || after.mtimeMs !== before.mtimeMs) {
         throw new Error("File changed during upload. Export a finished audio file and retry.");
+      }
+
       await retry(() =>
         request(session.completeUrl, {
           method: "POST",
@@ -256,10 +296,13 @@ try {
         };
       }
     } catch (error) {
-      if (session && !completed)
+      if (session && !completed) {
         try {
           await request(session.abortUrl, { method: "DELETE" });
-        } catch {}
+        } catch {
+          // Failed cleanup must preserve the original upload failure.
+        }
+      }
 
       throw error;
     } finally {
@@ -267,14 +310,6 @@ try {
       uploading = false;
     }
   }
-
-  const safe = (task) => async (args) => {
-    try {
-      return await task(args);
-    } catch (error) {
-      return { isError: true, content: [{ type: "text", text: error.message }] };
-    }
-  };
 
   serveStdio(() => {
     const server = new McpServer(

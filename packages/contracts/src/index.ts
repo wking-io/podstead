@@ -1,4 +1,4 @@
-import { Effect, Schema as S } from "effect";
+import { Effect, Schema as S, Struct } from "effect";
 
 export const validTextCharacters = (value: string) =>
   Array.from(value).every(
@@ -67,7 +67,7 @@ export type Marker = typeof Marker.Type;
 
 export const ShowInput = S.Struct({
   title: text(200, 1),
-  description: defaulted(text(10000), ""),
+  description: defaulted(text(10_000), ""),
   author: defaulted(text(200), ""),
   email: defaulted(text(320).check(S.isPattern(/^(?:[^\s@]+@[^\s@]+\.[^\s@]+)?$/)), ""),
   language: defaulted(text(16).check(S.isPattern(/^[a-z]{2,3}(?:-[A-Za-z]{2,4})?$/)), "en"),
@@ -88,10 +88,10 @@ export type Show = typeof Show.Type;
 
 export const EpisodeInput = S.Struct({
   title: text(200, 1),
-  description: defaulted(text(20000), ""),
+  description: defaulted(text(20_000), ""),
   audio: defaulted(S.NullOr(Asset), null),
   duration: defaulted(
-    S.Number.check(S.isFinite(), S.isBetween({ minimum: 0, maximum: 604800 })),
+    S.Number.check(S.isFinite(), S.isBetween({ minimum: 0, maximum: 604_800 })),
     0,
   ),
   durationProvenance: defaulted(
@@ -136,7 +136,7 @@ export const Capability = S.Literals(capabilities);
 
 export type Capability = typeof Capability.Type;
 
-export const defaultAgentCapabilities: Capability[] = [
+export const defaultAgentCapabilities: Array<Capability> = [
   "podcasts:read",
   "drafts:write",
   "assets:upload",
@@ -159,7 +159,7 @@ export type Actor = {
   id: string;
   kind: "owner" | "agent";
   source: string;
-  grants: readonly Grant[];
+  grants: ReadonlyArray<Grant>;
 };
 
 export const ErrorCode = S.Literals([
@@ -182,7 +182,9 @@ export const fail = (code: typeof ErrorCode.Type, message: string) =>
   new DomainError({ code, message, retryable: code === "Storage" || code === "Transport" });
 
 export function remoteError(cause: unknown): DomainError | null {
-  if (cause instanceof DomainError) return cause;
+  if (cause instanceof DomainError) {
+    return cause;
+  }
 
   const match =
     cause instanceof Error
@@ -191,14 +193,14 @@ export function remoteError(cause: unknown): DomainError | null {
         )
       : null;
 
-  return match ? fail(S.decodeUnknownSync(ErrorCode)(match[1]), match[2]!) : null;
+  return match ? fail(S.decodeUnknownSync(ErrorCode)(match[1]), match[2]) : null;
 }
 
 export const FeedbackMode = S.Literals(["off", "review", "automatic"]);
 
 export const GitHubRepository = text(140, 3).check(
   S.isPattern(/^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}$/),
-  S.makeFilter((value) => ![".", ".."].includes(value.split("/")[1]!)),
+  S.makeFilter((value) => ![".", ".."].includes(value.split("/")[1])),
 );
 
 export const FeedbackDetails = S.Struct({
@@ -270,7 +272,7 @@ export type Release = {
   status:
     "prepared" | "queued" | "scheduled" | "publishing" | "completed" | "cancelled" | "conflicted";
   actor: string;
-  authority: readonly string[];
+  authority: ReadonlyArray<string>;
   acceptedAt: string | null;
   at: string | null;
   createdAt: string;
@@ -288,7 +290,7 @@ export type Check = {
   remediation: string;
 };
 
-export type ValidationReport = { valid: boolean; checks: readonly Check[] };
+export type ValidationReport = { valid: boolean; checks: ReadonlyArray<Check> };
 
 export const Provider = S.Literals(["apple", "spotify", "amazon", "podcast_index"]);
 
@@ -625,8 +627,7 @@ export type Operation = keyof typeof operations;
 
 export type Input<K extends Operation> = (typeof operations)[K]["input"]["Type"];
 
-// SAFETY: operations is the closed, locally declared registry; Object.keys returns only its own operation names.
-export const operationNames = Object.keys(operations) as Operation[];
+export const operationNames = Struct.keys(operations);
 
 export const Operation = S.Literals(operationNames);
 
@@ -634,16 +635,31 @@ export type Command = {
   [K in Operation]: { operation: K; input: Input<K> };
 }[Operation];
 
+// Preserve each operation's input type while deriving one decoder from the registry.
+interface CommandFields extends Struct.Lambda {
+  <I extends S.Constraint>(operation: { input: I }): { input: I };
+  readonly "~lambda.out": this["~lambda.in"] extends { input: infer I extends S.Constraint }
+    ? { input: I }
+    : never;
+}
+
+const commandSchema = S.TaggedUnion(
+  Struct.map(
+    operations,
+    Struct.lambda<CommandFields>(({ input }) => ({ input })),
+  ),
+);
+
 export function decodeCommand(
   operation: Operation,
   raw: S.Json | EncodedInput<Operation>,
 ): Command {
-  const input = S.decodeUnknownSync(operations[operation].input, { onExcessProperty: "error" })(
-    raw,
-  );
+  const command = S.decodeUnknownSync(commandSchema, { onExcessProperty: "error" })({
+    _tag: operation,
+    input: raw,
+  });
 
-  // SAFETY: the operation selects the input schema, so each decoded input is paired with its own discriminant.
-  return { operation, input } as Command;
+  return Struct.renameKeys(command, { [commandSchema.tag]: "operation" });
 }
 
 export const ManifestSchema = S.Struct({

@@ -2,7 +2,7 @@ import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./test",
-  timeout: 30000,
+  timeout: 30_000,
   workers: 2,
   updateSnapshots: "none",
   snapshotPathTemplate: "{testDir}/baselines/{platform}/{projectName}/{arg}{ext}",

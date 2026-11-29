@@ -1,5 +1,6 @@
 import { Schema } from "effect";
-import { ErrorCode, outputs, type Operation, type Output } from "../packages/contracts/src/index";
+import { ErrorCode, outputs } from "../packages/contracts/src/index";
+import type { Operation, Output } from "../packages/contracts/src/index";
 
 const envelope = Schema.Struct({
   value: Schema.optionalKey(Schema.Json),
@@ -11,10 +12,10 @@ export async function operationData<K extends Operation>(
   name: K,
   response: Pick<Response, "json">,
 ) {
-  return commandData(name, Schema.decodeUnknownSync(Schema.Json)(await response.json()));
+  return commandData(name, Schema.decodeUnknownSync(envelope)(await response.json()));
 }
 
-export function commandData<K extends Operation>(name: K, response: Schema.Json) {
+export function commandData<K extends Operation>(name: K, response: typeof envelope.Type) {
   const data = Schema.decodeUnknownSync(envelope)(response);
 
   return {
@@ -22,7 +23,7 @@ export function commandData<K extends Operation>(name: K, response: Schema.Json)
     get value(): Output<K> {
       // SAFETY: the operation key selects its output schema; decoding verifies the
       // value before restoring the key/output correlation lost by indexed access.
-      return Schema.decodeUnknownSync(outputs[name])(data.value) as Output<K>;
+      return Schema.decodeUnknownSync(outputs[name])(data.value);
     },
   };
 }

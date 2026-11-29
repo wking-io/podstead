@@ -6,6 +6,19 @@ export type TaskNotice = {
   message: string;
 };
 
+export type TaskFollowUp = {
+  run: () => Promise<void>;
+  failure: string;
+};
+
+type TaskOutcome = TaskNotice & { followUp?: ReadonlyArray<TaskFollowUp> };
+
+type ActionState = {
+  scope: string;
+  feedback: TaskFeedback;
+  recovery?: TaskOutcome;
+};
+
 export type TaskFeedback =
   | ({ kind: "notice" } & TaskNotice)
   | { kind: "pending"; message: string }
@@ -18,31 +31,59 @@ export function actionFailure(cause: unknown): TaskFeedback {
   return domain?.code === "Conflict"
     ? {
         kind: "conflict",
-        message:
-          "A newer version was saved. Your edits are still here. Copy them before reloading.",
+        message: `${message} Your edits are still here.`,
       }
     : { kind: "error", message };
 }
 
-/** One in-flight action, scoped feedback, no ownership of (or resets to) drafts. */
+async function finishTask(scope: string, outcome: TaskOutcome): Promise<ActionState> {
+  const failed: Array<TaskFollowUp> = [];
+
+  for (const step of outcome.followUp ?? []) {
+    try {
+      await step.run();
+    } catch {
+      failed.push(step);
+    }
+  }
+
+  if (!failed.length) {
+    return { scope, feedback: { kind: "notice", ...outcome } };
+  }
+
+  return {
+    scope,
+    feedback: {
+      kind: "notice",
+      tone: "warning",
+      message: [outcome.message, ...failed.map((step) => step.failure)].join(" "),
+    },
+    recovery: { ...outcome, followUp: failed },
+  };
+}
+
+/** A completed command stays successful even when refresh or host delivery fails. */
 export function useTaskAction() {
   const locked = useRef(false);
-  const [state, setState] = useState<{ scope: string; feedback: TaskFeedback } | null>(null);
+  const [state, setState] = useState<ActionState | null>(null);
   const busy = state?.feedback.kind === "pending";
 
   const run = async (
     scope: string,
     pending: string,
-    action: () => Promise<TaskNotice | void>,
+    action: () => Promise<TaskOutcome | void>,
     onFailure?: () => void,
   ) => {
-    if (locked.current) return;
+    if (locked.current) {
+      return;
+    }
+
     locked.current = true;
     setState({ scope, feedback: { kind: "pending", message: pending } });
 
     try {
       const notice = await action();
-      setState(notice ? { scope, feedback: { kind: "notice", ...notice } } : null);
+      setState(notice ? await finishTask(scope, notice) : null);
     } catch (error) {
       onFailure?.();
       setState({ scope, feedback: actionFailure(error) });
@@ -55,5 +96,10 @@ export function useTaskAction() {
     busy,
     run,
     feedbackFor: (scope: string) => (state?.scope === scope ? state.feedback : undefined),
+    retryFor: (scope: string) => {
+      const recovery = state?.scope === scope ? state.recovery : undefined;
+
+      return recovery ? () => run(scope, "Retrying…", async () => recovery) : undefined;
+    },
   };
 }

@@ -1,11 +1,12 @@
+import assert from "node:assert/strict";
+import type { Page } from "@playwright/test";
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { mountDistribution } from "../ui/fixtures";
 
-const spotify = (page: import("@playwright/test").Page) =>
-  page.getByRole("region", { name: "Spotify", exact: true });
+const spotify = (page: Page) => page.getByRole("region", { name: "Spotify", exact: true });
 
-const openSpotify = async (page: import("@playwright/test").Page) => {
+const openSpotify = async (page: Page) => {
   await page.getByRole("button", { name: "Spotify details", exact: true }).click();
 
   return spotify(page);
@@ -44,8 +45,9 @@ test("a failed save reopens its row, focuses local recovery and preserves both d
     "true",
   );
   const bounds = await row.getByRole("alert").boundingBox();
-  expect(bounds!.y).toBeGreaterThanOrEqual(0);
-  expect(bounds!.y).toBeLessThan(page.viewportSize()?.height ?? 1000);
+  assert.ok(bounds);
+  expect(bounds.y).toBeGreaterThanOrEqual(0);
+  expect(bounds.y).toBeLessThan(page.viewportSize()?.height ?? 1000);
 });
 
 test("retry keeps the same idempotency key and never reports a failed request as saved", async ({
@@ -151,8 +153,11 @@ for (const mode of ["ready", "blocked", "read-only", "unavailable"] as const) {
     });
     await mountDistribution(page, { mode, long: true });
 
-    if (mode === "unavailable") await expect(page.getByRole("alert")).toBeVisible();
-    else await openSpotify(page);
+    if (mode === "unavailable") {
+      await expect(page.getByRole("alert")).toBeVisible();
+    } else {
+      await openSpotify(page);
+    }
 
     const result = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])

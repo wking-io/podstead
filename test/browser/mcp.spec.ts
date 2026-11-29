@@ -1,3 +1,7 @@
+import assert from "node:assert/strict";
+import { z } from "zod";
+import { mcpData, legacyDraft } from "../mcp-response";
+import { assetSchema, showSchema } from "../../src/model";
 import { test, expect } from "@playwright/test";
 import { readFile, writeFile, mkdtemp, copyFile, symlink, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -10,7 +14,8 @@ test("a local MCP agent uploads playable audio; the owner reviews and publishes 
   request,
 }) => {
   const vars = await readFile(".dev.vars", "utf8");
-  const token = vars.match(/^MCP_TOKEN=(.+)$/m)![1];
+  const token = vars.match(/^MCP_TOKEN=(.+)$/m)?.[1];
+  assert.ok(token);
   const headers = { Origin: "http://localhost:8788" };
   const slug = `mcp-${Date.now()}`;
 
@@ -20,28 +25,37 @@ test("a local MCP agent uploads playable audio; the owner reviews and publishes 
   });
 
   expect(created.status()).toBe(201);
-  const data = await created.json();
+
+  const data = z
+    .object({ show: showSchema.safeExtend({ slug: z.string(), revision: z.number() }) })
+    .parse(await created.json());
 
   // The owner sets up the podcast once. Upload fixture artwork through the normal API.
-  const session = await (
-    await request.post(`/api/shows/${slug}/uploads`, {
-      headers,
-      data: { type: "image/png", bytes: 5 },
-    })
-  ).json();
+  const session = z.object({ key: z.string(), uploadId: z.string() }).parse(
+    await (
+      await request.post(`/api/shows/${slug}/uploads`, {
+        headers,
+        data: { type: "image/png", bytes: 5 },
+      })
+    ).json(),
+  );
 
   const query = new URLSearchParams({ key: session.key, uploadId: session.uploadId });
 
-  const part = await (
-    await request.put(`/api/shows/${slug}/uploads/part?${query}&part=1`, {
-      headers,
-      data: Buffer.from("cover"),
-    })
-  ).json();
+  const part = z.object({ partNumber: z.number(), etag: z.string() }).parse(
+    await (
+      await request.put(`/api/shows/${slug}/uploads/part?${query}&part=1`, {
+        headers,
+        data: Buffer.from("cover"),
+      })
+    ).json(),
+  );
 
-  const cover = await (
-    await request.post(`/api/shows/${slug}/uploads/complete?${query}`, { headers, data: [part] })
-  ).json();
+  const cover = assetSchema.parse(
+    await (
+      await request.post(`/api/shows/${slug}/uploads/complete?${query}`, { headers, data: [part] })
+    ).json(),
+  );
 
   expect(
     (
@@ -102,7 +116,7 @@ test("a local MCP agent uploads playable audio; the owner reviews and publishes 
     stderr: "pipe",
   });
 
-  const errors: string[] = [];
+  const errors: Array<string> = [];
   transport.stderr?.on("data", (chunk) => errors.push(String(chunk)));
 
   try {
@@ -146,19 +160,20 @@ test("a local MCP agent uploads playable audio; the owner reviews and publishes 
           },
         },
       },
-      { timeout: 120000 },
+      { timeout: 120_000 },
     );
 
     expect(submitted.isError, JSON.stringify(submitted)).not.toBe(true);
 
-    const result = JSON.parse(submitted.content.find((c) => c.type === "text")?.text ?? "");
+    const result = legacyDraft.parse(mcpData(submitted));
+    assert.ok(result.episode.audio);
 
     expect(result.episode.status).toBe("draft");
     const readiness = await client.callTool({ name: "get_distribution", arguments: { slug } });
     expect(readiness.isError).not.toBe(true);
-    expect(
-      JSON.parse(readiness.content.find((c) => c.type === "text")?.text ?? "").studioUrl,
-    ).toContain("view=distribution");
+    expect(z.object({ studioUrl: z.string() }).parse(mcpData(readiness)).studioUrl).toContain(
+      "view=distribution",
+    );
     const publicPath = `/local/${result.episode.audio.key.replace(/^uploads\//, "media/")}`;
     expect((await request.get(publicPath)).status()).toBe(404);
 
