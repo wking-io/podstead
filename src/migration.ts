@@ -1,8 +1,9 @@
 import { XMLParser } from "fast-xml-parser";
 import { Schema, Option } from "effect";
-import { Show, Episode, fail, Asset } from "@r2cast/contracts";
-import type { Manifest, Release } from "@r2cast/contracts";
+import { Show, Episode, fail, Asset, integer, Timestamp } from "@r2cast/contracts";
+import type { Manifest } from "@r2cast/contracts";
 import { recordRevision } from "@r2cast/worker/storage/revisions";
+import { proposeRelease, transitionRelease } from "@r2cast/core";
 import type { Transaction } from "@r2cast/core";
 
 const legacyItem = Schema.Struct({
@@ -47,16 +48,62 @@ const legacyEpisode = Schema.Struct({
   publishAt: Schema.optionalKey(Schema.NullOr(Schema.String)),
 });
 
+const BlockedMigration = Schema.Struct({
+  blocked: Schema.Literal(true),
+  message: Schema.String,
+  episodeCount: integer(),
+});
+
+const ReconciledMigration = Schema.Struct({
+  blocked: Schema.Literal(false),
+  policy: Schema.String,
+  reconciledAt: Timestamp,
+  episodeCount: integer(),
+});
+
+const MigrationNotes = Schema.Union([BlockedMigration, ReconciledMigration]);
+
+type MigrationState =
+  | { kind: "not-required" }
+  | { kind: "blocked"; notes: typeof BlockedMigration.Type }
+  | { kind: "reconciled"; notes: typeof ReconciledMigration.Type };
+
+function readMigration(storage: DurableObjectStorage): MigrationState {
+  const row = storage.sql
+    .exec<{ document: string }>("SELECT document FROM migration_notes WHERE id=1")
+    .toArray()[0];
+
+  if (!row) {
+    return { kind: "not-required" };
+  }
+
+  const notes = Schema.decodeUnknownSync(MigrationNotes)(JSON.parse(row.document));
+
+  return notes.blocked ? { kind: "blocked", notes } : { kind: "reconciled", notes };
+}
+
+function transitionMigration(
+  state: MigrationState,
+  event: { type: "reconciled"; at: string; episodeCount: number },
+) {
+  if (state.kind !== "blocked") {
+    throw fail("Conflict", "Legacy publication was already reconciled.");
+  }
+
+  return ReconciledMigration.make({
+    blocked: false,
+    policy:
+      "Reconstructed released metadata from the existing public feed; working documents preserved. Unrepresented historical episodes remain private until explicitly released.",
+    reconciledAt: event.at,
+    episodeCount: event.episodeCount,
+  });
+}
+
 // Legacy documents are mutable and are not historical publication evidence.
 // Reconstruct only fields actually present in R2's current feed. Keep working
 // documents untouched, and record the reconstruction explicitly in the audit.
 export async function reconcileLegacy(storage: DurableObjectStorage, env: Env, tx: Transaction) {
-  const pending = () =>
-    storage.sql
-      .exec("SELECT id FROM migration_notes WHERE id=1 AND json_extract(document,'$.blocked')=1")
-      .toArray().length > 0;
-
-  if (!pending()) {
+  if (readMigration(storage).kind !== "blocked") {
     return;
   }
 
@@ -158,7 +205,9 @@ export async function reconcileLegacy(storage: DurableObjectStorage, env: Env, t
 
   await storage.setAlarm(Date.now() + 1000);
   storage.transactionSync(() => {
-    if (!pending()) {
+    const migration = readMigration(storage);
+
+    if (migration.kind !== "blocked") {
       return;
     }
 
@@ -183,7 +232,9 @@ export async function reconcileLegacy(storage: DurableObjectStorage, env: Env, t
         continue;
       }
 
-      const release: Release = {
+      const now = new Date().toISOString();
+
+      const proposal = proposeRelease({
         id: crypto.randomUUID(),
         slug: current.slug,
         showRevision: null,
@@ -192,30 +243,30 @@ export async function reconcileLegacy(storage: DurableObjectStorage, env: Env, t
         expectedShow: manifest.show,
         expectedEpisode: manifest.episodes[episode.id]?.revision ?? null,
         withdraw: false,
-        status: "scheduled",
+        actor: "legacy-owner",
+        createdAt: now,
+      });
+
+      const release = transitionRelease(proposal, {
+        type: "schedule",
         actor: "legacy-owner",
         authority: ["legacy-schedule"],
-        acceptedAt: new Date().toISOString(),
+        acceptedAt: now,
         at: episode.publishAt,
-        createdAt: new Date().toISOString(),
-        attempts: 0,
-        error: null,
-        snapshot: null,
-        completedAt: null,
-      };
+      });
 
       tx.saveRelease(release);
     }
 
     storage.sql.exec(
       "UPDATE migration_notes SET document=? WHERE id=1",
-      JSON.stringify({
-        blocked: false,
-        policy:
-          "Reconstructed released metadata from the existing public feed; working documents preserved. Unrepresented historical episodes remain private until explicitly released.",
-        reconciledAt: new Date().toISOString(),
-        episodeCount: published.length,
-      }),
+      JSON.stringify(
+        transitionMigration(migration, {
+          type: "reconciled",
+          at: new Date().toISOString(),
+          episodeCount: published.length,
+        }),
+      ),
     );
     tx.audit({
       actor: "migration",

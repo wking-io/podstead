@@ -5,7 +5,6 @@ import {
   decodeCommand,
   Show as ShowContract,
   Asset,
-  TransferSchema,
   DistributionRecord as DistributionRecordSchema,
   ShowInput,
   EpisodeInput,
@@ -19,6 +18,11 @@ import { GrantStore } from "./grants";
 import { FeedbackStore } from "./feedback";
 import { tokenHash } from "./grants";
 import { startUpload } from "./uploads";
+import { TransferRecord, beginTransfer, finishTransfer, transferState } from "./transfer-state";
+import type { Transfer, TransferOperation, TransferEvent } from "./transfer-state";
+
+export type { Transfer } from "./transfer-state";
+
 import { fingerprint } from "@r2cast/core";
 import { migrateRevisionHistory, recordRevision } from "@r2cast/worker/storage/revisions";
 import { DurableObject } from "cloudflare:workers";
@@ -37,30 +41,17 @@ import {
   validListingUrl,
 } from "./distribution";
 import type { DistributionRecord, Provider } from "./distribution";
+import { transitionDistribution } from "./distribution-state";
 
 type DocumentRow = { document: string };
 
-const TransferRecord = Schema.Struct({
-  key: TransferSchema.fields.key,
-  uploadId: TransferSchema.fields.uploadId,
-  partBytes: TransferSchema.fields.partBytes,
-  receipt: Schema.String,
-  fingerprint: Schema.String,
-  principal: Schema.String,
-  actorKind: Schema.Literals(["owner", "agent"]),
-  legacyEpoch: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  slug: Schema.String,
-  type: Asset.fields.type,
-  bytes: Schema.Number,
-  parts: Schema.mutableKey(Schema.mutable(TransferSchema.fields.parts)),
-  state: Schema.mutableKey(TransferSchema.fields.state),
-  accessToken: Schema.String,
-  expiresAt: Schema.mutableKey(Schema.Number),
-});
-
-export type Transfer = typeof TransferRecord.Type;
-
 const createReceipt = Schema.Struct({ result: Schema.NullOr(Schema.String) });
+
+function creationState(document: string) {
+  const { result } = Schema.decodeUnknownSync(createReceipt)(JSON.parse(document));
+
+  return result === null ? { kind: "initializing" as const } : { kind: "ready" as const, result };
+}
 
 export class Directory extends DurableObject<Env> {
   private grants: GrantStore;
@@ -151,16 +142,20 @@ export class Directory extends DurableObject<Env> {
 
       if (previous) {
         if (previous.fingerprint !== fingerprint(input)) {
-          return { error: "Idempotency key reused with different input." };
+          return {
+            kind: "conflict" as const,
+            message: "Idempotency key reused with different input.",
+          };
         }
 
-        return {
-          result: Schema.decodeUnknownSync(createReceipt)(JSON.parse(previous.document)).result,
-        };
+        return creationState(previous.document);
       }
 
       if (this.exists(input.slug)) {
-        return { error: "A podcast with this address already exists." };
+        return {
+          kind: "conflict" as const,
+          message: "A podcast with this address already exists.",
+        };
       }
 
       this.create(input.slug);
@@ -176,7 +171,7 @@ export class Directory extends DurableObject<Env> {
         JSON.stringify({ result: null }),
       );
 
-      return { result: null };
+      return { kind: "initializing" as const };
     });
   }
   completeCreate(input: Input<"create_podcast">, actor: Actor, result: string): string {
@@ -188,10 +183,10 @@ export class Directory extends DurableObject<Env> {
         .exec<{ document: string }>("SELECT document FROM installation_receipts WHERE key=?", key)
         .one();
 
-      const saved = Schema.decodeUnknownSync(createReceipt)(JSON.parse(prior.document)).result;
+      const saved = creationState(prior.document);
 
-      if (saved) {
-        return saved;
+      if (saved.kind === "ready") {
+        return saved.result;
       }
 
       this.ctx.storage.sql.exec(
@@ -521,24 +516,20 @@ export class Podcast extends DurableObject<Env> {
 
     const previous = this.distributionRecord(provider);
 
-    if (previous.revision !== expectedRevision) {
-      throw new Error("409:Distribution changed in another tab. Refresh before saving.");
-    }
-
     const feedUrl = `${this.env.PUBLIC_BASE_URL.replace(/\/$/, "")}/shows/${this.show().slug}/feed.xml`;
 
-    return this.storeDistribution({
-      ...previous,
-      ...data,
-      provider,
-      revision: previous.revision + 1,
-      source: "owner",
-      feedUrl,
-      updatedAt: new Date().toISOString(),
-      checkedAt: null,
-      lastError: null,
-      pendingUntil: null,
-    });
+    return this.storeDistribution(
+      transitionDistribution(
+        previous,
+        {
+          kind: "save",
+          input: data,
+          revision: expectedRevision,
+          feedUrl,
+        },
+        Date.now(),
+      ),
+    );
   }
   async runDistributionAction(
     providerInput: string,
@@ -564,34 +555,22 @@ export class Podcast extends DurableObject<Env> {
 
     const previous = this.distributionRecord(provider);
 
-    if (previous.revision !== expectedRevision) {
-      throw new Error("409:Distribution changed in another tab. Refresh before trying again.");
-    }
+    const next = transitionDistribution(
+      previous,
+      {
+        kind: "request",
+        revision: expectedRevision,
+        action,
+        feedUrl: report.feedUrl,
+      },
+      Date.now(),
+    );
 
-    if (previous.pendingUntil && previous.pendingUntil > Date.now()) {
-      throw new Error("409:A directory request is already in progress. Refresh in a moment.");
-    }
-
-    if (previous.feedUrl && previous.feedUrl !== report.feedUrl) {
-      throw new Error(
-        "409:The RSS address changed. Update the existing directory listing, then save its status before continuing.",
-      );
-    }
-
-    if (action === "submit" && ["submitted", "listed"].includes(previous.status)) {
+    if (next === previous) {
       return this.rememberDistribution(previous, receipt);
     }
 
-    const pending = this.persistDistribution(
-      {
-        ...previous,
-        feedUrl: report.feedUrl,
-        revision: previous.revision + 1,
-        pendingUntil: Date.now() + 30_000,
-        updatedAt: new Date().toISOString(),
-      },
-      receipt,
-    );
+    const pending = this.persistDistribution(next, receipt);
 
     return this.requestDistribution(action, pending, receipt);
   }
@@ -631,43 +610,35 @@ export class Podcast extends DurableObject<Env> {
           ? await submitToPodcastIndex(this.env, pending.feedUrl)
           : await checkPodcastIndex(this.env, pending.feedUrl);
 
-      if (this.distributionRecord(provider).revision !== pending.revision) {
-        return this.rememberDistribution(this.distributionRecord(provider), receipt);
-      }
-
       return this.persistDistribution(
-        {
-          ...pending,
-          ...result,
-          source: result ? "api" : pending.source,
-          revision: pending.revision + 1,
-          updatedAt: new Date().toISOString(),
-          checkedAt: action === "check" ? new Date().toISOString() : null,
-          pendingUntil: null,
-          lastError: result
-            ? null
-            : "Podcast Index has not returned a listing yet. Try checking again later.",
-        },
+        transitionDistribution(
+          this.distributionRecord(provider),
+          {
+            kind: "received",
+            revision: pending.revision,
+            action,
+            result,
+          },
+          Date.now(),
+        ),
         receipt,
       );
     } catch (error) {
-      if (this.distributionRecord(provider).revision !== pending.revision) {
-        return this.rememberDistribution(this.distributionRecord(provider), receipt);
-      }
-
       const message = error instanceof Error && /^(?:400|502):(.+)$/.exec(error.message)?.[1];
 
       return this.persistDistribution(
-        {
-          ...pending,
-          status: action === "submit" ? "needs_attention" : pending.status,
-          revision: pending.revision + 1,
-          pendingUntil: null,
-          updatedAt: new Date().toISOString(),
-          lastError:
-            message ||
-            "The directory request could not be confirmed. Check listing before retrying.",
-        },
+        transitionDistribution(
+          this.distributionRecord(provider),
+          {
+            kind: "failed",
+            revision: pending.revision,
+            action,
+            message:
+              message ||
+              "The directory request could not be confirmed. Check listing before retrying.",
+          },
+          Date.now(),
+        ),
         receipt,
       );
     }
@@ -828,9 +799,11 @@ export class Podcast extends DurableObject<Env> {
     }
 
     const accepted =
-      data.status === "scheduled" && data.publishAt ? { ...input, at: data.publishAt } : input;
+      data.status === "scheduled" && data.publishAt
+        ? { kind: "schedule" as const, input: { ...input, at: data.publishAt } }
+        : { kind: "publish" as const, input };
 
-    await this.releases.accept(accepted, compatibilityOwner, data.status === "scheduled");
+    await this.releases.accept(accepted, compatibilityOwner);
   }
   private async withdrawCompatibilityEpisode(id: string) {
     const tx = this.releases.store.tx;
@@ -863,9 +836,15 @@ export class Podcast extends DurableObject<Env> {
       );
 
       await this.releases.accept(
-        { slug: this.show().slug, releaseId: release.id, idempotencyKey: crypto.randomUUID() },
+        {
+          kind: "publish",
+          input: {
+            slug: this.show().slug,
+            releaseId: release.id,
+            idempotencyKey: crypto.randomUUID(),
+          },
+        },
         compatibilityOwner,
-        false,
       );
     }
   }
@@ -894,9 +873,15 @@ export class Podcast extends DurableObject<Env> {
     );
 
     await this.releases.accept(
-      { slug: this.show().slug, releaseId: release.id, idempotencyKey: crypto.randomUUID() },
+      {
+        kind: "publish",
+        input: {
+          slug: this.show().slug,
+          releaseId: release.id,
+          idempotencyKey: crypto.randomUUID(),
+        },
+      },
       compatibilityOwner,
-      false,
     );
 
     return { queued: true, releaseId: release.id };
@@ -958,9 +943,9 @@ export class Podcast extends DurableObject<Env> {
       case "prepare_release":
         return await this.releases.prepare(command.input, actor);
       case "publish_release":
-        return await this.releases.accept(command.input, actor, false);
+        return await this.releases.accept({ kind: "publish", input: command.input }, actor);
       case "schedule_release":
-        return await this.releases.accept(command.input, actor, true);
+        return await this.releases.accept({ kind: "schedule", input: command.input }, actor);
       case "cancel_release":
         return await this.releases.cancel(command.input, actor);
       case "get_podcast":
@@ -1266,33 +1251,29 @@ export class Podcast extends DurableObject<Env> {
 
     return value;
   }
-  recordTransfer(
-    key: string,
-    uploadId: string,
-    actor: Actor,
-    update: { part?: R2UploadedPart; state?: Transfer["state"] },
-  ) {
-    const value = this.transfer(key, uploadId, actor);
+  beginTransfer(key: string, uploadId: string, actor: Actor, operation: TransferOperation) {
+    return rpcSync(() => {
+      const claim = beginTransfer(this.transferImpl(key, uploadId, actor), operation, Date.now());
+      this.storeTransfer(claim.transfer);
 
-    const part = update.part;
+      return claim;
+    });
+  }
+  finishTransfer(key: string, uploadId: string, actor: Actor, id: string, event: TransferEvent) {
+    return rpcSync(() => {
+      const value = finishTransfer(this.transferImpl(key, uploadId, actor), id, event);
+      this.storeTransfer(value);
 
-    if (part) {
-      value.parts = value.parts.filter((p) => p.partNumber !== part.partNumber);
-      value.parts.push(part);
-      value.parts.sort((a, b) => a.partNumber - b.partNumber);
-    }
-
-    if (update.state) {
-      value.state = update.state;
-    }
-
+      return value;
+    });
+  }
+  private storeTransfer(value: Transfer) {
+    transferState(value);
     this.ctx.storage.sql.exec(
       "UPDATE upload_sessions SET document=? WHERE key=?",
       JSON.stringify(value),
-      key,
+      value.key,
     );
-
-    return value;
   }
   preview(key: string, actor: Actor) {
     return rpcAsync(() => this.previewImpl(key, actor));

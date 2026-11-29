@@ -2,6 +2,8 @@ import { expect, test } from "@playwright/test";
 import { build } from "esbuild";
 import { readFile, writeFile } from "node:fs/promises";
 import { operationData } from "../operation-response";
+import { Schema } from "effect";
+import { operations } from "../../packages/contracts/src/index";
 
 test("inline upload recovers a lost acknowledgement after metadata edits without retransferring", async ({
   page,
@@ -97,7 +99,7 @@ test("inline upload recovers a lost acknowledgement after metadata edits without
   expect(completions).toBe(1);
 });
 
-for (const recovery of ["different-file", "aborted-session"]) {
+for (const recovery of ["different-file", "aborted-session", "busy-session"]) {
   test(`upload can restart after ${recovery}`, async ({ page, request }, testInfo) => {
     const slug = `restart-${Date.now()}`;
 
@@ -107,6 +109,15 @@ for (const recovery of ["different-file", "aborted-session"]) {
     });
 
     expect(created.ok()).toBe(true);
+    const keys: Array<string> = [];
+    page.on("request", (outgoing) => {
+      if (outgoing.url().endsWith("/api/v1/prepare_upload")) {
+        keys.push(
+          Schema.decodeUnknownSync(operations.prepare_upload.input)(outgoing.postDataJSON())
+            .idempotencyKey,
+        );
+      }
+    });
     const failedPart = `**/api/transfers/${slug}/part?*`;
     await page.route(failedPart, async (route) => {
       if (recovery === "aborted-session") {
@@ -122,11 +133,11 @@ for (const recovery of ["different-file", "aborted-session"]) {
       }
 
       await route.fulfill({
-        status: recovery === "aborted-session" ? 409 : 503,
+        status: recovery === "different-file" ? 503 : 409,
         contentType: "application/json",
         body: JSON.stringify({
           error: {
-            code: recovery === "aborted-session" ? "Conflict" : "Transport",
+            code: recovery === "different-file" ? "Transport" : "Conflict",
             message:
               recovery === "aborted-session" ? "Upload was aborted." : "Connection interrupted.",
             retryable: recovery !== "aborted-session",
@@ -154,6 +165,13 @@ for (const recovery of ["different-file", "aborted-session"]) {
       page.getByText("Upload ready. Save a private revision to keep these changes."),
     ).toBeVisible();
     await expect(page.getByRole("alert")).toHaveCount(0);
+    expect(keys).toHaveLength(2);
+
+    if (recovery === "busy-session") {
+      expect(keys[1]).toBe(keys[0]);
+    } else {
+      expect(keys[1]).not.toBe(keys[0]);
+    }
   });
 }
 

@@ -66,6 +66,19 @@ export { useTaskAction, type TaskFeedback, type TaskNotice } from "./task-action
 import { DistributionRecipe } from "./recipes";
 import { useTaskAction } from "./task-action";
 import type { TaskFollowUp } from "./task-action";
+import {
+  contentLoadTransition,
+  contentPermissions,
+  distributionLoadTransition,
+} from "./task-load-state";
+import type {
+  ContentLoadState,
+  ContentLoadEvent,
+  DistributionLoadState,
+  DistributionLoadEvent,
+} from "./task-load-state";
+import { uploadAttemptTransition } from "./upload-attempt";
+import type { UploadAttempt } from "./upload-attempt";
 
 export type OperationClient = {
   call: <K extends Operation>(name: K, input: EncodedInput<K>) => Promise<Output<K>>;
@@ -595,18 +608,27 @@ function draftOf(record: Destination["record"]): DistributionDraft {
 }
 
 function DistributionTaskView({ slug, client }: Pick<TaskViewProps, "slug" | "client">) {
-  const [report, setReport] = useState<DistributionReport | null>(null);
-
+  const loadState = useRef<DistributionLoadState>({ kind: "inactive", request: 0 });
+  const [state, setState] = useState<DistributionLoadState>({ kind: "inactive", request: 0 });
+  const sequence = useRef(0);
   const [drafts, setDrafts] = useState(distributionDrafts);
-
-  const [canSave, setCanSave] = useState(false);
   const [expanded, setExpanded] = useState<Destination["id"] | null>(null);
-  const [loadError, setLoadError] = useState("");
   const [attempt, setAttempt] = useState(0);
+
+  const sendLoad = useCallback((event: DistributionLoadEvent) => {
+    const next = distributionLoadTransition(loadState.current, event);
+
+    if (next !== loadState.current) {
+      loadState.current = next;
+      setState(next);
+    }
+  }, []);
+
   const keys = useRef<Record<string, string>>({});
   const { busy, run, feedbackFor } = useTaskAction();
   useEffect(() => {
-    let active = true;
+    const request = ++sequence.current;
+    sendLoad({ type: "load", request });
 
     const load = async () => {
       try {
@@ -615,51 +637,63 @@ function DistributionTaskView({ slug, client }: Pick<TaskViewProps, "slug" | "cl
           client.call("capabilities", { slug }),
         ]);
 
-        if (!active) {
+        if (loadState.current.kind !== "loading" || loadState.current.request !== request) {
           return;
         }
 
-        setLoadError("");
-        setReport(next);
         setDrafts(distributionDrafts(next.providers));
-        setCanSave(caps.operations.some((op) => op.name === "save_distribution" && op.available));
+        sendLoad({
+          type: "loaded",
+          request,
+          report: next,
+          canSave: caps.operations.some((op) => op.name === "save_distribution" && op.available),
+        });
       } catch (error) {
-        if (active) {
-          setLoadError(error instanceof Error ? error.message : "Could not load distribution.");
-        }
+        sendLoad({
+          type: "failed",
+          request,
+          message: error instanceof Error ? error.message : "Could not load distribution.",
+        });
       }
     };
 
     void load();
 
     return () => {
-      active = false;
+      loadState.current = distributionLoadTransition(loadState.current, {
+        type: "cancel",
+        request,
+      });
     };
-  }, [slug, client, attempt]);
+  }, [slug, client, attempt, sendLoad]);
 
-  function updateRecord(id: Destination["id"], record: Destination["record"]) {
-    setReport(
-      (current) =>
-        current && {
-          ...current,
-          providers: current.providers.map((p) => (p.id === id ? { ...p, record } : p)),
-        },
-    );
-    setDrafts((current) => ({ ...current, [id]: draftOf(record) }));
+  function updateRecord(
+    id: Destination["id"],
+    record: Destination["record"],
+    submitted?: DistributionDraft,
+  ) {
+    if (loadState.current.kind !== "ready" || loadState.current.request !== state.request) {
+      return;
+    }
+
+    sendLoad({ type: "record-saved", request: state.request, id, record });
+    setDrafts((current) => ({
+      ...current,
+      [id]: submitted && current[id] !== submitted ? current[id] : draftOf(record),
+    }));
     delete keys.current[id];
   }
 
-  if (!report) {
+  if (state.kind !== "ready") {
     return (
       <DistributionRecipe
         slug={slug}
         state={
-          loadError
+          state.kind === "failed"
             ? {
                 kind: "unavailable",
-                message: loadError,
+                message: state.message,
                 onRetry: () => {
-                  setLoadError("");
                   setAttempt((n) => n + 1);
                 },
               }
@@ -668,6 +702,8 @@ function DistributionTaskView({ slug, client }: Pick<TaskViewProps, "slug" | "cl
       />
     );
   }
+
+  const { report, canSave } = state;
 
   return (
     <DistributionRecipe
@@ -701,18 +737,7 @@ function DistributionTaskView({ slug, client }: Pick<TaskViewProps, "slug" | "cl
         onRefresh: () =>
           void run("readiness", "Checking readiness…", async () => {
             const next = await client.call("get_distribution", { slug });
-            // Refresh checks without discarding edits or moving their expected revisions.
-            setReport((current) =>
-              current
-                ? {
-                    ...next,
-                    providers: next.providers.map((p) => ({
-                      ...p,
-                      record: current.providers.find((old) => old.id === p.id)?.record ?? p.record,
-                    })),
-                  }
-                : next,
-            );
+            sendLoad({ type: "checks-refreshed", request: state.request, report: next });
 
             return {
               tone: "success",
@@ -745,15 +770,17 @@ function DistributionTaskView({ slug, client }: Pick<TaskViewProps, "slug" | "cl
                 throw new Error("This platform is unavailable. Your edits are still here.");
               }
 
+              const submitted = drafts[id];
+
               const record = await client.call("save_distribution", {
                 slug,
                 provider: id,
                 revision: destination.record.revision,
-                record: drafts[id],
+                record: submitted,
                 idempotencyKey: (keys.current[id] ??= crypto.randomUUID()),
               });
 
-              updateRecord(id, record);
+              updateRecord(id, record, submitted);
 
               return {
                 tone: "success",
@@ -809,6 +836,16 @@ function DistributionTaskView({ slug, client }: Pick<TaskViewProps, "slug" | "cl
       }}
     />
   );
+}
+
+async function validateArtwork(file: File) {
+  const image = await createImageBitmap(file);
+  const valid = image.width === image.height && image.width >= 1400 && image.width <= 3000;
+  image.close();
+
+  if (!valid) {
+    throw new Error("Artwork must be square, between 1400 and 3000 pixels.");
+  }
 }
 
 async function previewUrl(
@@ -914,9 +951,22 @@ function ContentTaskView({
   releaseId?: string;
   client: OperationClient;
 }) {
-  const [show, setShow] = useState<Show | null>(null);
+  const loadState = useRef<ContentLoadState>({ kind: "inactive", request: 0 });
+  const [state, setState] = useState<ContentLoadState>({ kind: "inactive", request: 0 });
+  const sequence = useRef(0);
+
+  const sendLoad = useCallback((event: ContentLoadEvent) => {
+    const next = contentLoadTransition(loadState.current, event);
+
+    if (next !== loadState.current) {
+      loadState.current = next;
+      setState(next);
+    }
+  }, []);
+
+  const show = state.kind === "ready" ? state.show : null;
+  const permissions = contentPermissions(state);
   const [savedShow, setSavedShow] = useState<Show | null>(null);
-  const [missing, setMissing] = useState(false);
   const [newTitle, setNewTitle] = useState("");
 
   const [releaseLinks, setReleaseLinks] = useState<{ publish: string; schedule?: string } | null>(
@@ -928,18 +978,17 @@ function ContentTaskView({
   const [live, setLive] = useState<Episode | null>(null);
   const [release, setRelease] = useState<Release | null>(null);
   const [report, setReport] = useState<ValidationReport | null>(null);
-  const [permissions, setPermissions] = useState<Array<string>>([]);
   const [preview, setPreview] = useState<string>();
   const [art, setArt] = useState<string>();
   const [unavailable, setUnavailable] = useState<Array<keyof typeof extraUnavailable>>([]);
   const extrasWarning = unavailable.map((extra) => extraUnavailable[extra]).join(" ");
 
-  const uploadAttempts = useRef<Partial<Record<"audio" | "art", { source: string; key: string }>>>(
-    {},
-  );
+  const uploadAttempts = useRef<Record<"audio" | "art", UploadAttempt>>({
+    audio: { kind: "idle" },
+    art: { kind: "idle" },
+  });
 
   const { busy, run, feedbackFor, retryFor } = useTaskAction();
-  const [error, setError] = useState("");
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [at, setAt] = useState("");
   const [zone, setZone] = useState(Intl.DateTimeFormat().resolvedOptions().timeZone);
@@ -956,29 +1005,35 @@ function ContentTaskView({
     key.current = crypto.randomUUID();
   }, [show, draft, at]);
 
-  const applyLoaded = useCallback((data: Awaited<ReturnType<typeof loadContentTask>>) => {
-    setPermissions(data.permissions);
-    setMissing(data.missing);
+  const applyLoaded = useCallback(
+    (request: number, data: Awaited<ReturnType<typeof loadContentTask>>) => {
+      if (loadState.current.kind !== "loading" || loadState.current.request !== request) {
+        return;
+      }
 
-    if (data.missing) {
-      return;
-    }
+      if (data.missing) {
+        sendLoad({ type: "missing", request, permissions: data.permissions });
 
-    setShow(data.show);
-    setSavedShow(data.show);
+        return;
+      }
 
-    if (data.episode) {
-      setEpisode(data.episode.working);
-      setDraft(data.episode.working);
-      setLive(data.episode.released);
-    }
+      sendLoad({ type: "loaded", request, show: data.show, permissions: data.permissions });
+      setSavedShow(data.show);
 
-    setPreview(data.preview);
-    setArt(data.art);
-    setRelease(data.release);
-    setReport(data.report);
-    setUnavailable(data.unavailable);
-  }, []);
+      if (data.episode) {
+        setEpisode(data.episode.working);
+        setDraft(data.episode.working);
+        setLive(data.episode.released);
+      }
+
+      setPreview(data.preview);
+      setArt(data.art);
+      setRelease(data.release);
+      setReport(data.report);
+      setUnavailable(data.unavailable);
+    },
+    [sendLoad],
+  );
 
   async function refreshCreated(created: Output<"create_podcast">) {
     const caps = await client.call("capabilities", { slug });
@@ -987,7 +1042,7 @@ function ContentTaskView({
       operation.available ? [operation.name] : [],
     );
 
-    setPermissions(available);
+    sendLoad({ type: "permissions-refreshed", request: state.request, permissions: available });
 
     const extras = await loadContentExtras(
       { view, slug, client },
@@ -1000,28 +1055,29 @@ function ContentTaskView({
   }
 
   useEffect(() => {
-    let active = true;
+    const request = ++sequence.current;
+    sendLoad({ type: "load", request });
 
     const load = async () => {
       try {
         const data = await loadContentTask({ view, slug, id, releaseId, client });
 
-        if (active) {
-          applyLoaded(data);
-        }
+        applyLoaded(request, data);
       } catch (error) {
-        if (active) {
-          setError(error instanceof Error ? error.message : "Could not load this task.");
-        }
+        sendLoad({
+          type: "failed",
+          request,
+          message: error instanceof Error ? error.message : "Could not load this task.",
+        });
       }
     };
 
     void load();
 
     return () => {
-      active = false;
+      loadState.current = contentLoadTransition(loadState.current, { type: "cancel", request });
     };
-  }, [view, slug, id, releaseId, client, applyLoaded, loadAttempt]);
+  }, [view, slug, id, releaseId, client, applyLoaded, loadAttempt, sendLoad]);
 
   const work = <T,>(
     command: () => Promise<T>,
@@ -1029,7 +1085,6 @@ function ContentTaskView({
     followUp?: { run: (value: T) => Promise<void>; failure: string },
   ) =>
     run("task", "Working…", async () => {
-      setError("");
       const value = await command();
       key.current = crypto.randomUUID();
       const steps: Array<TaskFollowUp> = [];
@@ -1060,26 +1115,36 @@ function ContentTaskView({
         }
 
         if (kind === "art") {
-          const image = await createImageBitmap(file);
-          const valid = image.width === image.height && image.width >= 1400 && image.width <= 3000;
-          image.close();
-
-          if (!valid) {
-            throw new Error("Artwork must be square, between 1400 and 3000 pixels.");
-          }
+          await validateArtwork(file);
         }
 
         const source = JSON.stringify([file.name, file.size, file.type, file.lastModified]);
-        const previous = uploadAttempts.current[kind];
-        const uploadKey = previous?.source === source ? previous.key : crypto.randomUUID();
-        uploadAttempts.current[kind] = { source, key: uploadKey };
+
+        const attempt = uploadAttemptTransition(uploadAttempts.current[kind], {
+          type: "select",
+          source,
+          key: crypto.randomUUID(),
+        });
+
+        if (attempt.kind !== "uploading") {
+          throw new Error("Upload is not ready.");
+        }
+
+        uploadAttempts.current[kind] = attempt;
+        const uploadKey = attempt.key;
         let asset;
 
         try {
           asset = await client.upload(slug, file, uploadKey);
         } catch (error) {
-          if (remoteError(error)?.code === "Conflict") {
-            delete uploadAttempts.current[kind];
+          const failure = remoteError(error);
+          const conflicted = failure?.code === "Conflict" && !failure.retryable;
+          uploadAttempts.current[kind] = uploadAttemptTransition(uploadAttempts.current[kind], {
+            type: conflicted ? "conflicted" : "interrupted",
+            key: uploadKey,
+          });
+
+          if (conflicted) {
             throw new Error("Upload stopped. Select the file again to start a new upload.", {
               cause: error,
             });
@@ -1088,10 +1153,13 @@ function ContentTaskView({
           throw error;
         }
 
-        delete uploadAttempts.current[kind];
+        uploadAttempts.current[kind] = uploadAttemptTransition(uploadAttempts.current[kind], {
+          type: "completed",
+          key: uploadKey,
+        });
 
         if (kind === "art") {
-          setShow((s) => (s ? { ...s, cover: asset } : s));
+          sendLoad({ type: "cover-attached", request: state.request, asset });
           setArt(undefined);
         } else {
           setDraft((d) => ({ ...d, audio: asset, markers: [], duration: 0 }));
@@ -1151,9 +1219,7 @@ function ContentTaskView({
             idempotencyKey: key.current,
           });
 
-          setShow((current) =>
-            current === show ? result : current && { ...current, revision: result.revision },
-          );
+          sendLoad({ type: "saved", request: state.request, previous: show, show: result });
           setSavedShow(result);
           setReport(null);
 
@@ -1246,7 +1312,12 @@ function ContentTaskView({
 
     return view === "show-setup" ? (
       <Section title="Show details">
-        <ShowFields value={show} onChange={(v) => setShow({ ...show, ...v })} />
+        <ShowFields
+          value={show}
+          onChange={(v) =>
+            sendLoad({ type: "edited", request: state.request, show: { ...show, ...v } })
+          }
+        />
         <ArtworkPreview url={art} />
         <ArtworkPicker disabled={busy} onFile={(f) => void upload(f, "art")} />
       </Section>
@@ -1386,7 +1457,6 @@ function ContentTaskView({
   function renderFeedback() {
     return (
       <>
-        {error && <ErrorState message={error} />}
         {extrasWarning && <Banner variant="alert" role="note" description={extrasWarning} />}
         {feedbackFor("task") ? (
           <TaskFeedbackRegion feedback={feedbackFor("task")} />
@@ -1416,8 +1486,7 @@ function ContentTaskView({
                     idempotencyKey: key.current,
                   });
 
-                  setMissing(false);
-                  setShow(result.show);
+                  sendLoad({ type: "created", request: state.request, show: result.show });
                   setSavedShow(result.show);
 
                   return result;
@@ -1477,20 +1546,19 @@ function ContentTaskView({
     );
   }
 
-  if (missing) {
+  if (state.kind === "missing") {
     return renderCreation();
   }
 
   if (!show) {
     return (
       <TaskFrame>
-        {error ? (
+        {state.kind === "failed" ? (
           <TaskActions
-            feedback={{ kind: "error", message: error }}
+            feedback={{ kind: "error", message: state.message }}
             primary={{
               label: "Try again",
               onAction: () => {
-                setError("");
                 setLoadAttempt((attempt) => attempt + 1);
               },
             }}

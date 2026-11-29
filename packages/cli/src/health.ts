@@ -1,6 +1,66 @@
 import { Schema } from "effect";
 import { setTimeout } from "node:timers/promises";
 
+export type DeploymentHealth =
+  | { phase: "discovery" | "owner"; attempt: number }
+  | { phase: "waiting"; attempt: number; detail: string }
+  | { phase: "ready" }
+  | { phase: "failed"; message: string };
+
+type HealthEvent =
+  | { type: "discovered" | "protected" | "unprotected" | "retry" }
+  | { type: "unavailable"; detail: string };
+
+const unavailable = (detail: string) =>
+  `Deployment finished, but health checks are not ready: ${detail}. Check DNS propagation and Access protocol routes. Resources and state were retained; inspect the plan before retrying.`;
+
+export function transitionHealth(
+  state: DeploymentHealth,
+  event: HealthEvent,
+  attempts: number,
+): DeploymentHealth {
+  switch (event.type) {
+    case "discovered":
+      if (state.phase === "discovery") {
+        return { phase: "owner", attempt: state.attempt };
+      }
+
+      break;
+    case "protected":
+      if (state.phase === "owner") {
+        return { phase: "ready" };
+      }
+
+      break;
+    case "unprotected":
+      if (state.phase === "owner") {
+        return {
+          phase: "failed",
+          message:
+            "Deployment finished, but the owner authentication health check failed. Inspect Access before use; state was retained.",
+        };
+      }
+
+      break;
+    case "unavailable":
+      if (state.phase === "discovery" || state.phase === "owner") {
+        return state.attempt < attempts
+          ? { phase: "waiting", attempt: state.attempt, detail: event.detail }
+          : { phase: "failed", message: unavailable(event.detail) };
+      }
+
+      break;
+    case "retry":
+      if (state.phase === "waiting") {
+        return { phase: "discovery", attempt: state.attempt + 1 };
+      }
+
+      break;
+  }
+
+  throw new Error(`Cannot ${event.type} health check in ${state.phase}.`);
+}
+
 export async function verifyInstallationHealth(
   origin: string,
   options: {
@@ -12,65 +72,71 @@ export async function verifyInstallationHealth(
   const request = options.fetch ?? fetch;
   const wait = options.wait ?? setTimeout;
   const attempts = options.attempts ?? 12;
-  let detail = "MCP discovery is not ready";
 
-  for (let attempt = 0; attempt < attempts; attempt++) {
-    const discovery = await discoveryHealth(origin, request);
-    const ready = discovery.ready;
-    detail = discovery.detail;
+  let state: DeploymentHealth =
+    attempts > 0
+      ? { phase: "discovery", attempt: 1 }
+      : { phase: "failed", message: unavailable("MCP discovery is not ready") };
 
-    if (ready) {
-      const response = await request(`${origin}/api/shows`, {
-        redirect: "manual",
-        signal: AbortSignal.timeout(10_000),
-      }).catch(() => null);
-
-      if (!response) {
-        detail = "the owner route is unreachable";
-      } else {
-        if (![302, 401, 403].includes(response.status)) {
-          throw new Error(
-            "Deployment finished, but the owner authentication health check failed. Inspect Access before use; state was retained.",
-          );
-        }
-
+  while (true) {
+    switch (state.phase) {
+      case "discovery":
+        state = transitionHealth(state, await discoveryHealth(origin, request), attempts);
+        break;
+      case "owner":
+        state = transitionHealth(state, await ownerHealth(origin, request), attempts);
+        break;
+      case "waiting":
+        await wait(5000);
+        state = transitionHealth(state, { type: "retry" }, attempts);
+        break;
+      case "ready":
         return;
-      }
-    }
-
-    if (attempt + 1 < attempts) {
-      await wait(5000);
+      case "failed":
+        throw new Error(state.message);
     }
   }
-
-  throw new Error(
-    `Deployment finished, but health checks are not ready: ${detail}. Check DNS propagation and Access protocol routes. Resources and state were retained; inspect the plan before retrying.`,
-  );
 }
 
-async function discoveryHealth(origin: string, request: typeof fetch) {
-  let ready = false;
-  let detail: string;
+async function ownerHealth(origin: string, request: typeof fetch): Promise<HealthEvent> {
+  const response = await request(`${origin}/api/shows`, {
+    redirect: "manual",
+    signal: AbortSignal.timeout(10_000),
+  }).catch(() => null);
 
+  if (!response) {
+    return { type: "unavailable", detail: "the owner route is unreachable" };
+  }
+
+  return { type: [302, 401, 403].includes(response.status) ? "protected" : "unprotected" };
+}
+
+async function discoveryHealth(origin: string, request: typeof fetch): Promise<HealthEvent> {
   try {
     const response = await request(`${origin}/.well-known/oauth-protected-resource/mcp`, {
       redirect: "manual",
       signal: AbortSignal.timeout(10_000),
     });
 
-    ready =
+    if (
       response.ok &&
-      Schema.is(Schema.Struct({ resource: Schema.Literal(`${origin}/mcp`) }))(
-        await response.json(),
-      );
-    detail = `MCP discovery returned HTTP ${response.status} without the expected resource`;
+      Schema.is(Schema.Struct({ resource: Schema.Literal(`${origin}/mcp`) }))(await response.json())
+    ) {
+      return { type: "discovered" };
+    }
+
+    return {
+      type: "unavailable",
+      detail: `MCP discovery returned HTTP ${response.status} without the expected resource`,
+    };
   } catch (error) {
     const dnsFailure = Schema.is(Schema.Struct({ code: Schema.Literal("ENOTFOUND") }))(
       error instanceof Error ? error.cause : undefined,
     );
 
-    detail = dnsFailure ? "the hostname is not resolving yet" : "MCP discovery is unreachable";
+    return {
+      type: "unavailable",
+      detail: dnsFailure ? "the hostname is not resolving yet" : "MCP discovery is unreachable",
+    };
   }
-
-  return { ready, detail };
 }

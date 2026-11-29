@@ -1,5 +1,17 @@
 import { Context, Effect, Schema } from "effect";
-import { fail, DomainError, Episode, ReleaseSchema, Show } from "@r2cast/contracts";
+import { fail, DomainError, Episode, Show } from "@r2cast/contracts";
+import {
+  ReleaseStateSchema,
+  proposeRelease,
+  transitionRelease,
+  isPendingRelease,
+  planPublication,
+  publicationAlarm,
+} from "./release-machine";
+import type { ReleaseState, PublishingRelease } from "./release-machine";
+
+export * from "./release-machine";
+
 import type {
   Actor,
   Asset,
@@ -7,7 +19,6 @@ import type {
   EpisodeInput,
   Input,
   Manifest,
-  Release,
   ValidationReport,
 } from "@r2cast/contracts";
 
@@ -32,9 +43,9 @@ export interface Transaction {
   revision(kind: "episode", id: string, revision: number): Episode | null;
   manifest(): Manifest;
   saveManifest(manifest: Manifest): void;
-  release(id: string): Release | null;
-  releases(): Array<Release>;
-  saveRelease(release: Release): void;
+  release(id: string): ReleaseState | null;
+  releases(): Array<ReleaseState>;
+  saveRelease(release: ReleaseState): void;
   receipt(key: string): { fingerprint: string; result: Schema.Json } | null;
   saveReceipt(key: string, fingerprint: string, result: Schema.Json): void;
   audit(record: Audit): void;
@@ -363,7 +374,7 @@ export function saveEpisode(input: Input<"save_episode">) {
 
 function releaseContent(
   tx: Transaction,
-  release: Pick<Release, "showRevision" | "episodeId" | "episodeRevision" | "withdraw">,
+  release: Pick<ReleaseState, "showRevision" | "episodeId" | "episodeRevision" | "withdraw">,
 ) {
   const manifest = tx.manifest();
   const revision = release.showRevision ?? manifest.show;
@@ -395,7 +406,7 @@ function releaseContent(
   return { show, episode };
 }
 
-function checkBase(tx: Transaction, release: Release) {
+function checkBase(tx: Transaction, release: ReleaseState) {
   const manifest = tx.manifest();
 
   if (release.showRevision !== null && manifest.show !== release.expectedShow) {
@@ -415,23 +426,9 @@ export function prepareRelease(input: Input<"prepare_release">) {
     "prepare_release",
     "releases:prepare",
     input,
-    ReleaseSchema,
+    ReleaseStateSchema,
     (tx, actor, now, id) => {
-      if (!input.showRevision && !input.episodeId) {
-        throw fail("Validation", "Select a show or episode revision.");
-      }
-
-      if (!!input.episodeId !== !!input.episodeRevision) {
-        throw fail("Validation", "Episode ID and revision are required together.");
-      }
-
-      if (input.withdraw && !input.episodeId) {
-        throw fail("Validation", "Withdrawal requires an episode.");
-      }
-
-      releaseContent(tx, input);
-
-      const release: Release = {
+      const release = proposeRelease({
         id: id(),
         slug: input.slug,
         showRevision: input.showRevision,
@@ -440,18 +437,11 @@ export function prepareRelease(input: Input<"prepare_release">) {
         expectedShow: input.expectedShow,
         expectedEpisode: input.expectedEpisode,
         withdraw: input.withdraw,
-        status: "prepared",
         actor: actor.id,
-        authority: [],
-        acceptedAt: null,
-        at: null,
         createdAt: now,
-        attempts: 0,
-        error: null,
-        snapshot: null,
-        completedAt: null,
-      };
+      });
 
+      releaseContent(tx, release);
       checkBase(tx, release);
       tx.saveRelease(release);
 
@@ -475,19 +465,6 @@ function releaseAuthority(actor: Actor, capability: Capability, slug: string, no
   );
 }
 
-function validateSchedule(release: Release, scheduled: boolean, at: string, now: number) {
-  if (scheduled && (release.showRevision || !release.episodeId)) {
-    throw fail(
-      "Precondition",
-      "Schedules target an episode; release show settings immediately first.",
-    );
-  }
-
-  if (scheduled && Date.parse(at) <= now) {
-    throw fail("Validation", "Schedule time must be in the future.");
-  }
-}
-
 export function retryRelease(input: Input<"retry_release">) {
   return Effect.gen(function* () {
     const actor = yield* ActorContext;
@@ -497,7 +474,7 @@ export function retryRelease(input: Input<"retry_release">) {
 
     const current = yield* repo.transaction((tx) => {
       authorize(actor, "releases:publish", input.slug, runtime.now());
-      const receipt = mutationReceipt(tx, actor, "retry_release", input, ReleaseSchema);
+      const receipt = mutationReceipt(tx, actor, "retry_release", input, ReleaseStateSchema);
 
       return {
         replayed: !!receipt.replay,
@@ -510,24 +487,26 @@ export function retryRelease(input: Input<"retry_release">) {
       return current.release;
     }
 
-    if (["publishing", "queued", "scheduled"].includes(current.release.status)) {
+    if (isPendingRelease(current.release)) {
       yield* scheduler.arm(runtime.now() + 100);
     }
 
     // Arm before committing the receipt so an interrupted request can be retried.
     // Read the release again: publication may have advanced while the alarm was written.
-    return yield* mutate("retry_release", "releases:publish", input, ReleaseSchema, (tx) =>
+    return yield* mutate("retry_release", "releases:publish", input, ReleaseStateSchema, (tx) =>
       required(tx.release(input.releaseId), "Release not found."),
     );
   });
 }
 
-export function acceptRelease(
-  input: Input<"publish_release"> | Input<"schedule_release">,
-  scheduled: boolean,
-) {
+export type ReleaseAcceptance =
+  | { kind: "publish"; input: Input<"publish_release"> }
+  | { kind: "schedule"; input: Input<"schedule_release"> };
+
+export function acceptRelease(command: ReleaseAcceptance) {
   return Effect.gen(function* () {
-    const capability = scheduled ? "releases:schedule" : "releases:publish";
+    const { input } = command;
+    const capability = command.kind === "schedule" ? "releases:schedule" : "releases:publish";
     const actor = yield* ActorContext;
     const runtime = yield* Runtime;
     const repo = yield* Repository;
@@ -553,27 +532,32 @@ export function acceptRelease(
     yield* scheduler.arm(runtime.now() + 1000);
 
     return yield* mutate(
-      scheduled ? "schedule_release" : "publish_release",
+      command.kind === "schedule" ? "schedule_release" : "publish_release",
       capability,
       input,
-      ReleaseSchema,
+      ReleaseStateSchema,
       (tx, a, now) => {
         const release = required(tx.release(input.releaseId), "Release not found.");
-
-        if (release.status !== "prepared") {
-          throw fail(
-            "Conflict",
-            `Release is ${release.status}. Retry with the original idempotency key.`,
-          );
-        }
 
         if (release.withdraw) {
           authorize(a, "releases:withdraw", input.slug, runtime.now());
         }
 
-        const at = "at" in input ? new Date(input.at).toISOString() : now;
+        const authorization = {
+          actor: a.id,
+          authority: releaseAuthority(a, capability, input.slug, runtime.now()),
+          acceptedAt: now,
+        };
 
-        validateSchedule(release, scheduled, at, runtime.now());
+        const accepted =
+          command.kind === "schedule"
+            ? transitionRelease(release, {
+                type: "schedule",
+                ...authorization,
+                at: new Date(command.input.at).toISOString(),
+              })
+            : transitionRelease(release, { type: "publish", ...authorization });
+
         checkBase(tx, release);
 
         if (
@@ -582,7 +566,7 @@ export function acceptRelease(
             .some(
               (r) =>
                 r.id !== release.id &&
-                ["queued", "scheduled", "publishing"].includes(r.status) &&
+                isPendingRelease(r) &&
                 ((release.episodeId && r.episodeId === release.episodeId) ||
                   (release.showRevision && r.showRevision)),
             )
@@ -593,20 +577,11 @@ export function acceptRelease(
           );
         }
 
-        const accepted: Release = {
-          ...release,
-          status: scheduled ? "scheduled" : "queued",
-          at,
-          actor: a.id,
-          authority: releaseAuthority(a, capability, input.slug, runtime.now()),
-          acceptedAt: now,
-        };
-
         tx.saveRelease(accepted);
         tx.audit({
           actor: a.id,
           source: a.source,
-          operation: scheduled ? "schedule_release" : "publish_release",
+          operation: command.kind === "schedule" ? "schedule_release" : "publish_release",
           resource: release.episodeId ?? input.slug,
           time: now,
           before: release.expectedEpisode ?? release.expectedShow,
@@ -621,111 +596,77 @@ export function acceptRelease(
 }
 
 export function cancelRelease(input: Input<"cancel_release">) {
-  return mutate("cancel_release", "releases:cancel", input, ReleaseSchema, (tx, actor, now) => {
-    const release = required(tx.release(input.releaseId), "Release not found.");
+  return mutate(
+    "cancel_release",
+    "releases:cancel",
+    input,
+    ReleaseStateSchema,
+    (tx, actor, now) => {
+      const release = required(tx.release(input.releaseId), "Release not found.");
 
-    if (!["prepared", "queued", "scheduled"].includes(release.status)) {
-      return release;
-    }
+      const cancelled = transitionRelease(release, { type: "cancel" });
 
-    const cancelled: Release = { ...release, status: "cancelled" };
-    tx.saveRelease(cancelled);
-    tx.audit({
-      actor: actor.id,
-      source: actor.source,
-      operation: "cancel_release",
-      resource: release.id,
-      time: now,
-      before: null,
-      after: null,
-      releaseId: release.id,
-    });
+      if (cancelled === release) {
+        return release;
+      }
 
-    return cancelled;
-  });
-}
+      tx.saveRelease(cancelled);
+      tx.audit({
+        actor: actor.id,
+        source: actor.source,
+        operation: "cancel_release",
+        resource: release.id,
+        time: now,
+        before: null,
+        after: null,
+        releaseId: release.id,
+      });
 
-// Freeze one public generation at a time; later jobs merge only after it commits.
-function applyEpisodeRelease(next: Manifest, release: Release & { at: string }) {
-  if (release.episodeId) {
-    if (release.withdraw) {
-      delete next.episodes[release.episodeId];
-    } else {
-      next.episodes[release.episodeId] = {
-        revision: required(release.episodeRevision, "Release episode revision is missing."),
-        publishedAt: next.episodes[release.episodeId]?.publishedAt ?? release.at,
-      };
-    }
-  }
-}
-
-function publicationJobs(tx: Transaction) {
-  return tx
-    .releases()
-    .filter((release) => ["queued", "scheduled", "publishing"].includes(release.status))
-    .map((release) => ({
-      ...release,
-      at: required(release.at, "Accepted release time is missing."),
-    }));
+      return cancelled;
+    },
+  );
 }
 
 function startPublication(tx: Transaction, now: number) {
-  const releases = publicationJobs(tx);
+  const plan = planPublication(tx.releases(), now);
 
-  const release =
-    releases.find((r) => r.status === "publishing") ??
-    releases
-      .filter((r) => ["queued", "scheduled"].includes(r.status) && Date.parse(r.at) <= now)
-      .sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id))[0];
-
-  if (!release) {
+  if (plan.kind === "idle" || plan.kind === "waiting") {
     return null;
   }
 
-  if (!release.snapshot) {
+  let current: PublishingRelease;
+
+  if (plan.kind === "resume") {
+    current = transitionRelease(plan.release, { type: "retry-publication" });
+  } else {
     try {
-      checkBase(tx, release);
-      releaseContent(tx, release);
+      checkBase(tx, plan.release);
+      releaseContent(tx, plan.release);
     } catch (error) {
       if (!(error instanceof DomainError)) {
         throw error;
       }
 
-      tx.saveRelease({ ...release, status: "conflicted", error: error.message });
+      tx.saveRelease(
+        transitionRelease(plan.release, { type: "base-conflicted", message: error.message }),
+      );
 
       return null;
     }
+
+    current = transitionRelease(plan.release, { type: "activate", manifest: tx.manifest(), now });
   }
-
-  const next = release.snapshot ?? structuredClone(tx.manifest());
-
-  if (!release.snapshot) {
-    next.generation++;
-
-    if (release.showRevision) {
-      next.show = release.showRevision;
-    }
-
-    applyEpisodeRelease(next, release);
-  }
-
-  const current = {
-    ...release,
-    snapshot: next,
-    status: "publishing" as const,
-    attempts: release.attempts + 1,
-  };
 
   tx.saveRelease(current);
-
-  const showRevision = required(next.show, "Released show reference is missing.");
+  const snapshot = current.snapshot;
+  const showRevision = required(snapshot.show, "Released show reference is missing.");
 
   const show = required(
     tx.revision("show", tx.show().slug, showRevision),
     "Released show revision is missing.",
   );
 
-  const episodes = Object.entries(next.episodes)
+  const episodes = Object.entries(snapshot.episodes)
     .map(([id, ref]) => ({
       ...required(
         tx.revision("episode", id, ref.revision),
@@ -768,41 +709,40 @@ export const publishDue = Effect.gen(function* () {
           job.release.at,
         );
       }),
-      { onFailure: () => false, onSuccess: () => true },
+      {
+        onFailure: () => ({
+          type: "publication-failed" as const,
+          message:
+            "Publication failed; retry scheduled. Previously public objects remain available.",
+        }),
+        onSuccess: () => ({
+          type: "publication-completed" as const,
+          at: new Date(runtime.now()).toISOString(),
+        }),
+      },
     );
 
-    if (!result) {
-      yield* repo.transaction((tx) =>
-        tx.saveRelease({
-          ...job.release,
-          error: "Publication failed; retry scheduled. Previously public objects remain available.",
-        }),
-      );
+    const nextRelease = transitionRelease(job.release, result);
+
+    if (nextRelease.status === "publishing") {
+      yield* repo.transaction((tx) => tx.saveRelease(nextRelease));
       yield* scheduler.arm(runtime.now() + 60_000);
 
       return;
     }
 
     yield* repo.transaction((tx) => {
-      tx.saveManifest(job.release.snapshot);
-      tx.saveRelease({
-        ...job.release,
-        status: "completed",
-        completedAt: new Date(runtime.now()).toISOString(),
-        error: null,
-      });
+      tx.saveManifest(nextRelease.snapshot);
+      tx.saveRelease(nextRelease);
     });
   }
 
-  const next = yield* repo.transaction(
-    (tx) =>
-      publicationJobs(tx)
-        .map((r) => Date.parse(r.at))
-        .sort((a, b) => a - b)[0],
+  const next = yield* repo.transaction((tx) =>
+    publicationAlarm(planPublication(tx.releases(), runtime.now()), runtime.now()),
   );
 
-  if (next !== undefined) {
-    yield* scheduler.arm(Math.max(runtime.now() + 100, next));
+  if (next.kind === "arm") {
+    yield* scheduler.arm(next.at);
   } else {
     yield* scheduler.sleep;
   }

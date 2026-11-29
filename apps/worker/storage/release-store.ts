@@ -5,10 +5,9 @@ import {
   Show as ShowSchema,
   fail,
   ManifestSchema,
-  ReleaseSchema,
 } from "@r2cast/contracts";
 import type { Show, Episode } from "@r2cast/contracts";
-import { Repository } from "@r2cast/core";
+import { Repository, ReleaseStateSchema } from "@r2cast/core";
 import type { Transaction } from "@r2cast/core";
 import { Schema } from "effect";
 import { recordRevision } from "./revisions";
@@ -135,14 +134,14 @@ export function releaseStore(storage: DurableObjectStorage) {
       );
     },
     release: (id) =>
-      Schema.decodeUnknownSync(Schema.NullOr(ReleaseSchema))(
+      Schema.decodeUnknownSync(Schema.NullOr(ReleaseStateSchema))(
         read("SELECT document FROM releases WHERE id=?", id),
       ),
     releases: () =>
       sql
         .exec<Row>("SELECT document FROM releases ORDER BY id")
         .toArray()
-        .map((r) => Schema.decodeUnknownSync(ReleaseSchema)(JSON.parse(r.document))),
+        .map((r) => Schema.decodeUnknownSync(ReleaseStateSchema)(JSON.parse(r.document))),
     saveRelease(value) {
       sql.exec(
         "INSERT INTO releases VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET document=excluded.document",

@@ -13,7 +13,12 @@ import {
   validate,
   saveEpisode,
   saveShow,
+  isPendingRelease,
+  transitionAcceptance,
+  idlePublisherAlarm,
+  transitionPublisherRun,
 } from "@r2cast/core";
+import type { ReleaseAcceptance, AcceptanceState, PublisherRunState } from "@r2cast/core";
 import { fail } from "@r2cast/contracts";
 import type { Actor, DomainError, Input } from "@r2cast/contracts";
 import { releaseStore, storageError } from "@r2cast/worker/storage/release-store";
@@ -23,7 +28,8 @@ import { reconcileLegacy } from "./migration";
 
 export class ReleaseService {
   readonly store;
-  private accepting = 0;
+  private acceptance: AcceptanceState = { kind: "idle" };
+  private publisher: PublisherRunState = { kind: "idle" };
   constructor(
     readonly storage: DurableObjectStorage,
     readonly env: Env,
@@ -42,8 +48,7 @@ export class ReleaseService {
         arm: (at) =>
           Effect.tryPromise({ try: () => this.storage.setAlarm(at), catch: storageError }),
         sleep: Effect.tryPromise({
-          try: () =>
-            this.accepting ? this.storage.setAlarm(Date.now() + 1000) : this.storage.deleteAlarm(),
+          try: () => this.sleepPublisher(),
           catch: storageError,
         }),
       }),
@@ -204,20 +209,22 @@ export class ReleaseService {
   prepare(input: Input<"prepare_release">, actor: Actor) {
     return this.run(prepareRelease(input), actor);
   }
-  async accept(
-    input: Input<"publish_release"> | Input<"schedule_release">,
-    actor: Actor,
-    scheduled: boolean,
-  ) {
-    // An idle publisher must not delete the wakeup between acceptance's durable
-    // alarm write and its transaction. Both requests share this DO instance.
-    this.accepting++;
+  async accept(command: ReleaseAcceptance, actor: Actor) {
+    const id = crypto.randomUUID();
+    this.acceptance = transitionAcceptance(this.acceptance, { type: "started", id });
 
     try {
-      return await this.run(acceptRelease(input, scheduled), actor);
+      return await this.run(acceptRelease(command), actor);
     } finally {
-      this.accepting--;
+      this.acceptance = transitionAcceptance(this.acceptance, { type: "finished", id });
     }
+  }
+  private sleepPublisher() {
+    const decision = idlePublisherAlarm(this.acceptance, Date.now());
+
+    return decision.kind === "arm"
+      ? this.storage.setAlarm(decision.at)
+      : this.storage.deleteAlarm();
   }
   cancel(input: Input<"cancel_release">, actor: Actor) {
     return this.run(cancelRelease(input), actor);
@@ -226,9 +233,7 @@ export class ReleaseService {
     return this.run(retryRelease(input), actor);
   }
   pending() {
-    return this.store.tx
-      .releases()
-      .filter((release) => ["queued", "scheduled", "publishing"].includes(release.status));
+    return this.store.tx.releases().filter(isPendingRelease);
   }
   get(id: string) {
     const release = this.store.tx.release(id);
@@ -308,19 +313,21 @@ export class ReleaseService {
   async migrate() {
     await reconcileLegacy(this.storage, this.env, this.store.tx);
   }
-  async alarm() {
-    await this.migrate();
-
-    if (
-      this.storage.sql
-        .exec("SELECT id FROM migration_notes WHERE id=1 AND json_extract(document, '$.blocked')=1")
-        .toArray().length
-    ) {
-      await this.storage.deleteAlarm();
-
-      return;
+  alarm(): Promise<void> {
+    if (this.publisher.kind === "running") {
+      return this.publisher.completion;
     }
 
-    return this.run(publishDue, { id: "publisher", kind: "owner", source: "alarm", grants: [] });
+    const completion = this.runAlarm().finally(() => {
+      this.publisher = transitionPublisherRun(this.publisher, { type: "finished" });
+    });
+
+    this.publisher = transitionPublisherRun(this.publisher, { type: "started", completion });
+
+    return completion;
+  }
+  private async runAlarm() {
+    await this.migrate();
+    await this.run(publishDue, { id: "publisher", kind: "owner", source: "alarm", grants: [] });
   }
 }

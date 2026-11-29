@@ -144,6 +144,82 @@ function validPartReceipts(session: Output<"prepare_upload">) {
   );
 }
 
+type UploadProgress = {
+  session: Output<"prepare_upload">;
+  parts: ReadonlyArray<{ partNumber: number; etag: string }>;
+};
+
+type UploadState =
+  | (UploadProgress & { kind: "sending"; partNumber: number })
+  | (UploadProgress & { kind: "completing" })
+  | { kind: "completed"; asset: Asset };
+
+function nextUpload(progress: UploadProgress): UploadState {
+  const count = Math.ceil(progress.session.bytes / progress.session.partBytes);
+
+  for (let partNumber = 1; partNumber <= count; partNumber++) {
+    if (!progress.parts.some((part) => part.partNumber === partNumber)) {
+      return { ...progress, kind: "sending", partNumber };
+    }
+  }
+
+  return { ...progress, kind: "completing" };
+}
+
+function sendUploadPart(state: Extract<UploadState, { kind: "sending" }>, blob: UploadSource) {
+  return Effect.gen(function* () {
+    const transport = yield* Transport;
+    const { session, partNumber } = state;
+    const offset = (partNumber - 1) * session.partBytes;
+
+    const chunk = yield* Effect.tryPromise({
+      try: () => Promise.resolve(blob.slice(offset, offset + session.partBytes)),
+      catch: () =>
+        fail(
+          "Transport",
+          "Could not read upload source. Check that the original file is unchanged.",
+        ),
+    });
+
+    const value = yield* transport.binary(`${session.partUrl}&part=${partNumber}`, "PUT", chunk);
+
+    const part = yield* Schema.decodeUnknownEffect(
+      Schema.Struct({
+        partNumber: Schema.Literal(partNumber),
+        etag: Schema.String.check(Schema.isMinLength(1)),
+      }),
+    )(value).pipe(Effect.mapError(() => fail("Transport", "Invalid upload part receipt.")));
+
+    return nextUpload({ session, parts: [...state.parts, part] });
+  });
+}
+
+function completeClientUpload(state: Extract<UploadState, { kind: "completing" }>) {
+  return Effect.gen(function* () {
+    const transport = yield* Transport;
+
+    const value = yield* transport.binary(
+      state.session.completeUrl,
+      "POST",
+      JSON.stringify([...state.parts].sort((a, b) => a.partNumber - b.partNumber)),
+    );
+
+    const asset = yield* Schema.decodeUnknownEffect(Asset)(value).pipe(
+      Effect.mapError(() => fail("Transport", "Invalid completion receipt.")),
+    );
+
+    if (
+      asset.key !== state.session.key ||
+      asset.bytes !== state.session.bytes ||
+      asset.type !== state.session.type
+    ) {
+      return yield* fail("Transport", "Completion receipt does not match the upload.");
+    }
+
+    return { kind: "completed" as const, asset };
+  });
+}
+
 export function upload(
   slug: string,
   blob: UploadSource,
@@ -151,7 +227,6 @@ export function upload(
   idempotencyKey: string,
 ) {
   return Effect.gen(function* () {
-    const transport = yield* Transport;
     const session = yield* call("prepare_upload", { slug, type, bytes: blob.size, idempotencyKey });
 
     if (session.bytes !== blob.size || session.type !== type) {
@@ -170,48 +245,19 @@ export function upload(
       return yield* fail("Transport", "Invalid saved upload part receipts.");
     }
 
-    const parts = [...session.parts];
+    let state = nextUpload({ session, parts: session.parts });
 
-    for (let offset = 0, part = 1; offset < blob.size; offset += session.partBytes, part++) {
-      if (parts.some((p) => p.partNumber === part)) {
-        continue;
+    while (state.kind !== "completed") {
+      switch (state.kind) {
+        case "sending":
+          state = yield* sendUploadPart(state, blob);
+          break;
+        case "completing":
+          state = yield* completeClientUpload(state);
+          break;
       }
-
-      const chunk = yield* Effect.tryPromise({
-        try: () => Promise.resolve(blob.slice(offset, offset + session.partBytes)),
-        catch: () =>
-          fail(
-            "Transport",
-            "Could not read upload source. Check that the original file is unchanged.",
-          ),
-      });
-
-      const value = yield* transport.binary(`${session.partUrl}&part=${part}`, "PUT", chunk);
-
-      const parsed = yield* Schema.decodeUnknownEffect(
-        Schema.Struct({
-          partNumber: Schema.Literal(part),
-          etag: Schema.String.check(Schema.isMinLength(1)),
-        }),
-      )(value).pipe(Effect.mapError(() => fail("Transport", "Invalid upload part receipt.")));
-
-      parts.push(parsed);
     }
 
-    const completed = yield* transport.binary(
-      session.completeUrl,
-      "POST",
-      JSON.stringify(parts.sort((a, b) => a.partNumber - b.partNumber)),
-    );
-
-    const asset = yield* Schema.decodeUnknownEffect(Asset)(completed).pipe(
-      Effect.mapError(() => fail("Transport", "Invalid completion receipt.")),
-    );
-
-    if (asset.key !== session.key || asset.bytes !== session.bytes || asset.type !== session.type) {
-      return yield* fail("Transport", "Completion receipt does not match the upload.");
-    }
-
-    return asset;
+    return state.asset;
   });
 }

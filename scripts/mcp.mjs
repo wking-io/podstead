@@ -6,6 +6,7 @@ import { open, readFile, realpath } from "node:fs/promises";
 import { constants } from "node:fs";
 import { isAbsolute, relative, sep, extname } from "node:path";
 import { z } from "zod";
+import { transitionUpload, abortableUpload } from "./upload-state.mjs";
 
 const result = (value) => ({ content: [{ type: "text", text: JSON.stringify(value) }] });
 
@@ -232,18 +233,15 @@ try {
     return parts;
   }
 
-  let uploading = false;
+  let transfer = { phase: "idle" };
 
   async function uploadEpisode({ slug: show, filePath, metadata: info }) {
-    if (uploading) {
+    if (transfer.phase !== "idle") {
       throw new Error("Another upload is in progress. Retry after it finishes.");
     }
 
-    uploading = true;
-
-    let file,
-      session,
-      completed = false;
+    transfer = transitionUpload(transfer, { type: "start" });
+    let file;
 
     try {
       const { actual, type } = await audioPath(filePath);
@@ -251,10 +249,12 @@ try {
       const before = await file.stat();
 
       validateAudioFile(before);
-      session = unwrap(
+
+      const session = unwrap(
         await remote("prepare_episode_upload", { slug: show, type, bytes: before.size }),
       );
 
+      transfer = transitionUpload(transfer, { type: "prepared", session });
       const parts = await uploadParts(file, before.size, session);
 
       const after = await file.stat();
@@ -263,6 +263,7 @@ try {
         throw new Error("File changed during upload. Export a finished audio file and retry.");
       }
 
+      transfer = transitionUpload(transfer, { type: "parts-sent", parts });
       await retry(() =>
         request(session.completeUrl, {
           method: "POST",
@@ -270,10 +271,10 @@ try {
           body: JSON.stringify(parts),
         }),
       );
-      completed = true;
+      transfer = transitionUpload(transfer, { type: "uploaded" });
 
       try {
-        return await retry(() =>
+        const submitted = await retry(() =>
           remote("submit_episode_draft", {
             slug: show,
             key: session.key,
@@ -281,7 +282,13 @@ try {
             metadata: info,
           }),
         );
+
+        transfer = transitionUpload(transfer, { type: "submitted" });
+
+        return submitted;
       } catch {
+        transfer = transitionUpload(transfer, { type: "failed" });
+
         // Preserve recovery coordinates; never start a second episode automatically.
         return {
           isError: true,
@@ -296,9 +303,27 @@ try {
         };
       }
     } catch (error) {
-      if (session && !completed) {
+      transfer = transitionUpload(transfer, { type: "failed" });
+
+      if (transfer.interrupted === "completing") {
+        return {
+          isError: true,
+          ...result({
+            message:
+              "Upload completion is unconfirmed. Retry the same completion request, then submit_episode_draft. Do not start another upload.",
+            slug: show,
+            key: transfer.session.key,
+            uploadId: transfer.session.uploadId,
+            completeUrl: transfer.session.completeUrl,
+            parts: transfer.parts,
+            metadata: info,
+          }),
+        };
+      }
+
+      if (abortableUpload(transfer)) {
         try {
-          await request(session.abortUrl, { method: "DELETE" });
+          await request(transfer.session.abortUrl, { method: "DELETE" });
         } catch {
           // Failed cleanup must preserve the original upload failure.
         }
@@ -306,8 +331,11 @@ try {
 
       throw error;
     } finally {
-      await file?.close();
-      uploading = false;
+      try {
+        await file?.close();
+      } finally {
+        transfer = transitionUpload(transfer, { type: "reset" });
+      }
     }
   }
 

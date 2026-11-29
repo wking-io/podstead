@@ -1,5 +1,7 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { remoteError } from "@r2cast/contracts";
+import { taskActionFeedback, taskActionTransition } from "./task-action-state";
+import type { TaskActionState, TaskActionEvent, TaskOutcome } from "./task-action-state";
 
 export type TaskNotice = {
   tone: "success" | "info" | "warning";
@@ -11,20 +13,14 @@ export type TaskFollowUp = {
   failure: string;
 };
 
-type TaskOutcome = TaskNotice & { followUp?: ReadonlyArray<TaskFollowUp> };
-
-type ActionState = {
-  scope: string;
-  feedback: TaskFeedback;
-  recovery?: TaskOutcome;
-};
-
 export type TaskFeedback =
   | ({ kind: "notice" } & TaskNotice)
   | { kind: "pending"; message: string }
   | { kind: "error" | "conflict"; message: string };
 
-export function actionFailure(cause: unknown): TaskFeedback {
+export function actionFailure(
+  cause: unknown,
+): Extract<TaskFeedback, { kind: "error" | "conflict" }> {
   const domain = remoteError(cause);
   const message = domain?.message ?? (cause instanceof Error ? cause.message : "Request failed.");
 
@@ -36,10 +32,14 @@ export function actionFailure(cause: unknown): TaskFeedback {
     : { kind: "error", message };
 }
 
-async function finishTask(scope: string, outcome: TaskOutcome): Promise<ActionState> {
+async function finishTask(outcome: TaskOutcome, isCurrent: () => boolean) {
   const failed: Array<TaskFollowUp> = [];
 
   for (const step of outcome.followUp ?? []) {
+    if (!isCurrent()) {
+      break;
+    }
+
     try {
       await step.run();
     } catch {
@@ -47,26 +47,44 @@ async function finishTask(scope: string, outcome: TaskOutcome): Promise<ActionSt
     }
   }
 
-  if (!failed.length) {
-    return { scope, feedback: { kind: "notice", ...outcome } };
-  }
-
-  return {
-    scope,
-    feedback: {
-      kind: "notice",
-      tone: "warning",
-      message: [outcome.message, ...failed.map((step) => step.failure)].join(" "),
-    },
-    recovery: { ...outcome, followUp: failed },
-  };
+  return failed;
 }
 
-/** A completed command stays successful even when refresh or host delivery fails. */
+/** Commands and follow-ups have separate transitions; retries never execute the command. */
 export function useTaskAction() {
-  const locked = useRef(false);
-  const [state, setState] = useState<ActionState | null>(null);
-  const busy = state?.feedback.kind === "pending";
+  const current = useRef<TaskActionState>({ kind: "idle" });
+  const [state, setState] = useState<TaskActionState>({ kind: "idle" });
+  const sequence = useRef(0);
+
+  useEffect(() => {
+    if (current.current.kind === "disposed") {
+      current.current = { kind: "idle" };
+    }
+
+    return () => {
+      current.current = taskActionTransition(current.current, { type: "dispose" });
+    };
+  }, []);
+
+  const send = (event: TaskActionEvent) => {
+    const next = taskActionTransition(current.current, event);
+
+    if (next !== current.current) {
+      current.current = next;
+      setState(next);
+    }
+
+    return next;
+  };
+
+  const followUp = async (pending: TaskActionState, id: number) => {
+    if (pending.kind !== "follow-up" || pending.id !== id) {
+      return;
+    }
+
+    const remaining = await finishTask(pending.outcome, () => current.current === pending);
+    send({ type: "follow-ups-completed", id: pending.id, remaining });
+  };
 
   const run = async (
     scope: string,
@@ -74,32 +92,35 @@ export function useTaskAction() {
     action: () => Promise<TaskOutcome | void>,
     onFailure?: () => void,
   ) => {
-    if (locked.current) {
+    const id = ++sequence.current;
+    const started = send({ type: "start", id, scope, message: pending });
+
+    if (started.kind !== "command" || started.id !== id) {
       return;
     }
 
-    locked.current = true;
-    setState({ scope, feedback: { kind: "pending", message: pending } });
-
     try {
-      const notice = await action();
-      setState(notice ? await finishTask(scope, notice) : null);
+      const outcome = await action();
+      await followUp(send({ type: "command-completed", id, outcome }), id);
     } catch (error) {
-      onFailure?.();
-      setState({ scope, feedback: actionFailure(error) });
-    } finally {
-      locked.current = false;
+      const failed = send({ type: "command-failed", id, failure: actionFailure(error) });
+
+      if (failed.kind === "failed" && failed.id === id) {
+        onFailure?.();
+      }
     }
   };
 
   return {
-    busy,
+    busy: state.kind === "command" || state.kind === "follow-up",
     run,
-    feedbackFor: (scope: string) => (state?.scope === scope ? state.feedback : undefined),
-    retryFor: (scope: string) => {
-      const recovery = state?.scope === scope ? state.recovery : undefined;
-
-      return recovery ? () => run(scope, "Retrying…", async () => recovery) : undefined;
-    },
+    feedbackFor: (scope: string) => taskActionFeedback(state, scope),
+    retryFor: (scope: string) =>
+      state.kind === "recoverable" && state.scope === scope
+        ? async () => {
+            const id = ++sequence.current;
+            await followUp(send({ type: "retry", id, scope, recovery: state }), id);
+          }
+        : undefined,
   };
 }

@@ -8,6 +8,8 @@ import { MediaType, operations } from "../../../packages/contracts/src/index";
 import type { Input } from "../../../packages/contracts/src/index";
 import { createClient, call, upload } from "../../../packages/sdk/src/index";
 import { mcpTransport } from "./mcp-transport";
+import { hostTransition } from "./host-state";
+import type { HostState, HostEvent } from "./host-state";
 import "../../../packages/ui/src/style.css";
 
 const systemTheme = window.matchMedia("(prefers-color-scheme: dark)");
@@ -96,25 +98,64 @@ if (window.parent === window) {
       ),
   };
 
+  let state: HostState = { kind: "connecting" };
+
+  const send = (event: HostEvent) => {
+    const next = hostTransition(state, event);
+
+    if (next === state) {
+      return;
+    }
+
+    state = next;
+
+    switch (state.kind) {
+      case "connecting":
+      case "waiting":
+        root.render(
+          <TaskFrame>
+            <LoadingState />
+          </TaskFrame>,
+        );
+        break;
+      case "ready":
+        render(Option.some(state.context), client);
+        break;
+      case "invalid-context":
+        render(Option.none(), client);
+        break;
+      case "failed":
+        root.render(
+          <TaskFrame>
+            <ErrorState message="This host does not support task views. Open the authenticated browser URL returned with this tool." />
+          </TaskFrame>,
+        );
+        break;
+    }
+  };
+
   app.ontoolresult = (response) => {
     const envelope = Schema.decodeUnknownOption(
       Schema.Struct({ result: Schema.Struct({ context: Schema.Json }) }),
     )(response.structuredContent);
 
-    if (Option.isSome(envelope)) {
-      render(decodeContext(envelope.value.result.context), client);
-    }
+    const context = Option.isSome(envelope)
+      ? decodeContext(envelope.value.result.context)
+      : Option.none();
+
+    send(
+      Option.isSome(context)
+        ? { type: "context-received", context: context.value }
+        : { type: "invalid-context" },
+    );
   };
 
   try {
     await app.connect();
+    send({ type: "connected" });
     hostTheme = app.getHostContext()?.theme;
     syncTheme();
   } catch {
-    root.render(
-      <TaskFrame>
-        <ErrorState message="This host does not support task views. Open the authenticated browser URL returned with this tool." />
-      </TaskFrame>,
-    );
+    send({ type: "connection-failed" });
   }
 }

@@ -6,8 +6,37 @@ import { fingerprint } from "@r2cast/core";
 
 export const tokenHash = (token: string) => createHash("sha256").update(token).digest("hex");
 
-function activeGrant(grant: Grant) {
-  return !grant.revokedAt && (!grant.expiresAt || Date.parse(grant.expiresAt) > Date.now());
+export type GrantLifecycle =
+  | { status: "active"; grant: Grant }
+  | { status: "expired"; grant: Grant }
+  | { status: "revoked"; grant: Grant };
+
+export function grantLifecycle(grant: Grant, now = Date.now()): GrantLifecycle {
+  if (grant.revokedAt) {
+    return { status: "revoked", grant };
+  }
+
+  return {
+    status: grant.expiresAt && Date.parse(grant.expiresAt) <= now ? "expired" : "active",
+    grant,
+  };
+}
+
+export function transitionGrant(
+  state: GrantLifecycle,
+  event: { type: "issue" } | { type: "revoke"; at: string },
+): GrantLifecycle {
+  if (event.type === "issue") {
+    if (state.status !== "active") {
+      throw fail("Forbidden", `This credential was ${state.status}.`);
+    }
+
+    return state;
+  }
+
+  return state.status === "revoked"
+    ? state
+    : { status: "revoked", grant: { ...state.grant, revokedAt: event.at } };
 }
 
 export class GrantStore {
@@ -49,7 +78,7 @@ export class GrantStore {
 
     const grant = Schema.decodeUnknownSync(Grant)(JSON.parse(row.document));
 
-    if (!activeGrant(grant)) {
+    if (grantLifecycle(grant).status !== "active") {
       return null;
     }
 
@@ -59,7 +88,7 @@ export class GrantStore {
     const grants = this.list();
     const root = grants.find((g) => g.id === id && g.principal === id);
 
-    if (!root || !activeGrant(root)) {
+    if (!root || grantLifecycle(root).status !== "active") {
       return null;
     }
 
@@ -67,7 +96,7 @@ export class GrantStore {
       id,
       kind: "agent",
       source: "api",
-      grants: grants.filter((g) => g.principal === id && activeGrant(g)),
+      grants: grants.filter((g) => g.principal === id && grantLifecycle(g).status === "active"),
     };
   }
   grantCreatedShow(principal: string, slug: string) {
@@ -172,11 +201,13 @@ export class GrantStore {
     // the same authorized creation reconstructs the same credential.
     const current = this.list().find((g) => g.id === grant.id);
 
-    if (!current || current.revokedAt) {
+    if (!current) {
       throw fail("Forbidden", "This credential was revoked.");
     }
 
-    return { grant: current, token: this.token(grant.id) };
+    const issued = transitionGrant(grantLifecycle(current), { type: "issue" });
+
+    return { grant: issued.grant, token: this.token(grant.id) };
   }
   revoke(input: Input<"revoke_grant">, actor: string) {
     return this.receipt(actor, "revoke_grant", input.idempotencyKey, input, () => {
@@ -186,7 +217,11 @@ export class GrantStore {
         throw fail("NotFound", "Grant not found.");
       }
 
-      const revoked = { ...grant, revokedAt: new Date().toISOString() };
+      const { grant: revoked } = transitionGrant(grantLifecycle(grant), {
+        type: "revoke",
+        at: new Date().toISOString(),
+      });
+
       this.sql.exec(
         "UPDATE agent_grants SET document=? WHERE id=?",
         JSON.stringify(revoked),

@@ -1,3 +1,4 @@
+import { installationStep, transitionStep, recordStep } from "./installation-state.mjs";
 import { z } from "zod";
 import { readFile, writeFile, rename, mkdir } from "node:fs/promises";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -329,17 +330,26 @@ export async function provisionRuntime({ state, snapshot, config, save, wrangler
   const options = { env: { CLOUDFLARE_ACCOUNT_ID: state.plan.account } };
 
   async function step(name, action) {
-    if (state.steps.includes(name)) {
+    let phase = installationStep(state, name);
+
+    if (phase.status === "complete") {
       return;
     }
 
-    if (!state.started.includes(name)) {
-      state.started.push(name);
-      await save();
+    phase = transitionStep(phase, { type: "start" });
+    recordStep(state, phase);
+    await save();
+
+    try {
+      await action();
+    } catch (error) {
+      phase = transitionStep(phase, { type: "failed" });
+      recordStep(state, phase);
+      throw error;
     }
 
-    await action();
-    state.steps.push(name);
+    phase = transitionStep(phase, { type: "succeeded" });
+    recordStep(state, phase);
     await save();
   }
 
@@ -407,7 +417,7 @@ export async function provisionRuntime({ state, snapshot, config, save, wrangler
   let key = await readJson("mcp-key.local.json");
 
   if (!key) {
-    if (state.started.includes("mcp-secret")) {
+    if (installationStep(state, "mcp-secret").status !== "pending") {
       throw new Error(
         "Restore mcp-key.local.json before resuming. The remote agent key may already be installed; setup will not silently replace it. See docs/install.md for deliberate key rotation.",
       );

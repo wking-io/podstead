@@ -320,6 +320,22 @@ async function legacyAgentRoute(request: Request, env: Env, url: URL) {
   return uploads(request, env, slug, match[2] ?? "", url, true);
 }
 
+function domainErrorResponse(request: Request, error: DomainError) {
+  const path = new URL(request.url).pathname;
+
+  const value = /^\/api\/(transfers|preview)\//.test(path)
+    ? { code: error.code, message: error.message, retryable: error.retryable }
+    : error.message;
+
+  const response = json({ error: value }, errorStatus[error.code]);
+
+  if (path.startsWith("/api/transfers/")) {
+    response.headers.set("Access-Control-Allow-Origin", "*");
+  }
+
+  return response;
+}
+
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const send = async (response: Response) => {
@@ -382,7 +398,7 @@ export default {
       const error = remoteError(error_) ?? error_;
 
       if (error instanceof DomainError) {
-        return send(json({ error: error.message }, errorStatus[error.code]));
+        return send(domainErrorResponse(request, error));
       }
 
       if (error instanceof ZodError) {

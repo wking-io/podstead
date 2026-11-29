@@ -15,7 +15,9 @@ import {
 } from "../packages/ui/src/composition";
 import type { TaskFeedback } from "../packages/ui/src/task-action";
 import { exportPng, loadWordmark, presets, render, textMask } from "./engine";
-import type { Effect, Mask, Palette } from "./engine";
+import type { Effect, Palette } from "./engine";
+import { initialEditor, transitionEditor } from "./lifecycle";
+import type { EditorEvent, EditorWorkflow } from "./lifecycle";
 import "../packages/ui/src/style.css";
 
 const initialPalette: Palette = { ink: "#ffffff", paper: "#080808", transparent: false };
@@ -40,36 +42,65 @@ function regionValue(value: string): Effect["region"] {
   return region;
 }
 
+function exportFeedback(job: EditorWorkflow["exportJob"]): TaskFeedback | undefined {
+  switch (job.status) {
+    case "idle":
+      return;
+    case "preparing":
+      return { kind: "pending", message: "Preparing PNG…" };
+    case "ready":
+      return { kind: "notice", tone: "success", message: "PNG ready." };
+    case "failed":
+      return { kind: "error", message: job.message };
+  }
+}
+
 function App() {
   const [effect, setEffect] = useState<Effect>({ ...presets.Elastic });
   const [palette, setPalette] = useState<Palette>(initialPalette);
-  const [wordmark, setWordmark] = useState<Mask | null>(null);
+  const [workflow, setWorkflow] = useState(initialEditor);
+  const current = useRef(workflow);
+  const wordmark = workflow.wordmark.status === "ready" ? workflow.wordmark.value : null;
   const [source, setSource] = useState("wordmark");
   const [text, setText] = useState("PODSTEAD");
-  const [font, setFont] = useState<{ family: string; name: string } | null>(null);
-  const fontFace = useRef<FontFace | null>(null);
+  const font = workflow.font.value;
   const [tracking, setTracking] = useState(0);
   const [original, setOriginal] = useState(false);
   const [detail, setDetail] = useState(false);
   const [typeOpen, setTypeOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [exportWidth, setExportWidth] = useState(2400);
-  const [feedback, setFeedback] = useState<TaskFeedback>();
-  const [loadError, setLoadError] = useState("");
-  const [fontError, setFontError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [fontBusy, setFontBusy] = useState(false);
+  const busy = workflow.exportJob.status === "preparing";
+  const fontBusy = workflow.font.status === "loading";
+  const fontError = workflow.font.status === "failed" ? workflow.font.message : "";
+
+  const loadError =
+    workflow.preview.status === "failed"
+      ? workflow.preview.message
+      : workflow.wordmark.status === "failed"
+        ? workflow.wordmark.message
+        : "";
+
+  const feedback = exportFeedback(workflow.exportJob);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const downloadLock = useRef(false);
-  const uploadLock = useRef(false);
+
+  function send(event: EditorEvent) {
+    current.current = transitionEditor(current.current, event);
+    setWorkflow(current.current);
+  }
 
   const load = () => {
+    const attempt = current.current.wordmark.attempt + 1;
+    send({ type: "wordmark-requested", attempt });
     loadWordmark()
-      .then((value) => {
-        setLoadError("");
-        setWordmark(value);
-      })
-      .catch(() => setLoadError("The supplied wordmark could not load. Reload it to try again."));
+      .then((value) => send({ type: "wordmark-loaded", attempt, value }))
+      .catch(() =>
+        send({
+          type: "wordmark-failed",
+          attempt,
+          message: "The supplied wordmark could not load. Reload it to try again.",
+        }),
+      );
   };
 
   useEffect(load, []);
@@ -115,6 +146,8 @@ function App() {
       canvas.current.dataset.ready = "false";
     }
 
+    send({ type: "preview-waiting" });
+
     const frame = requestAnimationFrame(() => {
       if (!canvas.current) {
         return;
@@ -123,12 +156,15 @@ function App() {
       try {
         render(canvas.current, mask, shownEffect, palette);
         canvas.current.dataset.ready = mask ? "true" : "false";
+        send({ type: "preview-ready" });
       } catch (error) {
-        setLoadError(
-          error instanceof Error
-            ? error.message
-            : "The preview could not render. Reload to try again.",
-        );
+        send({
+          type: "preview-failed",
+          message:
+            error instanceof Error
+              ? error.message
+              : "The preview could not render. Reload to try again.",
+        });
       }
     });
 
@@ -137,18 +173,16 @@ function App() {
 
   function change<K extends keyof Effect>(key: K, value: Effect[K]) {
     setOriginal(false);
-    setFeedback(undefined);
+    send({ type: "edited" });
     setEffect((previous) => ({ ...previous, [key]: value }));
   }
 
   async function upload(file?: File) {
-    if (!file || uploadLock.current) {
+    if (!file || current.current.font.status === "loading") {
       return;
     }
 
-    uploadLock.current = true;
-    setFontBusy(true);
-    setFontError("");
+    send({ type: "font-requested" });
 
     try {
       if (file.size > 10 * 1024 * 1024) {
@@ -166,33 +200,34 @@ function App() {
       await next.load();
       document.fonts.add(next);
 
-      if (fontFace.current) {
-        document.fonts.delete(fontFace.current);
+      const previous = current.current.font.value;
+
+      if (previous) {
+        document.fonts.delete(previous.face);
       }
 
-      fontFace.current = next;
-      setFont({ family: next.family, name: file.name.replace(/\.[^.]+$/, "") });
+      send({
+        type: "font-loaded",
+        value: { face: next, family: next.family, name: file.name.replace(/\.[^.]+$/, "") },
+      });
       setSource("custom");
     } catch (error) {
-      setFontError(
-        error instanceof Error && /Choose/.test(error.message)
-          ? error.message
-          : "That font could not load. Choose a valid OTF, TTF, WOFF, or WOFF2 file.",
-      );
-    } finally {
-      uploadLock.current = false;
-      setFontBusy(false);
+      send({
+        type: "font-failed",
+        message:
+          error instanceof Error && /Choose/.test(error.message)
+            ? error.message
+            : "That font could not load. Choose a valid OTF, TTF, WOFF, or WOFF2 file.",
+      });
     }
   }
 
   async function download() {
-    if (!mask || downloadLock.current) {
+    if (!mask || current.current.exportJob.status === "preparing") {
       return;
     }
 
-    downloadLock.current = true;
-    setBusy(true);
-    setFeedback({ kind: "pending", message: "Preparing PNG…" });
+    send({ type: "export-requested" });
 
     try {
       await new Promise((resolve) => {
@@ -205,15 +240,12 @@ function App() {
         exportWidth,
         source === "wordmark" ? "PODSTEAD" : text,
       );
-      setFeedback({ kind: "notice", tone: "success", message: "PNG ready." });
+      send({ type: "export-ready" });
     } catch (error) {
-      setFeedback({
-        kind: "error",
+      send({
+        type: "export-failed",
         message: error instanceof Error ? error.message : "Export failed. Try a smaller size.",
       });
-    } finally {
-      downloadLock.current = false;
-      setBusy(false);
     }
   }
 
@@ -226,7 +258,6 @@ function App() {
             <Button
               variant="secondary"
               onClick={() => {
-                setLoadError("");
                 load();
               }}
             >
@@ -287,7 +318,7 @@ function App() {
               onAction: () => {
                 setEffect({ ...presets.Elastic });
                 setOriginal(false);
-                setFeedback(undefined);
+                send({ type: "edited" });
               },
             },
           ]}
@@ -371,7 +402,7 @@ function App() {
                   falloff: effect.falloff,
                 });
                 setOriginal(false);
-                setFeedback(undefined);
+                send({ type: "edited" });
               }}
             >
               {name}

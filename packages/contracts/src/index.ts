@@ -188,12 +188,24 @@ export function remoteError(cause: unknown): DomainError | null {
 
   const match =
     cause instanceof Error
-      ? /^R2cast\/(Validation|Forbidden|NotFound|Conflict|Precondition|Storage|Transport):([\s\S]*)$/.exec(
+      ? /^R2cast\/(Validation|Forbidden|NotFound|Conflict|Precondition|Storage|Transport)(?:\/(retryable|terminal))?:([\s\S]*)$/.exec(
           cause.message,
         )
       : null;
 
-  return match ? fail(S.decodeUnknownSync(ErrorCode)(match[1]), match[2]) : null;
+  if (!match) {
+    return null;
+  }
+
+  const error = fail(S.decodeUnknownSync(ErrorCode)(match[1]), match[3]);
+
+  return match[2]
+    ? new DomainError({
+        code: error.code,
+        message: error.message,
+        retryable: match[2] === "retryable",
+      })
+    : error;
 }
 
 export const FeedbackMode = S.Literals(["off", "review", "automatic"]);

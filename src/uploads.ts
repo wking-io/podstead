@@ -10,6 +10,7 @@ type UploadSession = {
   bytes: number;
   partBytes: number;
   onInvalidCompletion: () => Promise<void>;
+  onCompletionReady: () => Promise<void>;
 };
 
 export async function startUpload(
@@ -149,20 +150,8 @@ async function completeUpload(
   upload: R2MultipartUpload,
   session?: UploadSession,
 ) {
-  const parts = z
-    .array(z.object({ partNumber: z.number().int().positive(), etag: z.string().min(1).max(200) }))
-    .min(1)
-    .max(Math.ceil(maxBytes / partBytes))
-    .parse(await body(request));
-
-  if (parts.some((p, i) => p.partNumber !== i + 1)) {
-    throw new Error("400:Upload parts must be consecutive and ordered.");
-  }
-
-  if (session && parts.length !== Math.ceil(session.bytes / session.partBytes)) {
-    throw fail("Validation", "Complete the expected upload parts before finishing the file.");
-  }
-
+  const parts = await completionParts(request, session);
+  await session?.onCompletionReady();
   let object = await env.PRIVATE.head(key);
 
   if (!object) {
@@ -187,6 +176,24 @@ async function completeUpload(
   }
 
   return json({ key, bytes: object.size, type: object.httpMetadata?.contentType });
+}
+
+async function completionParts(request: Request, session?: UploadSession) {
+  const parts = z
+    .array(z.object({ partNumber: z.number().int().positive(), etag: z.string().min(1).max(200) }))
+    .min(1)
+    .max(Math.ceil(maxBytes / partBytes))
+    .parse(await body(request));
+
+  if (parts.some((p, i) => p.partNumber !== i + 1)) {
+    throw new Error("400:Upload parts must be consecutive and ordered.");
+  }
+
+  if (session && parts.length !== Math.ceil(session.bytes / session.partBytes)) {
+    throw fail("Validation", "Complete the expected upload parts before finishing the file.");
+  }
+
+  return parts;
 }
 
 function uploadAddress(url: URL, slug: string) {

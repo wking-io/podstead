@@ -9,14 +9,6 @@ export type TaskFollowUp = {
   failure: string;
 };
 
-type TaskOutcome = TaskNotice & { followUp?: ReadonlyArray<TaskFollowUp> };
-
-type ActionState = {
-  scope: string;
-  feedback: TaskFeedback;
-  recovery?: TaskOutcome;
-};
-
 export type TaskFeedback =
   | ({ kind: "notice" } & TaskNotice)
   | { kind: "pending"; message: string }

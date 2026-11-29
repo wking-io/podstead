@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { Schema } from "effect";
+import { Deferred, Effect, Schema } from "effect";
 import { ErrorCode } from "@r2cast/contracts";
 import { env, exports } from "cloudflare:workers";
 import { reset, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
@@ -32,6 +32,15 @@ const op = async <K extends Operation, T>(name: K, input: T, token?: string) => 
 };
 
 const key = () => crypto.randomUUID();
+
+function signal() {
+  const deferred = Effect.runSync(Deferred.make<void>());
+
+  return {
+    promise: Effect.runPromise(Deferred.await(deferred)),
+    resolve: () => Effect.runSync(Deferred.succeed(deferred, undefined)),
+  };
+}
 
 async function setup(slug = "release-show") {
   await op("create_podcast", { slug, title: "Original show", idempotencyKey: key() });
@@ -428,6 +437,103 @@ it("pages release history without omitting or repeating jobs", async () => {
   expect(last.next).toBeNull();
   expect([...first.items, ...last.items].map((job) => job.id)).toEqual(ids.sort());
   expect((await op("get_release", { slug, releaseId: key() })).data.error?.code).toBe("NotFound");
+});
+
+it("rejects malformed persisted release states at the operation boundary", async () => {
+  const { slug, release } = await setup();
+  await runInDurableObject(env.PODCASTS.getByName(slug), (_, state) => {
+    state.storage.sql.exec(
+      "UPDATE releases SET document=json_set(document,'$.status','publishing') WHERE id=?",
+      release.id,
+    );
+  });
+
+  const result = await op("get_release", { slug, releaseId: release.id });
+  expect(result.status).toBe(503);
+  expect(result.data.error?.code).toBe("Storage");
+  expect(await env.PUBLIC.head(`shows/${slug}/feed.xml`)).toBeNull();
+});
+
+it("preserves acceptance's durable wake while an idle publisher tries to sleep", async () => {
+  const { slug, release } = await setup();
+  const stub = env.PODCASTS.getByName(slug);
+  await runInDurableObject(stub, async (instance, state) => {
+    const armed = signal();
+    const resume = signal();
+    const setAlarm = state.storage.setAlarm.bind(state.storage);
+    let pauseAcceptance = true;
+
+    const alarm = vi.spyOn(state.storage, "setAlarm").mockImplementation(async (...args) => {
+      await setAlarm(...args);
+
+      if (pauseAcceptance) {
+        pauseAcceptance = false;
+        armed.resolve();
+        await resume.promise;
+      }
+    });
+
+    const acceptance = op("publish_release", {
+      slug,
+      releaseId: release.id,
+      idempotencyKey: key(),
+    });
+
+    try {
+      await armed.promise;
+      await instance.alarm();
+      expect(await state.storage.getAlarm()).not.toBeNull();
+    } finally {
+      resume.resolve();
+      expect((await acceptance).status).toBe(200);
+      alarm.mockRestore();
+    }
+  });
+  await runDurableObjectAlarm(stub);
+  expect((await op("get_release", { slug, releaseId: release.id })).data.value.status).toBe(
+    "completed",
+  );
+});
+
+it("coalesces overlapping publisher runs while a public feed write is in flight", async () => {
+  const { slug, release } = await setup();
+  const stub = env.PODCASTS.getByName(slug);
+  await op("publish_release", { slug, releaseId: release.id, idempotencyKey: key() });
+  await runInDurableObject(stub, async (instance) => {
+    const writing = signal();
+    const resume = signal();
+    const bucket = instance["env"].PUBLIC;
+    const put = bucket.put.bind(bucket);
+    let feedWrites = 0;
+
+    const fault = vi.spyOn(bucket, "put").mockImplementation(async (...args) => {
+      if (args[0].endsWith("feed.xml")) {
+        feedWrites++;
+        writing.resolve();
+        await resume.promise;
+      }
+
+      return put(...args);
+    });
+
+    const first = instance.alarm();
+
+    try {
+      await writing.promise;
+      const second = instance.alarm();
+      resume.resolve();
+      await Promise.all([first, second]);
+      expect(feedWrites).toBe(1);
+    } finally {
+      resume.resolve();
+      await first;
+      fault.mockRestore();
+    }
+  });
+  expect((await op("get_release", { slug, releaseId: release.id })).data.value).toMatchObject({
+    status: "completed",
+    attempts: 1,
+  });
 });
 
 it("validates markers, clears them on replacement, and rejects stale edits", async () => {

@@ -5,6 +5,7 @@ import {
   CimdFetchError,
 } from "@cloudflare/workers-oauth-provider";
 import { capabilities, defaultAgentCapabilities, Capability } from "@r2cast/contracts";
+import type { Grant } from "@r2cast/contracts";
 import { identity, checkOrigin } from "./auth";
 import { escape } from "./render";
 import { json, readBytes } from "./http";
@@ -164,6 +165,94 @@ async function consentForm(request: Request) {
   }
 }
 
+type ConsentApi = ReturnType<ReturnType<typeof oauthServer>["getOAuthApi"]>;
+
+type Approval = Awaited<ReturnType<ConsentApi["approveConsent"]>>;
+
+export type Consent =
+  | { phase: "reviewing" }
+  | { phase: "approved"; approval: Approval }
+  | { phase: "granted"; approval: Approval; grant: Grant }
+  | { phase: "redirected" | "denied"; headers: Headers };
+
+export function transitionConsent(
+  state: Consent,
+  event:
+    | { type: "approved"; approval: Approval }
+    | { type: "granted"; grant: Grant }
+    | { type: "redirected" | "denied"; headers: Headers },
+): Consent {
+  if (event.type === "approved" && state.phase === "reviewing") {
+    return { phase: "approved", approval: event.approval };
+  }
+
+  if (event.type === "granted" && state.phase === "approved") {
+    return { phase: "granted", approval: state.approval, grant: event.grant };
+  }
+
+  if (
+    (event.type === "denied" && state.phase === "reviewing") ||
+    (event.type === "redirected" && state.phase === "granted")
+  ) {
+    return { phase: event.type, headers: event.headers };
+  }
+
+  throw new Error(`Cannot ${event.type} consent in ${state.phase}.`);
+}
+
+async function issueConsent(
+  state: Consent,
+  api: ConsentApi,
+  directory: ReturnType<Env["DIRECTORY"]["getByName"]>,
+  input: { shows: Array<string>; capabilities: Array<Capability>; handle: string; email: string },
+): Promise<Response> {
+  switch (state.phase) {
+    case "approved": {
+      const credential = await directory.createGrant(
+        {
+          shows: input.shows,
+          capabilities: input.capabilities,
+          expiresAt: null,
+          idempotencyKey: tokenHash(input.handle),
+        },
+        input.email,
+      );
+
+      return issueConsent(
+        transitionConsent(state, { type: "granted", grant: credential.grant }),
+        api,
+        directory,
+        input,
+      );
+    }
+
+    case "granted": {
+      const completed = await api.completeAuthorization({
+        request: state.approval.request,
+        userId: input.email,
+        metadata: { grantId: state.grant.id },
+        scope: state.approval.request.scope,
+        props: { principal: state.grant.principal },
+      });
+
+      state.approval.headers.set("Location", completed.redirectTo);
+
+      return issueConsent(
+        transitionConsent(state, { type: "redirected", headers: state.approval.headers }),
+        api,
+        directory,
+        input,
+      );
+    }
+
+    case "redirected":
+    case "denied":
+      return new Response(null, { status: 302, headers: state.headers });
+    case "reviewing":
+      throw new Error("Consent must be approved before issuing a credential.");
+  }
+}
+
 async function completeConsent(
   request: Request,
   env: Env,
@@ -176,7 +265,17 @@ async function completeConsent(
   if (form.get("decision") !== "approve") {
     const denied = await api.denyConsent(request, handle);
 
-    return new Response(null, { status: 302, headers: denied.headers });
+    const state = transitionConsent(
+      { phase: "reviewing" },
+      { type: "denied", headers: denied.headers },
+    );
+
+    return issueConsent(state, api, env.DIRECTORY.getByName("directory"), {
+      shows: [],
+      capabilities: [],
+      handle,
+      email,
+    });
   }
 
   const shows = form.getAll("show").map(String);
@@ -196,22 +295,18 @@ async function completeConsent(
     }
   }
 
-  const approved = await api.approveConsent(request, handle);
-
-  const credential = await env.DIRECTORY.getByName("directory").createGrant(
-    { shows, capabilities: selected, expiresAt: null, idempotencyKey: tokenHash(handle) },
-    email,
+  const approved = transitionConsent(
+    { phase: "reviewing" },
+    {
+      type: "approved",
+      approval: await api.approveConsent(request, handle),
+    },
   );
 
-  const completed = await api.completeAuthorization({
-    request: approved.request,
-    userId: email,
-    metadata: { grantId: credential.grant.id },
-    scope: approved.request.scope,
-    props: { principal: credential.grant.principal },
+  return issueConsent(approved, api, env.DIRECTORY.getByName("directory"), {
+    shows,
+    capabilities: selected,
+    handle,
+    email,
   });
-
-  approved.headers.set("Location", completed.redirectTo);
-
-  return new Response(null, { status: 302, headers: approved.headers });
 }

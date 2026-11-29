@@ -1,3 +1,12 @@
+import {
+  initialNavigation,
+  transitionNavigation,
+  transitionMutation,
+  transitionTransfer,
+  transitionAuthentication,
+  transitionMetadata,
+} from "./studio-state.js";
+
 const $ = (selector, parent = document) => parent.querySelector(selector);
 
 const esc = (value) =>
@@ -6,19 +15,35 @@ const esc = (value) =>
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
   );
 
-let authSession = { mode: "access", configured: true, user: null };
+let authentication = {
+  phase: "loading",
+  session: { mode: "access", configured: true, user: null },
+};
+
+let metadata = { phase: "idle", attempt: 0 };
 
 let shows = [],
   showNext = null,
   total = 0,
   categories = [],
-  selected = null,
-  snapshot = null,
-  distribution = null,
-  episodes = [],
   editing = null,
-  busy = false,
   toastTimer;
+
+let navigation = initialNavigation;
+
+let mutation = { phase: "idle" };
+
+const page = () => navigation.page;
+
+const busy = () => mutation.phase === "working";
+
+function navigate(event) {
+  const next = transitionNavigation(navigation, event);
+  const changed = next !== navigation;
+  navigation = next;
+
+  return changed;
+}
 
 function toast(message, error = false) {
   const t = $("#toast");
@@ -68,11 +93,13 @@ const jsonOptions = (method, data) => ({
 });
 
 function showLogin() {
+  authentication = transitionAuthentication(authentication, { type: "expired" });
+  navigate({ type: "signed-out" });
   document.querySelectorAll("dialog[open]").forEach((dialog) => dialog.close());
   $("#studio").hidden = true;
   $("#login").hidden = false;
-  $("#access-login").disabled = !authSession.configured;
-  $("#login-help").textContent = !authSession.configured
+  $("#access-login").disabled = !authentication.session.configured;
+  $("#login-help").textContent = !authentication.session.configured
     ? "This studio’s sign-in needs to be configured. Ask the installation owner to finish setup."
     : "Sign in with the account approved for this studio.";
 }
@@ -110,18 +137,18 @@ const date = (value) =>
       })
     : "—";
 
-const showUrl = (file) => `${snapshot.publicBaseUrl}/shows/${selected}/${file}`;
+const showUrl = (file) => `${page().snapshot.publicBaseUrl}/shows/${page().slug}/${file}`;
 
 function nav() {
   $("#show-count").textContent = total;
   $("#show-nav").innerHTML = shows
     .map(
       (s) =>
-        `<button class="show-link ${selected === s.slug ? "active" : ""}" data-show="${esc(s.slug)}"><span></span>${esc(s.slug)}</button>`,
+        `<button class="show-link ${page().slug === s.slug ? "active" : ""}" data-show="${esc(s.slug)}"><span></span>${esc(s.slug)}</button>`,
     )
     .join("");
   $("#more-shows").hidden = !showNext;
-  $("#all-shows").classList.toggle("active", !selected);
+  $("#all-shows").classList.toggle("active", !page().slug);
 }
 
 async function loadShows(more = false) {
@@ -141,9 +168,8 @@ function wave() {
 }
 
 async function home() {
-  distribution = null;
-  selected = null;
-  snapshot = null;
+  navigate({ type: "home" });
+  const attempt = navigation.revision;
   nav();
   $("#breadcrumb").innerHTML = "Workspace <span>/</span> All podcasts";
   $("#content").innerHTML =
@@ -154,7 +180,7 @@ async function home() {
       try {
         const data = await api(`/shows/${s.slug}`);
 
-        if (selected) {
+        if (navigation.revision !== attempt) {
           return;
         }
 
@@ -177,17 +203,22 @@ async function home() {
 }
 
 async function openShow(slug, more = false) {
-  distribution = null;
+  navigate({ type: "show-requested", slug, more });
+  const attempt = navigation.revision;
 
-  const data = await api(
-    `/shows/${slug}${more && snapshot?.next ? `?after=${encodeURIComponent(snapshot.next)}` : ""}`,
-  );
+  try {
+    const data = await api(
+      `/shows/${slug}${more && page().snapshot?.next ? `?after=${encodeURIComponent(page().snapshot.next)}` : ""}`,
+    );
 
-  episodes = more ? [...episodes, ...data.episodes] : data.episodes;
-  selected = slug;
-  snapshot = data;
-  nav();
-  renderShow();
+    if (navigate({ type: "show-loaded", attempt, data })) {
+      nav();
+      renderShow();
+    }
+  } catch (error) {
+    navigate({ type: "load-failed", attempt });
+    throw error;
+  }
 }
 
 function episodeStatus(episode) {
@@ -199,22 +230,22 @@ function episodeStatus(episode) {
 }
 
 function renderShow() {
-  const { show, stats, publication, readiness } = snapshot;
+  const { show, stats, publication, readiness } = page().snapshot;
   $("#breadcrumb").innerHTML = `Workspace <span>/</span> ${esc(show.title)}`;
   $("#content").innerHTML =
-    `<div class="page-heading"><div><span class="eyebrow">YOUR PODCAST</span><h1>${esc(show.title)}</h1><p>${esc(show.description.slice(0, 140) || "A new home for your voice.")}</p></div><div class="actions"><button class="secondary" data-action="distribution">Distribution</button><a class="secondary" href="/task/index.html?view=show-setup&amp;slug=${esc(selected)}">Show task ↗</a><button class="secondary" data-action="settings">Settings</button><button class="primary" data-action="episode">+ New episode</button></div></div><div class="actions"><a class="secondary" target="_blank" rel="noopener" href="${esc(showUrl("index.html"))}">Listening page ↗</a><a class="secondary" target="_blank" rel="noopener" href="${esc(showUrl("feed.xml"))}">RSS feed ↗</a><button class="secondary" data-action="copy-feed">Copy feed URL</button></div>${readiness.length ? `<div class="notice"><strong>Before your first release</strong> · ${esc(readiness.join(" · "))}. <button class="quiet" data-action="settings">Open settings ↗</button></div>` : ""}<div class="stats"><div class="stat"><small>Total episodes</small><strong>${stats.total}</strong></div><div class="stat"><small>Published</small><strong>${stats.live}</strong></div><div class="stat"><small>Scheduled</small><strong>${stats.scheduled}</strong></div></div><div class="publication"><span class="dot"></span><span>${esc(publication.error || (publication.publishedRevision < publication.revision ? "Publication queued. Refresh in a few moments." : publication.lastPublishedAt ? `Feed updated ${new Date(publication.lastPublishedAt).toLocaleString()}` : "Prepare and publish a release to make this show public."))}</span><button class="quiet" data-action="refresh">Refresh ↻</button><button class="quiet" data-action="republish">Rebuild feed</button></div><div class="section-heading"><h2>Episode library</h2><small>Your stories, on your schedule</small></div>${
-      episodes.length
+    `<div class="page-heading"><div><span class="eyebrow">YOUR PODCAST</span><h1>${esc(show.title)}</h1><p>${esc(show.description.slice(0, 140) || "A new home for your voice.")}</p></div><div class="actions"><button class="secondary" data-action="distribution">Distribution</button><a class="secondary" href="/task/index.html?view=show-setup&amp;slug=${esc(page().slug)}">Show task ↗</a><button class="secondary" data-action="settings">Settings</button><button class="primary" data-action="episode">+ New episode</button></div></div><div class="actions"><a class="secondary" target="_blank" rel="noopener" href="${esc(showUrl("index.html"))}">Listening page ↗</a><a class="secondary" target="_blank" rel="noopener" href="${esc(showUrl("feed.xml"))}">RSS feed ↗</a><button class="secondary" data-action="copy-feed">Copy feed URL</button></div>${readiness.length ? `<div class="notice"><strong>Before your first release</strong> · ${esc(readiness.join(" · "))}. <button class="quiet" data-action="settings">Open settings ↗</button></div>` : ""}<div class="stats"><div class="stat"><small>Total episodes</small><strong>${stats.total}</strong></div><div class="stat"><small>Published</small><strong>${stats.live}</strong></div><div class="stat"><small>Scheduled</small><strong>${stats.scheduled}</strong></div></div><div class="publication"><span class="dot"></span><span>${esc(publication.error || (publication.publishedRevision < publication.revision ? "Publication queued. Refresh in a few moments." : publication.lastPublishedAt ? `Feed updated ${new Date(publication.lastPublishedAt).toLocaleString()}` : "Prepare and publish a release to make this show public."))}</span><button class="quiet" data-action="refresh">Refresh ↻</button><button class="quiet" data-action="republish">Rebuild feed</button></div><div class="section-heading"><h2>Episode library</h2><small>Your stories, on your schedule</small></div>${
+      page().episodes.length
         ? `<div class="table-wrap"><table><thead><tr><th>EPISODE</th><th>STATUS</th><th>PUBLICATION</th><th>DURATION</th><th></th></tr></thead><tbody>${[
-            ...episodes,
+            ...page().episodes,
           ]
             .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
             .map(
               (e) =>
-                `<tr><td><span class="episode-icon">▷</span>${esc(e.title)}</td><td><span class="pill ${state(e)}">${episodeStatus(e)}</span></td><td>${date(e.publishAt)}</td><td>${Math.floor(e.duration / 60)}:${String(e.duration % 60).padStart(2, "0")}</td><td><a href="/task/index.html?view=episode-review&amp;slug=${esc(selected)}&amp;id=${e.id}">Review task ↗</a> <button data-edit="${e.id}">${e.source === "agent" && !e.approvedAt ? "Review ↗" : "Edit ↗"}</button></td></tr>`,
+                `<tr><td><span class="episode-icon">▷</span>${esc(e.title)}</td><td><span class="pill ${state(e)}">${episodeStatus(e)}</span></td><td>${date(e.publishAt)}</td><td>${Math.floor(e.duration / 60)}:${String(e.duration % 60).padStart(2, "0")}</td><td><a href="/task/index.html?view=episode-review&amp;slug=${esc(page().slug)}&amp;id=${e.id}">Review task ↗</a> <button data-edit="${e.id}">${e.source === "agent" && !e.approvedAt ? "Review ↗" : "Edit ↗"}</button></td></tr>`,
             )
             .join("")}</tbody></table></div>`
         : '<div class="empty"><span class="empty-icon">◉</span><h3>Let’s hear what you have to say.</h3><p>Upload audio, write your show notes, and publish when you’re ready.</p><button class="primary" data-action="episode">Add your first episode ↗</button></div>'
-    }${snapshot.next ? '<button class="secondary load-more" data-action="more-episodes">Load more episodes</button>' : ""}`;
+    }${page().snapshot.next ? '<button class="secondary load-more" data-action="more-episodes">Load more episodes</button>' : ""}`;
 }
 
 const distributionStatuses = {
@@ -242,14 +273,22 @@ function providerNotices(r, pending, expired, changedFeed) {
 }
 
 async function openDistribution() {
-  const slug = selected;
-  const data = await api(`/shows/${slug}/distribution`);
+  const slug = page().slug;
+  navigate({ type: "distribution-requested", slug });
+  const attempt = navigation.revision;
+  let data;
 
-  if (selected !== slug) {
+  try {
+    data = await api(`/shows/${slug}/distribution`);
+  } catch (error) {
+    navigate({ type: "load-failed", attempt });
+    throw error;
+  }
+
+  if (!navigate({ type: "distribution-loaded", attempt, data })) {
     return;
   }
 
-  distribution = data;
   $("#breadcrumb").innerHTML =
     `Workspace <span>/</span> ${esc(data.title)} <span>/</span> Distribution`;
   $("#content").innerHTML = `
@@ -299,8 +338,8 @@ document.addEventListener(
 
     event.preventDefault();
     const provider = form.dataset.distributionForm;
-    const current = distribution.providers.find((p) => p.id === provider).record;
-    const slug = selected;
+    const current = page().distribution.providers.find((p) => p.id === provider).record;
+    const slug = page().slug;
     await withBusy(form, async () => {
       await api(
         `/shows/${slug}/distribution/${provider}`,
@@ -310,7 +349,7 @@ document.addEventListener(
         }),
       );
 
-      if (selected === slug && distribution) {
+      if (page().slug === slug && page().distribution) {
         await openDistribution();
       }
 
@@ -328,18 +367,18 @@ document.addEventListener(
       return;
     }
 
-    const slug = selected,
+    const slug = page().slug,
       provider = button.dataset.provider,
       action = button.dataset.directoryAction;
 
-    const current = distribution.providers.find((p) => p.id === provider).record;
+    const current = page().distribution.providers.find((p) => p.id === provider).record;
     await withBusy(button.closest(".directory-card"), async () => {
       const result = await api(
         `/shows/${slug}/distribution/${provider}/${action}`,
         jsonOptions("POST", { revision: current.revision }),
       );
 
-      if (selected === slug && distribution) {
+      if (page().slug === slug && page().distribution) {
         await openDistribution();
       }
 
@@ -381,11 +420,11 @@ function settings() {
   resetProgress(form);
   form.elements.category.innerHTML = categories.map((c) => `<option>${esc(c)}</option>`).join("");
 
-  for (const [k, v] of Object.entries(snapshot.show)) {
+  for (const [k, v] of Object.entries(page().snapshot.show)) {
     setField(form, k, v);
   }
 
-  $("#cover-status").textContent = snapshot.show.cover
+  $("#cover-status").textContent = page().snapshot.show.cover
     ? "Artwork saved. Upload a new image to replace it. Square JPG or PNG, 1400–3000 px."
     : "Square JPG or PNG, 1400–3000 px. Up to 10 MiB.";
   $("#settings-dialog").showModal();
@@ -398,7 +437,7 @@ function localTime(iso) {
 }
 
 function episode(id) {
-  editing = episodes.find((e) => e.id === id) ?? {
+  editing = page().episodes.find((e) => e.id === id) ?? {
     id: crypto.randomUUID(),
     revision: 0,
     duration: 0,
@@ -430,7 +469,7 @@ function episode(id) {
   preview.hidden = !editing.audio;
 
   if (editing.audio) {
-    preview.src = `/api/shows/${selected}/episodes/${editing.id}/audio`;
+    preview.src = `/api/shows/${page().slug}/episodes/${editing.id}/audio`;
   } else {
     preview.removeAttribute("src");
   }
@@ -453,6 +492,7 @@ function updateEpisodeAction() {
 $("#episode-form").elements.status.addEventListener("change", updateEpisodeAction);
 
 $("#episode-dialog").addEventListener("close", () => {
+  metadata = transitionMetadata(metadata, { type: "cancelled" });
   const audio = $("#audio-preview");
   audio.pause();
   audio.removeAttribute("src");
@@ -504,7 +544,7 @@ async function upload(file, form) {
     }
   }
 
-  const root = `/shows/${selected}/uploads`;
+  const root = `/shows/${page().slug}/uploads`;
   const session = await api(root, jsonOptions("POST", { type, bytes: file.size }));
   const query = new URLSearchParams({ key: session.key, uploadId: session.uploadId });
   const parts = [];
@@ -514,6 +554,7 @@ async function upload(file, form) {
 
   progress.hidden = false;
   progress.value = 0;
+  let transfer = { phase: "uploading" };
 
   try {
     for (let offset = 0, part = 1; offset < file.size; offset += session.partBytes, part++) {
@@ -530,15 +571,21 @@ async function upload(file, form) {
       progress.value = Math.min(100, ((offset + session.partBytes) / file.size) * 100);
     }
 
+    transfer = transitionTransfer(transfer, { type: "complete" });
     const result = await retry(() => api(`${root}/complete?${query}`, jsonOptions("POST", parts)));
+    transfer = transitionTransfer(transfer, { type: "confirmed" });
     status.textContent = "Upload complete.";
 
     return result;
   } catch (error) {
-    try {
-      await api(`${root}?${query}`, { method: "DELETE" });
-    } catch {
-      // Report the original upload failure even if aborting also fails.
+    transfer = transitionTransfer(transfer, { type: "failed" });
+
+    if (transfer.interrupted === "uploading") {
+      try {
+        await api(`${root}?${query}`, { method: "DELETE" });
+      } catch {
+        // Report the original upload failure even if aborting also fails.
+      }
     }
 
     throw error;
@@ -546,18 +593,21 @@ async function upload(file, form) {
 }
 
 async function withBusy(form, task) {
-  if (busy) {
+  if (busy()) {
     return;
   }
 
-  busy = true;
+  mutation = transitionMutation(mutation, { type: "start" });
   const buttons = [...form.querySelectorAll("button,fieldset")];
   buttons.forEach((b) => (b.disabled = true));
 
   try {
     await task();
+    mutation = transitionMutation(mutation, { type: "succeeded" });
+  } catch (error) {
+    mutation = transitionMutation(mutation, { type: "failed" });
+    throw error;
   } finally {
-    busy = false;
     buttons.forEach((b) => (b.disabled = false));
   }
 }
@@ -594,7 +644,7 @@ $("#settings-form").addEventListener(
     const form = event.currentTarget;
     const fields = Object.fromEntries(new FormData(form));
     await withBusy(form, async () => {
-      let cover = snapshot.show.cover;
+      let cover = page().snapshot.show.cover;
 
       if (fields.coverFile.size) {
         cover = await upload(fields.coverFile, form);
@@ -613,16 +663,20 @@ $("#settings-form").addEventListener(
         cover,
       };
 
-      snapshot = await api(
-        `/shows/${selected}`,
-        jsonOptions("PUT", { show, revision: snapshot.show.revision }),
+      const slug = page().slug;
+
+      const saved = await api(
+        `/shows/${slug}`,
+        jsonOptions("PUT", { show, revision: page().snapshot.show.revision }),
       );
+
+      navigate({ type: "snapshot-saved", slug, snapshot: saved });
       $("#settings-dialog").close();
 
-      if (distribution) {
+      if (page().distribution) {
         await openDistribution();
       } else {
-        await openShow(selected);
+        await openShow(page().slug);
       }
 
       toast("Private settings saved. Open the show setup task to prepare a release.");
@@ -662,11 +716,11 @@ $("#episode-form").addEventListener(
       };
 
       await api(
-        `/shows/${selected}/episodes/${editing.id}`,
+        `/shows/${page().slug}/episodes/${editing.id}`,
         jsonOptions("PUT", { episode, revision: editing.revision }),
       );
       $("#episode-dialog").close();
-      await openShow(selected);
+      await openShow(page().slug);
       toast(
         fields.status === editing.status
           ? "Private edits saved. Prepare a release to publish these changes."
@@ -681,10 +735,14 @@ $("#episode-form").addEventListener(
 $("#episode-form").elements.audioFile.addEventListener("change", () => {
   const file = $("#episode-form").elements.audioFile.files[0];
 
+  metadata = transitionMetadata(metadata, { type: "cancelled" });
+
   if (!file) {
     return;
   }
 
+  metadata = transitionMetadata(metadata, { type: "started" });
+  const attempt = metadata.attempt;
   const url = URL.createObjectURL(file);
   const audio = new Audio(url);
 
@@ -694,17 +752,27 @@ $("#episode-form").elements.audioFile.addEventListener("change", () => {
     audio.load();
   };
 
-  const timeout = setTimeout(cleanup, 10_000);
+  const timeout = setTimeout(() => {
+    metadata = transitionMetadata(metadata, { type: "timed-out", attempt });
+    cleanup();
+  }, 10_000);
+
   audio.onloadedmetadata = () => {
-    if (Number.isFinite(audio.duration)) {
+    if (
+      metadata.phase === "loading" &&
+      metadata.attempt === attempt &&
+      Number.isFinite(audio.duration)
+    ) {
       $("#episode-form").elements.duration.value = Math.round(audio.duration);
     }
 
+    metadata = transitionMetadata(metadata, { type: "loaded", attempt });
     clearTimeout(timeout);
     cleanup();
   };
 
   audio.onerror = () => {
+    metadata = transitionMetadata(metadata, { type: "failed", attempt });
     clearTimeout(timeout);
     cleanup();
   };
@@ -712,29 +780,41 @@ $("#episode-form").elements.audioFile.addEventListener("change", () => {
 
 for (const dialog of document.querySelectorAll("dialog")) {
   dialog.addEventListener("cancel", (e) => {
-    if (busy) {
+    if (busy()) {
       e.preventDefault();
     }
   });
   dialog.addEventListener("click", (e) => {
-    if (!busy && e.target.closest(".close")) {
+    if (!busy() && e.target.closest(".close")) {
       dialog.close();
     }
   });
 }
 
 const create = () => {
+  if (busy()) {
+    return;
+  }
+
   $("#create-dialog").showModal();
 };
 
 $("#sidebar-new").onclick = create;
 
-$("#all-shows").onclick = handle(home);
+$("#all-shows").onclick = handle(async () => {
+  if (!busy()) {
+    await home();
+  }
+});
 
 $("#more-shows").onclick = handle(async () => {
+  if (busy()) {
+    return;
+  }
+
   await loadShows(true);
 
-  if (!selected) {
+  if (!page().slug) {
     await home();
   }
 });
@@ -744,6 +824,10 @@ $("#logout").onclick = () => location.assign("/cdn-cgi/access/logout");
 document.addEventListener(
   "click",
   handle(async (event) => {
+    if (busy()) {
+      return;
+    }
+
     const show = event.target.closest("[data-show]");
 
     if (show) {
@@ -778,19 +862,19 @@ async function runAction(action) {
       return openDistribution();
     case "episodes":
     case "refresh":
-      return openShow(selected);
+      return openShow(page().slug);
     case "settings":
       return settings();
     case "episode":
       return episode();
     case "more-episodes":
-      return openShow(selected, true);
+      return openShow(page().slug, true);
     case "more-shows":
       await loadShows(true);
 
       return home();
     case "copy-distribution-feed":
-      await navigator.clipboard.writeText(distribution.feedUrl);
+      await navigator.clipboard.writeText(page().distribution.feedUrl);
 
       return toast("Feed URL copied.");
     case "copy-feed":
@@ -798,23 +882,26 @@ async function runAction(action) {
 
       return toast("Feed URL copied.");
     case "republish":
-      await api(`/shows/${selected}/publish`, { method: "POST" });
+      await api(`/shows/${page().slug}/publish`, { method: "POST" });
 
       return toast("Feed rebuild queued.");
   }
 }
 
 async function start() {
-  authSession = await api("/session");
+  authentication = transitionAuthentication(authentication, {
+    type: "received",
+    session: await api("/session"),
+  });
 
-  if (!authSession.user) {
+  if (!authentication.session.user) {
     showLogin();
 
     return;
   }
 
-  $("#signed-in").textContent = authSession.user.email;
-  $("#logout").hidden = authSession.mode === "local";
+  $("#signed-in").textContent = authentication.session.user.email;
+  $("#logout").hidden = authentication.session.mode === "local";
   await loadShows();
   $("#login").hidden = true;
   $("#studio").hidden = false;
@@ -827,8 +914,8 @@ async function start() {
     await openShow(show);
     const item = await api(`/shows/${show}/episodes/${id}`);
 
-    if (!episodes.some((e) => e.id === item.id)) {
-      episodes.push(item);
+    if (!page().episodes.some((e) => e.id === item.id)) {
+      navigate({ type: "episode-added", slug: show, episode: item });
     }
 
     episode(id);

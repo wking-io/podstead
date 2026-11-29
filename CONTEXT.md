@@ -19,3 +19,5 @@ Podstead keeps podcast work private until an authorized release publishes it. Ag
 **Task view**: A focused continuation of an agent task, used to inspect or change one resource. It is not a permanent administration dashboard.
 
 **Distribution progress**: Locally recorded setup or listing status for a podcast platform. Saving progress does not submit the feed to that platform.
+
+**Upload operation**: One claimed part write, completion or abortion within an upload attempt. Its persisted identity prevents overlapping or late requests from changing newer transfer state. Completion becomes irreversible when sealing starts; an uncertain outcome is retried with the same attempt.

@@ -219,11 +219,11 @@ export async function execute(
       const d = command.input;
       const claim = await directory.claimCreate(d, actor);
 
-      if (claim.error) {
-        throw fail("Conflict", claim.error);
+      if (claim.kind === "conflict") {
+        throw fail("Conflict", claim.message);
       }
 
-      if (claim.result) {
+      if (claim.kind === "ready") {
         return Schema.decodeUnknownSync(outputs.create_podcast)(JSON.parse(claim.result));
       }
 
@@ -268,6 +268,7 @@ export async function execute(
         actorKind: _actorKind,
         legacyEpoch: _legacyEpoch,
         accessToken,
+        activity: _activity,
         expiresAt: _expiresAt,
         ...safe
       } = transfer;
@@ -441,44 +442,62 @@ export async function transferRoute(request: Request, env: Env) {
     return response;
   }
 
-  const transfer = await stub.transfer(key, uploadId, actor);
+  const operation = transferOperation(action, url);
+  const claim = await stub.beginTransfer(key, uploadId, actor, operation);
 
-  const completed = completedUpload(transfer, action);
+  if (claim.kind === "replayed") {
+    const response = json(
+      claim.transfer.state === "completed"
+        ? { key, bytes: claim.transfer.bytes, type: claim.transfer.type }
+        : { aborted: true },
+    );
 
-  if (completed) {
-    return completed;
-  }
-
-  const response = await uploads(request, env, match[1], action, url, false, {
-    bytes: transfer.bytes,
-    partBytes: transfer.partBytes,
-    onInvalidCompletion: async () => {
-      await stub.recordTransfer(key, uploadId, actor, { state: "aborted" });
-    },
-  });
-
-  await recordUploadResult(request, env, match[1], action, response, transfer, actor);
-
-  response.headers.set("Access-Control-Allow-Origin", "*");
-
-  return response;
-}
-
-function completedUpload(transfer: Transfer, action: string) {
-  if (transfer.state === "aborted") {
-    throw fail("Conflict", "Upload was aborted.");
-  }
-
-  if (transfer.state === "completed" && action === "complete") {
-    const response = json({ key: transfer.key, bytes: transfer.bytes, type: transfer.type });
     response.headers.set("Access-Control-Allow-Origin", "*");
 
     return response;
   }
 
-  if (transfer.state !== "uploading") {
-    throw fail("Conflict", "Upload already completed.");
+  try {
+    const response = await uploads(request, env, match[1], action, url, false, {
+      bytes: claim.transfer.bytes,
+      partBytes: claim.transfer.partBytes,
+      onCompletionReady: async () => {
+        await stub.finishTransfer(key, uploadId, actor, claim.id, { kind: "validated" });
+      },
+      onInvalidCompletion: async () => {
+        await stub.finishTransfer(key, uploadId, actor, claim.id, { kind: "invalidated" });
+      },
+    });
+
+    await recordUploadResult(
+      request,
+      env,
+      match[1],
+      action,
+      response,
+      claim.transfer,
+      actor,
+      claim.id,
+    );
+    response.headers.set("Access-Control-Allow-Origin", "*");
+
+    return response;
+  } finally {
+    // Only the matching active operation is released. A completed or superseded
+    // request cannot undo another request's state, even when its response is lost.
+    await stub.finishTransfer(key, uploadId, actor, claim.id, { kind: "failed" });
   }
+}
+
+function transferOperation(action: string, url: URL) {
+  return Match.value(action).pipe(
+    Match.when("part", () => ({
+      kind: "part" as const,
+      partNumber: Number(url.searchParams.get("part")),
+    })),
+    Match.when("complete", () => ({ kind: "complete" as const })),
+    Match.orElse(() => ({ kind: "abort" as const })),
+  );
 }
 
 async function recordUploadResult(
@@ -489,42 +508,46 @@ async function recordUploadResult(
   response: Response,
   transfer: Transfer,
   actor: Actor,
+  claimId: string,
 ) {
   const { key, uploadId } = transfer;
   const stub = env.PODCASTS.getByName(slug);
 
-  if (response.ok) {
-    if (action === "part") {
-      await stub.recordTransfer(key, uploadId, actor, {
-        part: Schema.decodeUnknownSync(
-          Schema.Struct({ partNumber: Schema.Number, etag: Schema.String }),
-        )(await response.clone().json()),
-      });
+  if (!response.ok) {
+    return;
+  }
+
+  if (action === "part") {
+    await stub.finishTransfer(key, uploadId, actor, claimId, {
+      kind: "part_received",
+      part: Schema.decodeUnknownSync(
+        Schema.Struct({ partNumber: Schema.Number, etag: Schema.String }),
+      )(await response.clone().json()),
+    });
+  }
+
+  if (action === "complete") {
+    const object = await env.PRIVATE.get(key, { range: { offset: 0, length: 65_536 } });
+
+    if (!object) {
+      throw fail("Precondition", "Completed asset missing.");
     }
 
-    if (action === "complete") {
-      const object = await env.PRIVATE.get(key, { range: { offset: 0, length: 65_536 } });
+    const bytes = new Uint8Array(await object.arrayBuffer());
 
-      if (!object) {
-        throw fail("Precondition", "Completed asset missing.");
-      }
-
-      const bytes = new Uint8Array(await object.arrayBuffer());
-
-      try {
-        inspectMediaHeader(bytes, transfer.type);
-      } catch (error) {
-        await stub.recordTransfer(key, uploadId, actor, { state: "aborted" });
-        await env.PRIVATE.delete(key);
-        throw error;
-      }
-
-      await stub.recordTransfer(key, uploadId, actor, { state: "completed" });
+    try {
+      inspectMediaHeader(bytes, transfer.type);
+    } catch (error) {
+      await stub.finishTransfer(key, uploadId, actor, claimId, { kind: "invalidated" });
+      await env.PRIVATE.delete(key);
+      throw error;
     }
 
-    if (request.method === "DELETE") {
-      await stub.recordTransfer(key, uploadId, actor, { state: "aborted" });
-    }
+    await stub.finishTransfer(key, uploadId, actor, claimId, { kind: "completed" });
+  }
+
+  if (request.method === "DELETE") {
+    await stub.finishTransfer(key, uploadId, actor, claimId, { kind: "aborted" });
   }
 }
 

@@ -13,6 +13,8 @@ R2cast has one authorization and command vocabulary shared by HTTP, remote MCP, 
 | `packages/ui`, `apps/task-ui` | Controlled Kumo primitives, task compositions, registry and browser/MCP Apps adapters                                              |
 | `infra`                       | Alchemy stack and shared validated installation configuration                                                                      |
 
+See [workflow state machines](state-machines.md) for state diagrams, transition owners and recovery rules.
+
 ## Revision and publication model
 
 A save checks the caller's capability and expected working revision, verifies asset scope/metadata, inserts an immutable revision and advances only the working document. Receipts are scoped by actor, operation, resource and idempotency key. Different input with the same key conflicts. Authorization is evaluated before receipt replay.

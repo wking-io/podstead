@@ -21,3 +21,11 @@ Before creating or changing task views, read [the UI composition guide](docs/ui-
 - Validate external and persisted data at the boundary. Preserve inferred domain types; use a `SAFETY:` comment only for a checked invariant the type system cannot express.
 - Split complex functions by responsibility. Avoid wrappers, generic frameworks, and extra configuration that only move complexity elsewhere.
 - After `npm run lint:fix`, run `npm run format` and lint again. A second fix/format pass must leave files unchanged.
+
+## Workflow state
+
+- Represent multi-step workflows with named states, state-specific data and explicit transition events. Derive busy/loading/error indicators from the state; do not maintain parallel lifecycle booleans.
+- Keep transition policy in the owning module. Use the existing domain machines before adding another abstraction or dependency.
+- Match async completions to their request or operation identity. A superseded completion must not change current state, and terminal states must not reopen implicitly.
+- Persist recovery information before irreversible effects. Validate correlated state fields when loading stored records and preserve existing wire/storage compatibility deliberately.
+- Update [the state-machine map](docs/state-machines.md) and test forbidden transitions, replay and interruption recovery when changing a workflow.

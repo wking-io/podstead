@@ -7,6 +7,41 @@ import { parse } from "jsonc-parser";
 import { readInstallation } from "../../../infra/config";
 import { verifyInstallationHealth } from "./health";
 
+export type Installation =
+  | { status: "planning" | "applying" | "checking" | "planned" | "ready" }
+  | { status: "failed"; message: string };
+
+export function transitionInstallation(
+  state: Installation,
+  event:
+    { type: "exited"; code: number } | { type: "healthy" } | { type: "failed"; message: string },
+): Installation {
+  if (["planned", "ready", "failed"].includes(state.status)) {
+    throw new Error(`Installation is already ${state.status}.`);
+  }
+
+  if (event.type === "failed") {
+    return { status: "failed", message: event.message };
+  }
+
+  if (event.type === "exited" && (state.status === "planning" || state.status === "applying")) {
+    if (event.code !== 0) {
+      return {
+        status: "failed",
+        message: `Alchemy exited with status ${event.code}. State was retained; inspect the plan before retrying.`,
+      };
+    }
+
+    return { status: state.status === "planning" ? "planned" : "checking" };
+  }
+
+  if (event.type === "healthy" && state.status === "checking") {
+    return { status: "ready" };
+  }
+
+  throw new Error(`Cannot ${event.type} an installation in ${state.status}.`);
+}
+
 export async function install(options: {
   file: string;
   plan: boolean;
@@ -55,6 +90,8 @@ export async function install(options: {
       ...(!options.plan && options.yes ? ["--yes"] : []),
     ];
 
+    let state: Installation = { status: options.plan ? "planning" : "applying" };
+
     const child = spawn(process.execPath, args, {
       stdio: "inherit",
       env: { ...process.env, R2CAST_INSTALLATION: file },
@@ -65,27 +102,42 @@ export async function install(options: {
       child.on("exit", (code) => accept(code ?? 1));
     });
 
-    if (code) {
-      throw new Error(
-        `Alchemy exited with status ${code}. State was retained; inspect the plan before retrying.`,
-      );
-    }
+    state = transitionInstallation(state, { type: "exited", code });
 
-    if (!options.plan) {
-      await verifyInstallationHealth(`https://${config.studioHost}`);
-    }
+    state = await verifyDeployment(state, `https://${config.studioHost}`);
 
     return {
-      applied: !options.plan,
-      planned: options.plan,
+      applied: state.status === "ready",
+      planned: state.status === "planned",
       name: config.name,
       stage: config.stage,
-      health: options.plan ? undefined : "MCP discovery and owner route protection verified",
+      health:
+        state.status === "ready" ? "MCP discovery and owner route protection verified" : undefined,
     };
   } finally {
     await lock.close();
     await unlink(".r2cast/install.lock");
   }
+}
+
+async function verifyDeployment(state: Installation, origin: string) {
+  if (state.status === "checking") {
+    try {
+      await verifyInstallationHealth(origin);
+      state = transitionInstallation(state, { type: "healthy" });
+    } catch (error) {
+      state = transitionInstallation(state, {
+        type: "failed",
+        message: error instanceof Error ? error.message : "Deployment health checks failed.",
+      });
+    }
+  }
+
+  if (state.status === "failed") {
+    throw new Error(state.message);
+  }
+
+  return state;
 }
 
 function assertSupportedNode() {
