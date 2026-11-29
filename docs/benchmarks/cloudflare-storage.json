@@ -1,0 +1,1364 @@
+{
+  "method": "Three alternating before/after runs; each case has three warmups and twenty measured requests. Identical benchmark fixture and runtime, production baseline c85fc5285e7820f1a3559db1b67ac9f5ad54ffc0.",
+  "before": [
+    {
+      "report": {
+        "version": 1,
+        "profile": "cloudflare-storage-v1",
+        "commit": "c85fc5285e7820f1a3559db1b67ac9f5ad54ffc0",
+        "dirty": true,
+        "createdAt": "2026-11-29T03:21:30.835Z",
+        "environment": {
+          "platform": "darwin",
+          "arch": "arm64",
+          "cpu": "Apple M5",
+          "node": "v25.8.0",
+          "osRelease": "25.6.0",
+          "runtime": "workerd-1.20261116.1"
+        },
+        "results": [
+          {
+            "id": "pending/history-10",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 0.6938330000000406,
+            "p95Ms": 1.0189589999999953,
+            "minMs": 0.5303329999999278,
+            "maxMs": 1.0336249999999154
+          },
+          {
+            "id": "history/history-10",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 0.6482499999999618,
+            "p95Ms": 2.117625000000089,
+            "minMs": 0.44891599999994014,
+            "maxMs": 4.024708000000032
+          },
+          {
+            "id": "episode/history-10",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 0.6265409999999747,
+            "p95Ms": 0.6968330000000833,
+            "minMs": 0.5661250000000564,
+            "maxMs": 1.23112500000002
+          },
+          {
+            "id": "publication/archive-10",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 3.0626250000000255,
+            "p95Ms": 3.5874579999999696,
+            "minMs": 2.7076669999999012,
+            "maxMs": 3.7447500000000673
+          },
+          {
+            "id": "pending/history-100",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 1.1187499999999773,
+            "p95Ms": 1.2507080000000315,
+            "minMs": 0.9737499999999955,
+            "maxMs": 1.302915999999982
+          },
+          {
+            "id": "history/history-100",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 1.0479579999999942,
+            "p95Ms": 1.1812090000000808,
+            "minMs": 1,
+            "maxMs": 1.194749999999999
+          },
+          {
+            "id": "episode/history-100",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 1.7896670000000086,
+            "p95Ms": 1.9848749999999882,
+            "minMs": 1.70575000000008,
+            "maxMs": 2.1167500000000246
+          },
+          {
+            "id": "publication/archive-100",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 3.625833000000057,
+            "p95Ms": 4.387915999999905,
+            "minMs": 3.2945829999999887,
+            "maxMs": 5.036082999999962
+          },
+          {
+            "id": "pending/history-1000",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 7.490000000000009,
+            "p95Ms": 7.981415999999854,
+            "minMs": 7.383000000000038,
+            "maxMs": 8.211917000000085
+          },
+          {
+            "id": "history/history-1000",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 7.497291000000132,
+            "p95Ms": 8.133832999999868,
+            "minMs": 7.045457999999826,
+            "maxMs": 8.141583999999966
+          },
+          {
+            "id": "episode/history-1000",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 14.59354200000007,
+            "p95Ms": 15.17183399999999,
+            "minMs": 14.267207999999982,
+            "maxMs": 15.218583999999964
+          },
+          {
+            "id": "publication/archive-1000",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 10.520208000000139,
+            "p95Ms": 11.85087499999986,
+            "minMs": 10.104499999999916,
+            "maxMs": 12.33987500000012
+          }
+        ]
+      },
+      "operations": [
+        {
+          "id": "pending/history-10",
+          "items": 0,
+          "rowsRead": 10,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "history/history-10",
+          "items": 10,
+          "rowsRead": 10,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "episode/history-10",
+          "items": 1,
+          "rowsRead": 23,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "publication/archive-10",
+          "items": 10,
+          "rowsRead": 19,
+          "rowsWritten": 4,
+          "revisionQueries": 11
+        },
+        {
+          "id": "pending/history-100",
+          "items": 0,
+          "rowsRead": 100,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "history/history-100",
+          "items": 50,
+          "rowsRead": 100,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "episode/history-100",
+          "items": 1,
+          "rowsRead": 203,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "publication/archive-100",
+          "items": 10,
+          "rowsRead": 109,
+          "rowsWritten": 4,
+          "revisionQueries": 101
+        },
+        {
+          "id": "pending/history-1000",
+          "items": 0,
+          "rowsRead": 1000,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "history/history-1000",
+          "items": 50,
+          "rowsRead": 1000,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "episode/history-1000",
+          "items": 1,
+          "rowsRead": 2003,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "publication/archive-1000",
+          "items": 10,
+          "rowsRead": 1009,
+          "rowsWritten": 4,
+          "revisionQueries": 1001
+        }
+      ]
+    },
+    {
+      "report": {
+        "version": 1,
+        "profile": "cloudflare-storage-v1",
+        "commit": "c85fc5285e7820f1a3559db1b67ac9f5ad54ffc0",
+        "dirty": true,
+        "createdAt": "2026-11-29T03:21:34.083Z",
+        "environment": {
+          "platform": "darwin",
+          "arch": "arm64",
+          "cpu": "Apple M5",
+          "node": "v25.8.0",
+          "osRelease": "25.6.0",
+          "runtime": "workerd-1.20261116.1"
+        },
+        "results": [
+          {
+            "id": "pending/history-10",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 0.6931670000000167,
+            "p95Ms": 1.0096250000000282,
+            "minMs": 0.5488749999999527,
+            "maxMs": 1.037458000000015
+          },
+          {
+            "id": "history/history-10",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 0.544208000000026,
+            "p95Ms": 0.6256250000000136,
+            "minMs": 0.48195800000007694,
+            "maxMs": 0.97849999999994
+          },
+          {
+            "id": "episode/history-10",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 0.6616249999999582,
+            "p95Ms": 0.7616669999999885,
+            "minMs": 0.5550409999999601,
+            "maxMs": 0.8457500000000664
+          },
+          {
+            "id": "publication/archive-10",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 3.02150000000006,
+            "p95Ms": 3.6947920000000067,
+            "minMs": 2.664083000000005,
+            "maxMs": 3.908999999999992
+          },
+          {
+            "id": "pending/history-100",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 1.0768340000000762,
+            "p95Ms": 1.2615420000000768,
+            "minMs": 0.9830829999999651,
+            "maxMs": 1.4567089999999325
+          },
+          {
+            "id": "history/history-100",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 1.0233329999999796,
+            "p95Ms": 1.1726660000000493,
+            "minMs": 0.990709000000038,
+            "maxMs": 1.193708000000015
+          },
+          {
+            "id": "episode/history-100",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 1.7964170000000195,
+            "p95Ms": 1.9730829999999742,
+            "minMs": 1.726541999999995,
+            "maxMs": 1.9977499999999964
+          },
+          {
+            "id": "publication/archive-100",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 3.6475829999999405,
+            "p95Ms": 4.430958000000032,
+            "minMs": 3.3602090000000544,
+            "maxMs": 4.762165999999979
+          },
+          {
+            "id": "pending/history-1000",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 7.578540999999859,
+            "p95Ms": 8.468333999999913,
+            "minMs": 7.12541699999997,
+            "maxMs": 8.594707999999855
+          },
+          {
+            "id": "history/history-1000",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 7.540459000000055,
+            "p95Ms": 7.712750000000142,
+            "minMs": 7.379083000000037,
+            "maxMs": 7.766583999999966
+          },
+          {
+            "id": "episode/history-1000",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 14.730209000000059,
+            "p95Ms": 15.134834000000183,
+            "minMs": 14.210749999999962,
+            "maxMs": 15.292292000000089
+          },
+          {
+            "id": "publication/archive-1000",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 10.873542000000043,
+            "p95Ms": 11.626916999999821,
+            "minMs": 10.319250000000011,
+            "maxMs": 11.818875000000162
+          }
+        ]
+      },
+      "operations": [
+        {
+          "id": "pending/history-10",
+          "items": 0,
+          "rowsRead": 10,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "history/history-10",
+          "items": 10,
+          "rowsRead": 10,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "episode/history-10",
+          "items": 1,
+          "rowsRead": 23,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "publication/archive-10",
+          "items": 10,
+          "rowsRead": 19,
+          "rowsWritten": 4,
+          "revisionQueries": 11
+        },
+        {
+          "id": "pending/history-100",
+          "items": 0,
+          "rowsRead": 100,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "history/history-100",
+          "items": 50,
+          "rowsRead": 100,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "episode/history-100",
+          "items": 1,
+          "rowsRead": 203,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "publication/archive-100",
+          "items": 10,
+          "rowsRead": 109,
+          "rowsWritten": 4,
+          "revisionQueries": 101
+        },
+        {
+          "id": "pending/history-1000",
+          "items": 0,
+          "rowsRead": 1000,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "history/history-1000",
+          "items": 50,
+          "rowsRead": 1000,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "episode/history-1000",
+          "items": 1,
+          "rowsRead": 2003,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "publication/archive-1000",
+          "items": 10,
+          "rowsRead": 1009,
+          "rowsWritten": 4,
+          "revisionQueries": 1001
+        }
+      ]
+    },
+    {
+      "report": {
+        "version": 1,
+        "profile": "cloudflare-storage-v1",
+        "commit": "c85fc5285e7820f1a3559db1b67ac9f5ad54ffc0",
+        "dirty": true,
+        "createdAt": "2026-11-29T03:21:37.339Z",
+        "environment": {
+          "platform": "darwin",
+          "arch": "arm64",
+          "cpu": "Apple M5",
+          "node": "v25.8.0",
+          "osRelease": "25.6.0",
+          "runtime": "workerd-1.20261116.1"
+        },
+        "results": [
+          {
+            "id": "pending/history-10",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 0.6476670000000695,
+            "p95Ms": 1.170833000000016,
+            "minMs": 0.5277079999999614,
+            "maxMs": 1.3219159999999874
+          },
+          {
+            "id": "history/history-10",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 0.5625,
+            "p95Ms": 0.7438339999999926,
+            "minMs": 0.48854099999994105,
+            "maxMs": 0.8644170000000031
+          },
+          {
+            "id": "episode/history-10",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 0.61099999999999,
+            "p95Ms": 0.84274999999991,
+            "minMs": 0.5539169999999558,
+            "maxMs": 0.8560410000000047
+          },
+          {
+            "id": "publication/archive-10",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 3.0404170000000477,
+            "p95Ms": 3.939457999999945,
+            "minMs": 2.827541999999994,
+            "maxMs": 4.238125000000082
+          },
+          {
+            "id": "pending/history-100",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 1.1223750000000337,
+            "p95Ms": 1.2481669999999667,
+            "minMs": 1.0332919999999604,
+            "maxMs": 1.4101249999999936
+          },
+          {
+            "id": "history/history-100",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 1.0672910000000684,
+            "p95Ms": 1.1655419999999594,
+            "minMs": 1.0154999999999745,
+            "maxMs": 1.1937500000000227
+          },
+          {
+            "id": "episode/history-100",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 1.8115829999999278,
+            "p95Ms": 2.0655420000000504,
+            "minMs": 1.646082999999976,
+            "maxMs": 2.074459000000047
+          },
+          {
+            "id": "publication/archive-100",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 3.7916250000000673,
+            "p95Ms": 4.429124999999999,
+            "minMs": 3.3437079999999924,
+            "maxMs": 4.753000000000043
+          },
+          {
+            "id": "pending/history-1000",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 7.5865839999999025,
+            "p95Ms": 7.883959000000004,
+            "minMs": 7.272666000000072,
+            "maxMs": 7.942667000000029
+          },
+          {
+            "id": "history/history-1000",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 7.55920900000001,
+            "p95Ms": 7.843208999999888,
+            "minMs": 7.2813330000001315,
+            "maxMs": 7.845874999999978
+          },
+          {
+            "id": "episode/history-1000",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 14.847749999999905,
+            "p95Ms": 15.036542000000054,
+            "minMs": 14.426000000000158,
+            "maxMs": 15.05929100000003
+          },
+          {
+            "id": "publication/archive-1000",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 11.008916999999883,
+            "p95Ms": 12.073415999999952,
+            "minMs": 10.399833000000172,
+            "maxMs": 12.291583000000173
+          }
+        ]
+      },
+      "operations": [
+        {
+          "id": "pending/history-10",
+          "items": 0,
+          "rowsRead": 10,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "history/history-10",
+          "items": 10,
+          "rowsRead": 10,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "episode/history-10",
+          "items": 1,
+          "rowsRead": 23,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "publication/archive-10",
+          "items": 10,
+          "rowsRead": 19,
+          "rowsWritten": 4,
+          "revisionQueries": 11
+        },
+        {
+          "id": "pending/history-100",
+          "items": 0,
+          "rowsRead": 100,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "history/history-100",
+          "items": 50,
+          "rowsRead": 100,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "episode/history-100",
+          "items": 1,
+          "rowsRead": 203,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "publication/archive-100",
+          "items": 10,
+          "rowsRead": 109,
+          "rowsWritten": 4,
+          "revisionQueries": 101
+        },
+        {
+          "id": "pending/history-1000",
+          "items": 0,
+          "rowsRead": 1000,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "history/history-1000",
+          "items": 50,
+          "rowsRead": 1000,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "episode/history-1000",
+          "items": 1,
+          "rowsRead": 2003,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "publication/archive-1000",
+          "items": 10,
+          "rowsRead": 1009,
+          "rowsWritten": 4,
+          "revisionQueries": 1001
+        }
+      ]
+    }
+  ],
+  "after": [
+    {
+      "report": {
+        "version": 1,
+        "profile": "cloudflare-storage-v1",
+        "commit": "c85fc5285e7820f1a3559db1b67ac9f5ad54ffc0",
+        "dirty": true,
+        "createdAt": "2026-11-29T03:21:32.006Z",
+        "environment": {
+          "platform": "darwin",
+          "arch": "arm64",
+          "cpu": "Apple M5",
+          "node": "v25.8.0",
+          "osRelease": "25.6.0",
+          "runtime": "workerd-1.20261116.1"
+        },
+        "results": [
+          {
+            "id": "pending/history-10",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 0.5432499999999436,
+            "p95Ms": 0.8067910000000893,
+            "minMs": 0.4057080000000042,
+            "maxMs": 0.8993330000000697
+          },
+          {
+            "id": "history/history-10",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 0.6054169999999885,
+            "p95Ms": 1.0884170000000495,
+            "minMs": 0.47787499999992633,
+            "maxMs": 1.2295830000000478
+          },
+          {
+            "id": "episode/history-10",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 0.44700000000000273,
+            "p95Ms": 0.5298329999999396,
+            "minMs": 0.40191600000002836,
+            "maxMs": 0.5845840000000635
+          },
+          {
+            "id": "publication/archive-10",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 3.065417000000025,
+            "p95Ms": 3.7302089999999453,
+            "minMs": 2.7878749999999854,
+            "maxMs": 3.7922079999999596
+          },
+          {
+            "id": "pending/history-100",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 0.40404100000000653,
+            "p95Ms": 0.4743339999999989,
+            "minMs": 0.327666000000022,
+            "maxMs": 0.478958999999918
+          },
+          {
+            "id": "history/history-100",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 0.8034579999999778,
+            "p95Ms": 0.9679169999999431,
+            "minMs": 0.7117909999999483,
+            "maxMs": 1.122041999999965
+          },
+          {
+            "id": "episode/history-100",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 0.4170410000000402,
+            "p95Ms": 0.46833300000002964,
+            "minMs": 0.36791699999992034,
+            "maxMs": 0.47383300000001327
+          },
+          {
+            "id": "publication/archive-100",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 3.047042000000033,
+            "p95Ms": 3.877334000000019,
+            "minMs": 2.8272910000000593,
+            "maxMs": 3.886875000000032
+          },
+          {
+            "id": "pending/history-1000",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 0.36370799999997416,
+            "p95Ms": 0.5021669999999858,
+            "minMs": 0.3136659999998983,
+            "maxMs": 0.5629169999999704
+          },
+          {
+            "id": "history/history-1000",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 0.7027500000000373,
+            "p95Ms": 0.8049579999999423,
+            "minMs": 0.6513329999999087,
+            "maxMs": 0.88737500000002
+          },
+          {
+            "id": "episode/history-1000",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 0.3968330000000151,
+            "p95Ms": 0.4212089999999762,
+            "minMs": 0.37383299999999053,
+            "maxMs": 0.44308300000000145
+          },
+          {
+            "id": "publication/archive-1000",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 4.994292000000087,
+            "p95Ms": 5.74612500000012,
+            "minMs": 4.622624999999971,
+            "maxMs": 6.140292000000045
+          }
+        ]
+      },
+      "operations": [
+        {
+          "id": "pending/history-10",
+          "items": 0,
+          "rowsRead": 1,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "history/history-10",
+          "items": 10,
+          "rowsRead": 10,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "episode/history-10",
+          "items": 1,
+          "rowsRead": 4,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "publication/archive-10",
+          "items": 10,
+          "rowsRead": 19,
+          "rowsWritten": 5,
+          "revisionQueries": 11
+        },
+        {
+          "id": "pending/history-100",
+          "items": 0,
+          "rowsRead": 1,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "history/history-100",
+          "items": 50,
+          "rowsRead": 51,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "episode/history-100",
+          "items": 1,
+          "rowsRead": 4,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "publication/archive-100",
+          "items": 10,
+          "rowsRead": 19,
+          "rowsWritten": 5,
+          "revisionQueries": 11
+        },
+        {
+          "id": "pending/history-1000",
+          "items": 0,
+          "rowsRead": 1,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "history/history-1000",
+          "items": 50,
+          "rowsRead": 51,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "episode/history-1000",
+          "items": 1,
+          "rowsRead": 4,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "publication/archive-1000",
+          "items": 10,
+          "rowsRead": 19,
+          "rowsWritten": 5,
+          "revisionQueries": 11
+        }
+      ]
+    },
+    {
+      "report": {
+        "version": 1,
+        "profile": "cloudflare-storage-v1",
+        "commit": "c85fc5285e7820f1a3559db1b67ac9f5ad54ffc0",
+        "dirty": true,
+        "createdAt": "2026-11-29T03:21:35.251Z",
+        "environment": {
+          "platform": "darwin",
+          "arch": "arm64",
+          "cpu": "Apple M5",
+          "node": "v25.8.0",
+          "osRelease": "25.6.0",
+          "runtime": "workerd-1.20261116.1"
+        },
+        "results": [
+          {
+            "id": "pending/history-10",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 0.5072920000000067,
+            "p95Ms": 0.7961659999999711,
+            "minMs": 0.42887499999994816,
+            "maxMs": 0.8419170000000804
+          },
+          {
+            "id": "history/history-10",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 0.6027500000000146,
+            "p95Ms": 1.0067080000000033,
+            "minMs": 0.5251250000000027,
+            "maxMs": 1.1128340000000208
+          },
+          {
+            "id": "episode/history-10",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 0.44370900000001257,
+            "p95Ms": 0.49679200000002766,
+            "minMs": 0.41641699999991033,
+            "maxMs": 0.524208999999928
+          },
+          {
+            "id": "publication/archive-10",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 3.092292000000043,
+            "p95Ms": 3.9314580000000205,
+            "minMs": 2.7555830000000014,
+            "maxMs": 3.9944999999999027
+          },
+          {
+            "id": "pending/history-100",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 0.39874999999995,
+            "p95Ms": 0.4428330000000642,
+            "minMs": 0.29454199999997854,
+            "maxMs": 0.5202920000000404
+          },
+          {
+            "id": "history/history-100",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 0.7651669999999058,
+            "p95Ms": 0.9300410000000738,
+            "minMs": 0.7017919999999549,
+            "maxMs": 1.2239580000000387
+          },
+          {
+            "id": "episode/history-100",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 0.4036669999999276,
+            "p95Ms": 0.49241699999993216,
+            "minMs": 0.3692910000000893,
+            "maxMs": 0.5197919999999385
+          },
+          {
+            "id": "publication/archive-100",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 3.0782919999999194,
+            "p95Ms": 3.8836670000000595,
+            "minMs": 2.875915999999961,
+            "maxMs": 3.9254159999999274
+          },
+          {
+            "id": "pending/history-1000",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 0.36991599999998925,
+            "p95Ms": 0.48337500000002365,
+            "minMs": 0.30624999999997726,
+            "maxMs": 0.5427499999999554
+          },
+          {
+            "id": "history/history-1000",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 0.7036249999999882,
+            "p95Ms": 0.8170000000000073,
+            "minMs": 0.6575840000000426,
+            "maxMs": 0.8682079999999814
+          },
+          {
+            "id": "episode/history-1000",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 0.39208399999995436,
+            "p95Ms": 0.42791699999997945,
+            "minMs": 0.36549999999999727,
+            "maxMs": 0.4350000000000591
+          },
+          {
+            "id": "publication/archive-1000",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 4.886999999999944,
+            "p95Ms": 5.643333999999868,
+            "minMs": 4.38679100000013,
+            "maxMs": 5.987042000000088
+          }
+        ]
+      },
+      "operations": [
+        {
+          "id": "pending/history-10",
+          "items": 0,
+          "rowsRead": 1,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "history/history-10",
+          "items": 10,
+          "rowsRead": 10,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "episode/history-10",
+          "items": 1,
+          "rowsRead": 4,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "publication/archive-10",
+          "items": 10,
+          "rowsRead": 19,
+          "rowsWritten": 5,
+          "revisionQueries": 11
+        },
+        {
+          "id": "pending/history-100",
+          "items": 0,
+          "rowsRead": 1,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "history/history-100",
+          "items": 50,
+          "rowsRead": 51,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "episode/history-100",
+          "items": 1,
+          "rowsRead": 4,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "publication/archive-100",
+          "items": 10,
+          "rowsRead": 19,
+          "rowsWritten": 5,
+          "revisionQueries": 11
+        },
+        {
+          "id": "pending/history-1000",
+          "items": 0,
+          "rowsRead": 1,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "history/history-1000",
+          "items": 50,
+          "rowsRead": 51,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "episode/history-1000",
+          "items": 1,
+          "rowsRead": 4,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "publication/archive-1000",
+          "items": 10,
+          "rowsRead": 19,
+          "rowsWritten": 5,
+          "revisionQueries": 11
+        }
+      ]
+    },
+    {
+      "report": {
+        "version": 1,
+        "profile": "cloudflare-storage-v1",
+        "commit": "c85fc5285e7820f1a3559db1b67ac9f5ad54ffc0",
+        "dirty": true,
+        "createdAt": "2026-11-29T03:21:38.511Z",
+        "environment": {
+          "platform": "darwin",
+          "arch": "arm64",
+          "cpu": "Apple M5",
+          "node": "v25.8.0",
+          "osRelease": "25.6.0",
+          "runtime": "workerd-1.20261116.1"
+        },
+        "results": [
+          {
+            "id": "pending/history-10",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 0.5376250000000482,
+            "p95Ms": 0.9285830000000033,
+            "minMs": 0.41933300000005147,
+            "maxMs": 0.9376250000000255
+          },
+          {
+            "id": "history/history-10",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 0.5913329999999632,
+            "p95Ms": 1.0328339999999798,
+            "minMs": 0.4944580000000087,
+            "maxMs": 1.1264170000000604
+          },
+          {
+            "id": "episode/history-10",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 0.4581660000000056,
+            "p95Ms": 0.5492919999999231,
+            "minMs": 0.42108300000006693,
+            "maxMs": 0.6877080000000433
+          },
+          {
+            "id": "publication/archive-10",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 3.098500000000058,
+            "p95Ms": 3.7363750000000664,
+            "minMs": 2.8959590000000617,
+            "maxMs": 3.9249999999999545
+          },
+          {
+            "id": "pending/history-100",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 0.422333999999978,
+            "p95Ms": 0.46812499999998636,
+            "minMs": 0.3498329999999896,
+            "maxMs": 0.4771250000000009
+          },
+          {
+            "id": "history/history-100",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 0.7574999999999363,
+            "p95Ms": 0.9052090000000135,
+            "minMs": 0.6797080000000051,
+            "maxMs": 1.2297079999999596
+          },
+          {
+            "id": "episode/history-100",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 0.41916700000001583,
+            "p95Ms": 0.49612500000000637,
+            "minMs": 0.3573340000000371,
+            "maxMs": 0.5642920000000231
+          },
+          {
+            "id": "publication/archive-100",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 3.117458000000056,
+            "p95Ms": 4.048416999999972,
+            "minMs": 2.781791999999996,
+            "maxMs": 4.1525420000000395
+          },
+          {
+            "id": "pending/history-1000",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 0.36924999999996544,
+            "p95Ms": 0.45612499999992906,
+            "minMs": 0.33258299999999963,
+            "maxMs": 0.7217500000000427
+          },
+          {
+            "id": "history/history-1000",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 0.6863749999999982,
+            "p95Ms": 0.8010840000000599,
+            "minMs": 0.6322499999999991,
+            "maxMs": 0.8702500000000555
+          },
+          {
+            "id": "episode/history-1000",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 0.38512500000001637,
+            "p95Ms": 1.2120419999999967,
+            "minMs": 0.3460420000000113,
+            "maxMs": 1.7904580000000578
+          },
+          {
+            "id": "publication/archive-1000",
+            "mode": "operation",
+            "samples": 20,
+            "iterations": 1,
+            "medianMs": 4.858375000000024,
+            "p95Ms": 6.070249999999987,
+            "minMs": 4.3816249999999854,
+            "maxMs": 9.305583999999953
+          }
+        ]
+      },
+      "operations": [
+        {
+          "id": "pending/history-10",
+          "items": 0,
+          "rowsRead": 1,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "history/history-10",
+          "items": 10,
+          "rowsRead": 10,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "episode/history-10",
+          "items": 1,
+          "rowsRead": 4,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "publication/archive-10",
+          "items": 10,
+          "rowsRead": 19,
+          "rowsWritten": 5,
+          "revisionQueries": 11
+        },
+        {
+          "id": "pending/history-100",
+          "items": 0,
+          "rowsRead": 1,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "history/history-100",
+          "items": 50,
+          "rowsRead": 51,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "episode/history-100",
+          "items": 1,
+          "rowsRead": 4,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "publication/archive-100",
+          "items": 10,
+          "rowsRead": 19,
+          "rowsWritten": 5,
+          "revisionQueries": 11
+        },
+        {
+          "id": "pending/history-1000",
+          "items": 0,
+          "rowsRead": 1,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "history/history-1000",
+          "items": 50,
+          "rowsRead": 51,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "episode/history-1000",
+          "items": 1,
+          "rowsRead": 4,
+          "rowsWritten": 0,
+          "revisionQueries": 0
+        },
+        {
+          "id": "publication/archive-1000",
+          "items": 10,
+          "rowsRead": 19,
+          "rowsWritten": 5,
+          "revisionQueries": 11
+        }
+      ]
+    }
+  ],
+  "afterSource": {
+    "apps/worker/storage/release-store.ts": "a4711f20d378292f3685f2bd61043943fd41acac78f6e82450d732b354495d0c",
+    "packages/core/src/index.ts": "8096d3f2a6f2c4a2d30af7c7c3839374efbfe6deb29231e49b89d34b5b0c676a",
+    "src/podcast.ts": "eb12a9da8d0fe032189283ab89b64839008aee328837789a3edd20a5c5383467",
+    "src/release-service.ts": "696e113d6e82d16a75c169b912c6fce9103621b012949891e6365675f22e15f8",
+    "src/migration.ts": "af2609a76122708d84fb7c10a1cbfd5655ea60daea2db815afabcc13e664fc0e"
+  }
+}

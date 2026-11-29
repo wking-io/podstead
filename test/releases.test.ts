@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { Deferred, Effect, Schema } from "effect";
+import { releaseStore } from "@r2cast/worker/storage/release-store";
+import { transitionRelease } from "@r2cast/core";
+import { ReleaseService } from "../src/release-service";
 import { ErrorCode } from "@r2cast/contracts";
 import { env, exports } from "cloudflare:workers";
 import { reset, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
@@ -922,4 +925,164 @@ it("cannot attach media in the gap between multipart completion and validation",
     ).error.code,
   ).toBe("Validation");
   expect(await env.PRIVATE.head(session.key)).toBeNull();
+});
+
+it("keeps release history paginated and pending work independent of terminal history", async () => {
+  const { slug, release } = await setup();
+  await runInDurableObject(env.PODCASTS.getByName(slug), (instance, state) => {
+    const store = releaseStore(state.storage);
+    const proposal = store.tx.release(release.id);
+    assert(proposal);
+    const now = new Date().toISOString();
+
+    const queued = transitionRelease(proposal, {
+      type: "publish",
+      actor: "owner",
+      authority: ["owner"],
+      acceptedAt: now,
+    });
+
+    const terminal = transitionRelease(proposal, { type: "cancel" });
+    state.storage.sql.exec("DROP INDEX releases_pending; DROP INDEX releases_acceptance;");
+
+    for (let i = 0; i < 120; i++) {
+      store.tx.saveRelease({
+        ...terminal,
+        id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+      });
+    }
+
+    store.tx.saveRelease(queued);
+    const service = new ReleaseService(state.storage, instance["env"]);
+    const queries = vi.spyOn(state.storage.sql, "exec");
+
+    try {
+      expect(service.pending().map((r) => r.id)).toEqual([release.id]);
+      const first = service.list("");
+      assert(first.next);
+      const second = service.list(first.next);
+      assert(second.next);
+      const third = service.list(second.next);
+      const records = [...first.items, ...second.items, ...third.items];
+      expect(records).toHaveLength(121);
+      expect(new Set(records.map((r) => r.id)).size).toBe(121);
+      expect(third.next).toBeNull();
+
+      for (const result of queries.mock.results) {
+        assert(result.type === "return");
+        expect(result.value.rowsRead).toBeLessThanOrEqual(51);
+      }
+    } finally {
+      queries.mockRestore();
+    }
+
+    store.tx.saveRelease(terminal);
+    expect(service.pending()).toEqual([]);
+    expect(new ReleaseService(state.storage, instance["env"]).pending()).toEqual([]);
+
+    const publishing = transitionRelease(queued, {
+      type: "activate",
+      manifest: store.tx.manifest(),
+      now: Date.parse(now),
+    });
+
+    store.tx.saveRelease(transitionRelease(publishing, { type: "publication-completed", at: now }));
+    store.tx.saveRelease(
+      transitionRelease(
+        {
+          ...queued,
+          id: "00000000-0000-4000-8000-000000000000",
+          acceptedAt: "2020-01-01T00:00:00.000Z",
+        },
+        { type: "cancel" },
+      ),
+    );
+    assert(proposal.episodeId);
+    expect(store.firstAcceptance(proposal.episodeId)).toBe(now);
+    expect(store.firstAcceptance("missing-episode")).toBeNull();
+    expect(service.pending()).toEqual([]);
+  });
+});
+
+it("limits revision reads to the frozen feed while preserving the full released archive", async () => {
+  const { slug, show, episode, release } = await setup();
+  const stub = env.PODCASTS.getByName(slug);
+  const publishedAt = new Date().toISOString();
+
+  const ids = Array.from(
+    { length: 25 },
+    (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+  );
+
+  await runInDurableObject(stub, async (instance, state) => {
+    const sql = state.storage.sql;
+    const limitedShow = JSON.stringify({ ...show, feedLimit: 10 });
+    sql.exec("UPDATE config SET document=? WHERE id=1", limitedShow);
+    sql.exec(
+      "UPDATE podcast_revisions SET document=? WHERE kind='show' AND revision=?",
+      limitedShow,
+      show.revision,
+    );
+
+    for (const id of ids) {
+      sql.exec(
+        "INSERT INTO podcast_revisions VALUES ('episode', ?, 1, ?)",
+        id,
+        JSON.stringify({ ...episode, id, guid: `urn:uuid:${id}`, revision: 1, title: id }),
+      );
+    }
+
+    const store = releaseStore(state.storage);
+    store.tx.saveManifest({
+      generation: 1,
+      show: show.revision,
+      episodes: Object.fromEntries(ids.map((id) => [id, { revision: 1, publishedAt }])),
+    });
+    const proposal = store.tx.release(release.id);
+    assert(proposal);
+
+    const queued = transitionRelease(proposal, {
+      type: "publish",
+      actor: "owner",
+      authority: ["owner"],
+      acceptedAt: publishedAt,
+    });
+
+    store.tx.saveRelease(
+      transitionRelease(queued, {
+        type: "activate",
+        manifest: store.tx.manifest(),
+        now: Date.parse(publishedAt),
+      }),
+    );
+    const reads = vi.spyOn(sql, "exec");
+
+    try {
+      await instance.alarm();
+      expect(
+        reads.mock.calls.filter(([query]) =>
+          query.startsWith("SELECT document FROM podcast_revisions"),
+        ).length,
+      ).toBeLessThanOrEqual(11);
+    } finally {
+      reads.mockRestore();
+    }
+
+    expect(Object.keys(store.tx.manifest().episodes)).toHaveLength(26);
+    expect(store.tx.revision("episode", ids[0], 1)?.title).toBe(ids[0]);
+  });
+  const published = await env.PUBLIC.get(`shows/${slug}/feed.xml`);
+  assert(published);
+  const feed = await published.text();
+  const expected = [episode.id, ...ids].sort((a, b) => b.localeCompare(a)).slice(0, 10);
+  expect(feed.split("<item>")).toHaveLength(11);
+  let previous = -1;
+
+  for (const id of expected) {
+    const position = feed.indexOf(id);
+    expect(position).toBeGreaterThan(previous);
+    previous = position;
+  }
+
+  expect(feed).not.toContain(ids[0]);
 });

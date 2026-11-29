@@ -281,7 +281,7 @@ export async function reconcileLegacy(storage: DurableObjectStorage, env: Env, t
   });
 
   const next = tx
-    .releases()
+    .pendingReleases()
     .flatMap((r) => (r.status === "scheduled" && r.at ? [Date.parse(r.at)] : []))
     .sort((a, b) => a - b)[0];
 

@@ -71,3 +71,9 @@ Comparison rejects different environments, profiles, measurement modes, sample c
 The `benchmarks` job runs on every push and pull request. It checks the catalog's types, executes the suites, and retains JSON/Markdown reports as the `performance-benchmarks` artifact for 30 days, including on failure. The ordinary test suite also verifies coverage, percentile calculations and baseline comparison behavior.
 
 Broad p95 ceilings catch stalls: 25 ms per batched transition, 500 ms per simulated SDK workflow, and 2.5 seconds per browser/local HTTP workload. These ceilings are guardrails, not service-level promises. Small regressions belong in comparisons on matching machines; CI does not compare a shared Linux runner against a laptop baseline.
+
+## Cloudflare storage workloads
+
+Run `npm run bench:cloudflare` to exercise production podcast and publication code inside local workerd with SQLite-backed Durable Objects and R2. It measures release history and episode-archive scaling at 10, 100 and 1,000 records, records actual SQL rows read/written and revision-query counts, and checks fixed storage-work budgets. It is included in `bench:all` and the CI benchmark job.
+
+See [the architecture changes, before/after evidence and reproduction commands](cloudflare-performance.md). These measurements use the `cloudflare-storage-v1` profile and an external Node timer. Keep them separate from CPU-only states, browser timing and deployed Cloudflare latency.

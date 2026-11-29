@@ -13,7 +13,6 @@ import {
   validate,
   saveEpisode,
   saveShow,
-  isPendingRelease,
   transitionAcceptance,
   idlePublisherAlarm,
   transitionPublisherRun,
@@ -231,7 +230,7 @@ export class ReleaseService {
     return this.run(retryRelease(input), actor);
   }
   pending() {
-    return this.store.tx.releases().filter(isPendingRelease);
+    return this.store.tx.pendingReleases();
   }
   get(id: string) {
     const release = this.store.tx.release(id);
@@ -243,10 +242,7 @@ export class ReleaseService {
     return release;
   }
   list(after: string) {
-    const rows = this.store.tx
-      .releases()
-      .filter((release) => release.id > after)
-      .slice(0, 51);
+    const rows = this.store.history(after);
 
     return { items: rows.slice(0, 50), next: rows.length > 50 ? rows[49].id : null };
   }

@@ -5,9 +5,10 @@ import {
   Show as ShowSchema,
   fail,
   ManifestSchema,
+  Timestamp,
 } from "@r2cast/contracts";
 import type { Show, Episode } from "@r2cast/contracts";
-import { Repository, ReleaseStateSchema } from "@r2cast/core";
+import { Repository, ReleaseStateSchema, isPendingRelease } from "@r2cast/core";
 import type { Transaction } from "@r2cast/core";
 import { Schema } from "effect";
 import { recordRevision } from "./revisions";
@@ -24,6 +25,10 @@ export function releaseStore(storage: DurableObjectStorage) {
   storage.transactionSync(() => {
     sql.exec(`CREATE TABLE IF NOT EXISTS released_manifest (id INTEGER PRIMARY KEY CHECK(id=1), document TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS releases (id TEXT PRIMARY KEY, document TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS releases_pending ON releases(id)
+        WHERE json_extract(document,'$.status') IN ('queued','scheduled','publishing');
+      CREATE INDEX IF NOT EXISTS releases_acceptance ON releases(json_extract(document,'$.episodeId'),id)
+        WHERE json_extract(document,'$.acceptedAt') IS NOT NULL AND json_extract(document,'$.status') != 'cancelled';
       CREATE TABLE IF NOT EXISTS command_receipts (key TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, document TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS audit_records (seq INTEGER PRIMARY KEY AUTOINCREMENT, document TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS upload_sessions (key TEXT PRIMARY KEY, document TEXT NOT NULL);
@@ -82,6 +87,12 @@ export function releaseStore(storage: DurableObjectStorage) {
     return value ? (kind === "show" ? show(value) : episode(value)) : null;
   }
 
+  const readReleases = (query: string, ...params: Array<SqlStorageValue>) =>
+    sql
+      .exec<Row>(query, ...params)
+      .toArray()
+      .map((row) => Schema.decodeUnknownSync(ReleaseStateSchema)(JSON.parse(row.document)));
+
   const tx: Transaction = {
     nextRevision: (kind, id) =>
       sql
@@ -137,11 +148,10 @@ export function releaseStore(storage: DurableObjectStorage) {
       Schema.decodeUnknownSync(Schema.NullOr(ReleaseStateSchema))(
         read("SELECT document FROM releases WHERE id=?", id),
       ),
-    releases: () =>
-      sql
-        .exec<Row>("SELECT document FROM releases ORDER BY id")
-        .toArray()
-        .map((r) => Schema.decodeUnknownSync(ReleaseStateSchema)(JSON.parse(r.document))),
+    pendingReleases: () =>
+      readReleases(
+        "SELECT document FROM releases WHERE json_extract(document,'$.status') IN ('queued','scheduled','publishing') ORDER BY id",
+      ).filter(isPendingRelease),
     saveRelease(value) {
       sql.exec(
         "INSERT INTO releases VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET document=excluded.document",
@@ -179,6 +189,19 @@ export function releaseStore(storage: DurableObjectStorage) {
 
   return {
     tx,
+    allReleases: () => readReleases("SELECT document FROM releases ORDER BY id"),
+    firstAcceptance: (episodeId: string) => {
+      const row = sql
+        .exec<{ acceptedAt: string }>(
+          "SELECT json_extract(document,'$.acceptedAt') AS acceptedAt FROM releases WHERE json_extract(document,'$.episodeId')=? AND json_extract(document,'$.acceptedAt') IS NOT NULL AND json_extract(document,'$.status') != 'cancelled' ORDER BY id LIMIT 1",
+          episodeId,
+        )
+        .toArray()[0];
+
+      return row ? Schema.decodeUnknownSync(Timestamp)(row.acceptedAt) : null;
+    },
+    history: (after: string) =>
+      readReleases("SELECT document FROM releases WHERE id > ? ORDER BY id LIMIT 51", after),
     service: Repository.of({
       transaction: (f) =>
         Effect.try({ try: () => storage.transactionSync(() => f(tx)), catch: storageError }),

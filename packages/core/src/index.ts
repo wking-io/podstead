@@ -8,7 +8,7 @@ import {
   planPublication,
   publicationAlarm,
 } from "./release-machine";
-import type { ReleaseState, PublishingRelease } from "./release-machine";
+import type { ReleaseState, PublishingRelease, PendingRelease } from "./release-machine";
 
 export * from "./release-machine";
 
@@ -44,7 +44,7 @@ export interface Transaction {
   manifest(): Manifest;
   saveManifest(manifest: Manifest): void;
   release(id: string): ReleaseState | null;
-  releases(): Array<ReleaseState>;
+  pendingReleases(): Array<PendingRelease>;
   saveRelease(release: ReleaseState): void;
   receipt(key: string): { fingerprint: string; result: Schema.Json } | null;
   saveReceipt(key: string, fingerprint: string, result: Schema.Json): void;
@@ -559,11 +559,10 @@ export function acceptRelease(command: ReleaseAcceptance) {
 
         if (
           tx
-            .releases()
+            .pendingReleases()
             .some(
               (r) =>
                 r.id !== release.id &&
-                isPendingRelease(r) &&
                 ((release.episodeId && r.episodeId === release.episodeId) ||
                   (release.showRevision && r.showRevision)),
             )
@@ -625,7 +624,7 @@ export function cancelRelease(input: Input<"cancel_release">) {
 }
 
 function startPublication(tx: Transaction, now: number) {
-  const plan = planPublication(tx.releases(), now);
+  const plan = planPublication(tx.pendingReleases(), now);
 
   if (plan.kind === "idle" || plan.kind === "waiting") {
     return null;
@@ -664,15 +663,18 @@ function startPublication(tx: Transaction, now: number) {
   );
 
   const episodes = Object.entries(snapshot.episodes)
+    .sort(
+      ([leftId, left], [rightId, right]) =>
+        right.publishedAt.localeCompare(left.publishedAt) || rightId.localeCompare(leftId),
+    )
+    .slice(0, show.feedLimit)
     .map(([id, ref]) => ({
       ...required(
         tx.revision("episode", id, ref.revision),
         "Released episode revision is missing.",
       ),
       publishAt: ref.publishedAt,
-    }))
-    .sort((a, b) => b.publishAt.localeCompare(a.publishAt) || b.id.localeCompare(a.id))
-    .slice(0, show.feedLimit);
+    }));
 
   return { release: current, show, episodes };
 }
@@ -735,7 +737,7 @@ export const publishDue = Effect.gen(function* () {
   }
 
   const next = yield* repo.transaction((tx) =>
-    publicationAlarm(planPublication(tx.releases(), runtime.now()), runtime.now()),
+    publicationAlarm(planPublication(tx.pendingReleases(), runtime.now()), runtime.now()),
   );
 
   if (next.kind === "arm") {

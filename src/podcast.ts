@@ -303,16 +303,12 @@ export class Podcast extends DurableObject<Env> {
 
     const source = this.episodeSource(id);
 
-    const accepted = this.releases.store.tx
-      .releases()
-      .find((r) => r.episodeId === id && r.acceptedAt && r.status !== "cancelled");
-
     const publishAt = pending?.at ?? ref?.publishedAt ?? null;
 
     return {
       ...item,
       source,
-      approvedAt: accepted?.acceptedAt ?? null,
+      approvedAt: this.releases.store.firstAcceptance(id),
       status:
         pending?.status === "scheduled" ? "scheduled" : ref || pending ? "published" : "draft",
       publishAt,
@@ -418,7 +414,8 @@ export class Podcast extends DurableObject<Env> {
     const stats = {
       total: this.ctx.storage.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM episodes").one().n,
       live: Object.keys(this.releases.store.tx.manifest().episodes).length,
-      scheduled: this.releases.store.tx.releases().filter((r) => r.status === "scheduled").length,
+      scheduled: this.releases.store.tx.pendingReleases().filter((r) => r.status === "scheduled")
+        .length,
     };
 
     const show = this.show();
@@ -805,7 +802,7 @@ export class Podcast extends DurableObject<Env> {
     const manifest = tx.manifest();
 
     for (const pending of tx
-      .releases()
+      .pendingReleases()
       .filter((r) => r.episodeId === id && ["queued", "scheduled"].includes(r.status))) {
       await this.releases.cancel(
         { slug: this.show().slug, releaseId: pending.id, idempotencyKey: crypto.randomUUID() },
@@ -1005,7 +1002,7 @@ export class Podcast extends DurableObject<Env> {
           inventory,
           tx.show().revision,
           tx.manifest(),
-          tx.releases(),
+          this.releases.store.allReleases(),
           this.distributionRecords(),
           this.ctx.storage.sql
             .exec<{ n: number | null }>("SELECT MAX(seq) AS n FROM audit_records")
