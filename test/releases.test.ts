@@ -943,7 +943,7 @@ it("keeps release history paginated and pending work independent of terminal his
     });
 
     const terminal = transitionRelease(proposal, { type: "cancel" });
-    state.storage.sql.exec("DROP INDEX releases_pending; DROP INDEX releases_acceptance;");
+    state.storage.sql.exec("DROP INDEX releases_pending; DROP INDEX releases_episode_acceptance;");
 
     for (let i = 0; i < 120; i++) {
       store.tx.saveRelease({
@@ -1085,4 +1085,197 @@ it("limits revision reads to the frozen feed while preserving the full released 
   }
 
   expect(feed).not.toContain(ids[0]);
+});
+
+it("shares queue and manifest reads within a page while preserving episode state across requests", async () => {
+  const { slug, episode, release } = await setup();
+
+  await runInDurableObject(env.PODCASTS.getByName(slug), (instance, state) => {
+    const sql = state.storage.sql;
+    const store = releaseStore(state.storage);
+    const proposal = store.tx.release(release.id);
+    assert(proposal);
+
+    const ids = Array.from(
+      { length: 60 },
+      (_, i) => `00000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`,
+    );
+
+    const now = "2026-11-28T12:00:00.000Z";
+
+    for (const id of ids) {
+      sql.exec(
+        "INSERT INTO episodes VALUES (?, ?, 'draft', NULL, NULL)",
+        id,
+        JSON.stringify({ ...episode, id, guid: `urn:uuid:${id}`, audio: null }),
+      );
+    }
+
+    store.tx.saveManifest({
+      generation: 1,
+      show: 1,
+      episodes: { [ids[0]]: { revision: 1, publishedAt: now } },
+    });
+
+    const scheduled = transitionRelease(
+      { ...proposal, id: ids[2], episodeId: ids[2], showRevision: null },
+      {
+        type: "schedule",
+        at: "2030-01-01T00:00:00.000Z",
+        acceptedAt: now,
+        actor: "owner",
+        authority: ["owner"],
+      },
+    );
+
+    store.tx.saveRelease(scheduled);
+
+    const queued = transitionRelease(
+      { ...proposal, id: ids[3], episodeId: ids[3] },
+      {
+        type: "publish",
+        acceptedAt: now,
+        actor: "owner",
+        authority: ["owner"],
+      },
+    );
+
+    const publishing = transitionRelease(queued, {
+      type: "activate",
+      manifest: store.tx.manifest(),
+      now: Date.parse(now),
+    });
+
+    store.tx.saveRelease(
+      transitionRelease(publishing, {
+        type: "publication-failed",
+        message: "Publication interrupted",
+      }),
+    );
+    store.tx.saveRelease({ ...queued, id: ids[4], episodeId: ids[2] });
+
+    const expected = ids.slice(0, 50).map((id) => instance.getEpisode(id));
+    const queries = vi.spyOn(sql, "exec");
+
+    try {
+      const first = instance.snapshot();
+      expect(first.episodes).toEqual(expected);
+      expect(first.next).toBe(ids[49]);
+      expect(first.stats).toEqual({ total: 61, live: 1, scheduled: 1 });
+      expect(first.publication.error).toBe("Publication interrupted");
+      expect(
+        queries.mock.calls.filter(([query]) =>
+          query.startsWith("SELECT document FROM releases WHERE json_extract(document,'$.status')"),
+        ),
+      ).toHaveLength(1);
+      expect(
+        queries.mock.calls.filter(
+          ([query]) => query === "SELECT document FROM released_manifest WHERE id=1",
+        ),
+      ).toHaveLength(1);
+      const second = instance.snapshot(first.next ?? "");
+      expect(second.episodes.map((e) => e.id)).toEqual([...ids.slice(50), episode.id]);
+      expect(second.next).toBeNull();
+      expect(instance.snapshot(episode.id).episodes).toEqual([]);
+    } finally {
+      queries.mockRestore();
+    }
+
+    store.tx.saveRelease(transitionRelease(scheduled, { type: "cancel" }));
+    store.tx.saveRelease(
+      transitionRelease({ ...queued, id: ids[4], episodeId: ids[2] }, { type: "cancel" }),
+    );
+    store.tx.saveRelease(transitionRelease(publishing, { type: "retry-publication" }));
+    const refreshed = instance.snapshot();
+    expect(refreshed.episodes.find((e) => e.id === ids[2])?.status).toBe("draft");
+    expect(refreshed.stats.scheduled).toBe(0);
+    expect(refreshed.publication.error).toBeNull();
+  });
+});
+
+it("replaces the broad acceptance index without losing accepted episode history", async () => {
+  const { slug, release, episode } = await setup();
+
+  await runInDurableObject(env.PODCASTS.getByName(slug), (instance, state) => {
+    const sql = state.storage.sql;
+    const store = releaseStore(state.storage);
+    const proposal = store.tx.release(release.id);
+    assert(proposal);
+    const now = "2026-11-28T12:00:00.000Z";
+
+    const queued = transitionRelease(proposal, {
+      type: "publish",
+      actor: "owner",
+      authority: ["owner"],
+      acceptedAt: now,
+    });
+
+    assert(queued.status === "queued");
+
+    const publishing = transitionRelease(queued, {
+      type: "activate",
+      manifest: store.tx.manifest(),
+      now: Date.parse(now),
+    });
+
+    store.tx.saveRelease(transitionRelease(publishing, { type: "publication-completed", at: now }));
+    store.tx.saveRelease({
+      ...queued,
+      id: "00000000-0000-4000-8000-000000000001",
+      episodeId: null,
+      episodeRevision: null,
+    });
+    store.tx.saveRelease(
+      transitionRelease(
+        {
+          ...queued,
+          id: "00000000-0000-4000-8000-000000000002",
+          acceptedAt: "2020-01-01T00:00:00.000Z",
+        },
+        { type: "cancel" },
+      ),
+    );
+    const before = store.allReleases();
+    sql.exec("DROP INDEX releases_episode_acceptance");
+    sql.exec(`CREATE INDEX releases_acceptance ON releases(json_extract(document,'$.episodeId'),id)
+      WHERE json_extract(document,'$.acceptedAt') IS NOT NULL AND json_extract(document,'$.status') != 'cancelled'`);
+    const upgraded = new ReleaseService(state.storage, instance["env"]);
+    expect(upgraded.store.allReleases()).toEqual(before);
+    expect(upgraded.store.firstAcceptance(episode.id)).toBe(now);
+    expect(upgraded.store.firstAcceptance("missing")).toBeNull();
+    expect(
+      sql.exec("SELECT name FROM sqlite_master WHERE name='releases_acceptance'").toArray(),
+    ).toEqual([]);
+
+    const entries = sql
+      .exec<{ id: string }>(
+        `SELECT id FROM releases INDEXED BY releases_episode_acceptance
+      WHERE json_extract(document,'$.episodeId') IS NOT NULL AND json_extract(document,'$.acceptedAt') IS NOT NULL
+        AND json_extract(document,'$.status') != 'cancelled' ORDER BY id`,
+      )
+      .toArray();
+
+    expect(entries).toEqual([{ id: release.id }]);
+    const queries = vi.spyOn(sql, "exec");
+
+    try {
+      expect(upgraded.store.firstAcceptance(episode.id)).toBe(now);
+      const query = queries.mock.calls[0];
+      const result = queries.mock.results[0];
+      assert(result.type === "return");
+      expect(result.value.rowsRead).toBeLessThanOrEqual(2);
+
+      const plan = sql
+        .exec<{ detail: string }>(`EXPLAIN QUERY PLAN ${query[0]}`, episode.id)
+        .toArray();
+
+      expect(plan.some((row) => row.detail.includes("releases_episode_acceptance"))).toBe(true);
+    } finally {
+      queries.mockRestore();
+    }
+
+    const reopened = new ReleaseService(state.storage, instance["env"]);
+    expect(reopened.store.allReleases()).toEqual(before);
+    expect(reopened.store.firstAcceptance(episode.id)).toBe(now);
+  });
 });

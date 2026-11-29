@@ -99,7 +99,7 @@ Content loading uses `loading`, `missing`, `ready`, `failed` and `inactive`; dis
 
 ## Performance
 
-[Performance benchmarks](performance.md) cover the lifecycle states above, including failure, retry, stale-response and terminal paths. The typed benchmark maps require every state in each union. Browser and local Worker workloads measure the work around those transitions. [Cloudflare storage benchmarks](cloudflare-performance.md) verify that terminal release history does not inflate active-work reads and that publication loads only the frozen episode revisions included by the feed limit.
+[Performance benchmarks](performance.md) cover the lifecycle states above, including failure, retry, stale-response and terminal paths. The typed benchmark maps require every state in each union. Browser and local Worker workloads measure the work around those transitions. [Cloudflare storage benchmarks](cloudflare-performance.md) verify that terminal release history does not inflate active-work reads, that episode pages read the pending queue once, and that publication loads only the frozen episode revisions included by the feed limit. They also measure persisted retries and index build, replacement and reopening costs.
 
 ## Rules for changes
 

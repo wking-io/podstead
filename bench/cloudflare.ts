@@ -6,7 +6,8 @@ import { parseArgs } from "node:util";
 import { readFile, writeFile } from "node:fs/promises";
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
-import { Schema, Match } from "effect";
+import { Schema } from "effect";
+import { storageCases } from "./cloudflare-cases";
 import { summarize } from "./harness";
 import type { Result } from "./harness";
 import { benchmarkReport, writeReport } from "./report";
@@ -91,6 +92,7 @@ const Counters = Schema.Struct({
   rowsRead: Schema.Number,
   rowsWritten: Schema.Number,
   revisionQueries: Schema.Number,
+  pendingQueries: Schema.Number,
 });
 
 type Counters = typeof Counters.Type;
@@ -102,20 +104,28 @@ async function request(path: string, action: string) {
   return response;
 }
 
-async function measure(path: string, action: string, expected: number) {
+async function measure(path: string, action: string, expected: number, id: string) {
   const timings: Array<number> = [];
   let counters: Counters | undefined;
 
   for (let i = 0; i < 23; i++) {
-    if (action === "publication") {
-      await request(path, "reset");
+    if (
+      ["publication", "retry-show", "retry-episode", "index-build", "index-upgrade"].includes(
+        action,
+      )
+    ) {
+      await request(path, `prepare-${action}`);
     }
 
     const start = performance.now();
     const response = await worker.dispatchFetch(`http://benchmark${path}&action=${action}`);
+
+    if (response.status !== 200) {
+      throw new Error(await response.text());
+    }
+
     const result = Schema.decodeUnknownSync(Counters)(await response.json());
     const elapsed = performance.now() - start;
-    assert.equal(response.status, 200);
     assert.equal(result.items, expected);
 
     if (i >= 3) {
@@ -131,7 +141,7 @@ async function measure(path: string, action: string, expected: number) {
 
   assert.ok(counters);
 
-  return { result: summarize(`${action}/${path.split("?")[0].slice(1)}`, timings), counters };
+  return { result: summarize(id, timings), counters };
 }
 
 try {
@@ -139,45 +149,43 @@ try {
   const operations: Array<{ id: string } & Counters> = [];
 
   for (const count of [10, 100, 1000]) {
-    for (const history of [true, false]) {
-      const path = `/${history ? "history" : "archive"}-${count}?count=${count}&history=${history}`;
+    for (const item of storageCases(count)) {
+      const { fixture, action } = item;
+      const path = `/${action}-${fixture}-${count}?count=${count}&fixture=${fixture}`;
       await request(path, "seed");
 
-      for (const action of history ? ["pending", "history", "episode"] : ["publication"]) {
-        const expected = Match.value(action).pipe(
-          Match.when("pending", () => 0),
-          Match.when("history", () => Math.min(count, 50)),
-          Match.when("episode", () => 1),
-          Match.orElse(() => 10),
-        );
+      const { result, counters } = await measure(
+        path,
+        action,
+        item.expected,
+        `${action}/${fixture}-${count}`,
+      );
 
-        const { result, counters } = await measure(path, action, expected);
+      if (action.startsWith("index-")) {
+        await request(path, "verify-indexes");
+      }
 
-        if (!sourceRef) {
-          const rowBudget = Match.value(action).pipe(
-            Match.when("pending", () => 2),
-            Match.when("history", () => 51),
-            Match.when("episode", () => 10),
-            Match.orElse(() => 24),
-          );
-
+      if (!sourceRef) {
+        for (const counter of [
+          "rowsRead",
+          "rowsWritten",
+          "revisionQueries",
+          "pendingQueries",
+        ] as const) {
           assert.ok(
-            counters.rowsRead <= rowBudget,
-            `${result.id} exceeded its storage-read budget`,
+            counters[counter] <= item[counter],
+            `${result.id} exceeded its ${counter} budget: ${counters[counter]} > ${item[counter]}`,
           );
-          assert.ok(
-            counters.revisionQueries <= (action === "publication" ? 11 : 0),
-            `${result.id} exceeded its revision-read budget`,
-          );
-          assert.ok(result.p95Ms < 2500, `${result.id} exceeded its local latency budget`);
         }
 
-        results.push(result);
-        operations.push({ id: result.id, ...counters });
-        process.stdout.write(
-          `${result.id}: ${result.medianMs.toFixed(2)} ms, ${counters.rowsRead} rows read, ${counters.revisionQueries} revision queries\n`,
-        );
+        assert.ok(result.p95Ms < 2500, `${result.id} exceeded its local latency budget`);
       }
+
+      results.push(result);
+      operations.push({ id: result.id, ...counters });
+      process.stdout.write(
+        `${result.id}: ${result.medianMs.toFixed(2)} ms, ${counters.rowsRead} rows read, ${counters.rowsWritten} rows written, ${counters.pendingQueries} pending queries\n`,
+      );
     }
   }
 
@@ -185,7 +193,7 @@ try {
     JSON.parse(await readFile("node_modules/workerd/package.json", "utf8")),
   );
 
-  const report = benchmarkReport("cloudflare-storage-v1", results, `workerd-${version}`);
+  const report = benchmarkReport("cloudflare-storage-v2", results, `workerd-${version}`);
   await writeReport(values.output, { ...report, commit: sourceRef ?? report.commit });
   await writeFile(
     values.output.replace(/\.json$/, "") + ".operations.json",

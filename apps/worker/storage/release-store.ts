@@ -25,15 +25,18 @@ export function releaseStore(storage: DurableObjectStorage) {
   storage.transactionSync(() => {
     sql.exec(`CREATE TABLE IF NOT EXISTS released_manifest (id INTEGER PRIMARY KEY CHECK(id=1), document TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS releases (id TEXT PRIMARY KEY, document TEXT NOT NULL);
-      CREATE INDEX IF NOT EXISTS releases_pending ON releases(id)
-        WHERE json_extract(document,'$.status') IN ('queued','scheduled','publishing');
-      CREATE INDEX IF NOT EXISTS releases_acceptance ON releases(json_extract(document,'$.episodeId'),id)
-        WHERE json_extract(document,'$.acceptedAt') IS NOT NULL AND json_extract(document,'$.status') != 'cancelled';
       CREATE TABLE IF NOT EXISTS command_receipts (key TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, document TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS audit_records (seq INTEGER PRIMARY KEY AUTOINCREMENT, document TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS upload_sessions (key TEXT PRIMARY KEY, document TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS preview_tokens (hash TEXT PRIMARY KEY, key TEXT NOT NULL, principal TEXT NOT NULL, expires_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS migration_notes (id INTEGER PRIMARY KEY, document TEXT NOT NULL);`);
+
+    sql.exec(`CREATE INDEX IF NOT EXISTS releases_pending ON releases(id)
+      WHERE json_extract(document,'$.status') IN ('queued','scheduled','publishing')`);
+    sql.exec(`CREATE INDEX IF NOT EXISTS releases_episode_acceptance ON releases(json_extract(document,'$.episodeId'),id)
+      WHERE json_extract(document,'$.episodeId') IS NOT NULL
+        AND json_extract(document,'$.acceptedAt') IS NOT NULL AND json_extract(document,'$.status') != 'cancelled'`);
+    sql.exec("DROP INDEX IF EXISTS releases_acceptance");
 
     const migrated = sql
       .exec("SELECT version FROM podcast_schema_migrations WHERE version=2")
@@ -193,7 +196,7 @@ export function releaseStore(storage: DurableObjectStorage) {
     firstAcceptance: (episodeId: string) => {
       const row = sql
         .exec<{ acceptedAt: string }>(
-          "SELECT json_extract(document,'$.acceptedAt') AS acceptedAt FROM releases WHERE json_extract(document,'$.episodeId')=? AND json_extract(document,'$.acceptedAt') IS NOT NULL AND json_extract(document,'$.status') != 'cancelled' ORDER BY id LIMIT 1",
+          "SELECT json_extract(document,'$.acceptedAt') AS acceptedAt FROM releases WHERE json_extract(document,'$.episodeId')=? AND json_extract(document,'$.episodeId') IS NOT NULL AND json_extract(document,'$.acceptedAt') IS NOT NULL AND json_extract(document,'$.status') != 'cancelled' ORDER BY id LIMIT 1",
           episodeId,
         )
         .toArray()[0];

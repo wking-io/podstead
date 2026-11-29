@@ -1,65 +1,17 @@
+import assert from "node:assert/strict";
 import { Schema } from "effect";
-import { Episode, Show } from "@r2cast/contracts";
-import type { Manifest } from "@r2cast/contracts";
-import { proposeRelease, transitionRelease } from "@r2cast/core";
+import type { Episode } from "@r2cast/contracts";
+import { transitionRelease } from "@r2cast/core";
 import { Podcast } from "../src/podcast";
 import { ReleaseService } from "../src/release-service";
-
-const time = "2026-11-28T12:00:00.000Z";
-
-const slug = "benchmark-show";
-
-const identifier = (index: number) => `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`;
-
-const show = Schema.decodeUnknownSync(Show)({
+import {
+  Fixture,
+  identifier,
+  publishingRelease,
+  seedDatabase,
   slug,
-  title: "Benchmark",
-  revision: 1,
-  description: "Benchmark description",
-  author: "Owner",
-  email: "owner@example.com",
-  feedLimit: 10,
-  cover: { key: `uploads/${slug}/${identifier(0)}.png`, type: "image/png", bytes: 5 },
-});
-
-function episode(index: number) {
-  const id = identifier(index + 1);
-
-  return Schema.decodeUnknownSync(Episode)({
-    id,
-    guid: `urn:uuid:${id}`,
-    revision: 1,
-    createdAt: time,
-    title: `Episode ${index}`,
-    description: "Benchmark episode",
-    duration: 10,
-    audio: { key: `uploads/${slug}/${id}.mp3`, type: "audio/mpeg", bytes: 5 },
-  });
-}
-
-function release(index: number, snapshot: Manifest) {
-  const proposed = proposeRelease({
-    id: identifier(index + 1),
-    slug,
-    showRevision: 1,
-    episodeId: null,
-    episodeRevision: null,
-    expectedShow: 1,
-    expectedEpisode: null,
-    withdraw: false,
-    actor: "owner",
-    createdAt: time,
-  });
-
-  const queued = transitionRelease(proposed, {
-    type: "publish",
-    actor: "owner",
-    authority: ["owner"],
-    acceptedAt: time,
-  });
-
-  return transitionRelease(queued, { type: "activate", manifest: snapshot, now: Date.parse(time) });
-}
+  time,
+} from "./cloudflare-fixtures";
 
 export class BenchmarkPodcast extends Podcast {
   private service: ReleaseService;
@@ -67,6 +19,7 @@ export class BenchmarkPodcast extends Podcast {
     Pick<SqlStorageCursor<Record<string, SqlStorageValue>>, "rowsRead" | "rowsWritten">
   > = [];
   private revisionQueries = 0;
+  private pendingQueries = 0;
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.initialize(slug);
@@ -79,54 +32,12 @@ export class BenchmarkPodcast extends Podcast {
       const cursor = exec<T>(query, ...bindings);
       this.reads.push(cursor);
       this.revisionQueries += Number(query.startsWith("SELECT document FROM podcast_revisions"));
+      this.pendingQueries += Number(
+        query.startsWith("SELECT document FROM releases WHERE json_extract(document,'$.status')"),
+      );
 
       return cursor;
     };
-  }
-  private seed(count: number, history: boolean) {
-    const sql = this.ctx.storage.sql;
-    const episodes = Array.from({ length: history ? 10 : count }, (_, i) => episode(i));
-
-    const manifest: Manifest = {
-      generation: 1,
-      show: 1,
-      episodes: Object.fromEntries(episodes.map((e) => [e.id, { revision: 1, publishedAt: time }])),
-    };
-
-    this.ctx.storage.transactionSync(() => {
-      sql.exec("DELETE FROM releases; DELETE FROM podcast_revisions; DELETE FROM episodes;");
-      sql.exec("UPDATE config SET document=? WHERE id=1", JSON.stringify(show));
-      sql.exec(
-        "INSERT INTO podcast_revisions VALUES ('show', ?, 1, ?)",
-        slug,
-        JSON.stringify(show),
-      );
-      sql.exec("UPDATE released_manifest SET document=? WHERE id=1", JSON.stringify(manifest));
-
-      for (const value of episodes) {
-        sql.exec(
-          "INSERT INTO episodes VALUES (?, ?, 'draft', NULL, ?)",
-          value.id,
-          JSON.stringify(value),
-          value.audio?.key ?? null,
-        );
-        sql.exec(
-          "INSERT INTO podcast_revisions VALUES ('episode', ?, 1, ?)",
-          value.id,
-          JSON.stringify(value),
-        );
-      }
-
-      if (history) {
-        for (let i = 0; i < count; i++) {
-          this.service.store.tx.saveRelease(
-            transitionRelease(release(i, manifest), { type: "publication-completed", at: time }),
-          );
-        }
-      }
-    });
-
-    return { episodes, manifest };
   }
   private async seedAssets(episodes: ReadonlyArray<Episode>) {
     await this.env.PUBLIC.put(`media/${slug}/${identifier(0)}.png`, "image", {
@@ -149,47 +60,37 @@ export class BenchmarkPodcast extends Podcast {
         throw new Error("Unsupported fixture size.");
       }
 
-      const fixture = this.seed(count, url.searchParams.get("history") === "true");
-      await this.seedAssets(fixture.episodes);
+      const fixture = Schema.decodeUnknownSync(Fixture)(url.searchParams.get("fixture"));
+      await this.seedAssets(seedDatabase(this.service, count, fixture));
 
       return Response.json({ ready: true });
     }
 
-    if (action === "reset") {
-      this.service.store.tx.saveRelease(release(10_000, this.service.store.tx.manifest()));
+    if (action?.startsWith("prepare-")) {
+      this.prepare(action);
+
+      return Response.json({ ready: true });
+    }
+
+    if (action === "verify-indexes") {
+      const total = this.ctx.storage.sql
+        .exec<{ count: number }>("SELECT COUNT(*) AS count FROM releases")
+        .one().count;
+
+      assert.equal(total, count);
+      assert.equal(
+        this.service.store.firstAcceptance(identifier(1)),
+        url.searchParams.get("fixture") === "episode-history" ? time : null,
+      );
+      assert.equal(this.service.list("").items.length, Math.min(count, 50));
 
       return Response.json({ ready: true });
     }
 
     this.reads = [];
     this.revisionQueries = 0;
-    let items: number;
-
-    switch (action) {
-      case "pending":
-        items = this.service.pending().length;
-        break;
-      case "episode":
-        items = this.getEpisode(identifier(1)) ? 1 : 0;
-        break;
-      case "history":
-        items = this.service.list("").items.length;
-        break;
-      case "publication": {
-        await this.service.alarm();
-        const feed = await this.env.PUBLIC.get(`shows/${slug}/feed.xml`);
-
-        if (!feed) {
-          throw new Error("Publication did not create a feed.");
-        }
-
-        items = (await feed.text()).split("<item>").length - 1;
-        break;
-      }
-
-      default:
-        throw new Error("Unknown benchmark operation.");
-    }
+    this.pendingQueries = 0;
+    const items = await this.measure(action, count);
 
     let rowsRead = 0;
     let rowsWritten = 0;
@@ -199,7 +100,104 @@ export class BenchmarkPodcast extends Podcast {
       rowsWritten += cursor.rowsWritten;
     }
 
-    return Response.json({ items, rowsRead, rowsWritten, revisionQueries: this.revisionQueries });
+    return Response.json({
+      items,
+      rowsRead,
+      rowsWritten,
+      revisionQueries: this.revisionQueries,
+      pendingQueries: this.pendingQueries,
+    });
+  }
+  private prepare(action: string) {
+    const sql = this.ctx.storage.sql;
+
+    switch (action) {
+      case "prepare-publication":
+        this.service.store.tx.saveRelease(
+          publishingRelease(10_000, this.service.store.tx.manifest()),
+        );
+        break;
+      case "prepare-retry-show":
+      case "prepare-retry-episode":
+        this.service.store.tx.saveRelease(
+          transitionRelease(
+            publishingRelease(
+              10_000,
+              this.service.store.tx.manifest(),
+              action === "prepare-retry-episode" ? identifier(1) : null,
+            ),
+            { type: "publication-failed", message: "Retry benchmark" },
+          ),
+        );
+        break;
+      case "prepare-index-build":
+        sql.exec(
+          "DROP INDEX IF EXISTS releases_pending; DROP INDEX IF EXISTS releases_acceptance; DROP INDEX IF EXISTS releases_episode_acceptance",
+        );
+        break;
+      case "prepare-index-upgrade":
+        sql.exec("DROP INDEX IF EXISTS releases_episode_acceptance");
+        sql.exec(`CREATE INDEX IF NOT EXISTS releases_acceptance ON releases(json_extract(document,'$.episodeId'),id)
+          WHERE json_extract(document,'$.acceptedAt') IS NOT NULL AND json_extract(document,'$.status') != 'cancelled'`);
+        break;
+      default:
+        throw new Error("Unknown benchmark preparation.");
+    }
+  }
+  private async measure(action: string | null, count: number): Promise<number> {
+    switch (action) {
+      case "pending":
+        return this.service.pending().length;
+      case "episode":
+        return this.getEpisode(identifier(1)) ? 1 : 0;
+      case "history":
+        return this.service.list("").items.length;
+      case "history-late":
+        return this.service.list(identifier(Math.floor(count * 0.9))).items.length;
+      case "snapshot": {
+        const result = this.snapshot();
+        assert.equal(result.stats.total, count);
+        assert.equal(result.stats.scheduled, count);
+        assert.equal(result.stats.live, 0);
+        assert.equal(result.next !== null, count > 50);
+        assert.ok(result.episodes.every((e) => e.status === "scheduled" && e.approvedAt === time));
+
+        return result.episodes.length;
+      }
+
+      case "retry-show":
+      case "retry-episode":
+        return this.retry();
+      case "index-build":
+      case "index-upgrade":
+      case "index-reopen":
+        this.service = new ReleaseService(this.ctx.storage, this.env);
+
+        return 1;
+      case "publication": {
+        await this.service.alarm();
+        const feed = await this.env.PUBLIC.get(`shows/${slug}/feed.xml`);
+        assert.ok(feed, "Publication did not create a feed.");
+
+        return (await feed.text()).split("<item>").length - 1;
+      }
+
+      default:
+        throw new Error("Unknown benchmark operation.");
+    }
+  }
+  private retry() {
+    const tx = this.service.store.tx;
+    const current = tx.release(identifier(10_001));
+    assert.ok(current);
+    tx.saveRelease(transitionRelease(current, { type: "retry-publication" }));
+    const saved = tx.release(current.id);
+    assert.ok(saved?.status === "publishing");
+    assert.equal(saved.attempts, 2);
+    assert.equal(saved.error, current.error);
+    assert.deepEqual(saved.snapshot, current.snapshot);
+
+    return Object.keys(saved.snapshot.episodes).length;
   }
 }
 

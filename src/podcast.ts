@@ -4,6 +4,7 @@ import {
   operations,
   decodeCommand,
   Show as ShowContract,
+  Episode as EpisodeContract,
   Asset,
   DistributionRecord as DistributionRecordSchema,
   ShowInput,
@@ -11,8 +12,9 @@ import {
   DomainError,
   fail,
 } from "@r2cast/contracts";
-import type { Command, Actor, Operation, Input } from "@r2cast/contracts";
+import type { Command, Actor, Operation, Input, Manifest } from "@r2cast/contracts";
 import { authorize } from "@r2cast/core";
+import type { PendingRelease } from "@r2cast/core";
 import { ReleaseService } from "./release-service";
 import { GrantStore } from "./grants";
 import { FeedbackStore } from "./feedback";
@@ -279,14 +281,14 @@ export class Podcast extends DurableObject<Env> {
       ),
     );
   }
-  private publication(): Publication {
+  private publication(
+    pending: ReadonlyArray<PendingRelease> = this.releases.pending(),
+  ): Publication {
     const value = this.ctx.storage.sql
       .exec<Publication & Record<string, SqlStorageValue>>(
         "SELECT revision, publishedRevision, lastPublishedAt, error FROM publication WHERE id=1",
       )
       .one();
-
-    const pending = this.releases.pending();
 
     return { ...value, error: pending.find((r) => r.error)?.error ?? null };
   }
@@ -297,21 +299,25 @@ export class Podcast extends DurableObject<Env> {
       return null;
     }
 
-    const ref = this.releases.store.tx.manifest().episodes[id];
+    return this.episodeView(
+      item,
+      this.releases.store.tx.manifest().episodes[id],
+      this.releases.pending().find((r) => r.episodeId === id),
+    );
+  }
 
-    const pending = this.releases.pending().find((r) => r.episodeId === id);
-
-    const source = this.episodeSource(id);
-
-    const publishAt = pending?.at ?? ref?.publishedAt ?? null;
-
+  private episodeView(
+    item: typeof EpisodeContract.Type,
+    ref: Manifest["episodes"][string] | undefined,
+    pending: PendingRelease | undefined,
+  ): Episode {
     return {
       ...item,
-      source,
-      approvedAt: this.releases.store.firstAcceptance(id),
+      source: this.episodeSource(item.id),
+      approvedAt: this.releases.store.firstAcceptance(item.id),
       status:
         pending?.status === "scheduled" ? "scheduled" : ref || pending ? "published" : "draft",
-      publishAt,
+      publishAt: pending?.at ?? ref?.publishedAt ?? null,
     };
   }
 
@@ -409,13 +415,30 @@ export class Podcast extends DurableObject<Env> {
       )
       .toArray();
 
-    const items: Array<Episode> = rows.slice(0, 50).map((r) => this.getEpisode(r.id));
+    const manifest = this.releases.store.tx.manifest();
+    const pending = this.releases.pending();
+    const pendingByEpisode = new Map<string, PendingRelease>();
+
+    for (const release of pending) {
+      if (release.episodeId && !pendingByEpisode.has(release.episodeId)) {
+        pendingByEpisode.set(release.episodeId, release);
+      }
+    }
+
+    const items = rows
+      .slice(0, 50)
+      .map((row) =>
+        this.episodeView(
+          Schema.decodeUnknownSync(EpisodeContract)(JSON.parse(row.document)),
+          manifest.episodes[row.id],
+          pendingByEpisode.get(row.id),
+        ),
+      );
 
     const stats = {
       total: this.ctx.storage.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM episodes").one().n,
-      live: Object.keys(this.releases.store.tx.manifest().episodes).length,
-      scheduled: this.releases.store.tx.pendingReleases().filter((r) => r.status === "scheduled")
-        .length,
+      live: Object.keys(manifest.episodes).length,
+      scheduled: pending.filter((r) => r.status === "scheduled").length,
     };
 
     const show = this.show();
@@ -425,7 +448,7 @@ export class Podcast extends DurableObject<Env> {
       episodes: items,
       next: rows.length > 50 ? (items.at(-1)?.id ?? null) : null,
       stats,
-      publication: this.publication(),
+      publication: this.publication(pending),
       readiness: readiness(show),
       publicBaseUrl: this.env.PUBLIC_BASE_URL,
       distribution: this.distributionRecords(),
