@@ -301,7 +301,6 @@ test("CLI publishes without a studio; task edits stay private and run in an MCP 
       await local.close();
     }
 
-    // Real MCP Apps bridge, forwarding tools to the same authorized HTTP adapter.
     const host = await build({
       stdin: {
         contents: `import {AppBridge,PostMessageTransport} from '@modelcontextprotocol/ext-apps/app-bridge';

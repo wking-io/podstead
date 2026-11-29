@@ -1,6 +1,5 @@
 @import "@cloudflare/kumo/styles/standalone";
 
-/* Project layout tokens. Colors and typography come from Kumo 2.19.1. */
 .r2cast-task {
   --r2cast-gap-text: 4px;
   --r2cast-gap-control: 8px;
@@ -180,7 +179,6 @@
   margin: 0;
 }
 
-/* Distribution recipe: a feed surface, a compact check summary, one editable row. */
 .r2cast-feed-card {
   padding: 24px;
   display: grid;
@@ -394,7 +392,6 @@
   outline-offset: 3px;
 }
 
-/* Artwork editing: a live output, then the controls that change it. */
 [data-mode="dark"] .r2cast-range-field {
   color-scheme: dark;
 }

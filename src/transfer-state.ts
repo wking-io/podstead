@@ -13,8 +13,6 @@ const activity = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("abort"), ...lease }),
 ]);
 
-// The wire state stays compatible. Activity records the operation that must finish
-// before another request can change this upload, including across object eviction.
 export const TransferRecord = Schema.Struct({
   key: TransferSchema.fields.key,
   uploadId: TransferSchema.fields.uploadId,

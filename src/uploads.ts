@@ -135,7 +135,6 @@ async function uploadPart(
     }),
   );
 
-  // R2 requires a known-length stream. FixedLengthStream also checks truncation.
   const fixed = new FixedLengthStream(length);
   const pumping = bounded.pipeTo(fixed.writable);
   const uploaded = await Promise.all([upload.uploadPart(part, fixed.readable), pumping]);
@@ -156,8 +155,7 @@ async function completeUpload(
 
   if (!object) {
     await upload.complete(parts);
-    // Production R2 completion responses omit custom/HTTP metadata. Read the
-    // persisted object before validating its original size and media type.
+
     object = await env.PRIVATE.head(key);
   }
 
@@ -168,8 +166,6 @@ async function completeUpload(
   const declaredBytes = session ? session.bytes : Number(object.customMetadata?.bytes);
 
   if (object.size > maxBytes || object.size !== declaredBytes) {
-    // Persist a terminal session before deleting the consumed multipart's object.
-    // A failed state write leaves the object available for a safe validation retry.
     await session?.onInvalidCompletion();
     await env.PRIVATE.delete(key);
     throw fail("Validation", "Upload size does not match the original file. Start a new upload.");

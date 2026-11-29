@@ -368,7 +368,7 @@ export class Podcast extends DurableObject<Env> {
   async submitAgentDraft(key: string, uploadId: string, metadata: Schema.Json) {
     const data = agentMetadataSchema.parse(metadata);
     const id = this.checkAgentUpload(key, uploadId);
-    // Repeating a submission returns the same episode, even after owner approval.
+
     const previous = this.episode(id);
 
     if (previous) {
@@ -395,7 +395,6 @@ export class Podcast extends DurableObject<Env> {
         "agent",
       );
     } catch (error) {
-      // Two successful clients can retry the same upload concurrently.
       const saved = this.episode(id);
 
       if (saved) {
@@ -602,8 +601,6 @@ export class Podcast extends DurableObject<Env> {
   ) {
     const provider = pending.provider;
 
-    // Persist the attempt before the network call. A lost response can be checked
-    // or retried by feed URL after this short lease; no background polling is needed.
     try {
       const result =
         action === "submit"
@@ -745,8 +742,6 @@ export class Podcast extends DurableObject<Env> {
       actor,
     );
 
-    // Compatibility only translates an explicit state change. Editing metadata
-    // of a live or scheduled episode never authorizes a new release.
     if (
       source === "studio" &&
       data.status !== "draft" &&
@@ -850,8 +845,6 @@ export class Podcast extends DurableObject<Env> {
   }
 
   async republish() {
-    // Rebuild only released state. Releasing edited show settings is a separate
-    // explicit command, so this compatibility endpoint cannot leak a draft.
     const manifest = this.releases.store.tx.manifest();
 
     if (!manifest.show) {
@@ -1150,7 +1143,6 @@ export class Podcast extends DurableObject<Env> {
 
     const created = await startUpload(this.env, input.slug, input);
 
-    // If another request won while R2 was awaited, abort this unused multipart.
     const raced = this.ctx.storage.sql
       .exec<DocumentRow>(
         "SELECT document FROM upload_sessions WHERE json_extract(document,'$.receipt')=?",

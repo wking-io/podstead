@@ -16,7 +16,6 @@ export default defineConfig({
     },
   ],
   rules: {
-    // Preserve native correctness checks from the previous pinned Oxlint policy.
     "no-caller": "error",
     "no-iterator": "error",
     "no-unassigned-vars": "error",
@@ -75,7 +74,6 @@ export default defineConfig({
   },
   overrides: [
     {
-      // Keep correctness safeguards even where the preset relies on TypeScript alone.
       files: ["**/*.{ts,tsx,mts,cts}"],
       rules: {
         "constructor-super": "error",
@@ -96,12 +94,10 @@ export default defineConfig({
       },
     },
     {
-      // Unexpected request failures need structured error logs in the entry points.
       files: ["src/index.ts", "src/mcp.ts", "scripts/mcp.mjs"],
       rules: { "no-console": ["error", { allow: ["error"] }] },
     },
     {
-      // CLI entry points deliberately report progress and results to the terminal.
       files: [
         "scripts/{backup,build,check-ui,install-alchemy,setup-manual,setup,smoke-packages}.mjs",
       ],

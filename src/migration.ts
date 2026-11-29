@@ -103,9 +103,6 @@ export function transitionMigration(
   });
 }
 
-// Legacy documents are mutable and are not historical publication evidence.
-// Reconstruct only fields actually present in R2's current feed. Keep working
-// documents untouched, and record the reconstruction explicitly in the audit.
 export async function reconcileLegacy(storage: DurableObjectStorage, env: Env, tx: Transaction) {
   if (readMigration(storage).kind !== "blocked") {
     return;
@@ -200,7 +197,6 @@ export async function reconcileLegacy(storage: DurableObjectStorage, env: Env, t
     published.push({ episode, at: new Date(date).toISOString() });
   }
 
-  // Guard against a concurrent feed replacement during asynchronous media HEADs.
   const latest = await env.PUBLIC.head(`shows/${current.slug}/feed.xml`);
 
   if (latest?.etag !== object.etag) {

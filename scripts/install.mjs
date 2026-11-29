@@ -39,7 +39,6 @@ export async function inspectAccount(api, account) {
     }
   }
 
-  // All permission/prerequisite reads precede resource creation.
   const [providers, apps, services, buckets, scripts] = await Promise.all([
     api.list(`${root}/access/identity_providers`),
     api.list(`${root}/access/apps`),
@@ -66,7 +65,6 @@ function appDomains(app) {
 }
 
 function matches(pattern, target) {
-  // Installing reserves the entire hostname, including paths protected by another app.
   const regex = pattern
     .split("/")[0]
     .replaceAll(/[.+?^${}()|[\]\\]/g, String.raw`\$&`)
@@ -186,7 +184,7 @@ async function provisionAgentToken({ api, root, prefix, snapshot, directory }) {
       CF_ACCESS_CLIENT_SECRET: service.client_secret,
       expires_at: service.expires_at ?? null,
     };
-    // The secret is returned only once. Persist it before any further network action.
+
     await saveJson(secretFile, credentials);
   }
 

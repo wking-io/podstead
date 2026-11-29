@@ -121,7 +121,6 @@ async function connectionDocument<A>(path: string, schema: Schema.Decoder<A>, la
   try {
     return Schema.decodeUnknownSync(schema)(JSON.parse(contents));
   } catch (error) {
-    // Validation errors can include credential contents; the CLI prints only this message.
     throw new Error(`Invalid ${label}: ${path}`, { cause: error });
   }
 }

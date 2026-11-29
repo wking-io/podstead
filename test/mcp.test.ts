@@ -287,7 +287,6 @@ it("rejects forged publication metadata, incomplete uploads, and another show's 
     ).isError,
   ).toBe(true);
 
-  // An agent cannot take over an upload initiated by the studio.
   const ownerUpload = await request("/api/shows/agent-show/uploads", "POST", {
     type: "audio/mpeg",
     bytes: 8,

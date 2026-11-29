@@ -58,7 +58,7 @@ test("distribution task tracks progress, preserves conflicts, and fits a phone w
     page.getByText("Directories cannot fetch localhost feeds.", { exact: false }),
   ).toBeVisible();
   await expect(page.getByLabel("RSS feed")).toHaveValue(`${origin}/local/shows/${slug}/feed.xml`);
-  // The design contract must survive Kumo's reset and the packaged stylesheet.
+
   await expect(page.getByRole("heading", { name: "Distribute podcast", exact: true })).toHaveCSS(
     "font-size",
     "20px",
@@ -98,7 +98,6 @@ test("distribution task tracks progress, preserves conflicts, and fits a phone w
     "https://open.spotify.com/show/Example123",
   );
 
-  // Another tab saves a newer revision; this view must preserve the owner's unsaved text.
   const report = await op("get_distribution", { slug });
   const destination = report.providers.find((p) => p.id === "spotify");
   assert.ok(destination);

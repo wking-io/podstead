@@ -174,7 +174,7 @@ async function home() {
   $("#breadcrumb").innerHTML = "Workspace <span>/</span> All podcasts";
   $("#content").innerHTML =
     `<div class="page-heading"><div><span class="eyebrow">YOUR INDEPENDENT STUDIO</span><h1>A home for every story.</h1><p>Make something worth listening to. We’ll handle the hosting.</p></div><button class="primary" data-action="create">+ New podcast</button></div><section class="hero"><div><span class="hero-tag">YOUR VOICE, YOUR RULES</span><h2>Small overhead.<br>Room for your next big idea.</h2><p>Every podcast, in one place. Your audio and feeds live in your Cloudflare account, with no per-show subscription.</p></div>${wave()}</section><div class="section-heading"><h2>Your podcasts <span class="pill">${total}</span></h2><small>Built on your own terms</small></div><div id="cards" class="cards">${shows.map((s) => `<button class="show-card" data-show="${esc(s.slug)}"><div class="cover">${esc(initials(s.slug))}</div><h3>${esc(s.slug)}</h3><p class="card-description">Open your podcast studio</p><div class="card-meta"><span>Created ${date(s.createdAt)}</span><span>Manage ↗</span></div></button>`).join("")}</div>${!shows.length ? '<div class="empty"><span class="empty-icon">◉</span><h3>Your first story starts here.</h3><p>Create a podcast, add your artwork, and upload an episode.</p><button class="primary" data-action="create">Create your first podcast ↗</button></div>' : ""}${showNext ? '<button class="secondary load-more" data-action="more-shows">Load more podcasts</button>' : ""}`;
-  // Load only the visible page; there is no global query across every podcast.
+
   await Promise.all(
     shows.map(async (s) => {
       try {
@@ -196,7 +196,7 @@ async function home() {
         $(".card-meta", card).innerHTML =
           `<span>${data.stats.total} episodes · ${data.stats.live} published</span><span>Manage ↗</span>`;
       } catch {
-        /* Keep the navigable card if one podcast is temporarily unavailable. */
+        return;
       }
     }),
   );
@@ -584,7 +584,7 @@ async function upload(file, form) {
       try {
         await api(`${root}?${query}`, { method: "DELETE" });
       } catch {
-        // Report the original upload failure even if aborting also fails.
+        throw error;
       }
     }
 

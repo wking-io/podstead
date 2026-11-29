@@ -1,10 +1,1 @@
-# Localhost opens without login. Production sign-in uses Cloudflare Access.
-# npm run setup -- --local generates this separate draft-only agent key.
 MCP_TOKEN=replace-with-a-different-random-key-of-at-least-32-characters
-
-# Optional Podcast Index integration; requires your own write-enabled credentials.
-# PODCAST_INDEX_KEY=
-# PODCAST_INDEX_SECRET=
-
-# UI feedback uses the host's GitHub connection. No feedback or GitHub secret
-# belongs here. Configure FEEDBACK_MODE and FEEDBACK_REPOSITORY in Wrangler.

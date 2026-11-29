@@ -17,7 +17,6 @@ export const Id = text(100, 1).check(S.isPattern(/^[a-zA-Z0-9_-]+(?:-[a-zA-Z0-9_
 
 export const Key = text(200, 1);
 
-// R2 multipart identifiers are opaque and exceed the length of our own keys.
 export const UploadId = text(4096, 1);
 
 export const Timestamp = text(40, 1).check(
@@ -647,7 +646,6 @@ export type Command = {
   [K in Operation]: { operation: K; input: Input<K> };
 }[Operation];
 
-// Preserve each operation's input type while deriving one decoder from the registry.
 interface CommandFields extends Struct.Lambda {
   <I extends S.Constraint>(operation: { input: I }): { input: I };
   readonly "~lambda.out": this["~lambda.in"] extends { input: infer I extends S.Constraint }

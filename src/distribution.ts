@@ -103,7 +103,6 @@ export function publicFeedAddress(value: string) {
 }
 
 export function podcastIndexCredentials(env: Env) {
-  // These optional secrets are deliberately absent from a default installation.
   const optional = z
     .object({
       PODCAST_INDEX_KEY: z.string().optional(),

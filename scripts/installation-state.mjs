@@ -1,4 +1,3 @@
-/** Saved `started`/`steps` arrays remain the installation journal on disk. */
 export function installationStep(progress, name) {
   if (progress.steps.includes(name)) {
     return { status: "complete", name };

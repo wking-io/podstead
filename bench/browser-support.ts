@@ -62,7 +62,7 @@ export async function saveResults(name: string, results: Array<Result>, page: Pa
 
   const report = benchmarkReport(`${name}-v1`, results, `chromium-${browser.version()}`);
   await writeReport(`test-results/benchmarks/${name}.json`, report);
-  // Coarse ceilings catch stalls on shared CI hardware, not small timing noise.
+
   expect(
     results.flatMap((r) => (r.p95Ms > 2500 ? [r.id] : [])),
     "p95 workflow budget (2.5 seconds)",

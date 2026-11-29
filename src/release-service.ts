@@ -135,8 +135,6 @@ export class ReleaseService {
               }
 
               this.storage.sql.exec("INSERT OR IGNORE INTO public_assets VALUES (?)", key);
-              // Keep originals. Deleting them before promotion is durably recorded
-              // made old crash/retry paths fragile; retention is now explicit.
             },
             catch: storageError,
           }),

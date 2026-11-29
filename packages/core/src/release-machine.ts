@@ -87,7 +87,6 @@ const CancelledAcceptance = Schema.Struct({
   status: Schema.Literal("cancelled"),
 });
 
-/** The persisted shape is unchanged; lifecycle fields are correlated with status. */
 export const ReleaseStateSchema = Schema.Union([
   Prepared,
   Queued,
@@ -313,7 +312,7 @@ export function transitionRelease(state: ReleaseState, event: ReleaseEvent): Rel
         case "scheduled":
           return CancelledAcceptance.make({ ...state, status: "cancelled" });
         default:
-          return state; // Activation is irrevocable; report the actual state.
+          return state;
       }
   }
 }

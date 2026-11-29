@@ -9,7 +9,6 @@ const preparing = transitionEditor(initialEditor, { type: "export-requested" });
 
 const mask = { width: 32, height: 32, alpha: new Uint8ClampedArray(1024) };
 
-// Loading a real font and rendering pixels are measured in the browser workload.
 export const artworkSuites: Array<Suite> = [
   {
     name: "artwork-wordmark",

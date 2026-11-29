@@ -1,7 +1,5 @@
 import { z } from "zod";
 
-// The installer uses the management API only from the operator's computer.
-// Credentials never enter Worker configuration, logs, or setup state.
 export class CloudflareError extends Error {
   constructor(status, codes, path) {
     super(
@@ -79,7 +77,6 @@ export function cloudflareApi(token, fetcher = fetch) {
         throw error;
       }
 
-      // Upstream responses and fetch errors may contain credentials. Do not relay them.
       throw new Error(
         `Cloudflare ${method} ${path.split("?")[0]} could not be completed. Rerun setup to reconcile saved progress; no write is retried automatically.`,
         { cause: error },

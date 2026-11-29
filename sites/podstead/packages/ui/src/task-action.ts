@@ -1,4 +1,3 @@
-// Generated public feedback types from R2cast.
 export type TaskNotice = {
   tone: "success" | "info" | "warning";
   message: string;

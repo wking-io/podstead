@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { Option, Schema } from "effect";
 import { authorize, fingerprint } from "@r2cast/core";
 import { fail, GitHubRepository, feedbackInstructions, FeedbackPayload } from "@r2cast/contracts";
 import type { Actor, FeedbackDraft, Input } from "@r2cast/contracts";
@@ -10,19 +10,13 @@ export function feedbackPolicy(env: Env) {
   const mode =
     env.FEEDBACK_MODE === "review" || env.FEEDBACK_MODE === "automatic" ? env.FEEDBACK_MODE : "off";
 
-  let repository: string | null = null;
-
-  try {
-    repository = Schema.decodeUnknownSync(GitHubRepository)(env.FEEDBACK_REPOSITORY);
-  } catch {
-    /* Never replace an unset destination with a guessed repository. */
-  }
+  const repository = Option.getOrNull(
+    Schema.decodeUnknownOption(GitHubRepository)(env.FEEDBACK_REPOSITORY),
+  );
 
   return { mode, repository, configured: repository !== null, delivery: "host-github" } as const;
 }
 
-// Common accidental disclosures only; the host must still minimize prose and
-// obtain the user's sharing consent. This cannot identify every private value.
 export function validateFeedbackPrivacy(report: FeedbackPayload) {
   const content = `${report.details.summary}\n${report.details.change ?? ""}`;
 
@@ -104,8 +98,7 @@ function draft(row: Row, env: Env): FeedbackDraft {
     const url = new URL(`${base}/issues/new`);
     url.searchParams.set("title", title);
     url.searchParams.set("body", body);
-    // Long Unicode reports can exceed URL limits; keep the complete body in
-    // the result for host tools or for pasting into GitHub's issue editor.
+
     prefilled = url.href.length <= 6000;
     issueUrl = prefilled ? url.href : `${base}/issues/new`;
     duplicateSearchUrl = `${base}/issues?${new URLSearchParams({ q: `is:issue in:body "${marker}"` }).toString()}`;
@@ -129,7 +122,6 @@ function draft(row: Row, env: Env): FeedbackDraft {
   };
 }
 
-/** Local preparation only. No network delivery, receiver, or GitHub credentials. */
 export class FeedbackStore {
   private sql: SqlStorage;
   private legacyReports: boolean;
@@ -152,7 +144,6 @@ export class FeedbackStore {
     this.sql.exec("DELETE FROM feedback_contexts WHERE created < ?", Date.now() - 7 * day);
     this.sql.exec("DELETE FROM feedback_drafts WHERE created < ?", Date.now() - 30 * day);
 
-    // Preserve expiry for retired pilot reports; never import or retry them.
     if (this.legacyReports) {
       this.sql.exec("DELETE FROM ui_feedback WHERE created < ?", Date.now() - 30 * day);
     }

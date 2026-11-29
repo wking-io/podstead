@@ -45,8 +45,6 @@ await cp("packages/ui/src/style.css", "packages/ui/dist/style.css");
 
 await writeFile("packages/ui/dist/style.d.ts", "export {};\n");
 
-// Ship internal contract declarations alongside each public entry point. No
-// monorepo package or TS source alias is required by a consumer.
 for (const name of ["sdk", "ui"]) {
   await cp("packages/contracts/dist/index.d.ts", `packages/${name}/dist/contracts.d.ts`);
   const path = `packages/${name}/dist/index.d.ts`;
@@ -86,8 +84,6 @@ for (const match of html.matchAll(/<link[^>]*href="([^"]+\.css)"[^>]*>/g)) {
 
 await writeFile("public/task/inline.html", html);
 
-// The shipped UI consists only of explicitly opened task views. The old studio
-// source remains in public/ for compatibility tests, outside deployment assets.
 const deploymentAssets = ".r2cast/assets";
 
 await rm(deploymentAssets, { recursive: true, force: true });

@@ -67,8 +67,6 @@ export function podcastStack(configPath: string, entry: string, assets: string) 
         adopt(config.adopt),
       );
 
-      // These paths enforce scoped credentials/OAuth in the Worker. Access must
-      // allow requests to reach that protocol, including unauthenticated discovery.
       const protocolConfig: ApplicationProps = {
         type: "self_hosted",
         name: `${config.name} protocol`,

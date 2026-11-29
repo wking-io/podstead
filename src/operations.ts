@@ -38,8 +38,6 @@ export async function actorFor(request: Request, env: Env): Promise<Actor | null
       return actor;
     }
 
-    // Explicit compatibility grant for installations created before scoped
-    // credentials. It never includes publication or credential administration.
     if (agentAuthorized(request, env)) {
       const shows: Array<string> = [];
       let after = "";
@@ -109,7 +107,6 @@ async function listPodcasts(
     cursor = page.next ?? "";
   } while (cursor && items.length < 51);
 
-  // Cursors must not disclose an inaccessible podcast.
   return { items: items.slice(0, 50), next: items.length > 50 ? items[49].slug : null };
 }
 
@@ -360,8 +357,6 @@ async function transferActor(
     }
 
     if (!actor) {
-      // Owner-minted transfer tokens carry only this upload's authority. They
-      // cannot authorize metadata changes, grants, preview or publication.
       if (access.actorKind !== "owner") {
         return json({ error: "Upload permission revoked." }, 403);
       }
@@ -483,8 +478,6 @@ export async function transferRoute(request: Request, env: Env) {
 
     return response;
   } finally {
-    // Only the matching active operation is released. A completed or superseded
-    // request cannot undo another request's state, even when its response is lost.
     await stub.finishTransfer(key, uploadId, actor, claim.id, { kind: "failed" });
   }
 }

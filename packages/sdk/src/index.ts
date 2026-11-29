@@ -99,11 +99,12 @@ export function httpTransport(connection: Connection) {
   });
 }
 
+const responseSchemas: { [K in Operation]: Schema.Decoder<Output<K>> } = outputs;
+
 export function call<K extends Operation>(
   operation: K,
   input: EncodedInput<K>,
 ): Effect.Effect<Output<K>, DomainError, Transport> {
-  // SAFETY: outputs[operation] decodes the response into exactly Output<K>; TypeScript loses that key/schema correlation in the generic generator.
   return Effect.gen(function* () {
     const decoded = yield* Schema.decodeUnknownEffect(operations[operation].input, {
       onExcessProperty: "error",
@@ -112,10 +113,10 @@ export function call<K extends Operation>(
     const transport = yield* Transport;
     const result = yield* transport.request(operation, decoded);
 
-    return yield* Schema.decodeUnknownEffect(outputs[operation])(result).pipe(
+    return yield* Schema.decodeUnknownEffect(responseSchemas[operation])(result).pipe(
       Effect.mapError((e) => fail("Transport", `Invalid server response: ${e.message}`)),
     );
-  }) as Effect.Effect<Output<K>, DomainError, Transport>;
+  });
 }
 
 export type UploadSource = {

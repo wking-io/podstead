@@ -30,7 +30,6 @@ test("a local MCP agent uploads playable audio; the owner reviews and publishes 
     .object({ show: showSchema.safeExtend({ slug: z.string(), revision: z.number() }) })
     .parse(await created.json());
 
-  // The owner sets up the podcast once. Upload fixture artwork through the normal API.
   const session = z.object({ key: z.string(), uploadId: z.string() }).parse(
     await (
       await request.post(`/api/shows/${slug}/uploads`, {
@@ -87,7 +86,7 @@ test("a local MCP agent uploads playable audio; the owner reviews and publishes 
       CF_ACCESS_CLIENT_SECRET: "test-access-secret",
     }),
   );
-  // Assert credentials on the adapter's actual fetches, including multipart chunks.
+
   await writeFile(
     accessCheck,
     `

@@ -42,7 +42,6 @@ export type DistributionRecipeProps = {
       };
 };
 
-/** Data and named actions in; the recipe owns structure, hierarchy and disclosure. */
 export function DistributionRecipe({ slug, state }: DistributionRecipeProps) {
   return (
     <TaskFrame>

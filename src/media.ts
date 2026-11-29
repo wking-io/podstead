@@ -1,8 +1,6 @@
 import { fail } from "@r2cast/contracts";
 import type { Asset } from "@r2cast/contracts";
 
-// Inspect bounded headers only. Audio duration remains explicitly supplied;
-// this check does not claim to decode or transcode the finished media.
 export function inspectMediaHeader(bytes: Uint8Array, type: Asset["type"]) {
   const tag = new TextDecoder().decode(bytes.subarray(0, 12));
 

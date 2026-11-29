@@ -18,6 +18,10 @@ export type Result = {
   maxMs: number;
 };
 
+export function suite(name: string, states: Record<string, Cases>): Suite {
+  return { name, states };
+}
+
 export function scenario(name: string, expected: string, run: () => string): Scenario {
   return { name, expected, run };
 }
@@ -71,7 +75,6 @@ export function measure(id: string, item: Scenario, samples: number) {
   assert.equal(item.run(), item.expected, id);
   let iterations = 1;
 
-  // Warm up and amortize timer overhead; setup and validation are not timed.
   while (batch(item, iterations) < 2 && iterations < 65_536) {
     iterations *= 2;
   }

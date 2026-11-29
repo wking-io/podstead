@@ -109,7 +109,7 @@ test("artwork font readiness, canvas rendering and PNG export", async ({ page })
   }
 
   results.push(summarize("artwork-export/ready/png-1200", encodings));
-  // Validate delivery once; repeated downloads are browser-throttled, not app work.
+
   await page.evaluate(() => window.artworkBenchmark.mountExportButton());
   const download = page.waitForEvent("download", { timeout: 10_000 });
   await page.getByRole("button", { name: "Export benchmark PNG", exact: true }).click();

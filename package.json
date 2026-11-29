@@ -11,7 +11,7 @@
   "scripts": {
     "dev": "wrangler dev",
     "setup": "node scripts/setup.mjs",
-    "types": "wrangler types --strict-vars false",
+    "types": "node scripts/types.mjs",
     "check": "tsc --noEmit && tsc --noEmit -p apps/task-ui/tsconfig.json && tsc --noEmit -p infra/tsconfig.json && npm run check:tests && npm run check:bench",
     "test": "vitest run",
     "deploy": "node scripts/deploy.mjs",

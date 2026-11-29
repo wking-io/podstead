@@ -2,22 +2,31 @@ import type { ComponentProps } from "react";
 import type { DistributionRecipeProps } from "../../packages/ui/src/recipes";
 import type { TaskActions } from "../../packages/ui/src/composition";
 
-const loading: DistributionRecipeProps = { slug: "example", state: { kind: "loading" } };
+type IsAssignable<From, To> = [From] extends [To] ? true : false;
 
-// @ts-expect-error Ready recipes cannot omit their report, drafts or actions.
-const incomplete: DistributionRecipeProps = { slug: "example", state: { kind: "ready" } };
-
-// @ts-expect-error A recipe cannot accept an arbitrary child tree.
-const customMarkup: DistributionRecipeProps = { ...loading, children: "custom" };
+type AssertFalse<Value extends false> = Value;
 
 type Actions = ComponentProps<typeof TaskActions>;
 
-const support = { label: "Reload", onAction() {}, variant: "ghost" as const };
+type Support = { label: string; onAction: () => void; variant: "ghost" };
 
-// @ts-expect-error Supporting actions cannot masquerade as primary decisions.
-const secondPrimary: Actions = { supporting: [{ ...support, variant: "primary" }] };
+export const loading: DistributionRecipeProps = { slug: "example", state: { kind: "loading" } };
 
-// @ts-expect-error This action group has a deliberate maximum of two supporting actions.
-const tooMany: Actions = { supporting: [support, support, support] };
+export type IncompleteReadyState = AssertFalse<
+  IsAssignable<{ slug: string; state: { kind: "ready" } }, DistributionRecipeProps>
+>;
 
-void [incomplete, customMarkup, secondPrimary, tooMany];
+export type CustomMarkup = AssertFalse<
+  "children" extends keyof DistributionRecipeProps ? true : false
+>;
+
+export type SecondPrimaryAction = AssertFalse<
+  IsAssignable<
+    { supporting: [{ label: string; onAction: () => void; variant: "primary" }] },
+    Actions
+  >
+>;
+
+export type TooManySupportingActions = AssertFalse<
+  IsAssignable<{ supporting: [Support, Support, Support] }, Actions>
+>;

@@ -8,7 +8,7 @@ test("the end envelope has exact finite support and a smooth join", () => {
       expect(endWeight(0, reach, falloff)).toBe(1);
       expect(endWeight(reach, reach, falloff)).toBe(0);
       expect(endWeight(0.5, reach, falloff)).toBe(0);
-      // A zero derivative at both joins prevents visible seams.
+
       const h = reach * 1e-6;
       expect((1 - endWeight(h, reach, falloff)) / h).toBeLessThan(0.001);
       expect(endWeight(reach - h, reach, falloff) / h).toBeLessThan(0.001);

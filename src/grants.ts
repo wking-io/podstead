@@ -108,7 +108,6 @@ export class GrantStore {
       throw fail("Forbidden", "Creating credential was revoked.");
     }
 
-    // Creation authorizes private work on the new show, never publication on it.
     const id = crypto.randomUUID();
 
     const grant: Grant = {
@@ -197,8 +196,6 @@ export class GrantStore {
       return grant;
     });
 
-    // Only credential creation returns a secret; list/get never do. Retrying
-    // the same authorized creation reconstructs the same credential.
     const current = this.list().find((g) => g.id === grant.id);
 
     if (!current) {

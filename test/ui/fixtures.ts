@@ -225,7 +225,6 @@ export async function mountDistribution(page: Page, options: FixtureOptions = {}
   return control;
 }
 
-/** A pinned test font and fixed locale/time keep screenshots independent of user fonts. */
 export async function stableFont(page: Page) {
   await page.route("**/__ui-font/*", async (route) =>
     route.fulfill({

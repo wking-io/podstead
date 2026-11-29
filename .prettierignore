@@ -12,8 +12,5 @@ backups
 public/task
 .alchemy
 .r2cast
-# Standalone Site repositories have their own source-generation and tooling.
 sites/
-
-# Vendored tooling keeps its upstream formatting.
 tools/oxlint/anti-slop/

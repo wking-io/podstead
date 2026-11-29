@@ -18,7 +18,8 @@ Before creating or changing task views, read [the UI composition guide](docs/ui-
 
 - Run `npm run lint` before delivery. The Cloudflare preset, six retained anti-slop rules and five Effect rules are enforced as errors; do not suppress findings or loosen the configuration.
 - Keep the rule-parity test passing when updating the twelve anti-slop rules supplied by the preset. Preserve strict test typing and the complexity limit.
-- Validate external and persisted data at the boundary. Preserve inferred domain types; use a `SAFETY:` comment only for a checked invariant the type system cannot express.
+- Validate external and persisted data at the boundary. Preserve inferred domain types and express checked invariants in types and validation instead of assertions.
+- Keep code free of comments, including JSDoc and suppression directives. Use clear names, explicit types and focused functions; put broader explanations in documentation.
 - Split complex functions by responsibility. Avoid wrappers, generic frameworks, and extra configuration that only move complexity elsewhere.
 - After `npm run lint:fix`, run `npm run format` and lint again. A second fix/format pass must leave files unchanged.
 

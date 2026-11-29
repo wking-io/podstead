@@ -61,9 +61,6 @@ export const presets = {
   },
 } satisfies Record<string, Effect>;
 
-/** Compact raised-cosine window: exactly zero beyond reach, with a zero slope
- * at both ends of the transition. Distance and reach are fractions of word width.
- * Exterior pixels retain full influence so folds can form outside the letter. */
 export function endWeight(distance: number, reach: number, falloff: number) {
   if (distance >= reach || reach <= 0) {
     return 0;
@@ -91,7 +88,7 @@ export async function loadWordmark(): Promise<Mask> {
   image.src = "/podstead-source.jpg";
   await image.decode();
   const canvas = document.createElement("canvas");
-  // Crop the supplied word, excluding the small mark above it.
+
   canvas.width = 978;
   canvas.height = 144;
   const ctx = context(canvas);
@@ -100,8 +97,7 @@ export async function loadWordmark(): Promise<Mask> {
   const alpha = new Uint8ClampedArray(canvas.width * canvas.height);
 
   for (let i = 0; i < alpha.length; i++) {
-    // The red channel separates black lettering from the orange background.
-    // Clamp JPEG noise at both ends while retaining antialiased edges.
+
     alpha[i] = Math.max(0, Math.min(255, ((194 - rgba[i * 4]) / 174) * 255));
   }
 
@@ -124,7 +120,6 @@ export function textMask(text: string, font: string, tracking: number): Mask {
     advances.reduce((a, b) => a + b, 0) + Math.max(0, letters.length - 1) * gap + 32,
   );
 
-  // Keep a long word bounded on mobile and in exports.
   const scale = Math.min(1, 3200 / Math.max(1, width));
   canvas.width = Math.max(1, Math.ceil(width * scale));
   canvas.height = Math.ceil((asc + desc + 16) * scale);
@@ -193,7 +188,7 @@ function columnGeometry(
       : endWeight(distance / drawingWidth, effect.reach / 100, effect.falloff);
 
   const direction = effect.region === "whole" ? 1 : rightEnd ? -1 : 1;
-  // Measure phase inward from each end to mirror the deformation mathematically.
+
   const angle = (effect.region === "whole" ? local : distance) * frequency + phase;
   const wave = Math.sin(angle);
   const verticalScale = 1 + weight * ripple * 0.75 * Math.cos(angle);
@@ -202,7 +197,6 @@ function columnGeometry(
   return { direction, weight, angle, wave, verticalScale, shift };
 }
 
-/** Inverse sampling folds columns into oval echoes without tearing the contours. */
 export function render(
   canvas: HTMLCanvasElement,
   mask: Mask | null,
@@ -220,7 +214,7 @@ export function render(
   const ink = rgb(palette.ink);
   const paper = rgb(palette.paper);
   const scale = width / 1200;
-  // Fixed layout is essential: adjusting the ends must never rescale the center.
+
   const drawingWidth = 950 * scale;
   const drawingHeight = (effect.height / 100) * height;
   const left = (width - drawingWidth) / 2;
@@ -269,7 +263,7 @@ export function render(
         out[i + 2] = ink[2];
         out[i + 3] = alpha * 255;
       } else {
-        // The checkerboard is artwork preview content, never an interface color.
+
         const checker = (Math.floor(x / (16 * scale)) + Math.floor(y / (16 * scale))) % 2 ? 75 : 61;
 
         for (let c = 0; c < 3; c++) {

@@ -289,7 +289,7 @@ describe("publishing", () => {
     const page = await publishedText(`shows/${baseSlug}/index.html`);
     expect(page).not.toContain("<script>");
     expect((await stub.snapshot()).publication.error).toBe(null);
-    // Static delivery still works without any podcast RPC invocation.
+
     await evictDurableObject(stub);
 
     const response = await exports.default.fetch(

@@ -86,7 +86,6 @@ export const episodeSchema = z
 
 export type Asset = z.infer<typeof assetSchema>;
 
-// No status, publication date or arbitrary asset reference is accepted from agents.
 export const agentMetadataSchema = z
   .object({
     title: episodeSchema.shape.title,

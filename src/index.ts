@@ -15,7 +15,6 @@ export { Directory, Podcast } from "./podcast";
 async function route(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
 
-  // Retired ingestion routes never authenticate, read a body or reach storage.
   if (url.pathname.startsWith("/api/feedback/")) {
     return json({ error: "Not found" }, 404);
   }

@@ -41,7 +41,6 @@ jobs:
           name: browser-failures
           path: test-results/
   visual:
-    # Match the macOS 26 ARM64 environment used to review screenshot references.
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4

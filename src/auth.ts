@@ -4,7 +4,6 @@ import { createRemoteJWKSet, jwtVerify, jwksCache } from "jose";
 import type { JWKSCacheInput } from "jose";
 import { fail } from "@r2cast/contracts";
 
-// Cache public signing keys only. Each request owns its resolver and fetch promises.
 let publicKeys: { issuer: string; cache: JWKSCacheInput } | undefined;
 
 export function localAuth(request: Request, env: Env) {
@@ -49,10 +48,6 @@ const OwnerClaims = Schema.Struct({
 });
 
 function ownerToken(request: Request) {
-  // Protocol routes bypass Access at the edge so agents can authenticate there.
-  // Owners still send their signed application token, either explicitly from
-  // the CLI or in the browser session cookie. Every carrier uses the same JWT
-  // verification below; an invalid explicit header never falls back to a cookie.
   const cookies = (request.headers.get("cookie") ?? "")
     .split(";")
     .map((value) => value.trim())
@@ -96,8 +91,6 @@ export async function identity(request: Request, env: Env): Promise<{ email: str
       requiredClaims: ["exp", "iat", "sub", "email"],
     });
 
-    // Only human identities from the studio application can administer podcasts.
-    // Service tokens (including the agent's separate Access app) are not owners.
     return Schema.decodeUnknownOption(OwnerClaims)(payload).pipe(
       Option.map((claims) => ({ email: claims.email })),
       Option.getOrNull,
@@ -141,7 +134,6 @@ export function checkOrigin(request: Request) {
     throw fail("Forbidden", "Cross-origin requests are not allowed.");
   }
 
-  // Non-browser tools authenticate with a bearer key. Cookie writes must carry Origin.
   if (!origin && request.headers.has("cookie") && !request.headers.has("authorization")) {
     throw fail("Forbidden", "Missing request origin.");
   }

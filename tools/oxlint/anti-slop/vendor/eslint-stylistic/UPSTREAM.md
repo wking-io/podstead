@@ -12,6 +12,8 @@ The rule is MIT-licensed. Keep `LICENSE` with every redistributed copy, includin
 
 ## Local adaptations
 
+- Remove source comments while preserving the executable syntax tree. Licensing notices remain in `LICENSE`.
+
 - Replace upstream type aliases with Oxlint's ESTree, context, token/comment, and rule types. Upstream's token type includes comments; Oxlint exposes those separately.
 - Replace `AST_NODE_TYPES` enum members with identical string literals.
 - Guard indexed reads for consuming repositories with `noUncheckedIndexedAccess`. Impossible missing AST/configuration entries raise explicit invariant errors rather than introducing new non-null assertions.

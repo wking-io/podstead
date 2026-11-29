@@ -28,7 +28,6 @@ test("Access sign-in has no admin-key form and keeps review links across reauthe
 test("Access session opens the studio, handles expired HTML responses, and signs out through Access", async ({
   page,
 }) => {
-  // The edge is simulated here; signed JWT verification is covered by runtime tests.
   await page.route("**/api/session", (route) =>
     route.fulfill({
       json: { mode: "access", configured: true, user: { email: "owner@example.com" } },

@@ -491,8 +491,6 @@ export function retryRelease(input: Input<"retry_release">) {
       yield* scheduler.arm(runtime.now() + 100);
     }
 
-    // Arm before committing the receipt so an interrupted request can be retried.
-    // Read the release again: publication may have advanced while the alarm was written.
     return yield* mutate("retry_release", "releases:publish", input, ReleaseStateSchema, (tx) =>
       required(tx.release(input.releaseId), "Release not found."),
     );
@@ -527,8 +525,7 @@ export function acceptRelease(command: ReleaseAcceptance) {
     }
 
     const scheduler = yield* Scheduler;
-    // Arm before transaction; interruption cannot strand an accepted job. A no-op
-    // wake after a rejected command is harmless. Durable work outlives the client.
+
     yield* scheduler.arm(runtime.now() + 1000);
 
     return yield* mutate(

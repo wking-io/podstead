@@ -50,7 +50,6 @@ async function finishTask(outcome: TaskOutcome, isCurrent: () => boolean) {
   return failed;
 }
 
-/** Commands and follow-ups have separate transitions; retries never execute the command. */
 export function useTaskAction() {
   const current = useRef<TaskActionState>({ kind: "idle" });
   const [state, setState] = useState<TaskActionState>({ kind: "idle" });

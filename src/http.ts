@@ -12,7 +12,6 @@ export class RequestBodyError extends Error {
   }
 }
 
-/** Read a bounded binary stream; callers own the protocol-specific error response. */
 export async function readBytes(stream: Request["body"], limit: number) {
   if (!stream) {
     return null;

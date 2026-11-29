@@ -1,5 +1,3 @@
-// Run inside a synchronous storage transaction. Only the current legacy document
-// is known at migration time. Its status is not proof of a released revision.
 export function migrateRevisionHistory(sql: Pick<SqlStorage, "exec">) {
   sql.exec("CREATE TABLE IF NOT EXISTS podcast_schema_migrations (version INTEGER PRIMARY KEY)");
 

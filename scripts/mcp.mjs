@@ -42,7 +42,6 @@ const safe = (task) => async (args) => {
   }
 };
 
-// stdout is exclusively the MCP wire protocol; credentials never appear in tool results.
 try {
   const base = new URL(process.env.R2CAST_URL);
 
@@ -289,7 +288,6 @@ try {
       } catch {
         transfer = transitionUpload(transfer, { type: "failed" });
 
-        // Preserve recovery coordinates; never start a second episode automatically.
         return {
           isError: true,
           ...result({
@@ -325,7 +323,7 @@ try {
         try {
           await request(transfer.session.abortUrl, { method: "DELETE" });
         } catch {
-          // Failed cleanup must preserve the original upload failure.
+          throw error;
         }
       }
 

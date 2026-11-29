@@ -28,8 +28,6 @@ export function distributionState(record: DistributionRecord, now: number): Dist
     : { kind: "retryable", record };
 }
 
-// Owner saves deliberately supersede pending requests. Provider responses may only
-// finish their own revision; a late response never overwrites newer owner input.
 export function transitionDistribution(
   record: DistributionRecord,
   event: DistributionEvent,

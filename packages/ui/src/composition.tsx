@@ -14,7 +14,6 @@ import {
 } from "@phosphor-icons/react";
 import type { TaskFeedback } from "./task-action";
 
-/** Shared composition rules live here and in style.css; see docs/ui-design.md. */
 export const TaskFrame = ({ children }: { children: ReactNode }) => (
   <main className="r2cast-task">
     <div className="r2cast-content">{children}</div>
@@ -53,7 +52,6 @@ export function ResourceHeader({
   );
 }
 
-/** Native range preserves keyboard adjustment and a large phone hit target. */
 export function RangeField({
   label,
   value,
@@ -175,7 +173,6 @@ export function TaskStatus({
   );
 }
 
-/** Errors receive focus after the owning recipe reveals their region; success never steals it. */
 export function TaskFeedbackRegion({ feedback }: { feedback?: TaskFeedback }) {
   const ref = useRef<HTMLDivElement>(null);
   const isError = feedback?.kind === "error" || feedback?.kind === "conflict";
@@ -217,7 +214,6 @@ export type TaskAction = { label: string; onAction: () => void; disabled?: boole
 
 type SupportingAction = TaskAction & { variant: "secondary" | "ghost" };
 
-/** Cardinality and styling are owned here, not chosen independently by each form. */
 export function TaskActions({
   primary,
   supporting = [],
@@ -252,7 +248,6 @@ export function TaskActions({
   );
 }
 
-/** A controlled, keyboard-operable row. Keep draft data above the disclosure. */
 export function DisclosureRow({
   title,
   leading,
