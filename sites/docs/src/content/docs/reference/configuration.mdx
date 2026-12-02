@@ -1,0 +1,37 @@
+---
+title: "Installation settings"
+description: "What goes in installation.local.json."
+sidebar:
+  order: 4
+---
+
+The installer reads `installation.local.json`. It is local deployment configuration, not a place to store passwords or tokens.
+
+| Setting | Meaning |
+| --- | --- |
+| `name` | Stack and Worker name; keep it stable for upgrades |
+| `stage` | Deployment stage; keep it paired with the original state |
+| `studioHost` | Management hostname for API, MCP, sign-in, and task views |
+| `mediaHost` | Public hostname for RSS, audio, artwork, and optional pages |
+| `teamDomain` | Existing Cloudflare Zero Trust team domain |
+| `ownerEmail` | Owner allowed by the fresh-install Access policy |
+| `publicBucket` | R2 bucket for published files |
+| `privateBucket` | Separate R2 bucket for originals and draft uploads |
+| `adopt` | Whether to adopt an existing installation |
+| `createEmailIdentityProvider` | Whether to create email PIN sign-in |
+| `accessApplicationId` | Existing owner Access application when adopting |
+| `protocolApplicationId` | Existing protocol Access application when adopting |
+| `feedbackMode` | `off`, `review`, or `automatic`; defaults to off |
+| `feedbackRepository` | GitHub `owner/repository` for opt-in UI feedback |
+
+Use distinct hostnames and distinct bucket names. The selected account must own the DNS zone. Reuse an existing sign-in provider unless you intend to create another.
+
+## Keep these private
+
+Credentials, `installation.local.json`, `.alchemy/state`, `.r2cast` installation data, owner sessions, agent tokens, and backups stay outside Git. Retain private backups of state and configuration for upgrades.
+
+## Optional Podcast Index secrets
+
+Store `PODCAST_INDEX_KEY` and `PODCAST_INDEX_SECRET` through the Worker secret mechanism. They are not installation JSON fields or browser variables. [Distribution setup](/guides/distribution/)
+
+Use the [repository's example](https://github.com/wking-io/podstead/blob/main/infra/installation.example.json) as the starting file and run `infra:validate` before planning a deployment.

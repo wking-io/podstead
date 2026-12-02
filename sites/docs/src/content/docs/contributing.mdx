@@ -1,0 +1,37 @@
+---
+title: "Contribute to Podstead"
+description: "Work on the code or improve these docs."
+sidebar:
+  order: 1
+---
+
+The project is MIT licensed. Use [GitHub Issues](https://github.com/wking-io/podstead/issues) for bugs and proposed changes, and [the repository](https://github.com/wking-io/podstead) for source.
+
+## Run the application locally
+
+```sh
+npm ci
+npm run setup -- --local
+npm run build
+npm run dev
+```
+
+The main checks are `npm run check`, `npm run lint`, and `npm test`. UI changes also need browser and visual review. Read the repository's [contribution notes](https://github.com/wking-io/podstead/blob/main/CONTRIBUTING.md) and [verification guide](https://github.com/wking-io/podstead/blob/main/docs/ui-verification.md).
+
+## Work on the docs
+
+```sh
+cd sites/docs
+npm ci
+npm run dev
+```
+
+Public pages live in `src/content/docs/`. Nimbus publishes HTML, per-page Markdown, and agent indexes from the same content. Use plain language, one task per guide, real commands, and the exact current operation names.
+
+Run the site's type checks, content lint, production build, and documentation checks before shipping. Search needs the production build's Pagefind index.
+
+## Keep claims accurate
+
+Check feature claims against the contracts and implementation. Distinguish shipped task views from custom UI composition. Distinguish local tests from live provider checks. Avoid promising automatic directory registration, analytics, private subscriber feeds, or other unimplemented features.
+
+Broader engineering notes remain in the repository's `docs/` directory. The public site is the reader's starting point; the README stays short and links here.

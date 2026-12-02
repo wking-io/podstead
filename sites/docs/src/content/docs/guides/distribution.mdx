@@ -1,0 +1,44 @@
+---
+title: "Add your show to podcast apps"
+description: "Check your feed and track directory setup."
+sidebar:
+  order: 5
+---
+
+Publishing makes your feed public. Directory registration is a separate step.
+
+## Check readiness
+
+Ask:
+
+> Open distribution for my show. Check what is ready and tell me what is missing before I submit it.
+
+Or use:
+
+```sh
+r2cast view distribution --show my-show
+```
+
+The view checks required metadata, a public HTTPS feed address, published content, and the stored feed, artwork, and latest audio metadata.
+
+These checks do not prove DNS/TLS works, every old enclosure is valid, or a directory will approve the show. Open the feed and play the audio yourself before submitting.
+
+## Submit to a directory
+
+| Directory | Podstead helps with | You finish |
+| --- | --- | --- |
+| Apple Podcasts | A Podcasts Connect link with the RSS URL prefilled | Sign-in, rights, availability, and submission |
+| Spotify | RSS URL, owner email, and the creator-service link | Add or claim the show and complete verification |
+| Amazon Music | RSS URL and submission link | Sign-in, agreement, and verification |
+
+After submitting, record **Submitted · awaiting listing**. Once listed, save the listening link and mark **Listed**. These are your records, not live verification from the provider.
+
+Opening the view, refreshing readiness, or saving a status never submits to those directories. If a listing already exists, use the provider's claim or update flow instead of submitting a duplicate.
+
+## Podcast Index
+
+An optional API integration can submit and check a feed when you provide Podcast Index credentials with write or publisher permission. A normal read-only key cannot submit.
+
+Store `PODCAST_INDEX_KEY` and `PODCAST_INDEX_SECRET` as Worker secrets. Then explicitly call `distribution_action` with `provider: "podcast_index"` and `action: "submit"`. A receipt means the request was sent; use `action: "check"` to confirm the listing. This does not register with Apple, Spotify, or Amazon.
+
+After an uncertain response, check the existing listing before submitting again. [Detailed integration notes](https://github.com/wking-io/podstead/blob/main/docs/distribution.md)

@@ -1,0 +1,34 @@
+---
+title: "Release states"
+description: "Know when a change is private, accepted, or public."
+sidebar:
+  order: 2
+---
+
+A release is a saved plan to publish specific revisions. It has an explicit state so the server and agent can agree on what happened.
+
+| State | Meaning | Next useful action |
+| --- | --- | --- |
+| `prepared` | Revisions selected; no public change accepted yet | Review, publish, schedule, or cancel |
+| `queued` | Publishing authorized and waiting to start | Read status or cancel before activation |
+| `scheduled` | Episode authorized for a future time | Read status or cancel before activation |
+| `publishing` | Frozen generation is being written | Wait; inspect errors and retry the same job when needed |
+| `completed` | Public writes and released manifest committed | Prepare a new release for another change |
+| `cancelled` | Stopped before activation | Prepare a new release if needed |
+| `conflicted` | The expected released base changed | Reload and prepare a new release |
+
+## Revisions prevent accidental overwrites
+
+Working saves check the revision you read. Releases also remember the expected released base. If either changed, Podstead reports a conflict instead of silently publishing something else.
+
+## Retries keep the approved content
+
+Publication errors keep the frozen snapshot. An automatic retry wakes after about a minute. `retry_release` can rearm an accepted job. It does not turn a conflicted or terminal release into a different plan.
+
+## Permission is recorded at acceptance
+
+Publishing or scheduling records the authorizing principal and grants. Expiring or revoking that credential does not undo a job already accepted. Cancel a queued or scheduled release explicitly if it should not run.
+
+## What completion means
+
+`completed` confirms Podstead finished its public writes and database commit. It does not mean Apple, Spotify, or another client has refreshed its cached feed or approved a listing.

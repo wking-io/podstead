@@ -1,0 +1,40 @@
+# Podstead website
+
+The landing page is at https://podstead.wking.dev/. Nimbus docs are at https://podstead.wking.dev/docs/.
+
+## Build and deploy
+
+From the repository root:
+
+```sh
+npm ci
+npm --prefix sites/landing ci
+npm --prefix sites/docs ci
+npm --prefix sites run build
+npm --prefix sites run check
+npm --prefix sites run test:browser
+npm --prefix sites run preview
+npm --prefix sites run deploy
+```
+
+The website has its own static Worker, `podstead-website`. It has no podcast storage bindings. The existing landing preview remains separate.
+
+`sites/scripts/build.mjs` builds both sites, mounts the docs at `/docs/`, and merges response headers. Production must use this combined build; deploying the docs output at the origin root breaks its base paths. The landing preview's blanket `noindex` header is intentionally replaced for the public website.
+
+## Update onboarding
+
+Edit `landing/public/setup.md`. Deploy the website. The copied landing-page prompt keeps its stable `/setup.md` URL, so no prompt change is needed.
+
+This guide is **unlisted, not authenticated**. It contains general instructions, never secrets. It is excluded from public navigation, docs collections, Pagefind, sitemaps, and `llms` indexes. Production serves `X-Robots-Tag: noindex, nofollow` and `Cache-Control: no-cache`; robots.txt also excludes it. These are discovery controls, not access controls.
+
+## Update docs
+
+Edit `docs/src/content/docs/`. Use logical paths such as `/start/install/` in Markdown links; Nimbus adds `/docs/`. Keep one task per guide, show commands that work, and use the user's task context instead of repeated explanations.
+
+The build generates `reference/operations.mdx` and `public/operations.json` from the application contracts. Edit those contracts or `docs/scripts/generate-reference.mjs`, not the generated files.
+
+Nimbus publishes HTML, Markdown, section indexes, `llms.txt`, and `llms-full.txt`. Keep task-view documentation clear: the shipped MCP chooses reviewed views with context; it does not execute arbitrary generated interfaces.
+
+Run the production build before checking search or links. The website checks cover base paths, local links, the generated operation schemas, and exclusion of onboarding from discovery. Review desktop and phone layouts when changing shared components.
+
+The docs dependency overrides fix upstream build-tool advisories. The guarded postinstall patch adapts Nimbus 0.20.1 to cross-spawn 8; see `docs/vendor/nimbus/UPSTREAM.md` before updating either package.

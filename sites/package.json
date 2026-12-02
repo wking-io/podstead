@@ -1,0 +1,14 @@
+{
+  "name": "podstead-website",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check": "tsc --project tsconfig.json && npm --prefix docs run check && node --test test/website.test.mjs",
+    "preview": "node ../node_modules/wrangler/bin/wrangler.js dev --config wrangler.jsonc --port 4190",
+    "deploy": "node ../node_modules/wrangler/bin/wrangler.js deploy --config wrangler.jsonc",
+    "test:browser": "playwright test --config playwright.config.ts",
+    "prepreview": "npm run build",
+    "predeploy": "npm run build"
+  }
+}

@@ -1,0 +1,34 @@
+---
+title: "Add chapters"
+description: "Give listeners named points in an episode."
+sidebar:
+  order: 4
+---
+
+Chapters have a start time, title, and optional HTTPS link. Supporting podcast players can display them using the published Podcasting 2.0 chapters file.
+
+Ask:
+
+> Open the episode review and help me add chapters for the introduction, interview, and closing notes.
+
+## Chapter format
+
+Store chapters in the episode's `markers` field:
+
+```json
+{
+  "markers": [
+    { "id": "intro", "offset": 0, "title": "Introduction", "url": null },
+    { "id": "interview", "offset": 95, "title": "The interview", "url": "https://example.com/guest" },
+    { "id": "closing", "offset": 1820, "title": "Closing notes", "url": null }
+  ]
+}
+```
+
+Offsets are seconds from the start. IDs must be unique. Times must increase and fall inside the known audio duration. There can be up to 1,000 markers.
+
+## Publish the change
+
+Save the episode, review the timestamps against the audio, and publish a release for that revision. The RSS points to the versioned chapter file for the published episode.
+
+Changing the private markers does not change the live chapter file. Replacing audio clears markers unless you explicitly carry and revalidate them.

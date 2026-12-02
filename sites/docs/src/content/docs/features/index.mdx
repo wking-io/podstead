@@ -1,0 +1,50 @@
+---
+title: "What Podstead does"
+description: "The podcast features you can use today."
+sidebar:
+  order: 1
+---
+
+Podstead gives you podcast hosting, controlled publishing, and agent tools in your own Cloudflare account.
+
+## Your show and episodes
+
+- Host multiple shows in one installation.
+- Publish an RSS feed with your artwork, category, language, author, and owner email.
+- Mark a show as episodic or serial.
+- Add episode titles, plain-text show notes, duration, season and episode numbers, and explicit-content labels.
+- Label an episode as full, trailer, or bonus.
+- Upload finished MP3 or M4A audio and JPG or PNG artwork.
+- Add timestamped chapters with titles and optional links.
+- Choose how many episodes appear in the RSS feed, from 1 to 1,000.
+- Turn on an optional public podcast page with playback, downloads, and an RSS link. It is off by default.
+
+## Publishing
+
+Save drafts privately, preview audio, and review changes before releasing them. Publish now or schedule an episode for later. A scheduled release keeps the episode revision you approved even if you keep editing the draft.
+
+You can publish corrections, replace audio while retaining the episode's identity, or withdraw an episode from the feed. Withdrawal keeps its media available at the old URL for clients that already have it.
+
+Uploads can resume after interruption. Accepted releases continue if the initiating agent disconnects. Failed publication keeps its frozen content for retry.
+
+## Agent tools and task views
+
+Use remote MCP, local stdio MCP, the CLI, or the Effect SDK. Give each agent access to selected shows and actions. New agents do not receive publishing permission by default.
+
+Seven [task views](/agents/task-views/) cover show setup, episode creation and review, publication, scheduling, corrections, and distribution. They work in a browser and through supported MCP Apps hosts.
+
+## Distribution
+
+Check your feed's readiness and follow guided submission steps for Apple Podcasts, Spotify, and Amazon Music. Record listening links and listing progress. Podcast Index also has an optional API integration when you provide suitable credentials.
+
+You finish Apple, Spotify, and Amazon registration in their own services. [Distribution guide](/guides/distribution/)
+
+## Ownership and recovery
+
+Your media lives in your R2 buckets. Your show data and release history live in SQLite-backed Durable Objects. You can export metadata and back up media separately. The code is MIT licensed.
+
+## Current limits
+
+Podstead does not record, edit, or transcode audio. Built-in listener analytics, ad insertion, monetization, transcripts, subscriber-only feeds, automatic imports from other hosts, and automated full restores are not part of this release.
+
+A private draft or preview is not a paid private podcast feed. Existing-installation adoption has safeguards, but still needs an account-specific plan and review.

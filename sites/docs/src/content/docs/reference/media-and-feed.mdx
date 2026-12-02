@@ -1,0 +1,53 @@
+---
+title: "Media and feed fields"
+description: "Supported files, podcast metadata, and public URLs."
+sidebar:
+  order: 3
+---
+
+Podstead stores finished media. It does not transcode it into another format.
+
+## Media
+
+| Field or file | Supported value |
+| --- | --- |
+| Audio | MP3 (`audio/mpeg`) or M4A (`audio/mp4`) |
+| Artwork | JPG (`image/jpeg`) or PNG (`image/png`), square, 1400–3000 px |
+| Artwork size | Up to 10 MiB |
+| Maximum asset size | 2 GiB; artwork has the lower limit above |
+| Upload part | At most 10 MiB |
+| Private preview | Five-minute, asset-scoped URL |
+| Duration | Seconds; supplied duration is not a full server verification |
+
+Media completion checks signatures and sizes. A successful header check is not proof that every audio frame decodes correctly.
+
+## Show fields
+
+`title`, `description`, `author`, `email`, `language`, `category`, `explicit`, `type`, `cover`, `feedLimit`, `publicPages`, and `website`.
+
+The show type is `episodic` or `serial`. `feedLimit` is 1–1,000 and defaults to 200. `publicPages` defaults to false. `website` can point to your existing HTTPS site when the generated page is off.
+
+The owner email appears in the public feed. Descriptions are plain text. Cover art is show-level; per-episode artwork is not implemented.
+
+## Episode fields
+
+`title`, `description`, `audio`, `duration`, `durationProvenance`, `explicit`, `type`, `season`, `number`, and `markers`.
+
+The episode type is `full`, `trailer`, or `bonus`. Season and episode numbers are optional positive integers. The server maintains the episode ID, GUID, revision, and creation time.
+
+Descriptions can contain up to 20,000 characters. Chapter offsets are seconds, increase in order, and must fall within a known duration. [Chapter examples](/guides/chapters/)
+
+## Public output
+
+The usual paths on your media hostname are:
+
+```text
+/shows/SHOW_SLUG/feed.xml
+/shows/SHOW_SLUG/index.html
+/shows/SHOW_SLUG/chapters/EPISODE_ID-REVISION.json
+/media/SHOW_SLUG/FILE
+```
+
+The page only exists when enabled and released. Chapters only exist for episodes that have them. Use URLs returned by the server instead of guessing media keys.
+
+RSS contains podcast metadata, stable episode GUIDs, enclosure URLs, duration, episode type, optional numbering, and chapter links. Public media is served directly from R2. Changing a draft does not rewrite the feed.

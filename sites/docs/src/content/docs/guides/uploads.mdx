@@ -1,0 +1,40 @@
+---
+title: "Upload and preview audio"
+description: "Use finished files and recover interrupted uploads."
+sidebar:
+  order: 1
+---
+
+Use MP3 or M4A for audio and JPG or PNG for artwork. Cover art must be square and 1400–3000 pixels wide. See [media limits](/reference/media-and-feed/).
+
+## Choose an upload path
+
+**From your computer:** ask a local MCP agent to use `upload_file`, or use the CLI with an explicit upload root.
+
+**From a chat client:** ask for `episode-create` or `episode-review` and select a file in the task view. The file picker gives the view access to that file.
+
+Files stream through a binary upload path. Do not paste audio bytes into chat or a tool's JSON arguments.
+
+```sh
+r2cast upload my-show episode.mp3 --upload-root /ABSOLUTE/finished-media --key episode-audio-v1
+```
+
+Save the returned asset object on the episode. An upload by itself does not publish anything.
+
+## Preview privately
+
+Ask your agent to open the episode review, or request `preview_asset`. Preview links expire after five minutes and support seeking. A revoked credential also loses preview access.
+
+A preview URL is for review, not the permanent enclosure URL in the RSS feed.
+
+## Recover an interruption
+
+Retry with the same key and the same unchanged file. Podstead reuses completed parts instead of starting again. If you changed the file, start a new upload with a new key.
+
+Production storage aborts incomplete multipart uploads after a day. Completed private uploads remain stored, including after publication.
+
+## Check duration and chapters
+
+Podstead checks media headers and sizes, but it is not a full audio decoder. A supplied duration is your stated duration, not server-verified proof. Play the recording and check it before publishing.
+
+Replacing audio clears chapter markers by default. Only retain them when you have checked that their timestamps still match the new recording.

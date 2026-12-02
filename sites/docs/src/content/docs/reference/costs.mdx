@@ -1,0 +1,38 @@
+---
+title: "What hosting costs"
+description: "Understand what uses storage and what creates a bill."
+sidebar:
+  order: 5
+---
+
+Podstead has no software subscription. Cloudflare charges for the services in your own account, and your domain registration is separate.
+
+## What uses resources
+
+- **R2:** audio, artwork, RSS, chapter files, and optional public pages.
+- **Workers:** API, authentication, agent tools, and upload requests.
+- **Durable Objects:** podcast metadata, revisions, release jobs, and publishing work.
+- **KV:** OAuth connection state.
+- **Access:** owner sign-in.
+
+Listeners fetch public media directly from R2. They do not run the podcast's publishing code on every download.
+
+## Storage grows with your archive
+
+Podstead keeps the private upload and a public copy of released media. A 50 MB episode therefore uses roughly 100 MB before artwork, replaced files, and other data.
+
+Completed uploads are not cleaned up automatically. The one-day lifecycle rule only aborts incomplete multipart uploads. Withdrawing an episode keeps its public audio available.
+
+## Free allowances and paid plans
+
+Check [current R2 pricing](https://developers.cloudflare.com/r2/pricing/), [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/), [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/), and [Access plans](https://www.cloudflare.com/plans/) before deploying.
+
+R2 has free monthly storage and operation allowances and no egress bandwidth charge. Read requests still count, including feed checks and audio range requests. Free allowances are shared with other usage in the account.
+
+The current SQLite-backed design is eligible for Workers Free, but eligibility does not prove every app operation fits that plan's CPU and usage limits. We have not established a guarantee that every installation runs entirely free. Paid plans have a subscription charge even when traffic is low.
+
+## What the benchmarks tell you
+
+The benchmarks measure application work in local workerd. They show which queries and state transitions cost more. They are not a production invoice forecast or proof of Free-plan CPU compatibility.
+
+[Performance measurements](https://github.com/wking-io/podstead/blob/main/docs/cloudflare-performance.md)

@@ -1,0 +1,67 @@
+---
+title: "Publish your first episode"
+description: "Go from a finished recording to a public RSS feed."
+sidebar:
+  order: 4
+---
+
+Start with a finished MP3 or M4A recording and square JPG or PNG artwork, 1400–3000 pixels wide. Podstead hosts finished media; recording and editing happen in your audio tools.
+
+## Ask your agent
+
+> Create a podcast called My Show. Help me upload the cover and first episode, then open a review view. Keep everything private until I approve publishing.
+
+Your agent needs permission to create a show. A new show needs its own publishing permission even when the agent created it.
+
+## Create the draft
+
+Give the agent:
+
+- A show title, short slug, description, author, owner email, and cover.
+- An episode title, description, audio file, and duration in seconds if known.
+- Any season, episode number, explicit-content label, or chapters.
+
+The owner email is used in the public RSS for directory verification. Use an address you are comfortable publishing.
+
+Upload the files, save the show, and save the episode. The returned revisions identify those exact saves. Nothing is public yet.
+
+## Review it
+
+Ask:
+
+> Open the episode review. Let me play the audio and check the title, notes, and chapters.
+
+Preview links are temporary. If a link expires, ask for a fresh one. Review also works through tool results if your client cannot show a task view.
+
+## Prepare and publish
+
+Preparing a release pins the show and episode revisions you reviewed. For the first episode, release the show settings and episode together.
+
+After you approve, an authorized agent or owner publishes that prepared release. A `queued` or `publishing` result means work is still running. Wait until the release says **completed**.
+
+Open the public RSS and play its audio URL. This confirms publication; it does not register the show with a podcast directory.
+
+## The same flow in the CLI
+
+From the source checkout, use `node packages/cli/dist/main.js` in place of `r2cast` below. The CLI binary is named `r2cast` when installed from a built package.
+
+```sh
+r2cast podcast create my-show --title "My Show" --key create-my-show
+r2cast upload my-show cover.png --upload-root /ABSOLUTE/media --key cover-v1
+r2cast upload my-show episode.mp3 --upload-root /ABSOLUTE/media --key audio-v1
+```
+
+Put the returned asset objects in `show.json` and `episode.json`. A show needs `title`, `description`, `author`, `email`, and `cover` to publish. An episode needs `title` and `audio`. [Fields and media](/reference/media-and-feed/)
+
+```sh
+r2cast podcast update my-show --file show.json --key show-v1
+r2cast episode create my-show --file episode.json --key episode-v1
+r2cast episode validate my-show --id EPISODE_ID
+r2cast release prepare --show my-show --show-revision SHOW_REVISION --episode EPISODE_ID --revision EPISODE_REVISION --key release-v1
+r2cast release publish --show my-show --id RELEASE_ID --key publish-v1
+r2cast release get --show my-show --id RELEASE_ID --wait
+```
+
+Use the IDs and revision numbers returned by your own commands. Use a new key for a new action, and reuse the original key when retrying the same action.
+
+Next: [Add your feed to podcast apps](/guides/distribution/).

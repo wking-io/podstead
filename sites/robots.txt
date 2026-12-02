@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /setup.md
+
+Sitemap: https://podstead.wking.dev/docs/sitemap-index.xml

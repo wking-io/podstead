@@ -1,0 +1,39 @@
+---
+title: "Correct or withdraw an episode"
+description: "Change the live show without accidentally publishing a draft."
+sidebar:
+  order: 3
+---
+
+Saving an edit creates a new private revision. Listeners keep seeing the last published version until you release the change.
+
+## Publish a correction
+
+Ask:
+
+> Change this episode's title and open a review of the working and published versions. Wait for my approval before releasing the correction.
+
+Save the edit, review it, prepare a release for the returned episode revision, and publish that release. Omit a show revision if you want to keep the currently published show settings.
+
+If you replace the audio, upload it under a new key and attach the new asset. The episode keeps its identity. Old public audio URLs are retained, so already-downloaded copies cannot be recalled. Check chapters again after replacement.
+
+## Change show settings
+
+Save the show settings, then prepare and publish a show-only release. Do not include an episode if the change only concerns artwork, description, or other show settings.
+
+Turning the public page on or off also needs a show release. A private settings save alone does not create or remove the public page.
+
+## Remove an episode from the feed
+
+Prepare a withdrawal and publish it with `releases:withdraw` permission:
+
+```sh
+r2cast release prepare --show my-show --episode EPISODE_ID --revision EPISODE_REVISION --withdraw --key prepare-withdrawal
+r2cast release publish --show my-show --id RELEASE_ID --key publish-withdrawal
+```
+
+The episode leaves the feed. Its stored media and already-cached copies remain available. This is not a privacy erasure tool.
+
+## When a revision conflicts
+
+Someone may have changed the working draft or published version since you read it. Reload the current data, review the difference, and prepare against the current revisions. Do not overwrite the conflict by guessing a revision number.

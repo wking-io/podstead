@@ -1,0 +1,37 @@
+---
+title: "Try it locally"
+description: "Try the tools and views without creating Cloudflare resources."
+sidebar:
+  order: 2
+---
+
+A local trial uses simulated Cloudflare storage on your computer. It does not create a public feed that podcast directories can fetch.
+
+## Start Podstead
+
+From a source checkout with Node.js 24.11.1 or newer:
+
+```sh
+npm ci
+npm run setup -- --local
+npm run build
+npm run dev
+```
+
+Keep the dev server running. In another terminal:
+
+```sh
+node packages/cli/dist/main.js connect http://localhost:8787
+node packages/cli/dist/main.js podcast create my-show --title "My Show" --key create-my-show
+node packages/cli/dist/main.js view show-setup --show my-show
+```
+
+Open the URL returned by `view`. The root URL only shows service information.
+
+## What you can try
+
+Create drafts, upload finished media, review episodes, publish a local feed, schedule releases, and open task views. Use the same [first-episode workflow](/start/first-episode/).
+
+Local owner access is limited to loopback addresses. Do not expose the local server as a public production installation.
+
+When you are ready for a public feed, [install on Cloudflare](/start/install/). A local trial is not an automatic migration into a production account.

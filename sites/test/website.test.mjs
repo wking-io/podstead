@@ -1,0 +1,101 @@
+import assert from "node:assert/strict";
+import { access, readFile, readdir } from "node:fs/promises";
+import { test } from "node:test";
+
+const output = new URL("../dist/", import.meta.url);
+
+async function filesWithin(directory) {
+  const entries = await readdir(directory, { withFileTypes: true });
+
+  const groups = await Promise.all(
+    entries.map(async (entry) => {
+      const file = new URL(entry.name + (entry.isDirectory() ? "/" : ""), directory);
+
+      return entry.isDirectory() ? filesWithin(file) : [file];
+    }),
+  );
+
+  return groups.flat();
+}
+
+const files = await filesWithin(output);
+
+const paths = new Set(files.map((file) => file.href.slice(output.href.length)));
+
+const htmlFiles = files.filter((file) => file.pathname.endsWith(".html"));
+
+await test("published pages and assets resolve under the production base path", async () => {
+  assert.ok(htmlFiles.length >= 29);
+
+  for (const file of htmlFiles) {
+    const html = await readFile(file, "utf8");
+    const page = new URL(file.href.slice(output.href.length), "https://podstead.wking.dev/");
+
+    assert.ok(!html.includes("/docs/docs/"), file.pathname);
+    assert.doesNotMatch(html, /rel="canonical" href="https:\/\/example\.com/);
+
+    for (const match of html.matchAll(/(?:href|src)="([^"#]+)"/g)) {
+      const target = new URL(match[1].replaceAll("&amp;", "&"), page);
+
+      if (target.origin !== page.origin) {
+        continue;
+      }
+
+      const path = decodeURIComponent(target.pathname.slice(1));
+
+      const found =
+        paths.has(path) ||
+        paths.has(`${path}index.html`) ||
+        paths.has(`${path}/index.html`) ||
+        paths.has(`${path.replace(/\/$/, "")}.html`);
+
+      assert.ok(found, `${page.pathname} links to missing ${target.pathname}`);
+    }
+  }
+});
+
+await test("onboarding stays unlisted while public docs remain discoverable", async () => {
+  const setup = await readFile(new URL("setup.md", output), "utf8");
+  const headers = await readFile(new URL("_headers", output), "utf8");
+  const robots = await readFile(new URL("robots.txt", output), "utf8");
+
+  assert.match(setup, /docs\/start\/install\/index\.md/);
+  assert.match(headers, /\/setup\.md\n(?: {2}.+\n)* {2}X-Robots-Tag: noindex, nofollow/);
+  assert.match(headers, /Cache-Control: no-cache/);
+  assert.doesNotMatch(headers, /\/\*\n {2}X-Robots-Tag: noindex/);
+  assert.match(robots, /Disallow: \/setup\.md/);
+
+  const discoveryFiles = files.filter((file) =>
+    /(?:llms(?:-full)?\.txt|sitemap[^/]*\.xml)$/.test(file.pathname),
+  );
+
+  assert.ok(discoveryFiles.length > 5);
+
+  for (const file of discoveryFiles) {
+    assert.doesNotMatch(await readFile(file, "utf8"), /\/setup\.md/, file.pathname);
+  }
+
+  for (const file of htmlFiles.filter((file) => file.pathname.includes("/docs/"))) {
+    assert.doesNotMatch(await readFile(file, "utf8"), /href="[^"]*\/setup\.md/);
+  }
+});
+
+await test("agent documentation and search ship alongside the human pages", async () => {
+  const index = await readFile(new URL("docs/llms.txt", output), "utf8");
+  const taskViews = await readFile(new URL("docs/agents/task-views/index.md", output), "utf8");
+
+  const operationNames = Object.keys(
+    JSON.parse(await readFile(new URL("docs/operations.json", output), "utf8")),
+  );
+
+  assert.match(index, /https:\/\/podstead\.wking\.dev\/docs\/start\/llms\.txt/);
+  assert.match(taskViews, /choose a shipped view and supply its context/);
+  assert.ok(operationNames.includes("prepare_release"));
+  assert.ok(operationNames.includes("open_view"));
+  assert.ok(operationNames.includes("prepare_ui_feedback"));
+  await access(new URL("docs/pagefind/pagefind.js", output));
+  assert.match(
+    await readFile(new URL("docs/index.html", output), "utf8"),
+    /rel="alternate" type="text\/markdown"/,
+  );
+});

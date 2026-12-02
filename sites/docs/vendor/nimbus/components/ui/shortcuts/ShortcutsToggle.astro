@@ -1,0 +1,37 @@
+---
+import { isSingleKey, shortcutLabel } from "@cloudflare/nimbus-docs/client";
+import { cn } from "@nimbus/lib/cn";
+import { shortcuts } from "@nimbus/lib/shortcuts";
+import { Switch } from "@nimbus/components/ui/switch";
+import type { HTMLAttributes } from "astro/types";
+
+interface Props extends HTMLAttributes<"button"> {
+    compact?: boolean;
+}
+
+const { class: className, compact = false, ...attrs } = Astro.props;
+
+const singles = Object.values(shortcuts).filter(isSingleKey).map(shortcutLabel);
+---
+
+{singles.length > 0 && (
+  <Switch
+    size="sm"
+    checked
+    data-nb-shortcuts-toggle
+    data-slot="shortcuts-toggle"
+    title={compact ? "Single-key shortcuts" : undefined}
+    class={cn(
+      "rounded-md px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:text-foreground",
+      className,
+    )}
+    {...attrs}
+  >
+    <span class={compact ? "sr-only" : undefined}>Single-key shortcuts</span>
+    <span class={cn("font-mono", compact && "hidden md:inline")} dir="ltr" aria-hidden="true">{singles.join(" ")}</span>
+  </Switch>
+)}
+
+<script>
+import "./shortcuts-toggle.client";
+</script>

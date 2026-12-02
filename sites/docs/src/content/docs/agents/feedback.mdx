@@ -1,0 +1,24 @@
+---
+title: "Report a UI problem"
+description: "Let your agent prepare useful feedback with your consent."
+sidebar:
+  order: 5
+---
+
+If a task view is confusing or broken, ask the agent to help with the task first. Feedback should not block finishing your work.
+
+When enabled, the agent can call `feedback_policy`, then `prepare_ui_feedback` with a short description of the problem and the view's context.
+
+## What gets submitted
+
+Preparation creates a local issue draft. It does not send anything to GitHub. The host can submit it through your own authorized GitHub connection after consent, or open a prefilled issue link for you to review.
+
+Reports should contain the UI problem and useful correction. They should not contain chat transcripts, credentials, private podcast data, screenshots, or personal details. A public GitHub issue is public.
+
+## Owner settings
+
+`feedbackMode` can be `off`, `review`, or `automatic`. It defaults to off. `feedbackRepository` names the receiving GitHub repository.
+
+Review mode requires approving the draft. Automatic mode still needs the user's explicit standing opt-in in the host for that repository. The installation setting alone is not consent.
+
+The MCP server cannot read the user's chat history and never receives GitHub credentials. It does not expose an anonymous internet feedback inbox.

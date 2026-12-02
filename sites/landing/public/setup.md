@@ -1,97 +1,59 @@
-# Set up your podcast with Podstead
+# Set up Podstead
 
-This guide is for you and your coding agent. Podstead is open-source podcast hosting in your own Cloudflare account. The repository and commands below are the source of truth; the CLI and SDK currently retain the R2cast package names.
+You are helping the user install Podstead in their own Cloudflare account. Read this guide fresh each time; the landing-page prompt points here so instructions can change without replacing that prompt.
 
-Repository: https://github.com/wking-io/podstead
+Docs: https://podstead.wking.dev/docs/llms.txt
+Source: https://github.com/wking-io/podstead
 
-## 1. Pick your agent
+## Start with their situation
 
-- **Codex, Claude Code, Gemini CLI, or another terminal agent:** paste the prompt from the landing page into a session with access to a local project folder. Ask the agent to read this guide, clone the repository if needed, and follow its `AGENTS.md` and installation documentation.
-- **Cursor or another editor agent:** open a local project folder, paste the prompt into the agent chat, and use its terminal integration for the same setup commands.
-- **A chat-only agent:** it can help review the configuration, but installation needs a terminal-capable environment. After installation, an OAuth-capable MCP client can connect to the service.
+Use the conversation first. Ask only for missing details, in plain language:
 
-Ask for missing setup details before creating infrastructure: the target Cloudflare account, DNS zone, control-plane hostname, media hostname, existing Zero Trust team domain, and owner email. Ask whether this is a fresh installation or an existing one to adopt. Do not put credentials in chat or committed files.
+- Are they starting fresh, upgrading an installation, or trying it locally?
+- Can this agent run terminal commands and open a sign-in page?
+- Which Cloudflare account and domain should own the podcast?
+- Which email should have owner access?
+- Do they want to use a podcast they already have, or create a new show?
 
-## 2. Download and build
+A phone can connect to an installed remote MCP server and use task views. Installing needs a terminal-capable environment somewhere. If this host cannot run commands, explain that requirement and help them continue in a coding agent or terminal.
 
-Use Node.js 24.11.1 or newer and npm. The packages are not yet published to npm; build from source.
+## Read the current installation guide
 
-```sh
-git clone https://github.com/wking-io/podstead.git
-cd podstead
-npm ci
-npm run build
-```
+Fetch https://podstead.wking.dev/docs/start/install/index.md before running commands. Follow its prerequisites, source build, account authentication, installation configuration, plan review, and deployment steps.
 
-If a checkout already exists, inspect it first and preserve local changes. Read `README.md`, `docs/install.md`, and `docs/headless.md` in that checkout before continuing.
+For a local trial, use https://podstead.wking.dev/docs/start/local/index.md instead.
 
-For a local-only trial:
+For an existing installation, read https://podstead.wking.dev/docs/guides/upgrades/index.md first. Preserve its resource names, buckets, Durable Objects, Access applications, stack name, stage, and Alchemy state. Inspect the checkout and respect local changes before modifying it.
 
-```sh
-npm run setup -- --local
-npm run dev
-```
+Authenticate through the provider's supported flow. Do not request passwords or tokens in chat. Keep credentials and installation state in private local files or the provider's credential store. Do not commit them.
 
-The local owner API works on loopback. The root URL is service discovery; focused task views are available through the CLI and MCP.
+Prepare the actual infrastructure plan for the chosen account before requesting deployment approval. Call out resource replacement, deletion, or new paid services. Existing authorization in the session still applies.
 
-## 3. Configure your own hosting
+## Connect the agent
 
-Follow the full installation guide:
-https://github.com/wking-io/podstead/blob/main/docs/install.md
+Read https://podstead.wking.dev/docs/start/connect/index.md. Prefer remote MCP with OAuth for a supported client. Use the stdio adapter when the agent needs to upload local files. Scope its upload root narrowly.
 
-Prerequisites include a Cloudflare account with R2 enabled, a DNS zone, an existing Zero Trust organization, and authentication for the intended account using Alchemy's profile workflow or supported environment credentials.
+Read effective capabilities. New agents cannot publish by default. Ask for only the permissions needed for this user's task; do not grant every permission for convenience.
 
-```sh
-cp infra/installation.example.json installation.local.json
-```
+The root management URL shows service information. Podstead uses on-demand task views instead of a permanent admin dashboard. Read https://podstead.wking.dev/docs/agents/task-views/index.md before explaining or opening UI.
 
-Fill in the configuration with the owner's account and domain details. Use distinct public/private buckets and distinct control-plane/media hostnames. For an existing installation, follow the guide's adoption procedure and preserve resource identity and state.
+## Prove the installation works
 
-```sh
-npm run infra:validate -- --file installation.local.json
-npm run infra:plan -- --file installation.local.json
-```
+Read https://podstead.wking.dev/docs/start/first-episode/index.md. Use a small recording the user owns or has permission to publish.
 
-Show the owner the concrete plan and relevant provider costs before applying it. Stop on unexpected deletions or replacement of existing storage. Once the owner authorizes the plan:
+1. Create private show and episode drafts.
+2. Upload artwork and audio, and validate the saved revisions.
+3. Open a review view, or present a compact review if the client cannot render it.
+4. With the user's publication authorization, prepare and publish the exact reviewed revisions.
+5. Wait for the release to complete. Fetch the public RSS and play its enclosure URL.
+6. If requested, test scheduling, cancellation, chapters, corrections, withdrawal, and metadata export. Track which checks actually passed and clean up test content only with the user's authorization.
 
-```sh
-npm run deploy -- --file installation.local.json
-```
+A live publication exposes its feed, media, and owner email. A local trial does not. Keep drafts private until the user approves publication.
 
-Retain the checkout, installation configuration, and Alchemy state for future upgrades. Verify DNS/TLS, sign-in, and the returned health checks.
+Do not register with Apple Podcasts, Spotify, Amazon Music, or Podcast Index unless the user explicitly asks. Testing the RSS and audio does not require directory registration. Existing RSS feeds are useful references; Podstead has no built-in whole-feed import command.
 
-## 4. Connect an agent
+## Finish with what they need
 
-Read the MCP guide for the exact current configuration:
-https://github.com/wking-io/podstead/blob/main/docs/mcp.md
+Give the user their management URL, MCP URL, feed URL, where private configuration and state are stored, and the next useful action. Report failures and untested steps plainly.
 
-**Remote OAuth:** add `https://YOUR_CONTROL_PLANE_HOST/mcp` to a client supporting remote MCP with OAuth. Sign in through the owner's Access flow and choose the permitted shows and scopes. Publishing and scheduling are explicit permissions.
-
-**Local stdio:** for a source checkout, configure your agent's MCP integration with the following command and arguments. Use your client's configuration interface; configuration file locations differ by client.
-
-```json
-{
-  "mcpServers": {
-    "podstead": {
-      "command": "node",
-      "args": ["/ABSOLUTE/PATH/podstead/packages/cli/dist/main.js", "mcp", "--stdio"],
-      "env": {
-        "R2CAST_URL": "https://YOUR_CONTROL_PLANE_HOST",
-        "R2CAST_MCP_TOKEN_FILE": "/ABSOLUTE/PRIVATE/agent.local.json",
-        "R2CAST_UPLOAD_ROOT": "/ABSOLUTE/PATH/finished-media"
-      }
-    }
-  }
-}
-```
-
-Replace every placeholder. Use a scoped agent credential created by the owner, never the Cloudflare provisioning credentials or a human Access session. A client can also use the CLI directly; inspect `node packages/cli/dist/main.js --help` for available commands.
-
-## 5. Make it your show
-
-Follow the headless workflow guide:
-https://github.com/wking-io/podstead/blob/main/docs/headless.md
-
-Collect the show's title, description, slug, author, artwork, and finished episode media. Create a show and save a draft episode. Review the draft, prepare a release, and publish only with the owner's explicit authorization and the required grant. Verify the released RSS and media URLs before submitting the feed to listening directories.
-
-Podstead hosts finished media; recording, editing, and transcoding happen in your existing audio tools.
+Use short messages. Do not repeat details already established in the conversation. Never claim deployment, publication, directory acceptance, or successful playback without checking it.

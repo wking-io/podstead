@@ -74,6 +74,10 @@ export default defineConfig({
   },
   overrides: [
     {
+      files: ["sites/docs/**/*.astro"],
+      globals: { Astro: "readonly" },
+    },
+    {
       files: ["**/*.{ts,tsx,mts,cts}"],
       rules: {
         "constructor-super": "error",
@@ -146,5 +150,6 @@ export default defineConfig({
     "worker-configuration.d.ts",
     "sites/podstead/packages/ui/**",
     "tools/oxlint/anti-slop/**",
+    "sites/docs/vendor/nimbus/**",
   ],
 });
