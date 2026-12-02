@@ -302,7 +302,7 @@ test("inline distribution uses the MCP Apps bridge for tools, links and saved re
   });
   await spotify.getByRole("link", { name: "Open Spotify" }).click();
   await expect(spotify.getByRole("alert")).toContainText("This host could not open the link");
-  await expect(spotify.locator(".r2cast-feedback-error")).toBeFocused();
+  await expect(spotify.locator(".podstead-feedback-error")).toBeFocused();
   await page.evaluate(() => {
     window.failLink = false;
   });

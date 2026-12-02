@@ -5,7 +5,7 @@ sidebar:
   order: 1
 ---
 
-The binary is named `r2cast`. From a built checkout, substitute `node packages/cli/dist/main.js`.
+The binary is named `podstead`. From a built checkout, substitute `node packages/cli/dist/main.js`.
 
 ```sh
 node packages/cli/dist/main.js --help
@@ -29,9 +29,9 @@ node packages/cli/dist/main.js --help
 
 ## Common options
 
-- `--url` or `R2CAST_URL` selects the management URL.
-- `--profile` or `R2CAST_PROFILE` selects a connection profile.
-- `--token-file` or `R2CAST_MCP_TOKEN_FILE` loads an agent credential.
+- `--url` or `PODSTEAD_URL` selects the management URL.
+- `--profile` or `PODSTEAD_PROFILE` selects a connection profile.
+- `--token-file` or `PODSTEAD_MCP_TOKEN_FILE` loads an agent credential.
 - `--access-jwt-file` loads a production owner session from a private file.
 - `--file` reads JSON input.
 - `--key` sets the idempotency key for a mutation.
@@ -45,7 +45,7 @@ Use the current command help for command-specific arguments. The examples in the
 Save `{"slug":"my-show"}` in `context.json`:
 
 ```sh
-r2cast call capabilities --file context.json
+podstead call capabilities --file context.json
 ```
 
 Use this path for operations without a dedicated command, including distribution, revision reads, and export.

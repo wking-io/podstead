@@ -1,17 +1,10 @@
 import assert from "node:assert/strict";
 import { Schema } from "effect";
-import type { Episode } from "@r2cast/contracts";
-import { transitionRelease } from "@r2cast/core";
+import type { Episode } from "@podstead/contracts";
+import { transitionRelease } from "@podstead/core";
 import { Podcast } from "../src/podcast";
 import { ReleaseService } from "../src/release-service";
-import {
-  Fixture,
-  identifier,
-  publishingRelease,
-  seedDatabase,
-  slug,
-  time,
-} from "./cloudflare-fixtures";
+import { Fixture, identifier, publishingRelease, seedDatabase, slug } from "./cloudflare-fixtures";
 
 export class BenchmarkPodcast extends Podcast {
   private service: ReleaseService;
@@ -78,10 +71,6 @@ export class BenchmarkPodcast extends Podcast {
         .one().count;
 
       assert.equal(total, count);
-      assert.equal(
-        this.service.store.firstAcceptance(identifier(1)),
-        url.searchParams.get("fixture") === "episode-history" ? time : null,
-      );
       assert.equal(this.service.list("").items.length, Math.min(count, 50));
 
       return Response.json({ ready: true });
@@ -131,14 +120,7 @@ export class BenchmarkPodcast extends Podcast {
         );
         break;
       case "prepare-index-build":
-        sql.exec(
-          "DROP INDEX IF EXISTS releases_pending; DROP INDEX IF EXISTS releases_acceptance; DROP INDEX IF EXISTS releases_episode_acceptance",
-        );
-        break;
-      case "prepare-index-upgrade":
-        sql.exec("DROP INDEX IF EXISTS releases_episode_acceptance");
-        sql.exec(`CREATE INDEX IF NOT EXISTS releases_acceptance ON releases(json_extract(document,'$.episodeId'),id)
-          WHERE json_extract(document,'$.acceptedAt') IS NOT NULL AND json_extract(document,'$.status') != 'cancelled'`);
+        sql.exec("DROP INDEX IF EXISTS releases_pending");
         break;
       default:
         throw new Error("Unknown benchmark preparation.");
@@ -149,7 +131,7 @@ export class BenchmarkPodcast extends Podcast {
       case "pending":
         return this.service.pending().length;
       case "episode":
-        return this.getEpisode(identifier(1)) ? 1 : 0;
+        return this.service.store.tx.episode(identifier(1)) ? 1 : 0;
       case "history":
         return this.service.list("").items.length;
       case "history-late":
@@ -160,7 +142,7 @@ export class BenchmarkPodcast extends Podcast {
         assert.equal(result.stats.scheduled, count);
         assert.equal(result.stats.live, 0);
         assert.equal(result.next !== null, count > 50);
-        assert.ok(result.episodes.every((e) => e.status === "scheduled" && e.approvedAt === time));
+        assert.ok(result.episodes.every((e) => e.revision === 1));
 
         return result.episodes.length;
       }
@@ -169,7 +151,6 @@ export class BenchmarkPodcast extends Podcast {
       case "retry-episode":
         return this.retry();
       case "index-build":
-      case "index-upgrade":
       case "index-reopen":
         this.service = new ReleaseService(this.ctx.storage, this.env);
 

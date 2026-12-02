@@ -1,7 +1,7 @@
 import { Schema } from "effect";
-import { Episode, Show } from "@r2cast/contracts";
-import type { Manifest } from "@r2cast/contracts";
-import { proposeRelease, transitionRelease } from "@r2cast/core";
+import { Episode, Show } from "@podstead/contracts";
+import type { Manifest } from "@podstead/contracts";
+import { proposeRelease, transitionRelease } from "@podstead/core";
 import type { ReleaseService } from "../src/release-service";
 
 export const Fixture = Schema.Literals(["history", "episode-history", "archive", "active"]);
@@ -91,7 +91,7 @@ export function seedDatabase(service: ReleaseService, count: number, fixture: ty
 
     for (const value of episodes) {
       sql.exec(
-        "INSERT INTO episodes VALUES (?, ?, 'draft', NULL, ?)",
+        "INSERT INTO episodes VALUES (?, ?, ?)",
         value.id,
         JSON.stringify(value),
         value.audio?.key ?? null,

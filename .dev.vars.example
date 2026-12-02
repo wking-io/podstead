@@ -1,1 +1,2 @@
-MCP_TOKEN=replace-with-a-different-random-key-of-at-least-32-characters
+PODCAST_INDEX_KEY=
+PODCAST_INDEX_SECRET=

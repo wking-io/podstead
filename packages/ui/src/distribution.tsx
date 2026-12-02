@@ -17,8 +17,8 @@ import {
   CaretDownIcon,
 } from "@phosphor-icons/react";
 import { Schema } from "effect";
-import { DistributionInput } from "@r2cast/contracts";
-import type { Output, EncodedInput } from "@r2cast/contracts";
+import { DistributionInput } from "@podstead/contracts";
+import type { Output, EncodedInput } from "@podstead/contracts";
 import { ActionBar, DisclosureRow, StatusBadge, TaskActions } from "./composition";
 import type { TaskFeedback } from "./task-action";
 
@@ -92,15 +92,15 @@ export function FeedAddress({
   onOpenLink?: (url: string) => void;
 }) {
   return (
-    <div className="r2cast-fields">
-      <div className="r2cast-feed-address">
+    <div className="podstead-fields">
+      <div className="podstead-feed-address">
         <Input aria-label="RSS feed" value={feedUrl} readOnly onFocus={(e) => e.target.select()} />
         <Button variant="secondary" icon={CopyIcon} onClick={onCopy}>
           Copy RSS feed
         </Button>
       </div>
-      <div className="r2cast-feed-meta">
-        <div className="r2cast-text-group">
+      <div className="podstead-feed-meta">
+        <div className="podstead-text-group">
           <Text variant="secondary" as="span">
             Verification email
           </Text>
@@ -136,14 +136,14 @@ export function DistributionReadiness({
   const Icon = report.ready ? CheckCircleIcon : WarningCircleIcon;
 
   return (
-    <Collapsible.Root className="r2cast-readiness" open={open} onOpenChange={setOpen}>
-      <Collapsible.Trigger className="r2cast-readiness-trigger" aria-label="Readiness checks">
+    <Collapsible.Root className="podstead-readiness" open={open} onOpenChange={setOpen}>
+      <Collapsible.Trigger className="podstead-readiness-trigger" aria-label="Readiness checks">
         <Icon
           size={20}
           aria-hidden="true"
-          className={report.ready ? "r2cast-success" : "r2cast-warning"}
+          className={report.ready ? "podstead-success" : "podstead-warning"}
         />
-        <span className="r2cast-text-group">
+        <span className="podstead-text-group">
           <Text as="span" bold>
             {report.ready ? "Ready for platform review" : "Needs attention before submission"}
           </Text>
@@ -151,25 +151,25 @@ export function DistributionReadiness({
             {passed} of {report.checks.length} checks passed
           </Text>
         </span>
-        <CaretDownIcon size={16} className="r2cast-chevron" aria-hidden="true" />
+        <CaretDownIcon size={16} className="podstead-chevron" aria-hidden="true" />
       </Collapsible.Trigger>
-      <Collapsible.Panel keepMounted className="r2cast-readiness-panel">
-        <div className="r2cast-fields">
+      <Collapsible.Panel keepMounted className="podstead-readiness-panel">
+        <div className="podstead-fields">
           <Text variant="heading" as="h2">
             Readiness checks
           </Text>
-          <ul className="r2cast-checks">
+          <ul className="podstead-checks">
             {report.checks.map((check) => (
               <li key={check.id}>
                 {check.passed ? (
-                  <CheckCircleIcon size={16} className="r2cast-success" aria-hidden="true" />
+                  <CheckCircleIcon size={16} className="podstead-success" aria-hidden="true" />
                 ) : (
-                  <WarningCircleIcon size={16} className="r2cast-warning" aria-hidden="true" />
+                  <WarningCircleIcon size={16} className="podstead-warning" aria-hidden="true" />
                 )}
-                <div className="r2cast-text-group">
+                <div className="podstead-text-group">
                   <Text as="span" bold>
                     {check.label}
-                    <span className="r2cast-sr-only">
+                    <span className="podstead-sr-only">
                       : {check.passed ? "Passed" : "Needs attention"}
                     </span>
                   </Text>
@@ -179,7 +179,7 @@ export function DistributionReadiness({
             ))}
           </ul>
           <Text variant="secondary">Feed checks only; platforms review separately.</Text>
-          <div className="r2cast-feed-meta">
+          <div className="podstead-feed-meta">
             <Text variant="secondary">Checked {new Date(report.checkedAt).toLocaleString()}</Text>
             {action}
           </div>
@@ -257,8 +257,8 @@ export function DistributionDestination({
 
   function renderProgressForm() {
     return (
-      <div className="r2cast-progress-form">
-        <div className="r2cast-fields">
+      <div className="podstead-progress-form">
+        <div className="podstead-fields">
           <label>
             Status
             <select
@@ -339,7 +339,7 @@ export function DistributionDestination({
       open={open}
       onOpenChange={onOpenChange}
       summary={
-        <span className="r2cast-row-status">
+        <span className="podstead-row-status">
           <StatusBadge status={statuses[record.status]} tone={statusTones[record.status]} />
           {dirty && (
             <Text variant="secondary" as="span">

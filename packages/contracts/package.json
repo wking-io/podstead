@@ -1,6 +1,6 @@
 {
-  "name": "@r2cast/contracts",
-  "version": "0.2.0",
+  "name": "@podstead/contracts",
+  "version": "0.1.0",
   "type": "module",
   "exports": "./src/index.ts",
   "dependencies": {

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { body, json } from "./http";
-import { fail } from "@r2cast/contracts";
+import { fail } from "@podstead/contracts";
 
 const partBytes = 10 * 1024 * 1024;
 
@@ -17,7 +17,6 @@ export async function startUpload(
   env: Env,
   slug: string,
   input: { type: "audio/mpeg" | "audio/mp4" | "image/jpeg" | "image/png"; bytes: number },
-  agent = false,
 ) {
   if (input.type.startsWith("image/") && input.bytes > 10 * 1024 ** 2) {
     throw new Error("400:Artwork must be smaller than 10 MiB.");
@@ -37,10 +36,6 @@ export async function startUpload(
     customMetadata: { bytes: String(input.bytes) },
   });
 
-  if (agent) {
-    await env.PODCASTS.getByName(slug).registerAgentUpload(key, upload.uploadId);
-  }
-
   return { key, uploadId: upload.uploadId, partBytes };
 }
 
@@ -50,29 +45,9 @@ export async function uploads(
   slug: string,
   action: string,
   url: URL,
-  agent = false,
-  session?: UploadSession,
+  session: UploadSession,
 ) {
-  if (action === "" && request.method === "POST") {
-    const input = z
-      .object({
-        type: z.enum(["audio/mpeg", "audio/mp4", "image/jpeg", "image/png"]),
-        bytes: z.number().int().positive().max(maxBytes),
-      })
-      .parse(await body(request));
-
-    if (agent) {
-      throw new Error("405:Create agent uploads through MCP.");
-    }
-
-    return json(await startUpload(env, slug, input));
-  }
-
   const { key, uploadId } = uploadAddress(url, slug);
-
-  if (agent) {
-    await env.PODCASTS.getByName(slug).checkAgentUpload(key, uploadId);
-  }
 
   const upload = env.PRIVATE.resumeMultipartUpload(key, uploadId);
 
@@ -97,13 +72,13 @@ async function uploadPart(
   request: Request,
   upload: R2MultipartUpload,
   url: URL,
-  session?: UploadSession,
+  session: UploadSession,
 ) {
   const part = z.coerce
     .number()
     .int()
     .min(1)
-    .max(session ? Math.ceil(session.bytes / session.partBytes) : Math.ceil(maxBytes / partBytes))
+    .max(Math.ceil(session.bytes / session.partBytes))
     .parse(url.searchParams.get("part"));
 
   const length = Number(request.headers.get("content-length"));
@@ -112,10 +87,7 @@ async function uploadPart(
     throw new Error("413:Send a nonempty part of at most 10 MiB with Content-Length.");
   }
 
-  if (
-    session &&
-    length !== Math.min(session.partBytes, session.bytes - (part - 1) * session.partBytes)
-  ) {
+  if (length !== Math.min(session.partBytes, session.bytes - (part - 1) * session.partBytes)) {
     throw fail("Validation", "Upload part size does not match the declared file.");
   }
 
@@ -147,10 +119,10 @@ async function completeUpload(
   env: Env,
   key: string,
   upload: R2MultipartUpload,
-  session?: UploadSession,
+  session: UploadSession,
 ) {
   const parts = await completionParts(request, session);
-  await session?.onCompletionReady();
+  await session.onCompletionReady();
   let object = await env.PRIVATE.head(key);
 
   if (!object) {
@@ -163,10 +135,10 @@ async function completeUpload(
     throw fail("Storage", "Completed upload is unavailable. Retry completion.");
   }
 
-  const declaredBytes = session ? session.bytes : Number(object.customMetadata?.bytes);
+  const declaredBytes = session.bytes;
 
   if (object.size > maxBytes || object.size !== declaredBytes) {
-    await session?.onInvalidCompletion();
+    await session.onInvalidCompletion();
     await env.PRIVATE.delete(key);
     throw fail("Validation", "Upload size does not match the original file. Start a new upload.");
   }
@@ -174,7 +146,7 @@ async function completeUpload(
   return json({ key, bytes: object.size, type: object.httpMetadata?.contentType });
 }
 
-async function completionParts(request: Request, session?: UploadSession) {
+async function completionParts(request: Request, session: UploadSession) {
   const parts = z
     .array(z.object({ partNumber: z.number().int().positive(), etag: z.string().min(1).max(200) }))
     .min(1)
@@ -185,7 +157,7 @@ async function completionParts(request: Request, session?: UploadSession) {
     throw new Error("400:Upload parts must be consecutive and ordered.");
   }
 
-  if (session && parts.length !== Math.ceil(session.bytes / session.partBytes)) {
+  if (parts.length !== Math.ceil(session.bytes / session.partBytes)) {
     throw fail("Validation", "Complete the expected upload parts before finishing the file.");
   }
 

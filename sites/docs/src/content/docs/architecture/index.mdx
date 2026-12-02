@@ -14,7 +14,7 @@ Agent, CLI, or task view
           ↓
 Cloudflare Worker: authentication and operation routing
           ↓
-Directory Durable Object: shows and agent grants
+Directory Durable Object: shows, collaborators and agent grants
 Podcast Durable Object: one per show, with SQLite storage
           ↓
 R2: private uploads and published files
@@ -28,7 +28,7 @@ The Directory records shows and permission grants. Each podcast gets its own Dur
 
 Chat is the main interface. A task view helps when the user wants a visual of their data or a form for a specific change. The SDK and UI kit provide data access and shared components for these views.
 
-MCP opens seven shipped views. Local coding agents can also compose views from the SDK and UI kit, follow the shared rules, and use their build and preview tools. Packaging these tools into the standard installation is the remaining distribution work. [Local workspace and packaging](/architecture/local-workspace/).
+MCP opens seven shipped views. Local coding agents can also compose views from the SDK and UI kit, follow the shared rules, and use their build and preview tools. The local workspace is optional; remote connections and shipped views use the user-owned Cloudflare deployment. [Local workspace and packaging](/architecture/local-workspace/).
 
 ## Listening
 
@@ -64,12 +64,12 @@ Cloudflare alarms wake scheduled and retrying jobs. The object sleeps when it ha
 | --- | --- |
 | `packages/contracts` | Inputs, outputs, operations, and capabilities |
 | `packages/core` | Revisions, release policy, state transitions, and publishing |
-| `apps/worker/storage` | SQLite tables, indexes, and migrations |
+| `apps/worker/storage` | SQLite schema, indexes, immutable history and manifests |
 | `src` | Cloudflare adapters, HTTP, MCP, OAuth, distribution, and feed rendering |
 | `packages/sdk` | Effect client and upload transport |
 | `packages/cli` | Commands, local file access, stdio MCP, and installation |
 | `packages/ui` and `apps/task-ui` | Kumo components, task views, and host adapters |
 | `infra` | Alchemy installation stack |
-| `sites/docs` | These Nimbus docs |
+| `sites/landing` and `sites/docs` | One public Worker: landing at `/`, docs at `/docs/` |
 
 [Detailed architecture](https://github.com/wking-io/podstead/blob/main/docs/architecture.md) · [State-machine map](https://github.com/wking-io/podstead/blob/main/docs/state-machines.md)

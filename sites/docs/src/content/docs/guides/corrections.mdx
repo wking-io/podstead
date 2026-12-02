@@ -28,8 +28,8 @@ Turning the public page on or off also needs a show release. A private settings 
 Prepare a withdrawal and publish it with `releases:withdraw` permission:
 
 ```sh
-r2cast release prepare --show my-show --episode EPISODE_ID --revision EPISODE_REVISION --withdraw --key prepare-withdrawal
-r2cast release publish --show my-show --id RELEASE_ID --key publish-withdrawal
+podstead release prepare --show my-show --episode EPISODE_ID --revision EPISODE_REVISION --withdraw --key prepare-withdrawal
+podstead release publish --show my-show --id RELEASE_ID --key publish-withdrawal
 ```
 
 The episode leaves the feed. Its stored media and already-cached copies remain available. This is not a privacy erasure tool.

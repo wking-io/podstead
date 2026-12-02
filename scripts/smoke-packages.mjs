@@ -10,7 +10,7 @@ const exec = promisify(execFile);
 
 const root = process.cwd();
 
-const directory = await mkdtemp(join(tmpdir(), "r2cast consumer-"));
+const directory = await mkdtemp(join(tmpdir(), "podstead consumer-"));
 
 try {
   const tarballs = [];
@@ -42,7 +42,7 @@ try {
   );
   await writeFile(
     join(directory, "app.tsx"),
-    `import React from 'react';import {Effect} from 'effect';import {createClient,type ShowInput} from '@r2cast/sdk';import {TaskView,type OperationClient} from '@r2cast/ui';import '@r2cast/ui/style.css';const sdk=createClient({url:'http://localhost:8787'});const client:OperationClient={call:(name,input)=>Effect.runPromise(sdk.call(name,input))};export const app=<TaskView view='show-setup' slug='consumer-show' client={client}/>;const show:ShowInput={title:'x',description:'',author:'',email:'',language:'en',category:'Technology',explicit:false,type:'episodic',cover:null,feedLimit:200,publicPages:false,website:null};export {show};`,
+    `import React from 'react';import {Effect} from 'effect';import {createClient,type ShowInput} from '@podstead/sdk';import {TaskView,type OperationClient} from '@podstead/ui';import '@podstead/ui/style.css';const sdk=createClient({url:'http://localhost:8787'});const client:OperationClient={call:(name,input)=>Effect.runPromise(sdk.call(name,input))};export const app=<TaskView view='show-setup' slug='consumer-show' client={client}/>;const show:ShowInput={title:'x',description:'',author:'',email:'',language:'en',category:'Technology',explicit:false,type:'episodic',cover:null,feedLimit:200,publicPages:false,website:null};export {show};`,
   );
   await exec(
     process.execPath,
@@ -84,11 +84,11 @@ try {
     [
       "--input-type=module",
       "-e",
-      "import {createClient} from '@r2cast/sdk';import {Effect} from 'effect';const c=createClient({url:'http://localhost:8787',fetch:async()=>Response.json({value:{items:[],next:null}})});const r=await Effect.runPromise(c.call('list_podcasts',{}));if(r.items.length!==0)process.exit(1);",
+      "import {createClient} from '@podstead/sdk';import {Effect} from 'effect';const c=createClient({url:'http://localhost:8787',fetch:async()=>Response.json({value:{items:[],next:null}})});const r=await Effect.runPromise(c.call('list_podcasts',{}));if(r.items.length!==0)process.exit(1);",
     ],
     { cwd: directory },
   );
-  const cli = join(directory, "node_modules/r2cast-cli/dist/main.js");
+  const cli = join(directory, "node_modules/podstead-cli/dist/main.js");
   await exec(process.execPath, [cli, "--help"], { cwd: directory });
   const migrationXml = await readFile("test/fixtures/migration.xml", "utf8");
 
@@ -122,7 +122,7 @@ try {
   }
 
   await readFile(
-    join(directory, "node_modules/r2cast-cli/dist/skills/podstead-migrate/SKILL.md"),
+    join(directory, "node_modules/podstead-cli/dist/skills/podstead-migrate/SKILL.md"),
     "utf8",
   );
   await cp("infra/installation.example.json", join(directory, "installation.json"));
@@ -134,16 +134,16 @@ try {
     [
       "--input-type=module",
       "-e",
-      "const stack=await import('./node_modules/r2cast-cli/dist/deployment/alchemy.run.mjs');if(!stack.default)throw new Error('Missing stack');",
+      "const stack=await import('./node_modules/podstead-cli/dist/deployment/alchemy.run.mjs');if(!stack.default)throw new Error('Missing stack');",
     ],
     {
       cwd: directory,
-      env: { ...process.env, R2CAST_INSTALLATION: join(directory, "installation.json") },
+      env: { ...process.env, PODSTEAD_INSTALLATION: join(directory, "installation.json") },
     },
   );
 
   const assets = await readFile(
-    join(directory, "node_modules/r2cast-cli/dist/deployment/public/task/inline.html"),
+    join(directory, "node_modules/podstead-cli/dist/deployment/public/task/inline.html"),
     "utf8",
   );
 
@@ -151,10 +151,12 @@ try {
     throw new Error("Missing inline task artifact");
   }
 
-  const shipped = await readdir(join(directory, "node_modules/r2cast-cli/dist/deployment/public"));
+  const shipped = await readdir(
+    join(directory, "node_modules/podstead-cli/dist/deployment/public"),
+  );
 
   if (["index.html", "app.js", "style.css"].some((file) => shipped.includes(file))) {
-    throw new Error("Deployment must not include the permanent compatibility studio.");
+    throw new Error("Deployment must not include a permanent admin dashboard.");
   }
 
   console.log(

@@ -11,7 +11,7 @@ export default defineConfig(({ mode }) => ({
       },
     }),
   ],
-  publicDir: mode === "browser" ? "../../public" : "../../.r2cast/assets",
+  publicDir: "../../.podstead/assets",
   envDir: "../..",
   server: { host: "127.0.0.1", port: mode === "browser" ? 8788 : 8787, strictPort: true },
 }));

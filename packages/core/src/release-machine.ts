@@ -1,6 +1,6 @@
 import { Schema } from "effect";
-import { fail, integer, ManifestSchema, ReleaseSchema, Timestamp } from "@r2cast/contracts";
-import type { Manifest, Release } from "@r2cast/contracts";
+import { fail, integer, ManifestSchema, ReleaseSchema, Timestamp } from "@podstead/contracts";
+import type { Manifest, Release } from "@podstead/contracts";
 
 const fields = ReleaseSchema.fields;
 

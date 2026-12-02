@@ -75,7 +75,7 @@ function DistributionContent({ state }: Pick<DistributionRecipeProps, "state">) 
           Read-only. Ask the owner for edit access.
         </Text>
       )}
-      <LayerCard className="r2cast-feed-card">
+      <LayerCard className="podstead-feed-card">
         <Section title="Feed">
           <FeedAddress
             feedUrl={state.report.feedUrl}
@@ -110,7 +110,7 @@ function DistributionContent({ state }: Pick<DistributionRecipeProps, "state">) 
         }
       >
         {state.report.providers.length ? (
-          <LayerCard className="r2cast-destinations">
+          <LayerCard className="podstead-destinations">
             {state.report.providers.map((destination) => (
               <DistributionDestination
                 key={destination.id}

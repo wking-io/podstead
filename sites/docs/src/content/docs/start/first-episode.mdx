@@ -43,23 +43,23 @@ Open the public RSS and play its audio URL. This confirms publication; it does n
 
 ## The same flow in the CLI
 
-From the source checkout, use `node packages/cli/dist/main.js` in place of `r2cast` below. The CLI binary is named `r2cast` when installed from a built package.
+From the source checkout, use `node packages/cli/dist/main.js` in place of `podstead` below. The CLI binary is named `podstead` when installed from a built package.
 
 ```sh
-r2cast podcast create my-show --title "My Show" --key create-my-show
-r2cast upload my-show cover.png --upload-root /ABSOLUTE/media --key cover-v1
-r2cast upload my-show episode.mp3 --upload-root /ABSOLUTE/media --key audio-v1
+podstead podcast create my-show --title "My Show" --key create-my-show
+podstead upload my-show cover.png --upload-root /ABSOLUTE/media --key cover-v1
+podstead upload my-show episode.mp3 --upload-root /ABSOLUTE/media --key audio-v1
 ```
 
 Put the returned asset objects in `show.json` and `episode.json`. A show needs `title`, `description`, `author`, `email`, and `cover` to publish. An episode needs `title` and `audio`. [Fields and media](/reference/media-and-feed/)
 
 ```sh
-r2cast podcast update my-show --file show.json --key show-v1
-r2cast episode create my-show --file episode.json --key episode-v1
-r2cast episode validate my-show --id EPISODE_ID
-r2cast release prepare --show my-show --show-revision SHOW_REVISION --episode EPISODE_ID --revision EPISODE_REVISION --key release-v1
-r2cast release publish --show my-show --id RELEASE_ID --key publish-v1
-r2cast release get --show my-show --id RELEASE_ID --wait
+podstead podcast update my-show --file show.json --key show-v1
+podstead episode create my-show --file episode.json --key episode-v1
+podstead episode validate my-show --id EPISODE_ID
+podstead release prepare --show my-show --show-revision SHOW_REVISION --episode EPISODE_ID --revision EPISODE_REVISION --key release-v1
+podstead release publish --show my-show --id RELEASE_ID --key publish-v1
+podstead release get --show my-show --id RELEASE_ID --wait
 ```
 
 Use the IDs and revision numbers returned by your own commands. Use a new key for a new action, and reuse the original key when retrying the same action.

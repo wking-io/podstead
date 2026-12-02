@@ -109,11 +109,7 @@ async function measure(path: string, action: string, expected: number, id: strin
   let counters: Counters | undefined;
 
   for (let i = 0; i < 23; i++) {
-    if (
-      ["publication", "retry-show", "retry-episode", "index-build", "index-upgrade"].includes(
-        action,
-      )
-    ) {
+    if (["publication", "retry-show", "retry-episode", "index-build"].includes(action)) {
       await request(path, `prepare-${action}`);
     }
 

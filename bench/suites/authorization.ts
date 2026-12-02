@@ -17,7 +17,7 @@ const approval: Extract<Consent, { phase: "approved" }>["approval"] = {
     clientId: "https://example.com/client",
     redirectUri: "https://example.com/callback",
     responseType: "code",
-    scope: ["r2cast"],
+    scope: ["podstead"],
     state: "benchmark",
     codeChallenge: "benchmark-challenge",
     codeChallengeMethod: "S256",

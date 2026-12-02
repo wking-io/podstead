@@ -2,39 +2,39 @@
 
 There is no permanent admin dashboard in the default installation. MCP, CLI and SDK are the entry points; UI appears only through an explicitly requested task view or a custom interface assembled from the Kumo components. Owner sign-in authorizes actions and does not require a studio.
 
-Build the checkout with `npm run build`. Examples use `r2cast` for the packed CLI binary; in a checkout substitute `node packages/cli/dist/main.js`.
+Build the checkout with `npm run build`. Examples use `podstead` for the packed CLI binary; in a checkout substitute `node packages/cli/dist/main.js`.
 
 ## Connect
 
 ```sh
-r2cast connect http://localhost:8787 --profile ./connection.local.json
+podstead connect http://localhost:8787 --profile ./connection.local.json
 # Production owner: first sign in with cloudflared access login.
 # Save the resulting JWT in a private file, then:
-r2cast connect https://studio.example.com --access-jwt-file /private/path/access.jwt
+podstead connect https://studio.example.com --access-jwt-file /private/path/access.jwt
 # Agent:
-r2cast connect https://studio.example.com --token-file /private/path/agent.json
+podstead connect https://studio.example.com --token-file /private/path/agent.json
 ```
 
-Profiles default to `~/.config/r2cast/connection.json` and are written with mode 0600. `--profile`, `R2CAST_PROFILE`, `--url` and `R2CAST_URL` select connections. Credential files contain `{"token":"…"}`. Avoid placing secrets directly in command arguments. Human Access JWTs expire; reconnect with a renewed JWT. `CF-Access-Token` and `cf-access-jwt-assertion` are verified by the Worker.
+Profiles default to `~/.config/podstead/connection.json` and are written with mode 0600. `--profile`, `PODSTEAD_PROFILE`, `--url` and `PODSTEAD_URL` select connections. Credential files contain `{"token":"…"}`. Avoid placing secrets directly in command arguments. Human Access JWTs expire; reconnect with a renewed JWT. `CF-Access-Token` and `cf-access-jwt-assertion` are verified by the Worker.
 
 ## Create and publish
 
 ```sh
-r2cast podcast create my-show --title "My Show" --key create-my-show
-r2cast upload my-show cover.png --upload-root /absolute/media --key cover-v1
-r2cast upload my-show episode.mp3 --upload-root /absolute/media --key audio-v1
+podstead podcast create my-show --title "My Show" --key create-my-show
+podstead upload my-show cover.png --upload-root /absolute/media --key cover-v1
+podstead upload my-show episode.mp3 --upload-root /absolute/media --key audio-v1
 ```
 
 Copy the returned asset objects into JSON input files. Uploads return metadata, never media bytes. A show file needs `title`, `description`, `author`, `email` and `cover` for publication. An episode file needs `title` and `audio`; set `duration` in seconds if known, with `durationProvenance: "supplied"`. Optional episode fields include plain-text `description`, `explicit`, `type`, `season`, `number` and `markers`. A marker has an `id`, increasing `offset` in seconds, `title`, and optional HTTPS `url`. `publicPages` defaults to false for new shows.
 
 ```sh
-r2cast podcast update my-show --file show.json --key show-v1
-r2cast episode create my-show --file episode.json --key episode-v1
-r2cast episode validate my-show --id EPISODE_ID
-r2cast release prepare --show my-show --show-revision 2 \
+podstead podcast update my-show --file show.json --key show-v1
+podstead episode create my-show --file episode.json --key episode-v1
+podstead episode validate my-show --id EPISODE_ID
+podstead release prepare --show my-show --show-revision 2 \
   --episode EPISODE_ID --revision 1 --key release-v1
-r2cast release publish --show my-show --id RELEASE_ID --key publish-v1
-r2cast release get --show my-show --id RELEASE_ID --wait
+podstead release publish --show my-show --id RELEASE_ID --key publish-v1
+podstead release get --show my-show --id RELEASE_ID --wait
 ```
 
 Substitute the actual revisions returned by saves. Publication is complete only when the release reaches `completed`. The release record and API calls expose errors and recoverable status. `--wait` is explicit; client cancellation does not cancel an accepted job.
@@ -44,9 +44,9 @@ Changes to live content remain private. Prepare another release to publish a cor
 To schedule, first publish the show settings. Prepare an episode-only release, then:
 
 ```sh
-r2cast release schedule --show my-show --id RELEASE_ID \
+podstead release schedule --show my-show --id RELEASE_ID \
   --at 2026-12-04T09:00:00-06:00 --key schedule-v1
-r2cast release cancel --show my-show --id RELEASE_ID --key cancel-v1
+podstead release cancel --show my-show --id RELEASE_ID --key cancel-v1
 ```
 
 The timestamp must include a timezone offset or `Z`. Cancellation succeeds before activation; after activation it returns the actual status. A release cannot silently replace an existing pending release for the same target. Prepare with `--withdraw` and publish with `releases:withdraw` authority to remove an episode from RSS. Public media remains available for clients that cached its enclosure URL.
@@ -73,16 +73,16 @@ An owner creates a grant using a JSON file:
 ```
 
 ```sh
-r2cast grant create --file grant.json --key agent-v1 --output-credential ./agent.local.json
-r2cast grant list
-r2cast grant revoke GRANT_ID --key revoke-v1
+podstead grant create --file grant.json --key agent-v1 --output-credential ./agent.local.json
+podstead grant list
+podstead grant revoke GRANT_ID --key revoke-v1
 ```
 
 Omitting `capabilities` grants only read, draft, upload, preview and prepare permissions. `podcasts:create` is an explicit installation-level capability. It permits new slugs and adds a separate private-work grant for each successfully created show; it never grants publication on that new show. A creation-only grant may use an empty `shows` array. Revoking the parent credential invalidates these dependent grants. Agents cannot manage grants. Revocation and expiry stop new commands and private previews/uploads. Previously accepted schedules retain their recorded authorization; cancel them explicitly if desired. `--yes` never changes these rules. One-time approval tokens are not implemented.
 
 To authorize publishing later, issue a new credential with the explicit show and publishing capabilities, reconnect the agent with it, and revoke the superseded credential. Grants are not edited in place. Remote OAuth clients can reconnect through consent with the requested capabilities.
 
-Use `r2cast call capabilities --file context.json` with `{"slug":"my-show"}` to inspect permissions. All operations are available through `r2cast call OPERATION --file input.json`, including distribution, revision reads, metadata export and upload recovery. Inputs, output schemas and descriptions are exported from the SDK.
+Use `podstead call capabilities --file context.json` with `{"slug":"my-show"}` to inspect permissions. All operations are available through `podstead call OPERATION --file input.json`, including distribution, revision reads, metadata export and upload recovery. Inputs, output schemas and descriptions are exported from the SDK.
 
 The CLI supports `podcast list|get|create|update`, `episode create|update|get|validate`, `upload`, `release prepare|publish|schedule|cancel|get|list|retry`, `grant list|create|revoke`, `view`, `connect`, `mcp`, `call` and `install`. `--json` emits machine-readable results/errors. Exit codes: validation 2, forbidden 3, conflict 4, other failures 1.
 
@@ -98,7 +98,7 @@ Install `effect@4.1.6` alongside the SDK or UI package. Effect is a peer depende
 
 ```ts
 import { Effect } from "effect";
-import { createClient } from "@r2cast/sdk";
+import { createClient } from "@podstead/sdk";
 
 const client = createClient({ url: "https://studio.example.com", headers });
 const shows = await Effect.runPromise(client.call("list_podcasts", {}));
@@ -107,8 +107,8 @@ const shows = await Effect.runPromise(client.call("list_podcasts", {}));
 The SDK uses genuine Effect services and error channels. `Transport` can be injected for an alternate transport; `httpTransport` provides HTTP and binary operations. Schema errors, permission failures and conflicts remain distinct. Mutations are not blindly retried; keep the original idempotency key. Do not embed privileged headers into browser bundles. Browser task views use the owner's same-origin Access session or the host's authorized MCP bridge.
 
 ```tsx
-import { TaskView, type OperationClient } from "@r2cast/ui";
-import "@r2cast/ui/style.css";
+import { TaskView, type OperationClient } from "@podstead/ui";
+import "@podstead/ui/style.css";
 
 const operations: OperationClient = {
   call: (name, input) => Effect.runPromise(client.call(name, input)),
@@ -116,12 +116,12 @@ const operations: OperationClient = {
 <TaskView view="episode-review" slug="my-show" id={episodeId} client={operations} />;
 ```
 
-The UI exports controlled fields, upload/playback controls, marker editors, revision diffs, permission/readiness states and release controls. The registry is available from `@r2cast/ui/registry` and `list_views`. Its component entries point to exported TypeScript props and describe states, sizing and accessibility. No component owns a credential.
+The UI exports controlled fields, upload/playback controls, marker editors, revision diffs, permission/readiness states and release controls. The registry is available from `@podstead/ui/registry` and `list_views`. Its component entries point to exported TypeScript props and describe states, sizing and accessibility. No component owns a credential.
 
 ```sh
-r2cast view episode-review --show my-show --episode EPISODE_ID
-r2cast view release-publish --show my-show --release RELEASE_ID
-r2cast view distribution --show my-show
+podstead view episode-review --show my-show --episode EPISODE_ID
+podstead view release-publish --show my-show --release RELEASE_ID
+podstead view distribution --show my-show
 ```
 
 `open_view` returns a standalone authenticated URL and MCP Apps resource. The seven views are `show-setup`, `episode-create`, `episode-review`, `release-publish`, `release-schedule`, `episode-correct` and `distribution`. Opened views never authorize a release automatically. The same React components power standalone and inline delivery; the host bridge returns compact results to the agent. In unsupported clients, use the returned browser URL. The registry is a catalog of shipped views, not a general visual builder.

@@ -1,8 +1,7 @@
 import { Option, Schema } from "effect";
-import { createHash, timingSafeEqual } from "node:crypto";
 import { createRemoteJWKSet, jwtVerify, jwksCache } from "jose";
 import type { JWKSCacheInput } from "jose";
-import { fail } from "@r2cast/contracts";
+import { fail } from "@podstead/contracts";
 
 let publicKeys: { issuer: string; cache: JWKSCacheInput } | undefined;
 
@@ -24,7 +23,7 @@ export function accessConfigured(env: Env) {
   );
 }
 
-function localIdentity(request: Request): { email: string } | null {
+function localIdentity(request: Request, email: string): { email: string } | null {
   if (request.headers.has("authorization")) {
     return null;
   }
@@ -38,7 +37,7 @@ function localIdentity(request: Request): { email: string } | null {
     return null;
   }
 
-  return { email: "Local development" };
+  return { email };
 }
 
 const OwnerClaims = Schema.Struct({
@@ -62,7 +61,7 @@ function ownerToken(request: Request) {
 
 export async function identity(request: Request, env: Env): Promise<{ email: string } | null> {
   if (localAuth(request, env)) {
-    return localIdentity(request);
+    return localIdentity(request, env.OWNER_EMAIL);
   }
 
   if (!accessConfigured(env)) {
@@ -102,25 +101,6 @@ export async function identity(request: Request, env: Env): Promise<{ email: str
       publicKeys = { issuer, cache };
     }
   }
-}
-
-const digest = (s: string) => createHash("sha256").update(s).digest();
-
-const equal = (a: string, b: string) => timingSafeEqual(digest(a), digest(b));
-
-export function agentAuthorized(
-  request: Request,
-  env: { MCP_TOKEN?: string; ADMIN_TOKEN?: string },
-): boolean {
-  const token = env.MCP_TOKEN;
-
-  if (!token || token.length < 32 || equal(token, env.ADMIN_TOKEN ?? "")) {
-    return false;
-  }
-
-  const bearer = request.headers.get("authorization");
-
-  return !!bearer?.startsWith("Bearer ") && equal(bearer.slice(7), token);
 }
 
 export function checkOrigin(request: Request) {

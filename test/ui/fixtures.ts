@@ -153,7 +153,7 @@ export async function mountDistribution(page: Page, options: FixtureOptions = {}
 
     if (name === "capabilities") {
       return ok({
-        version: "0.2.0",
+        version: "0.1.0",
         actor: { id: "fixture", kind: "owner" },
         operations: [
           {
@@ -237,7 +237,7 @@ export async function stableFont(page: Page) {
   await page.route("**/__ui-font.css", (route) =>
     route.fulfill({
       contentType: "text/css",
-      body: `${[400, 500, 600].map((weight) => `@font-face { font-family: UiFixture; font-style: normal; font-weight: ${weight}; src: url('/__ui-font/${weight}'); }`).join("\n")} .r2cast-task { --font-sans: UiFixture; --font-mono: UiFixture; -webkit-font-smoothing: antialiased; }`,
+      body: `${[400, 500, 600].map((weight) => `@font-face { font-family: UiFixture; font-style: normal; font-weight: ${weight}; src: url('/__ui-font/${weight}'); }`).join("\n")} .podstead-task { --font-sans: UiFixture; --font-mono: UiFixture; -webkit-font-smoothing: antialiased; }`,
     }),
   );
   await page.addStyleTag({ url: "/__ui-font.css" });

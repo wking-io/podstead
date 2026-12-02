@@ -15,8 +15,8 @@ import {
 import type { TaskFeedback } from "./task-action";
 
 export const TaskFrame = ({ children }: { children: ReactNode }) => (
-  <main className="r2cast-task">
-    <div className="r2cast-content">{children}</div>
+  <main className="podstead-task">
+    <div className="podstead-content">{children}</div>
   </main>
 );
 
@@ -24,7 +24,7 @@ export function ResourceHeader({
   title,
   subtitle,
   description,
-  application = "R2cast",
+  application = "Podstead",
 }: {
   title: string;
   subtitle?: string;
@@ -32,8 +32,8 @@ export function ResourceHeader({
   application?: string;
 }) {
   return (
-    <header className="r2cast-header">
-      <div className="r2cast-context">
+    <header className="podstead-header">
+      <div className="podstead-context">
         <Text variant="secondary" as="span">
           {application}
         </Text>
@@ -42,7 +42,7 @@ export function ResourceHeader({
           {subtitle || "Podcast"}
         </Text>
       </div>
-      <div className="r2cast-text-group">
+      <div className="podstead-text-group">
         <Text variant="heading" size="lg" as="h1">
           {title}
         </Text>
@@ -72,8 +72,8 @@ export function RangeField({
   const id = useId();
 
   return (
-    <div className="r2cast-range-field">
-      <div className="r2cast-section-heading">
+    <div className="podstead-range-field">
+      <div className="podstead-section-heading">
         <label htmlFor={id}>{label}</label>
         <output htmlFor={id}>
           {value}
@@ -108,9 +108,9 @@ export function Section({
   const id = useId();
 
   return (
-    <section className="r2cast-section" aria-labelledby={id}>
-      <div className="r2cast-section-heading">
-        <div className="r2cast-text-group">
+    <section className="podstead-section" aria-labelledby={id}>
+      <div className="podstead-section-heading">
+        <div className="podstead-text-group">
           <Text variant="heading" as="h2" id={id}>
             {title}
           </Text>
@@ -124,7 +124,7 @@ export function Section({
 }
 
 export const ActionBar = ({ children }: { children: ReactNode }) => (
-  <div className="r2cast-actions">{children}</div>
+  <div className="podstead-actions">{children}</div>
 );
 
 export function StatusBadge({
@@ -138,7 +138,7 @@ export function StatusBadge({
 }
 
 export const LoadingState = () => (
-  <div className="r2cast-feedback" role="status">
+  <div className="podstead-feedback" role="status">
     <CircleNotchIcon size={16} aria-hidden="true" />
     <Text>Loading…</Text>
   </div>
@@ -149,7 +149,7 @@ export const EmptyState = ({ message }: { message: string }) => (
 );
 
 export const ErrorState = ({ message }: { message: string }) => (
-  <Banner variant="error" role="alert" description={message} className="r2cast-error" />
+  <Banner variant="error" role="alert" description={message} className="podstead-error" />
 );
 
 export function TaskStatus({
@@ -162,7 +162,7 @@ export function TaskStatus({
   const Icon = { success: CheckCircleIcon, warning: WarningCircleIcon, info: InfoIcon }[tone];
 
   return (
-    <div role="status" aria-live="polite" className="r2cast-feedback" data-tone={tone}>
+    <div role="status" aria-live="polite" className="podstead-feedback" data-tone={tone}>
       {message && (
         <>
           <Icon size={16} aria-hidden="true" />
@@ -188,7 +188,7 @@ export function TaskFeedbackRegion({ feedback }: { feedback?: TaskFeedback }) {
 
   if (isError) {
     return (
-      <div ref={ref} tabIndex={-1} className="r2cast-feedback-error">
+      <div ref={ref} tabIndex={-1} className="podstead-feedback-error">
         <ErrorState message={feedback.message} />
       </div>
     );
@@ -196,7 +196,7 @@ export function TaskFeedbackRegion({ feedback }: { feedback?: TaskFeedback }) {
 
   if (feedback.kind === "pending") {
     return (
-      <div className="r2cast-feedback" role="status">
+      <div className="podstead-feedback" role="status">
         <CircleNotchIcon size={16} aria-hidden="true" />
         <Text>{feedback.message}</Text>
       </div>
@@ -225,7 +225,7 @@ export function TaskActions({
   feedback?: TaskFeedback;
 }) {
   return (
-    <div className="r2cast-fields">
+    <div className="podstead-fields">
       <TaskFeedbackRegion feedback={feedback} />
       <ActionBar>
         {primary && (
@@ -266,29 +266,29 @@ export function DisclosureRow({
   const id = useId();
 
   return (
-    <section className="r2cast-disclosure" aria-labelledby={id}>
+    <section className="podstead-disclosure" aria-labelledby={id}>
       <Collapsible.Root open={open} onOpenChange={onOpenChange}>
         <h3>
           <Collapsible.Trigger
-            className="r2cast-disclosure-trigger"
+            className="podstead-disclosure-trigger"
             aria-label={`${title} details`}
           >
             {leading && (
-              <span className="r2cast-row-icon" aria-hidden="true">
+              <span className="podstead-row-icon" aria-hidden="true">
                 {leading}
               </span>
             )}
-            <span className="r2cast-row-copy">
+            <span className="podstead-row-copy">
               <Text variant="heading" as="span" id={id}>
                 {title}
               </Text>
               {summary}
             </span>
-            <CaretDownIcon size={16} aria-hidden="true" className="r2cast-chevron" />
+            <CaretDownIcon size={16} aria-hidden="true" className="podstead-chevron" />
           </Collapsible.Trigger>
         </h3>
-        <Collapsible.Panel keepMounted className="r2cast-disclosure-panel">
-          <div className="r2cast-panel-content">{children}</div>
+        <Collapsible.Panel keepMounted className="podstead-disclosure-panel">
+          <div className="podstead-panel-content">{children}</div>
         </Collapsible.Panel>
       </Collapsible.Root>
     </section>

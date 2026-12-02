@@ -5,16 +5,14 @@ import {
   decodeCommand,
   Show as ShowContract,
   Episode as EpisodeContract,
-  Asset,
   DistributionRecord as DistributionRecordSchema,
   ShowInput,
-  EpisodeInput,
   DomainError,
   fail,
-} from "@r2cast/contracts";
-import type { Command, Actor, Operation, Input, Manifest } from "@r2cast/contracts";
-import { authorize } from "@r2cast/core";
-import type { PendingRelease } from "@r2cast/core";
+} from "@podstead/contracts";
+import type { Command, Actor, Operation, Input } from "@podstead/contracts";
+import { authorize } from "@podstead/core";
+import type { PendingRelease } from "@podstead/core";
 import { ReleaseService } from "./release-service";
 import { GrantStore } from "./grants";
 import { FeedbackStore } from "./feedback";
@@ -25,11 +23,11 @@ import type { Transfer, TransferOperation, TransferEvent } from "./transfer-stat
 
 export type { Transfer } from "./transfer-state";
 
-import { fingerprint } from "@r2cast/core";
-import { migrateRevisionHistory, recordRevision } from "@r2cast/worker/storage/revisions";
+import { fingerprint } from "@podstead/core";
+import { initializeRevisionHistory, recordRevision } from "@podstead/worker/storage/revisions";
 import { DurableObject } from "cloudflare:workers";
-import { agentMetadataSchema, episodeSchema, publicKey, readiness } from "./model";
-import type { Episode, Publication, Show } from "./model";
+import { publicKey, readiness } from "./model";
+import type { Publication, Show } from "./model";
 
 import {
   checkDistribution,
@@ -121,6 +119,65 @@ export class Directory extends DurableObject<Env> {
   principal(id: string) {
     return this.grants.principal(id);
   }
+  session(email: string): Actor | null {
+    if (email.toLowerCase() === this.env.OWNER_EMAIL.toLowerCase()) {
+      return { id: email.toLowerCase(), kind: "owner", source: "api", grants: [] };
+    }
+
+    return this.grants.collaborators.session(email);
+  }
+  listCollaborators() {
+    return this.grants.collaborators.list();
+  }
+  addCollaborator(input: Input<"add_collaborator">, actor: string) {
+    return rpcSync(() =>
+      this.ctx.storage.transactionSync(() => {
+        for (const slug of input.shows) {
+          if (!this.exists(slug)) {
+            throw fail("NotFound", "Podcast not found.");
+          }
+        }
+
+        return this.grants.collaborators.add(input, actor, this.env.OWNER_EMAIL);
+      }),
+    );
+  }
+  revokeCollaborator(input: Input<"revoke_collaborator">, actor: string) {
+    return rpcSync(() =>
+      this.ctx.storage.transactionSync(() => this.grants.collaborators.revoke(input, actor)),
+    );
+  }
+  connectionGrant(input: Input<"create_grant">, email: string) {
+    return rpcSync(() =>
+      this.ctx.storage.transactionSync(() => {
+        const actor = this.session(email);
+
+        if (!actor) {
+          throw fail("Forbidden", "This account has no podcast access.");
+        }
+
+        for (const slug of input.shows) {
+          authorize(actor, "podcasts:read", slug, Date.now());
+        }
+
+        for (const capability of input.capabilities) {
+          if (!input.shows.length) {
+            authorize(actor, capability, undefined, Date.now());
+          }
+
+          for (const slug of input.shows) {
+            authorize(actor, capability, slug, Date.now());
+          }
+        }
+
+        return this.grants.create(
+          input,
+          actor.id,
+          actor.kind === "collaborator" ? actor.id : undefined,
+        );
+      }),
+    );
+  }
   listGrants() {
     return this.grants.list();
   }
@@ -160,7 +217,11 @@ export class Directory extends DurableObject<Env> {
         };
       }
 
-      this.create(input.slug);
+      this.ctx.storage.sql.exec(
+        "INSERT INTO shows VALUES (?, ?)",
+        input.slug,
+        new Date().toISOString(),
+      );
 
       if (actor.kind === "agent") {
         this.grants.grantCreatedShow(actor.id, input.slug);
@@ -200,16 +261,6 @@ export class Directory extends DurableObject<Env> {
       return result;
     });
   }
-  create(slug: string) {
-    if (this.exists(slug)) {
-      throw new Error("409:A podcast with this address already exists.");
-    }
-
-    const createdAt = new Date().toISOString();
-    this.ctx.storage.sql.exec("INSERT INTO shows VALUES (?, ?)", slug, createdAt);
-
-    return { slug, createdAt };
-  }
   exists(slug: string) {
     return (
       this.ctx.storage.sql.exec("SELECT slug FROM shows WHERE slug = ?", slug).toArray().length > 0
@@ -233,23 +284,19 @@ export class Directory extends DurableObject<Env> {
   }
 }
 
-const compatibilityOwner: Actor = { id: "owner", kind: "owner", source: "legacy", grants: [] };
-
 export class Podcast extends DurableObject<Env> {
   private releases: ReleaseService;
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.storage.sql.exec(`
       CREATE TABLE IF NOT EXISTS config (id INTEGER PRIMARY KEY CHECK(id=1), document TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS episodes (id TEXT PRIMARY KEY, document TEXT NOT NULL, status TEXT NOT NULL, publish_at TEXT, audio_key TEXT UNIQUE);
-      CREATE INDEX IF NOT EXISTS episodes_publication ON episodes(status, publish_at DESC);
+      CREATE TABLE IF NOT EXISTS episodes (id TEXT PRIMARY KEY, document TEXT NOT NULL, audio_key TEXT UNIQUE);
       CREATE TABLE IF NOT EXISTS publication (id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL DEFAULT 0, publishedRevision INTEGER NOT NULL DEFAULT -1, lastPublishedAt TEXT, error TEXT);
       CREATE TABLE IF NOT EXISTS public_assets (key TEXT PRIMARY KEY);
-      CREATE TABLE IF NOT EXISTS agent_uploads (key TEXT PRIMARY KEY, upload_id TEXT NOT NULL, episode_id TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS distribution (provider TEXT PRIMARY KEY, document TEXT NOT NULL);
       INSERT OR IGNORE INTO publication (id) VALUES (1);
     `);
-    ctx.storage.transactionSync(() => migrateRevisionHistory(ctx.storage.sql));
+    ctx.storage.transactionSync(() => initializeRevisionHistory(ctx.storage.sql));
     this.releases = new ReleaseService(ctx.storage, env);
   }
 
@@ -292,120 +339,6 @@ export class Podcast extends DurableObject<Env> {
 
     return { ...value, error: pending.find((r) => r.error)?.error ?? null };
   }
-  private episode(id: string): Episode | null {
-    const item = this.releases.store.tx.episode(id);
-
-    if (!item) {
-      return null;
-    }
-
-    return this.episodeView(
-      item,
-      this.releases.store.tx.manifest().episodes[id],
-      this.releases.pending().find((r) => r.episodeId === id),
-    );
-  }
-
-  private episodeView(
-    item: typeof EpisodeContract.Type,
-    ref: Manifest["episodes"][string] | undefined,
-    pending: PendingRelease | undefined,
-  ): Episode {
-    return {
-      ...item,
-      source: this.episodeSource(item.id),
-      approvedAt: this.releases.store.firstAcceptance(item.id),
-      status:
-        pending?.status === "scheduled" ? "scheduled" : ref || pending ? "published" : "draft",
-      publishAt: pending?.at ?? ref?.publishedAt ?? null,
-    };
-  }
-
-  private episodeSource(id: string) {
-    const first = this.ctx.storage.sql
-      .exec<{ source: SqlStorageValue }>(
-        "SELECT json_extract(document,'$.source') AS source FROM audit_records WHERE json_extract(document,'$.resource')=? AND json_extract(document,'$.operation')='save_episode' ORDER BY seq LIMIT 1",
-        id,
-      )
-      .toArray()[0];
-
-    return first?.source === "legacy-mcp" ? ("agent" as const) : ("studio" as const);
-  }
-
-  getEpisode(id: string) {
-    const episode = this.episode(id);
-
-    if (!episode) {
-      throw new Error("404:Episode not found.");
-    }
-
-    return episode;
-  }
-
-  registerAgentUpload(key: string, uploadId: string) {
-    this.ctx.storage.sql.exec(
-      "INSERT INTO agent_uploads VALUES (?, ?, ?)",
-      key,
-      uploadId,
-      crypto.randomUUID(),
-    );
-  }
-
-  checkAgentUpload(key: string, uploadId: string) {
-    const row = this.ctx.storage.sql
-      .exec<{ episode_id: string }>(
-        "SELECT episode_id FROM agent_uploads WHERE key=? AND upload_id=?",
-        key,
-        uploadId,
-      )
-      .toArray()[0];
-
-    if (!row) {
-      throw new Error("403:This is not an agent upload.");
-    }
-
-    return row.episode_id;
-  }
-
-  async submitAgentDraft(key: string, uploadId: string, metadata: Schema.Json) {
-    const data = agentMetadataSchema.parse(metadata);
-    const id = this.checkAgentUpload(key, uploadId);
-
-    const previous = this.episode(id);
-
-    if (previous) {
-      return previous;
-    }
-
-    const object = await this.env.PRIVATE.head(key);
-
-    if (!object || object.size !== Number(object.customMetadata?.bytes)) {
-      throw new Error("400:Complete the audio upload before submitting a draft.");
-    }
-
-    const audio = Schema.decodeUnknownSync(Asset)({
-      key,
-      bytes: object.size,
-      type: object.httpMetadata?.contentType,
-    });
-
-    try {
-      return await this.persistEpisode(
-        id,
-        { ...data, audio, status: "draft", publishAt: null },
-        0,
-        "agent",
-      );
-    } catch (error) {
-      const saved = this.episode(id);
-
-      if (saved) {
-        return saved;
-      }
-
-      throw error;
-    }
-  }
 
   snapshot(after = "") {
     const rows = this.ctx.storage.sql
@@ -417,23 +350,10 @@ export class Podcast extends DurableObject<Env> {
 
     const manifest = this.releases.store.tx.manifest();
     const pending = this.releases.pending();
-    const pendingByEpisode = new Map<string, PendingRelease>();
-
-    for (const release of pending) {
-      if (release.episodeId && !pendingByEpisode.has(release.episodeId)) {
-        pendingByEpisode.set(release.episodeId, release);
-      }
-    }
 
     const items = rows
       .slice(0, 50)
-      .map((row) =>
-        this.episodeView(
-          Schema.decodeUnknownSync(EpisodeContract)(JSON.parse(row.document)),
-          manifest.episodes[row.id],
-          pendingByEpisode.get(row.id),
-        ),
-      );
+      .map((row) => Schema.decodeUnknownSync(EpisodeContract)(JSON.parse(row.document)));
 
     const stats = {
       total: this.ctx.storage.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM episodes").one().n,
@@ -488,12 +408,9 @@ export class Podcast extends DurableObject<Env> {
     const [id, ref] = entry;
     const episode = this.releases.store.tx.revision("episode", id, ref.revision);
 
-    return episode
-      ? { ...episode, status: "published" as const, publishAt: ref.publishedAt }
-      : null;
+    return episode ? { ...episode, publishAt: ref.publishedAt } : null;
   }
   async distributionSnapshot() {
-    await this.releases.migrate();
     const manifest = this.releases.store.tx.manifest();
 
     const show = manifest.show
@@ -661,245 +578,6 @@ export class Podcast extends DurableObject<Env> {
     }
   }
 
-  saveShow(input: Schema.Json, expectedRevision: number) {
-    return rpcAsync(() => this.saveShowImpl(input, expectedRevision));
-  }
-  private async saveShowImpl(input: Schema.Json, expectedRevision: number) {
-    await this.releases.migrate();
-
-    const show = Schema.decodeUnknownSync(ShowInput)({
-      ...this.releases.store.tx.show(),
-      ...Schema.decodeUnknownSync(Schema.JsonObject)(input),
-    });
-
-    await this.releases.saveShow(
-      {
-        slug: this.show().slug,
-        show,
-        revision: expectedRevision,
-        idempotencyKey: crypto.randomUUID(),
-      },
-      compatibilityOwner,
-    );
-
-    return this.snapshot();
-  }
-
-  async saveEpisode(id: string, input: Schema.Json, expectedRevision: number) {
-    try {
-      return await this.persistEpisode(id, input, expectedRevision, "studio");
-    } catch (error) {
-      if (error instanceof DomainError) {
-        throw new Error(
-          `${{ Validation: 400, Forbidden: 403, NotFound: 404, Conflict: 409, Precondition: 412, Storage: 503, Transport: 502 }[error.code]}:${error.message}`,
-          { cause: error },
-        );
-      }
-
-      throw error;
-    }
-  }
-
-  private ensureSchedulingShow(
-    data: ReturnType<typeof episodeSchema.parse>,
-    source: "studio" | "agent",
-  ) {
-    if (
-      source === "studio" &&
-      data.status === "scheduled" &&
-      !this.releases.store.tx.manifest().show
-    ) {
-      throw fail(
-        "Precondition",
-        "Release show settings before scheduling the first episode. Open the show setup task.",
-      );
-    }
-  }
-
-  private async persistEpisode(
-    id: string,
-    input: Schema.Json,
-    expectedRevision: number,
-    source: "studio" | "agent",
-  ) {
-    await this.releases.migrate();
-    const data = episodeSchema.parse(input);
-    const previous = this.episode(id);
-
-    this.ensureSchedulingShow(data, source);
-
-    const actor: Actor =
-      source === "agent"
-        ? {
-            id: "legacy-agent",
-            kind: "agent",
-            source: "legacy-mcp",
-            grants: [
-              {
-                id: "legacy",
-                principal: "legacy-agent",
-                shows: [this.show().slug],
-                capabilities: ["drafts:write"],
-                expiresAt: null,
-                revokedAt: null,
-              },
-            ],
-          }
-        : compatibilityOwner;
-
-    const saved = await this.releases.saveEpisode(
-      {
-        slug: this.show().slug,
-        id,
-        revision: expectedRevision,
-        episode: Schema.decodeUnknownSync(EpisodeInput)({
-          ...this.releases.store.tx.episode(id),
-          ...Schema.decodeUnknownSync(Schema.JsonObject)(input),
-        }),
-        carryMarkers: false,
-        idempotencyKey: crypto.randomUUID(),
-      },
-      actor,
-    );
-
-    if (
-      source === "studio" &&
-      data.status !== "draft" &&
-      (!previous || data.status !== previous.status)
-    ) {
-      await this.releaseCompatibilityEpisode(id, saved.revision, data);
-    }
-
-    if (source === "studio" && data.status === "draft" && previous && previous.status !== "draft") {
-      await this.withdrawCompatibilityEpisode(id);
-    }
-
-    return {
-      ...this.getEpisode(id),
-      source,
-      approvedAt: source === "studio" && data.status !== "draft" ? new Date().toISOString() : null,
-    };
-  }
-
-  private async releaseCompatibilityEpisode(
-    id: string,
-    revision: number,
-    data: ReturnType<typeof episodeSchema.parse>,
-  ) {
-    const tx = this.releases.store.tx;
-    const manifest = tx.manifest();
-
-    const release = await this.releases.prepare(
-      {
-        slug: this.show().slug,
-        episodeId: id,
-        episodeRevision: revision,
-        showRevision: manifest.show ? null : this.show().revision,
-        expectedShow: manifest.show,
-        expectedEpisode: manifest.episodes[id]?.revision ?? null,
-        withdraw: false,
-        idempotencyKey: crypto.randomUUID(),
-      },
-      compatibilityOwner,
-    );
-
-    const input = {
-      slug: this.show().slug,
-      releaseId: release.id,
-      idempotencyKey: crypto.randomUUID(),
-    };
-
-    if (data.status === "scheduled" && !data.publishAt) {
-      throw fail("Validation", "A scheduled episode needs a publication time.");
-    }
-
-    const accepted =
-      data.status === "scheduled" && data.publishAt
-        ? { kind: "schedule" as const, input: { ...input, at: data.publishAt } }
-        : { kind: "publish" as const, input };
-
-    await this.releases.accept(accepted, compatibilityOwner);
-  }
-  private async withdrawCompatibilityEpisode(id: string) {
-    const tx = this.releases.store.tx;
-    const manifest = tx.manifest();
-
-    for (const pending of tx
-      .pendingReleases()
-      .filter((r) => r.episodeId === id && ["queued", "scheduled"].includes(r.status))) {
-      await this.releases.cancel(
-        { slug: this.show().slug, releaseId: pending.id, idempotencyKey: crypto.randomUUID() },
-        compatibilityOwner,
-      );
-    }
-
-    const ref = manifest.episodes[id];
-
-    if (ref) {
-      const release = await this.releases.prepare(
-        {
-          slug: this.show().slug,
-          episodeId: id,
-          episodeRevision: ref.revision,
-          showRevision: null,
-          expectedShow: manifest.show,
-          expectedEpisode: ref.revision,
-          withdraw: true,
-          idempotencyKey: crypto.randomUUID(),
-        },
-        compatibilityOwner,
-      );
-
-      await this.releases.accept(
-        {
-          kind: "publish",
-          input: {
-            slug: this.show().slug,
-            releaseId: release.id,
-            idempotencyKey: crypto.randomUUID(),
-          },
-        },
-        compatibilityOwner,
-      );
-    }
-  }
-
-  async republish() {
-    const manifest = this.releases.store.tx.manifest();
-
-    if (!manifest.show) {
-      throw new Error("409:Publish an explicit show release first.");
-    }
-
-    const release = await this.releases.prepare(
-      {
-        slug: this.show().slug,
-        showRevision: manifest.show,
-        episodeId: null,
-        episodeRevision: null,
-        expectedShow: manifest.show,
-        expectedEpisode: null,
-        withdraw: false,
-        idempotencyKey: crypto.randomUUID(),
-      },
-      compatibilityOwner,
-    );
-
-    await this.releases.accept(
-      {
-        kind: "publish",
-        input: {
-          slug: this.show().slug,
-          releaseId: release.id,
-          idempotencyKey: crypto.randomUUID(),
-        },
-      },
-      compatibilityOwner,
-    );
-
-    return { queued: true, releaseId: release.id };
-  }
-
   async command(operation: Operation, input: Schema.Json, actor: Actor) {
     try {
       const definition = operations[operation];
@@ -907,10 +585,6 @@ export class Podcast extends DurableObject<Env> {
       const data = command.input;
       const scope = "slug" in data ? data.slug : this.show().slug;
       authorize(actor, definition.capability, scope, Date.now());
-
-      if (operation !== "export_metadata") {
-        await this.releases.migrate();
-      }
 
       const value = await this.applyCommand(command, actor);
 
@@ -1004,16 +678,13 @@ export class Podcast extends DurableObject<Env> {
         "config",
         "episodes",
         "publication",
-        "podcast_schema_migrations",
         "podcast_revisions",
         "released_manifest",
         "releases",
         "command_receipts",
         "audit_records",
-        "agent_uploads",
         "public_assets",
         "distribution",
-        "migration_notes",
       ];
 
       const inventory = tables.map((table) => ({
@@ -1081,10 +752,6 @@ export class Podcast extends DurableObject<Env> {
     return {
       ...this.snapshot(d.after),
       ...this.releases.podcast(),
-      migration: this.ctx.storage.sql
-        .exec<DocumentRow>("SELECT document FROM migration_notes")
-        .toArray()
-        .map((r) => Schema.decodeUnknownSync(Schema.Json)(JSON.parse(r.document))),
     };
   }
 
@@ -1198,10 +865,6 @@ export class Podcast extends DurableObject<Env> {
       expiresAt: Date.now() + 3_600_000,
     };
 
-    if (actor.id === "legacy-agent") {
-      value.legacyEpoch = tokenHash(this.env.MCP_TOKEN ?? "");
-    }
-
     this.ctx.storage.sql.exec(
       "INSERT INTO upload_sessions VALUES (?, ?)",
       value.key,
@@ -1233,7 +896,6 @@ export class Podcast extends DurableObject<Env> {
       principal: value.principal,
       slug: value.slug,
       actorKind: value.actorKind,
-      legacyEpoch: value.legacyEpoch,
     };
   }
   transfer(key: string, uploadId: string, actor: Actor) {
@@ -1311,11 +973,7 @@ export class Podcast extends DurableObject<Env> {
       "INSERT INTO preview_tokens VALUES (?, ?, ?, ?)",
       tokenHash(token),
       key,
-      actor.kind === "owner"
-        ? "owner"
-        : actor.id === "legacy-agent"
-          ? `legacy:${tokenHash(this.env.MCP_TOKEN ?? "")}`
-          : actor.id,
+      actor.kind === "owner" ? "owner" : actor.id,
       expiresAt,
     );
 

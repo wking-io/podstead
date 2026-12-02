@@ -3,7 +3,7 @@ import { bindings, defineConfig, defineWorker, exports } from "cf/config";
 const entrypoint = await import("../../src/index.ts", { with: { type: "cf-worker" } });
 
 const runtime = defineWorker({
-  name: "r2cast",
+  name: "podstead",
   compatibilityDate: "2026-11-16",
   entrypoint,
   exports: {
@@ -37,10 +37,10 @@ export default defineConfig(({ mode }) => ({
         id: "local-oauth-only",
       }),
       PUBLIC: bindings.r2({
-        name: "r2cast-public",
+        name: "podstead-public",
       }),
       PRIVATE: bindings.r2({
-        name: "r2cast-private",
+        name: "podstead-private",
       }),
       DIRECTORY: bindings.durableObject<typeof runtime, "Directory">({
         worker: runtime,
@@ -51,8 +51,7 @@ export default defineConfig(({ mode }) => ({
         exportName: "Podcast",
       }),
       ASSETS: bindings.assets(),
-      ADMIN_TOKEN: bindings.secret(),
-      MCP_TOKEN: bindings.secret(),
+      OWNER_EMAIL: bindings.text<string>("owner@example.com"),
     },
   },
 }));

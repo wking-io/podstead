@@ -24,7 +24,7 @@ await test("design checks reject bypasses and accept supported composition", () 
   );
   assert.deepEqual(
     checkCss(
-      `.good { color: var(--text-color-kumo-default); gap: var(--r2cast-gap-field); } .root { --r2cast-gap-field: 16px; }`,
+      `.good { color: var(--text-color-kumo-default); gap: var(--podstead-gap-field); } .root { --podstead-gap-field: 16px; }`,
       "good.css",
       ":root { --text-color-kumo-default: black; }",
     ),

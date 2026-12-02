@@ -26,13 +26,9 @@ npm run deploy -- --file installation.local.json
 
 The plan should preserve Worker, bucket, hostname, and Durable Object identities. Stop on unexpected replacement or deletion.
 
-## Adopt an older installation
+## Pre-release schema
 
-Set `adopt: true` only when you intend to adopt existing resources. Supply the existing owner `accessApplicationId` and protocol `protocolApplicationId`. Keep the prior configuration and Access inventory.
-
-The installer checks resource identity and known migration history. Those checks are not proof that an arbitrary existing account can be safely adopted. Review its real plan. [Detailed adoption procedure](https://github.com/wking-io/podstead/blob/main/docs/install.md)
-
-Older public content may need reconciliation against its stored RSS before new publishing is allowed. Podstead preserves the public files while that is resolved; it does not assume that the latest draft was the published version.
+Version 0.1 starts with fresh storage. It does not adopt earlier experimental installations or translate their data. Importing an external podcast feed is a separate supported workflow that preserves episode identities and original dates. Repeated deployments using this schema keep their configuration and deployment state.
 
 ## After an interrupted deploy
 

@@ -99,7 +99,10 @@ export async function verifyInstallationHealth(
 }
 
 async function ownerHealth(origin: string, request: typeof fetch): Promise<HealthEvent> {
-  const response = await request(`${origin}/api/shows`, {
+  const response = await request(`${origin}/api/v1/list_grants`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "{}",
     redirect: "manual",
     signal: AbortSignal.timeout(10_000),
   }).catch(() => null);

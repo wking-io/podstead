@@ -1,6 +1,6 @@
 ---
-title: "Give an agent permission"
-description: "Choose which shows and actions an agent can use."
+title: "Share podcast management"
+description: "Give people individual sign-ins and agents scoped access."
 sidebar:
   order: 6
 ---
@@ -14,6 +14,32 @@ Give an agent the access needed for its task. Owner sign-in, an agent credential
 | Scoped agent credential or OAuth grant | Working on selected shows with selected permissions |
 
 Do not hand an agent your provisioning credentials or owner session as its podcast credential.
+
+## Add a collaborator
+
+Use an owner-authenticated CLI profile or the owner HTTP API to add a person. Remote OAuth agents cannot administer permissions, even when the owner authorized their connection. Save this input as `collaborator.json`:
+
+```json
+{
+  "email": "editor@example.com",
+  "shows": ["my-show"],
+  "capabilities": ["podcasts:read", "drafts:write", "assets:upload", "assets:preview", "releases:prepare"],
+  "expiresAt": null,
+  "idempotencyKey": "add-editor-1"
+}
+```
+
+Run this from the built checkout after connecting the CLI with your owner Access JWT, as described in [Connect your agent](/start/connect/):
+
+```sh
+node packages/cli/dist/main.js call add_collaborator --file collaborator.json
+```
+
+Share your `https://YOUR_MANAGEMENT_HOST/mcp` URL with them. Adding access does not send an email. They sign in with their own account and choose their agent's permissions in consent. A valid sign-in alone does not grant any podcast access.
+
+Only the configured owner can add, list or revoke collaborators. People can manage only the selected shows. They cannot change permissions or create new podcasts. Publishing and scheduling require explicit capabilities.
+
+Use `list_collaborators` to inspect access. To remove it, call `revoke_collaborator` with the membership `id` and a new `idempotencyKey`. To change permissions, revoke and add the membership again. Revocation or expiry disables that person's browser access and all agent connections delegated from that membership. Re-adding an email does not reactivate old connections.
 
 ## Default access
 
@@ -36,10 +62,10 @@ For example, a credential that can work on drafts for one show:
 Choose an expiry that fits your task. Save this as `grant.json`, then run as the owner:
 
 ```sh
-r2cast grant create --file grant.json --key create-editor --output-credential ./agent.local.json
+podstead grant create --file grant.json --key create-editor --output-credential ./agent.local.json
 ```
 
-The output file contains the credential. Keep it outside Git and use `R2CAST_MCP_TOKEN_FILE` or `--token-file` to load it.
+The output file contains the credential. Keep it outside Git and use `PODSTEAD_MCP_TOKEN_FILE` or `--token-file` to load it.
 
 To permit publishing, explicitly include `releases:publish`. Scheduling needs `releases:schedule`; cancelling needs `releases:cancel`. Withdrawal needs the applicable publishing and withdrawal capabilities.
 
@@ -48,8 +74,8 @@ For remote OAuth, choose shows and capabilities in consent. Publishing and sched
 ## Change or revoke access
 
 ```sh
-r2cast grant list
-r2cast grant revoke GRANT_ID --key revoke-editor
+podstead grant list
+podstead grant revoke GRANT_ID --key revoke-editor
 ```
 
 Grants are not edited in place. Issue a new grant, reconnect the agent, and revoke the superseded one. OAuth clients can reconnect through consent.

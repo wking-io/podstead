@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { Deferred, Effect, Schema } from "effect";
-import { releaseStore } from "@r2cast/worker/storage/release-store";
-import { transitionRelease } from "@r2cast/core";
+import { releaseStore } from "@podstead/worker/storage/release-store";
+import { transitionRelease } from "@podstead/core";
 import { ReleaseService } from "../src/release-service";
-import { ErrorCode } from "@r2cast/contracts";
+import { ErrorCode } from "@podstead/contracts";
 import { env, exports } from "cloudflare:workers";
 import { reset, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { afterEach, expect, it, vi } from "vitest";
-import type { Operation } from "@r2cast/contracts";
+import type { Operation } from "@podstead/contracts";
 import { operationData } from "./operation-response";
 
 afterEach(reset);
@@ -798,13 +798,15 @@ it("exports immutable history consistently and rejects a changed export", async 
 });
 
 it("does not leak inaccessible show names through pagination and denies expired grants", async () => {
-  const directory = env.DIRECTORY.getByName("directory");
-
   for (let i = 0; i < 52; i++) {
-    await directory.create(`hidden-${String(i).padStart(3, "0")}`);
+    await op("create_podcast", {
+      slug: `hidden-${String(i).padStart(3, "0")}`,
+      title: "Hidden",
+      idempotencyKey: key(),
+    });
   }
 
-  await directory.create("visible-show");
+  await op("create_podcast", { slug: "visible-show", title: "Visible", idempotencyKey: key() });
   const expiresAt = new Date(Date.now() + 60_000).toISOString();
 
   const grant = (
@@ -861,36 +863,6 @@ it("grants private access to newly created shows without expanding publishing sc
   expect((await op("get_podcast", { slug }, grant.token)).status).toBe(401);
 });
 
-it("keeps the documented legacy draft credential usable on canonical transfers and previews", async () => {
-  const { slug } = await setup();
-
-  const session = (
-    await op(
-      "prepare_upload",
-      { slug, type: "audio/mpeg", bytes: 8, idempotencyKey: key() },
-      env.MCP_TOKEN,
-    )
-  ).data.value;
-
-  const part = await exports.default.fetch(`${session.partUrl}&part=1`, {
-    method: "PUT",
-    body: "ID3audio",
-    headers: { "Content-Length": "8" },
-  });
-
-  expect(part.status).toBe(200);
-
-  const complete = await exports.default.fetch(session.completeUrl, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify([await part.json()]),
-  });
-
-  expect(complete.status).toBe(200);
-  const preview = (await op("preview_asset", { slug, key: session.key }, env.MCP_TOKEN)).data.value;
-  expect((await exports.default.fetch(preview.url)).status).toBe(200);
-});
-
 it("cannot attach media in the gap between multipart completion and validation", async () => {
   const { slug } = await setup();
 
@@ -943,7 +915,7 @@ it("keeps release history paginated and pending work independent of terminal his
     });
 
     const terminal = transitionRelease(proposal, { type: "cancel" });
-    state.storage.sql.exec("DROP INDEX releases_pending; DROP INDEX releases_episode_acceptance;");
+    state.storage.sql.exec("DROP INDEX releases_pending;");
 
     for (let i = 0; i < 120; i++) {
       store.tx.saveRelease({
@@ -998,8 +970,6 @@ it("keeps release history paginated and pending work independent of terminal his
       ),
     );
     assert(proposal.episodeId);
-    expect(store.firstAcceptance(proposal.episodeId)).toBe(now);
-    expect(store.firstAcceptance("missing-episode")).toBeNull();
     expect(service.pending()).toEqual([]);
   });
 });
@@ -1105,7 +1075,7 @@ it("shares queue and manifest reads within a page while preserving episode state
 
     for (const id of ids) {
       sql.exec(
-        "INSERT INTO episodes VALUES (?, ?, 'draft', NULL, NULL)",
+        "INSERT INTO episodes VALUES (?, ?, NULL)",
         id,
         JSON.stringify({ ...episode, id, guid: `urn:uuid:${id}`, audio: null }),
       );
@@ -1154,7 +1124,7 @@ it("shares queue and manifest reads within a page while preserving episode state
     );
     store.tx.saveRelease({ ...queued, id: ids[4], episodeId: ids[2] });
 
-    const expected = ids.slice(0, 50).map((id) => instance.getEpisode(id));
+    const expected = ids.slice(0, 50).map((id) => store.tx.episode(id));
     const queries = vi.spyOn(sql, "exec");
 
     try {
@@ -1187,95 +1157,8 @@ it("shares queue and manifest reads within a page while preserving episode state
     );
     store.tx.saveRelease(transitionRelease(publishing, { type: "retry-publication" }));
     const refreshed = instance.snapshot();
-    expect(refreshed.episodes.find((e) => e.id === ids[2])?.status).toBe("draft");
+    expect(refreshed.episodes.find((e) => e.id === ids[2])?.id).toBe(ids[2]);
     expect(refreshed.stats.scheduled).toBe(0);
     expect(refreshed.publication.error).toBeNull();
-  });
-});
-
-it("replaces the broad acceptance index without losing accepted episode history", async () => {
-  const { slug, release, episode } = await setup();
-
-  await runInDurableObject(env.PODCASTS.getByName(slug), (instance, state) => {
-    const sql = state.storage.sql;
-    const store = releaseStore(state.storage);
-    const proposal = store.tx.release(release.id);
-    assert(proposal);
-    const now = "2026-11-28T12:00:00.000Z";
-
-    const queued = transitionRelease(proposal, {
-      type: "publish",
-      actor: "owner",
-      authority: ["owner"],
-      acceptedAt: now,
-    });
-
-    assert(queued.status === "queued");
-
-    const publishing = transitionRelease(queued, {
-      type: "activate",
-      manifest: store.tx.manifest(),
-      now: Date.parse(now),
-    });
-
-    store.tx.saveRelease(transitionRelease(publishing, { type: "publication-completed", at: now }));
-    store.tx.saveRelease({
-      ...queued,
-      id: "00000000-0000-4000-8000-000000000001",
-      episodeId: null,
-      episodeRevision: null,
-    });
-    store.tx.saveRelease(
-      transitionRelease(
-        {
-          ...queued,
-          id: "00000000-0000-4000-8000-000000000002",
-          acceptedAt: "2020-01-01T00:00:00.000Z",
-        },
-        { type: "cancel" },
-      ),
-    );
-    const before = store.allReleases();
-    sql.exec("DROP INDEX releases_episode_acceptance");
-    sql.exec(`CREATE INDEX releases_acceptance ON releases(json_extract(document,'$.episodeId'),id)
-      WHERE json_extract(document,'$.acceptedAt') IS NOT NULL AND json_extract(document,'$.status') != 'cancelled'`);
-    const upgraded = new ReleaseService(state.storage, instance["env"]);
-    expect(upgraded.store.allReleases()).toEqual(before);
-    expect(upgraded.store.firstAcceptance(episode.id)).toBe(now);
-    expect(upgraded.store.firstAcceptance("missing")).toBeNull();
-    expect(
-      sql.exec("SELECT name FROM sqlite_master WHERE name='releases_acceptance'").toArray(),
-    ).toEqual([]);
-
-    const entries = sql
-      .exec<{ id: string }>(
-        `SELECT id FROM releases INDEXED BY releases_episode_acceptance
-      WHERE json_extract(document,'$.episodeId') IS NOT NULL AND json_extract(document,'$.acceptedAt') IS NOT NULL
-        AND json_extract(document,'$.status') != 'cancelled' ORDER BY id`,
-      )
-      .toArray();
-
-    expect(entries).toEqual([{ id: release.id }]);
-    const queries = vi.spyOn(sql, "exec");
-
-    try {
-      expect(upgraded.store.firstAcceptance(episode.id)).toBe(now);
-      const query = queries.mock.calls[0];
-      const result = queries.mock.results[0];
-      assert(result.type === "return");
-      expect(result.value.rowsRead).toBeLessThanOrEqual(2);
-
-      const plan = sql
-        .exec<{ detail: string }>(`EXPLAIN QUERY PLAN ${query[0]}`, episode.id)
-        .toArray();
-
-      expect(plan.some((row) => row.detail.includes("releases_episode_acceptance"))).toBe(true);
-    } finally {
-      queries.mockRestore();
-    }
-
-    const reopened = new ReleaseService(state.storage, instance["env"]);
-    expect(reopened.store.allReleases()).toEqual(before);
-    expect(reopened.store.firstAcceptance(episode.id)).toBe(now);
   });
 });

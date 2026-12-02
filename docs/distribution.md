@@ -3,12 +3,12 @@
 Ask your agent to open distribution for your podcast, or run:
 
 ```sh
-r2cast view distribution --show my-show
+podstead view distribution --show my-show
 ```
 
 The canonical operation is `open_view({slug: "my-show", view: "distribution"})`. It returns an authenticated browser link and an inline MCP Apps resource. This is a focused, on-demand Kumo view; no permanent dashboard is deployed. It works from 320 px wide and uses the same controlled components in both deliveries.
 
-The view provides a copyable RSS feed, verification email, readiness checks, official platform links and instructions, and saved listing progress for Apple Podcasts, Spotify, Amazon Music and Podcast Index. Saving a status only updates R2cast. Opening or refreshing the view does not submit a feed or call a directory API. Platform sign-in, verification and final registration happen in the platform's own flow. The Podcast Index API remains a separate explicit agent operation.
+The view provides a copyable RSS feed, verification email, readiness checks, official platform links and instructions, and saved listing progress for Apple Podcasts, Spotify, Amazon Music and Podcast Index. Saving a status only updates Podstead. Opening or refreshing the view does not submit a feed or call a directory API. Platform sign-in, verification and final registration happen in the platform's own flow. The Podcast Index API remains a separate explicit agent operation.
 
 ## Before submitting
 
@@ -28,7 +28,7 @@ On an installation upgraded from before Distribution, ask the agent to rebuild t
 
 ## Guided submission
 
-| Directory      | R2cast prepares                                               | Owner finishes                                            |
+| Directory      | Podstead prepares                                             | Owner finishes                                            |
 | -------------- | ------------------------------------------------------------- | --------------------------------------------------------- |
 | Apple Podcasts | The official Podcasts Connect URL with the RSS feed prefilled | Sign-in, rights confirmation, availability and submission |
 | Spotify        | RSS URL, owner email and the Spotify for Creators link        | Sign-in, add/claim flow and emailed verification code     |
@@ -36,7 +36,7 @@ On an installation upgraded from before Distribution, ask the agent to rebuild t
 
 Opening a link does not submit anything or change the saved status. After completing the provider's flow, choose **Submitted · awaiting listing** and save. When the show is available, save its HTTPS listening link and choose **Listed**. Notes can record review issues or next steps. These records are explicitly labeled **owner-reported**, not verified by the provider.
 
-For an existing show, claim or update the original listing rather than submitting again. If the feed address changes, update it in the provider's account; R2cast highlights the address change and blocks automatic resubmission until the owner records the updated state.
+For an existing show, claim or update the original listing rather than submitting again. If the feed address changes, update it in the provider's account; Podstead highlights the address change and blocks automatic resubmission until the owner records the updated state.
 
 Official instructions: [Apple submission](https://podcasters.apple.com/support/897-submit-a-show), [Apple prefilled feed URL](https://podcasters.apple.com/support/829-validate-your-podcast), [Spotify claim and verification](https://support.spotify.com/us/creators/article/claiming-your-podcast-on-spotify-for-creators/), [Amazon podcast submission](https://artists.amazonmusic.com/faqs).
 
@@ -53,11 +53,11 @@ npx cf workers secrets update PODCAST_INDEX_SECRET --worker <installed-worker-na
 
 Enter each value at the `cf` prompt. Keep credentials out of source control and the browser. For local integration development, the same optional names can go in ignored `.dev.vars`; an actual submission still requires a published HTTPS feed.
 
-Once credentials are installed and readiness checks pass, explicitly invoke `distribution_action` with `provider: "podcast_index"` and `action: "submit"`, the current record revision, and an idempotency key. R2cast sends the feed through the API and records a submission receipt. The receipt does not prove indexing has completed. A later explicit `action: "check"` queries by feed URL; a matching returned feed is recorded as an API-confirmed listing. These actions are not triggered by the on-demand view, which provides guided links and progress tracking.
+Once credentials are installed and readiness checks pass, explicitly invoke `distribution_action` with `provider: "podcast_index"` and `action: "submit"`, the current record revision, and an idempotency key. Podstead sends the feed through the API and records a submission receipt. The receipt does not prove indexing has completed. A later explicit `action: "check"` queries by feed URL; a matching returned feed is recorded as an API-confirmed listing. These actions are not triggered by the on-demand view, which provides guided links and progress tracking.
 
 Requests use a fixed provider API origin, signed headers, bounded response bodies, an eight-second timeout and no redirect following. Credentials and raw provider errors are not returned to the browser or MCP client. Actions run on demand, without cron jobs or background polling. This keeps idle cost unchanged.
 
-R2cast records an attempt before contacting the provider. Concurrent requests are held off for 30 seconds. If a process stops or a reply is lost, refresh and check the listing before retrying. A retry uses the same feed URL; Podcast Index's add-by-feed endpoint returns the existing feed when already registered. Successful submissions are also deduplicated locally. An interrupted request never becomes a false success. Owner edits made during a provider request take precedence over its delayed response.
+Podstead records an attempt before contacting the provider. Concurrent requests are held off for 30 seconds. If a process stops or a reply is lost, refresh and check the listing before retrying. A retry uses the same feed URL; Podcast Index's add-by-feed endpoint returns the existing feed when already registered. Successful submissions are also deduplicated locally. An interrupted request never becomes a false success. Owner edits made during a provider request take precedence over its delayed response.
 
 To disable the integration, run `npx cf workers secrets delete PODCAST_INDEX_KEY --worker <installed-worker-name>`. Saved distribution records remain available.
 

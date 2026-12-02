@@ -1,14 +1,13 @@
 {
-  "name": "r2cast",
+  "name": "podstead",
   "stage": "production",
-  "studioHost": "studio.example.com",
+  "controlHost": "studio.example.com",
   "mediaHost": "media.example.com",
   "teamDomain": "your-team.cloudflareaccess.com",
   "ownerEmail": "owner@example.com",
-  "publicBucket": "r2cast-public",
-  "privateBucket": "r2cast-private",
-  "adopt": false,
-  "createEmailIdentityProvider": false,
+  "publicBucket": "podstead-public",
+  "privateBucket": "podstead-private",
+  "createEmailIdentityProvider": true,
   "feedbackMode": "off",
   "feedbackRepository": "wking-io/podstead"
 }

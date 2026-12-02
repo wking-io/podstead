@@ -20,7 +20,7 @@ await build({
   format: ["esm"],
   target: "es2022",
   dts: true,
-  noExternal: ["@r2cast/contracts"],
+  noExternal: ["@podstead/contracts"],
   external: ["effect"],
   clean: true,
   tsconfig: "tsconfig.json",
@@ -31,8 +31,8 @@ await build({
   outDir: "packages/ui/dist",
   format: ["esm"],
   target: "es2022",
-  dts: { resolve: ["@r2cast/contracts"] },
-  noExternal: ["@r2cast/contracts"],
+  dts: { resolve: ["@podstead/contracts"] },
+  noExternal: ["@podstead/contracts"],
   external: ["react", "react-dom", "effect", "@cloudflare/kumo"],
   clean: true,
   tsconfig: "apps/task-ui/tsconfig.json",
@@ -50,7 +50,7 @@ for (const name of ["sdk", "ui"]) {
   const path = `packages/${name}/dist/index.d.ts`;
   await writeFile(
     path,
-    (await readFile(path, "utf8")).replaceAll("'@r2cast/contracts'", "'./contracts.js'"),
+    (await readFile(path, "utf8")).replaceAll("'@podstead/contracts'", "'./contracts.js'"),
   );
 }
 
@@ -59,7 +59,7 @@ await build({
   outDir: "packages/cli/dist",
   format: ["esm"],
   target: "node24",
-  noExternal: ["@r2cast/contracts", "fast-xml-parser"],
+  noExternal: ["@podstead/contracts", "fast-xml-parser"],
   external: ["effect", "@modelcontextprotocol/server", "zod"],
   clean: true,
   tsconfig: "tsconfig.json",
@@ -84,7 +84,7 @@ for (const match of html.matchAll(/<link[^>]*href="([^"]+\.css)"[^>]*>/g)) {
 
 await writeFile("public/task/inline.html", html);
 
-const deploymentAssets = ".r2cast/assets";
+const deploymentAssets = ".podstead/assets";
 
 await rm(deploymentAssets, { recursive: true, force: true });
 
@@ -119,7 +119,7 @@ await bundle({
 
 await writeFile(
   "packages/cli/dist/deployment/alchemy.run.mjs",
-  `import {fileURLToPath} from 'node:url';\nimport {podcastStack} from './stack.js';\nexport default podcastStack(process.env.R2CAST_INSTALLATION ?? 'installation.local.json',fileURLToPath(new URL('./worker.js',import.meta.url)),fileURLToPath(new URL('./public',import.meta.url)));\n`,
+  `import {fileURLToPath} from 'node:url';\nimport {podcastStack} from './stack.js';\nexport default podcastStack(process.env.PODSTEAD_INSTALLATION ?? 'installation.local.json',fileURLToPath(new URL('./worker.js',import.meta.url)),fileURLToPath(new URL('./public',import.meta.url)));\n`,
 );
 
 await cp(deploymentAssets, "packages/cli/dist/deployment/public", { recursive: true });

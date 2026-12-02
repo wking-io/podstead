@@ -1,9 +1,9 @@
 {
-  "name": "r2cast-cli",
-  "version": "0.2.0",
+  "name": "podstead-cli",
+  "version": "0.1.0",
   "type": "module",
   "bin": {
-    "r2cast": "dist/main.js"
+    "podstead": "dist/main.js"
   },
   "files": [
     "dist"

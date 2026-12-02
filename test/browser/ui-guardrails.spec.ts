@@ -37,7 +37,7 @@ test("a failed save reopens its row, focuses local recovery and preserves both d
   await page.getByRole("button", { name: "Apple Podcasts details", exact: true }).click();
   control.releaseSave();
   await expect(row.getByRole("alert")).toContainText("Your edits are still here");
-  await expect(row.locator(".r2cast-feedback-error")).toBeFocused();
+  await expect(row.locator(".podstead-feedback-error")).toBeFocused();
   await expect(row.getByLabel("Notes")).toHaveValue("Keep my Spotify draft");
   await expect(apple.getByLabel("Notes")).toHaveValue("Keep my Apple draft");
   await expect(page.getByRole("button", { name: "Spotify details", exact: true })).toHaveAttribute(
@@ -98,7 +98,7 @@ test("expired permission leaves the draft intact and names the recovery", async 
   await row.getByRole("button", { name: "Save progress", exact: true }).click();
   await expect(row.getByRole("alert")).toContainText("Ask the owner to restore access");
   await expect(row.getByLabel("Notes")).toHaveValue("Keep this after access expires");
-  await expect(row.locator(".r2cast-feedback-error")).toBeFocused();
+  await expect(row.locator(".podstead-feedback-error")).toBeFocused();
 });
 
 test("clipboard fallback is informational and read-only text remains focusable", async ({

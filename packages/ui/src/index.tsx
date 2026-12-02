@@ -42,14 +42,14 @@ import type {
   EncodedInput,
   Output,
   Operation,
-} from "@r2cast/contracts";
+} from "@podstead/contracts";
 import { Schema } from "effect";
 import {
   categories,
   remoteError,
   ShowInput as ShowInputSchema,
   EpisodeInput as EpisodeInputSchema,
-} from "@r2cast/contracts";
+} from "@podstead/contracts";
 import type { ViewId } from "./registry";
 import type { DistributionReport, DistributionDraft, Destination } from "./distribution";
 
@@ -99,7 +99,7 @@ export const EffectivePermissionSummary = ({
   permissions,
 }: {
   permissions: ReadonlyArray<string>;
-}) => <p className="r2cast-muted">Available actions: {permissions.join(", ") || "read only"}</p>;
+}) => <p className="podstead-muted">Available actions: {permissions.join(", ") || "read only"}</p>;
 
 export function PodcastPicker({
   items,
@@ -144,12 +144,12 @@ export const ShowNotesEditor = ({
 );
 
 export const ShowNotesPreview = ({ value }: { value: string }) => (
-  <div className="r2cast-notes">{value}</div>
+  <div className="podstead-notes">{value}</div>
 );
 
 export const ArtworkPreview = ({ url }: { url?: string }) =>
   url ? (
-    <img className="r2cast-art" src={url} alt="Podcast artwork" />
+    <img className="podstead-art" src={url} alt="Podcast artwork" />
   ) : (
     <EmptyState message="No artwork selected." />
   );
@@ -205,7 +205,7 @@ export const ArtworkPicker = ({
 );
 
 export const MediaDetails = ({ asset }: { asset: Asset | null }) => (
-  <p className="r2cast-muted">
+  <p className="podstead-muted">
     {asset ? `${asset.type} · ${(asset.bytes / 1024 / 1024).toFixed(2)} MiB` : "No media attached"}
   </p>
 );
@@ -236,7 +236,7 @@ export const MarkerList = ({
   markers: ReadonlyArray<Marker>;
   onSeek: (seconds: number) => void;
 }) => (
-  <ol className="r2cast-markers">
+  <ol className="podstead-markers">
     {markers.map((m) => (
       <li key={m.id}>
         <Button variant="ghost" onClick={() => onSeek(m.offset)}>
@@ -257,7 +257,7 @@ export function MarkerEditor({
   return (
     <div>
       {markers.map((m, i) => (
-        <div className="r2cast-marker" key={m.id}>
+        <div className="podstead-marker" key={m.id}>
           <TimecodeField
             value={m.offset}
             onChange={(offset) => onChange(markers.map((x, j) => (i === j ? { ...x, offset } : x)))}
@@ -392,7 +392,7 @@ export const ReadinessReport = ({ report }: { report: ValidationReport }) => (
         variant="alert"
         title="Complete before publishing"
         description={
-          <ul className="r2cast-validation-checks">
+          <ul className="podstead-validation-checks">
             {report.checks.map((c) => (
               <li key={c.id}>{c.message}</li>
             ))}
@@ -477,7 +477,7 @@ export function ShowFields({
   );
 
   return (
-    <div className="r2cast-fields">
+    <div className="podstead-fields">
       {field("title", "Show title")}
       {field("description", "Description")}
       {field("author", "Author")}
@@ -527,7 +527,7 @@ export function EpisodeFields({
   onChange: (v: EpisodeInput) => void;
 }) {
   return (
-    <div className="r2cast-fields">
+    <div className="podstead-fields">
       <Input
         label="Episode title"
         value={value.title}

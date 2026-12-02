@@ -1,94 +1,21 @@
-# Agent-first implementation handoff
+# Podstead v0.1 implementation
 
-Verified locally through 27 November 2026 against [the repository implementation plan](agent-first-implementation-plan.md). The first-pass code, packaged artifacts and local acceptance workflows are implemented. A separate Cloudflare test installation has now been deployed and verified using two real podcast episodes, owner login, CLI/SDK/MCP, browser views, publication and scheduling; see [the live test record](live-test.md). Directory registration was deliberately excluded. Existing-storage adoption and npm publication have not been performed.
+The working source uses a clean Podstead API and fresh installation schema. The management Worker runs in each user's Cloudflare account. Owners and collaborators sign in individually; remote OAuth connections inherit selected show scopes and capabilities. The local CLI is optional for filesystem access and scripting.
 
-The supplied ChatGPT Library link required sign-in; the repository plan was used as the implementation specification, as announced during the work. The broader roadmap in that plan remains deferred.
+## Implemented boundaries
 
-## What changed
+| Area                          | Implementation                                                                  |
+| ----------------------------- | ------------------------------------------------------------------------------- |
+| Contracts and policy          | `packages/contracts`, `packages/core`                                           |
+| Worker and persistence        | `src`, `apps/worker/storage`                                                    |
+| Individual collaboration      | `src/collaborators.ts`, `src/grants.ts`, `src/auth.ts`, `src/oauth.ts`          |
+| Local tools and public client | `packages/cli`, `packages/sdk`                                                  |
+| Focused task UI               | `apps/task-ui`, `packages/ui`; [deep dive](task-ui.md)                          |
+| User-owned infrastructure     | `infra/stack.ts`, `packages/cli/src/install.ts`                                 |
+| Public website                | `sites/landing` at `/`, `sites/docs` at `/docs/`, one `podstead-website` Worker |
 
-UI feedback now prepares local GitHub issue drafts for submission through the user's host connection, with a prefilled issue-link fallback. The owner configures `feedbackRepository` and off/review/automatic mode; user consent still governs publishing. The custom receiver and sender-key tools have been removed, and its public Access bypass is disabled. R2cast never receives GitHub credentials or claims a prepared draft has been submitted. See [setup and limits](ui-feedback.md).
+The retired studio, earlier API adapters, shared installation credentials, stored-data reconciliation, custom provisioning scripts and experiment sites are removed. External feed imports remain supported.
 
-Working revisions are now separate from released snapshots. Saving show settings, episode metadata, finished media or markers does not change the live feed. Explicit publication and scheduling pin immutable revisions, record authorization, and run durably through the per-show Durable Object. New agent connections lack publishing authority. Owners can issue scoped credentials or authorize remote OAuth connections; revocation stops new commands but does not undo previously accepted jobs.
+## Verification and release status
 
-CLI, SDK, remote MCP, local stdio, task views and compatibility routes use the same contracts and policy. A headless workflow can create a show, upload media, validate, publish and schedule without opening the studio. Seven optional Kumo views use either the SDK or the MCP Apps host bridge. Finished-media replacement, playback and markers are supported; audio editing and transcoding are absent.
-
-The [UI composition guide](ui-design.md), repository instructions and agent-visible registry now define typography, spacing, semantic colors, action hierarchy, task recipes and mobile visual acceptance. Distribution is the reference implementation with summarized readiness, controlled platform disclosures and preserved drafts. Shared headings, feedback and styles apply across the other views; standalone views follow the system theme and inline views respect host theme changes.
-
-The production setup/deploy entry points now delegate to a real Alchemy stack. Packed CLI artifacts include the Worker, static assets, inline task resource and installation stack. Public SDK/UI declarations and runtime imports work outside the monorepo.
-
-| Source                                                                                                                              | Responsibility                                                                  |
-| ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| [Contracts](../packages/contracts/src/index.ts)                                                                                     | Effect schemas, operation inputs/outputs, capabilities and typed errors         |
-| [Core](../packages/core/src/index.ts)                                                                                               | Effect services, authorization, revision transitions and release execution      |
-| [Storage migrations](../apps/worker/storage/revisions.ts), [release storage](../apps/worker/storage/release-store.ts)               | Additive SQLite versions, immutable history, receipts, audit and manifest       |
-| [Durable Objects](../src/podcast.ts), [release adapter](../src/release-service.ts), [migration reconciliation](../src/migration.ts) | Existing object identities, R2 publication and legacy data preservation         |
-| [HTTP operations](../src/operations.ts), [MCP](../src/mcp.ts), [OAuth](../src/oauth.ts), [grants](../src/grants.ts)                 | Shared authenticated interfaces, consent and revocable scopes                   |
-| [SDK](../packages/sdk/src/index.ts), [CLI](../packages/cli/src/main.ts)                                                             | Typed Effect transport, bounded uploads, product commands and stdio             |
-| [UI](../packages/ui/src/index.tsx), [registry](../packages/ui/src/registry.ts), [browser adapter](../apps/task-ui/src/main.tsx)     | Controlled Kumo components, seven tasks and inline/browser delivery             |
-| [Alchemy stack](../infra/stack.ts), [installer](../packages/cli/src/install.ts)                                                     | Protected resources, adoption checks, plan/apply lock and health checks         |
-| [Artifact build](../scripts/build.mjs), [consumer verification](../scripts/smoke-packages.mjs)                                      | Distributable runtime, declarations, assets and outside-repository smoke checks |
-
-See [architecture](architecture.md) for release ordering and the R2/SQLite consistency boundary.
-
-## How to use it
-
-- [Headless workflow](headless.md): exact CLI commands, create/upload/publish/schedule examples, scoped credential issuance/revocation, SDK/UI consumption and upload recovery.
-- [MCP connections](mcp.md): remote OAuth, local stdio, explicit task views and the legacy draft-only adapter.
-- [Installation](install.md): Alchemy configuration, adoption, upgrade, state backup, locking and recovery.
-- [Operations](operations.md): consistent metadata export, media backups, migration evidence and rollback limitations.
-- [Access](access.md), [distribution](distribution.md), [costs](costs.md): operational policy and resource boundaries.
-
-The public package names are `@r2cast/sdk`, `@r2cast/ui` and `r2cast-cli` (binary `r2cast`), version 0.2.0. They were built and installed from tarballs for verification; no npm release was made.
-
-## Checks actually run
-
-All commands below completed successfully. Local execution used Node 25.8.0; the documented minimum is 24.11.1 and CI is configured for Node 24. Hosted Node 24 checks cover the build, types, server, packages and browser behavior. The macOS 26 visual run also passes after explicitly pinning test-font antialiasing; changing only the runner OS had not resolved the difference. No reference images or tolerances changed. See the [verified code run](https://github.com/wking-io/podstead/actions/runs/46108840702). Effect 4.1.6, Alchemy 2.0.0-beta.87, Kumo 2.19.1 and MCP Apps 2.0.4 are pinned in the lockfile.
-
-| Command                                                            | Observed result                                                                                                                                                                                          |
-| ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm ci`                                                           | Clean dependency installation succeeded                                                                                                                                                                  |
-| `npm run build`                                                    | SDK/CLI/UI JavaScript and declarations, standalone/inline views and packaged deployment artifacts built                                                                                                  |
-| `npm run check`                                                    | Worker, task UI and infrastructure TypeScript checks passed                                                                                                                                              |
-| `npm test`                                                         | 58 Cloudflare integration tests passed                                                                                                                                                                   |
-| `npm run test:storage`                                             | 2 SQLite migration tests passed                                                                                                                                                                          |
-| `npm run test:installer`                                           | 20 installer/helper/upload-completion tests passed                                                                                                                                                       |
-| `npm run test:packages`                                            | 3 SDK and filesystem-boundary tests passed                                                                                                                                                               |
-| `npm run test:browser`                                             | 35 Chromium/WebKit tests passed, including task layouts, accessibility, distribution state and MCP Apps tools/links/results                                                                              |
-| `node scripts/smoke-packages.mjs`                                  | Packed SDK/CLI/UI installed in an external temporary project whose path contained spaces; runtime, types, browser bundle, CLI, packaged stack import, installation validation and inline resource passed |
-| `npm run infra:validate -- --file infra/installation.example.json` | Local example configuration passed; explicitly reports `livePlan: false`                                                                                                                                 |
-| `WRANGLER_LOG_PATH=/tmp/r2cast-wrangler npm run dry-run`           | Worker/assets bundled with the intended bindings; no deployment                                                                                                                                          |
-| `npm run format:check`                                             | Formatting passed                                                                                                                                                                                        |
-
-There are **131 passing tests** across six local suites, including 13 reviewed visual comparisons, plus packaging, build, UI guardrails and configuration checks. Live deployment added regression coverage for owner cookies, domain activation, production multipart identifiers and R2 completion metadata. The final Worker and browser suites were rerun successfully after the live fixes. Network-dependent package installation and localhost-based test runners were run with the required sandbox permission; they did start and execute assertions. No tests remain blocked by the original environment restrictions.
-
-Before implementation, the existing type check and all 54 baseline tests passed: 32 integration, 15 installer, 2 storage and 5 browser. Obsolete production-wizard tests were replaced with Alchemy-wrapper tests; useful compatibility coverage remains. The original checkout had no commits and its application files were untracked. At the owner's request, the reviewed source was committed and published to the public [wking-io/podstead repository](https://github.com/wking-io/podstead). Local credentials, deployment state and Site hosting metadata are excluded.
-
-## Acceptance evidence and limits
-
-| Plan scenarios                                        | Local evidence                                                                                                                                                                                                                                                                                                                                           |
-| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A01–A03: headless workflow and grants                 | [MCP tests](../test/mcp.test.ts), [release tests](../test/releases.test.ts), [browser/CLI tests](../test/browser/tasks.spec.ts): new-show publishing, scoped/default/expired/revoked credentials, no studio requirement                                                                                                                                  |
-| A04–A08: isolation, pinning, concurrency and receipts | Release tests: working edits remain private, scheduled revision survives later edits, stale revisions conflict, duplicate commands return receipts, mismatched or unauthorized replays fail                                                                                                                                                              |
-| A09–A11: durable jobs, cancellation and revocation    | Release and [hosting tests](../test/hosting.test.ts): missing-media failure, retry after a successful feed write with lost acknowledgement, unrelated schedules preserved, cancellation reports current state, an accepted release survives credential revocation                                                                                        |
-| A12: one-time approval                                | Not enabled; explicit scoped publishing grants are implemented                                                                                                                                                                                                                                                                                           |
-| A13–A16: upload, local files, previews and markers    | Release, MCP and [consumer tests](../test/consumer.node.mjs): resumed transfer, renewal, abort, validation-before-attachment, traversal/escaping-symlink rejection, preview ranges/expiry/revocation, marker validation and reset on media replacement                                                                                                   |
-| A17: public delivery                                  | Hosting/MCP/browser tests: released RSS, stable media references, playable enclosure, HEAD/ranges, immutable public media; real production R2-domain delivery, full audio hashes, HEAD and ranges also passed                                                                                                                                            |
-| A18–A20: explicit UI and shared interfaces            | Tool metadata and registry checks; actual compiled inline resource in an MCP Apps `AppBridge` harness; standalone task fallback, keyboard activation, narrow layout, retained conflict edits and typed stdio/HTTP/SDK errors. The deployed resource and live remote MCP also passed in a real AppBridge harness; a commercial MCP host was not exercised |
-| A21: migration                                        | [Migration fixture](../test/migration.test.ts) includes published/draft/scheduled content, private edits, distribution and upload mappings; reconciliation reruns after eviction, preserves IDs/URLs and avoids revision collisions. SQLite migration rollback/retry also passes                                                                         |
-| A22: infrastructure adoption                          | Installer tests enforce Worker/bucket/hostname/DO identities, original migration history, existing Access IDs and concurrent-apply lock. Provider declarations and packaged stack are verified locally. **Existing-installation adoption remains untested; the new test stack passed inventory review and a no-change upgrade plan**                     |
-| A23: clean package consumer                           | Packed artifacts work outside the repository; bundled contracts/declarations and UI resources resolve without source aliases; browser bundle excludes Node filesystem dependencies                                                                                                                                                                       |
-| A24: media scope                                      | Shipped operations and views handle finished media and markers only; no editing/transcoding pipeline                                                                                                                                                                                                                                                     |
-
-These are focused regression and acceptance tests, not exhaustive fault injection, load tests or a production certification. The inline test uses the actual MCP Apps SDK and compiled resource in a local host harness.
-
-## Remaining live checks and known limitations
-
-A dedicated test stack is deployed. DNS/TLS, endpoint protection, owner sign-in, remote OAuth consent and refresh, grants/revocation, real uploads, publication, enclosure delivery, scheduling, browser tasks, the inline MCP Apps bridge and a final no-change upgrade plan passed. All temporary agent grants are revoked and no release jobs remain pending; details and limits are in the live test record. npm publication is a separate release action. Existing-storage adoption was not needed for this new test installation and remains untested against a live legacy installation.
-
-The installer requires an existing Cloudflare account with R2 enabled, a DNS zone and a Zero Trust organization. It uses explicit configuration and Alchemy credentials; it does not create the organization or enable billing. Its lock covers cooperating processes on one filesystem, and state backups require private encrypted storage managed by the operator.
-
-Media validation reads bounded headers and checks declared metadata and byte counts. It is not a full decoder or audio-duration verifier, and no large-file load/memory benchmark was performed. The CLI reads one 10 MiB part at a time. Completed private originals and published media are retained; orphan cleanup and receipt/audit pruning are not implemented.
-
-R2 writes and SQLite commits are not atomic. An accepted frozen feed/page may be visible while a release is still `publishing` after a lost acknowledgement; retry completes that same generation. Migration blocks on inconsistent historical feeds instead of inventing public history. Metadata export remains available for recovery. Rolling back only application code is unsafe because the old publisher cannot honor released revisions; follow the backup/rollback procedure in [operations](operations.md).
-
-One-time approvals, automatic full restore/import, analytics, monetization, private subscriber feeds, general UI generation and the broader roadmap remain deferred. The compatibility studio source remains only for migration tests. Default builds and the live deployment exclude its assets; the control-plane root exposes service discovery and UI opens only as an explicit task view.
+Run the commands in `CONTRIBUTING.md` against the exact release commit. Earlier review reports are historical evidence, not certification of this schema or deployment. This cleanup does not publish npm packages or apply infrastructure changes. A fresh Cloudflare installation and real collaborator OAuth clients must be verified before release. [Release gates](launch-readiness.md).

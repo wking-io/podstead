@@ -8,8 +8,6 @@ Copy follows the [task-context rule](ui-design.md#use-the-task-context-spend-few
 
 ## Shared behavior
 
-The standalone PODSTEAD artwork editor in `sites/podstead` has its own browser and reviewed screenshot suite (`npm test` in that directory). It covers the generated shared foundation, native range controls, source loading, local font loading, original/effect comparison, PNG export dimensions/transparency, and light/dark layouts at 320/390/1280 px. Its `type-effects` recipe is recorded separately in `list_views` because it is not an API task or an inline host implementation. Source guardrails also scan its application code. Refresh its generated foundation with `npm run sync:ui` after shared changes.
-
 `useTaskAction` serializes actions and separates pending, success, information, warning, error and conflict feedback. It does not own drafts and cannot reset them. The distribution controller retains an idempotency key for retries of the same draft and replaces it when the draft changes. Server records drive status badges. Opening a row never writes.
 
 Feedback appears by the action that caused it. A failed platform save reopens that row and focuses its recovery message. Invalid or missing listening links receive an associated error, `aria-invalid` and focus before a request is sent. Network, permission and revision failures retain input. Reload is an explicit replacement of that platform’s draft, with its consequence beside the button. Read-only text remains selectable; controls without a read-only mode, such as native selects, remain disabled.

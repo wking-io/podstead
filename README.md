@@ -4,7 +4,7 @@ Your podcasts. Your Cloudflare account.
 
 **[Website](https://podstead.wking.dev/) · [Docs](https://podstead.wking.dev/docs/) · [Install](https://podstead.wking.dev/docs/start/install/)**
 
-Podstead is open-source podcast hosting you run with your agent, CLI, or SDK. Work in chat, and open a focused Kumo view when visuals help with the task. The [task view guide](https://podstead.wking.dev/docs/agents/task-views/) explains the shipped views and local agent composition.
+Podstead is open-source podcast hosting deployed to your own Cloudflare account. Connect agents to its remote MCP server from any device, and invite collaborators to sign in individually with access to selected podcasts. Work in chat, and open a focused Kumo view when visuals help with the task. The [task view guide](https://podstead.wking.dev/docs/agents/task-views/) explains the shipped views and local agent composition.
 
 - Upload audio and artwork, add chapters, and publish an RSS feed.
 - Keep drafts private. Review, publish, schedule, correct, or withdraw episodes.
@@ -12,7 +12,7 @@ Podstead is open-source podcast hosting you run with your agent, CLI, or SDK. Wo
 - Serve released media directly from Cloudflare R2.
 - Track directory setup for Apple Podcasts, Spotify, Amazon Music, and Podcast Index.
 
-Start with [installation](https://podstead.wking.dev/docs/start/install/) or [try it locally](https://podstead.wking.dev/docs/start/local/). Packages currently build from source and retain the `@r2cast/*` names and `r2cast` CLI.
+Start with [installation](https://podstead.wking.dev/docs/start/install/) or [try it locally](https://podstead.wking.dev/docs/start/local/). The v0.1 packages currently build from source under `@podstead/*`, with the `podstead` CLI.
 
 For agents: read [the docs index](https://podstead.wking.dev/docs/llms.txt). To understand the system: read [the architecture](https://podstead.wking.dev/docs/architecture/).
 

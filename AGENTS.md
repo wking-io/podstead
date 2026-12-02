@@ -1,4 +1,4 @@
-# R2cast interface work
+# Podstead interface work
 
 Before creating or changing task views, read [the UI composition guide](docs/ui-design.md). Apply it to both standalone and inline MCP Apps delivery. User instructions take precedence.
 
@@ -28,7 +28,7 @@ Before creating or changing task views, read [the UI composition guide](docs/ui-
 - Represent multi-step workflows with named states, state-specific data and explicit transition events. Derive busy/loading/error indicators from the state; do not maintain parallel lifecycle booleans.
 - Keep transition policy in the owning module. Use the existing domain machines before adding another abstraction or dependency.
 - Match async completions to their request or operation identity. A superseded completion must not change current state, and terminal states must not reopen implicitly.
-- Persist recovery information before irreversible effects. Validate correlated state fields when loading stored records and preserve existing wire/storage compatibility deliberately.
+- Persist recovery information before irreversible effects. Validate correlated state fields when loading stored records against the current schema. This pre-release uses a clean v0.1 contract; do not add compatibility adapters.
 - Update [the state-machine map](docs/state-machines.md) and test forbidden transitions, replay and interruption recovery when changing a workflow.
 
 ## Performance benchmarks

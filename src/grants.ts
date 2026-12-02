@@ -1,8 +1,9 @@
 import { Schema } from "effect";
 import { createHash, createHmac, randomBytes } from "node:crypto";
-import { fail, defaultAgentCapabilities, Grant } from "@r2cast/contracts";
-import type { Actor, Input } from "@r2cast/contracts";
-import { fingerprint } from "@r2cast/core";
+import { fail, defaultAgentCapabilities, Grant } from "@podstead/contracts";
+import type { Actor, Input } from "@podstead/contracts";
+import { fingerprint, allowed } from "@podstead/core";
+import { CollaboratorStore } from "./collaborators";
 
 export const tokenHash = (token: string) => createHash("sha256").update(token).digest("hex");
 
@@ -40,10 +41,12 @@ export function transitionGrant(
 }
 
 export class GrantStore {
+  readonly collaborators;
   constructor(readonly sql: SqlStorage) {
     sql.exec(`CREATE TABLE IF NOT EXISTS agent_grants (id TEXT PRIMARY KEY, token_hash TEXT UNIQUE NOT NULL, document TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS installation_secrets (id INTEGER PRIMARY KEY, value TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS installation_receipts (key TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, document TEXT NOT NULL);`);
+    this.collaborators = new CollaboratorStore(sql);
   }
   private secret() {
     this.sql.exec(
@@ -56,7 +59,7 @@ export class GrantStore {
       .one().value;
   }
   private token(id: string) {
-    return `r2c_${id}.${createHmac("sha256", this.secret()).update(id).digest("base64url")}`;
+    return `podstead_${id}.${createHmac("sha256", this.secret()).update(id).digest("base64url")}`;
   }
   list() {
     return this.sql
@@ -85,6 +88,12 @@ export class GrantStore {
     return this.principal(grant.principal);
   }
   principal(id: string): Actor | null {
+    const member = this.collaborators.principal(id);
+
+    if (member) {
+      return member;
+    }
+
     const grants = this.list();
     const root = grants.find((g) => g.id === id && g.principal === id);
 
@@ -92,11 +101,31 @@ export class GrantStore {
       return null;
     }
 
+    const parent = root.collaboratorId ? this.collaborators.principal(root.collaboratorId) : null;
+
+    if (root.collaboratorId && !parent) {
+      return null;
+    }
+
+    const active = grants.filter(
+      (g) => g.principal === id && grantLifecycle(g).status === "active",
+    );
+
+    const delegated = parent
+      ? active.map((g) => ({
+          ...g,
+          shows: g.shows.filter((slug) => allowed(parent, "podcasts:read", slug, Date.now())),
+          capabilities: g.capabilities.filter((capability) =>
+            g.shows.every((slug) => allowed(parent, capability, slug, Date.now())),
+          ),
+        }))
+      : active;
+
     return {
       id,
       kind: "agent",
       source: "api",
-      grants: grants.filter((g) => g.principal === id && grantLifecycle(g).status === "active"),
+      grants: delegated,
     };
   }
   grantCreatedShow(principal: string, slug: string) {
@@ -161,7 +190,7 @@ export class GrantStore {
 
     return value;
   }
-  create(input: Input<"create_grant">, actor: string) {
+  create(input: Input<"create_grant">, actor: string, collaboratorId?: string) {
     const grant = this.receipt(actor, "create_grant", input.idempotencyKey, input, () => {
       if (!input.shows.length && !input.capabilities.includes("podcasts:create")) {
         throw fail("Validation", "Choose at least one show or explicitly grant podcast creation.");
@@ -177,9 +206,10 @@ export class GrantStore {
 
       const id = crypto.randomUUID();
 
-      const grant: Grant = {
+      const grant = {
         id,
         principal: id,
+        collaboratorId,
         shows: [...new Set(input.shows)],
         capabilities: [...new Set(input.capabilities)],
         expiresAt: input.expiresAt,

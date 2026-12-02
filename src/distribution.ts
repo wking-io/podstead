@@ -2,7 +2,8 @@ import { readBytes } from "./http";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { publicKey, publicUrl, readiness } from "./model";
-import type { Asset, Episode, Publication, Show } from "./model";
+import type { Asset, Publication, Show } from "./model";
+import type { PublishedEpisode as Episode } from "./render";
 
 export const providerSchema = z.enum(["apple", "spotify", "amazon", "podcast_index"]);
 
@@ -164,7 +165,7 @@ export function providers(feedUrl: string, automatic: boolean) {
       submitUrl: "https://podcastindex.org/add",
       instructions: [
         automatic
-          ? "Submit this published feed directly from R2cast using your installation's API credentials."
+          ? "Submit this published feed directly from Podstead using your installation's API credentials."
           : "Automatic submission needs PODCAST_INDEX_KEY and PODCAST_INDEX_SECRET, with write permission approved by Podcast Index. See docs/distribution.md.",
         "An API receipt means the feed was accepted, not that indexing is finished. Check listing to confirm.",
         "Podcast Index submission does not submit your show to Apple, Spotify, or Amazon.",
@@ -201,7 +202,7 @@ export async function checkDistribution(
     checks,
     checkedAt: new Date().toISOString(),
     scope:
-      "Preflight checks cover R2cast settings and stored publication files. They do not verify external DNS/TLS, artwork dimensions, audio codecs, every older enclosure, or provider approval. Open the feed and preview your audio before submitting.",
+      "Preflight checks cover Podstead settings and stored publication files. They do not verify external DNS/TLS, artwork dimensions, audio codecs, every older enclosure, or provider approval. Open the feed and preview your audio before submitting.",
   };
 }
 
@@ -356,7 +357,7 @@ async function indexRequest(env: Env, feedUrl: string, operation: "submit" | "ch
         redirect: "error",
         signal: controller.signal,
         headers: {
-          "User-Agent": "R2cast/0.1",
+          "User-Agent": "Podstead/0.1",
           "X-Auth-Key": credentials.key,
           "X-Auth-Date": time,
           Authorization: createHash("sha1")

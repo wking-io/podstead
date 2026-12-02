@@ -15,8 +15,6 @@ import type {
   AcceptanceState,
   PublisherRunState,
 } from "../../packages/core/src/release-machine";
-import { migrationState, transitionMigration } from "../../src/migration";
-import type { MigrationState } from "../../src/migration";
 import { scenario as c, rejected } from "../harness";
 import type { Cases, Suite } from "../harness";
 import {
@@ -56,21 +54,6 @@ const validation = Object.fromEntries(
 const accepting: AcceptanceState = { kind: "accepting", requests: ["request"] };
 
 const completion = Promise.resolve();
-
-const blocked = JSON.stringify({
-  blocked: true,
-  message: "Legacy feed needs reconciliation.",
-  episodeCount: 100,
-});
-
-const reconciled = JSON.stringify({
-  blocked: false,
-  policy: "Public feed reconstructed.",
-  reconciledAt: time,
-  episodeCount: 100,
-});
-
-const legacy = migrationState(blocked);
 
 export const publicationSuites: Array<Suite> = [
   {
@@ -226,21 +209,6 @@ export const publicationSuites: Array<Suite> = [
         ),
       ],
     } satisfies Record<PublisherRunState["kind"], Cases>,
-  },
-  {
-    name: "migration",
-    states: {
-      "not-required": [c("read", "not-required", () => migrationState(null).kind)],
-      blocked: [c("read", "blocked", () => migrationState(blocked).kind)],
-      reconciled: [
-        c("read", "reconciled", () => migrationState(reconciled).kind),
-        c("reconcile", "reconciled", () =>
-          transitionMigration(legacy, { type: "reconciled", at: time, episodeCount: 100 }).blocked
-            ? "blocked"
-            : "reconciled",
-        ),
-      ],
-    } satisfies Record<MigrationState["kind"], Cases>,
   },
 ];
 

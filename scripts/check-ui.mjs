@@ -36,11 +36,7 @@ export function checkTsx(text, file) {
         );
       }
 
-      if (
-        module.endsWith(".css") &&
-        module !== "../../../packages/ui/src/style.css" &&
-        !(file.startsWith("sites/podstead/src/") && module === "../packages/ui/src/style.css")
-      ) {
+      if (module.endsWith(".css") && module !== "../../../packages/ui/src/style.css") {
         fail(node, "Extend the shared stylesheet instead of adding view CSS.");
       }
     }
@@ -94,11 +90,11 @@ export function checkTsx(text, file) {
         const check = (child) => {
           if (
             ts.isStringLiteral(child) &&
-            child.text.split(/\s+/).some((c) => c && !/^r2cast-[\w-]+$/.test(c))
+            child.text.split(/\s+/).some((c) => c && !/^podstead-[\w-]+$/.test(c))
           ) {
             fail(
               child,
-              "Use shared r2cast classes; arbitrary utility styles require a reviewed foundation change.",
+              "Use shared podstead classes; arbitrary utility styles require a reviewed foundation change.",
             );
           }
 
@@ -127,7 +123,7 @@ export function checkCss(text, file, foundation) {
   const known = new Set([...foundation.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]));
   const css = postcss.parse(text, { from: file });
   css.walkDecls((decl) => {
-    if (decl.prop.startsWith("--r2cast-")) {
+    if (decl.prop.startsWith("--podstead-")) {
       known.add(decl.prop);
     }
   });
@@ -179,11 +175,7 @@ async function sources(dir) {
 }
 
 export async function checkUi() {
-  const files = [
-    ...(await sources("packages/ui/src")),
-    ...(await sources("apps/task-ui/src")),
-    ...(await sources("sites/podstead/src")),
-  ];
+  const files = [...(await sources("packages/ui/src")), ...(await sources("apps/task-ui/src"))];
 
   const foundation = (
     await Promise.all(

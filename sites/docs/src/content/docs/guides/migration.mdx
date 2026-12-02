@@ -1,0 +1,19 @@
+---
+title: "Import an existing podcast"
+description: "Preserve episode identities and publication dates when moving a feed."
+sidebar:
+  order: 9
+---
+
+Use the `podstead-migrate` skill and local file adapter to inspect a public RSS feed, copy media into private storage, and compare the result before publishing. The hosted MCP server exposes `import_episode`; local tools handle feed inspection, download and verification.
+
+1. Inspect the source feed and check that it includes the full archive.
+2. Download and upload artwork and audio through the restricted local upload folder.
+3. Save show details and import private episode revisions with their original GUIDs, dates and show notes.
+4. Review all reported differences and unsupported fields.
+5. Publish the reviewed revisions with explicit permission, then verify every feed page and media URL.
+6. Change the old feed redirect only with the owner's authorization and retain the old hosting during cutover.
+
+Imports do not change the old hosting account, redirects or directory registrations. An import remains private until released. The tool supports RSS 2.0, up to 1000 episodes, MP3/M4A audio and PNG/JPEG artwork. It reports unsupported fields rather than silently discarding them.
+
+[Full import workflow and limits](https://github.com/wking-io/podstead/blob/main/docs/migration.md) · [Migration skill](https://github.com/wking-io/podstead/blob/main/skills/podstead-migrate/SKILL.md)

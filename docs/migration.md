@@ -2,7 +2,7 @@
 
 Use the [podstead-migrate skill](../skills/podstead-migrate/SKILL.md) with the local stdio MCP. Import keeps content private; publishing and switching the old feed remain separate actions. The importer preserves original episode GUIDs, their `isPermaLink` semantics, publication dates, season/episode numbers, HTML show notes, and the podcast namespace show GUID when supplied.
 
-Build with `npm run build`. Install the skill by copying `skills/podstead-migrate` into your agent's skill directory (Codex: `~/.codex/skills/`). The packed CLI also carries it at `dist/skills/podstead-migrate`. Configure the [local MCP](mcp.md#local-stdio-and-files) and set `R2CAST_UPLOAD_ROOT` to an existing private folder for snapshots and downloads. Restart an already-running MCP server after upgrading.
+Build with `npm run build`. Install the skill by copying `skills/podstead-migrate` into your agent's skill directory (Codex: `~/.codex/skills/`). The packed CLI also carries it at `dist/skills/podstead-migrate`. Configure the [local MCP](mcp.md#local-stdio-and-files) and set `PODSTEAD_UPLOAD_ROOT` to an existing private folder for snapshots and downloads. Restart an already-running MCP server after upgrading.
 
 Example request:
 
@@ -19,7 +19,7 @@ Example request:
 | `verify_podcast_migration` | Local            | Compare source/replacement metadata and probe a page of public media. Follow every `next` and require a stable target snapshot. |
 | `check_feed_redirect`      | Local            | Verify that the old URL returns 301 and ends at the expected new URL; no configuration changes.                                 |
 
-CLI equivalents use JSON files: `r2cast migration inspect|download|verify|redirect --file input.json --upload-root DIR`. Inputs match their local MCP tool. The canonical importer also works with `r2cast call import_episode --file input.json` and the SDK. Local inspection does not require a running Podstead installation.
+CLI equivalents use JSON files: `podstead migration inspect|download|verify|redirect --file input.json --upload-root DIR`. Inputs match their local MCP tool. The canonical importer also works with `podstead call import_episode --file input.json` and the SDK. Local inspection does not require a running Podstead installation.
 
 `import_episode` takes `{slug, source, episode, idempotencyKey}`. Use `source` and `episode` from inspection, replacing `episode.audio` with the uploaded asset. `source` contains `feedUrl`, `guid`, `guidIsPermaLink`, `publishedAt`, `enclosureUrl`, `bytes`, and `type`. The GUID determines a stable destination ID within the show. Retry with the original key and unchanged input. A second key with identical content reuses the episode; different source or content returns a conflict. A later correction uses the existing episode's `save_episode` operation, preserving its import identity.
 

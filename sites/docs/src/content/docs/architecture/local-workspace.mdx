@@ -1,6 +1,6 @@
 ---
 title: "Local agent workspace"
-description: "How agents compose views today and what remains to package."
+description: "Optional local tools for authoring a custom view."
 sidebar:
   order: 4
 ---
@@ -35,19 +35,10 @@ A visual can simply show a comparison or table. Use the conversation to omit rep
 
 Local preview depends on the agent's coding environment. `open_view` accepts registered IDs and context; it does not accept generated source or automatically host a newly authored layout. A chat-only host can use the shipped views without having local build tools.
 
-## One installation for the existing workflow
+## Optional authoring workspace
 
-The standard local installation should include the CLI/MCP server, SDK, UI kit, and authoring dependencies in one workspace. The SDK and UI kit are required. Keep their compatible versions pinned together and make them resolvable by generated source.
+A local workspace is optional. Deploy the MCP server and task UI once to the user's Cloudflare account. The owner and collaborators connect remotely with individual sign-ins; each device does not need the CLI, SDK or a development checkout.
 
-Package the existing design rules, taste guidance, registry, and applicable checks alongside the components. Users should not need a separate developer setup when they ask for a visual. A CLI on the system path alone does not establish that workspace.
+A coding agent that needs to create a new layout can install the SDK and UI kit locally and use its own build/preview tools. This is an extension workflow, not a prerequisite for managing podcasts or opening the seven shipped views. Packages currently build from source and have not been published to npm.
 
-Cloudflare hosts the podcast API, data, and media. The local workspace gives the agent the tools to author a view. The website and docs are deployed separately.
-
-## Remaining distribution work
-
-- Set up the workspace and install the CLI, SDK, UI kit, and authoring dependencies together.
-- Ship version-matched guidance and checks, with a documented preview entry point for local agents.
-- Verify the packaged workflow from a clean installation: connect, read data, compose and preview a view, perform an authorized action, and close it.
-- Publish compatible packages with package documentation, licenses, and an automated release workflow.
-
-These are packaging and integration tasks around the existing composition workflow. The current package names remain `r2cast-cli`, `@r2cast/sdk`, and `@r2cast/ui`; they are not published yet.
+The public marketing site and these docs share one separate static Worker: landing at `/`, docs at `/docs/`. They are separate from the user's podcast management installation.

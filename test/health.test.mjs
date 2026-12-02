@@ -18,7 +18,7 @@ await test("deployment health waits through DNS and domain activation, then veri
     fetch: async (url, options) => {
       assert.equal(options.redirect, "manual");
 
-      if (url.endsWith("/api/shows")) {
+      if (url.endsWith("/api/v1/list_grants")) {
         return new Response(null, { status: 302 });
       }
 
@@ -55,7 +55,7 @@ await test("deployment health never accepts an unprotected owner route or incorr
   await assert.rejects(
     verifyInstallationHealth(origin, {
       fetch: async (url) =>
-        url.endsWith("/api/shows")
+        url.endsWith("/api/v1/list_grants")
           ? Response.json({ items: [] })
           : Response.json({ resource: `${origin}/mcp` }),
       wait: async () => {

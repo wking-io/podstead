@@ -97,7 +97,7 @@ await test("SDK accepts production R2 multipart IDs in preparation and recovery"
 });
 
 await test("upload boundary rejects traversal, directories and escaping symlinks", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "r2cast-boundary-"));
+  const dir = await mkdtemp(join(tmpdir(), "podstead-boundary-"));
   const root = join(dir, "allowed");
   await mkdir(root);
   await writeFile(join(dir, "outside.mp3"), "private");

@@ -1,5 +1,5 @@
 import type { OAuthAuthorizationServer } from "@cloudflare/workers-oauth-provider";
-import type { Grant } from "@r2cast/contracts";
+import type { Grant } from "@podstead/contracts";
 
 type ConsentApi = ReturnType<OAuthAuthorizationServer<Env>["getOAuthApi"]>;
 

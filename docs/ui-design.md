@@ -1,4 +1,4 @@
-# R2cast UI composition guide
+# Podstead UI composition guide
 
 An on-demand view should feel like one considered tool: clear context, visible state, a useful next action and only the detail needed for that action. The same rules apply when a human or an agent assembles it. A list of component names is not a layout specification.
 
@@ -22,7 +22,7 @@ For each sentence, ask: **If this disappears, is the next decision less clear or
 | “Share your feed and track each platform’s listing” under “Distribute podcast”        | No subtitle              |
 | “Choose a platform to see its setup steps and save your progress” above platform rows | No introduction          |
 | “Record what you’ve completed on this platform” above a status field                  | The field label          |
-| “Spotify status saved in R2cast. No submission was sent.”                             | “Saved.” beside the form |
+| “Spotify status saved in Podstead. No submission was sent.”                           | “Saved.” beside the form |
 | An always-visible setup walkthrough                                                   | “Setup help” link        |
 
 ## Typography roles
@@ -98,8 +98,6 @@ Choose a recipe before choosing components. State the user's decision, the data 
 
 Spacing is supplied by the shared composition classes; a recipe example is structural, not permission to invent new component padding. Keep draft state above collapsible rows. Switching rows preserves drafts and marks unsaved progress. Opening, closing and inspecting must be free of write side effects. Saving progress and registering with a platform remain different actions.
 
-**Artwork editing (standalone):** context → live preview and download → presets and labeled range controls → optional type, color and export details. The PODSTEAD tool in `sites/podstead` uses this composition; it is not registered as an API task or MCP App. `ResourceHeader.application` allows a standalone tool to identify itself while preserving R2cast as the default. Canvas artwork may use the user's colors and transforms; interface colors and typography still follow Kumo. Native color and file controls serve artwork color choice and browser-local font loading. The Site carries a generated copy of the shared foundation so its published source is self-contained; edit `packages/ui/src` and run the Site's `sync:ui` script to refresh it. `list_views` records the standalone scope and evidence separately from shipped task views.
-
 The ready recipe state requires its report, drafts and named actions; it accepts no arbitrary child markup. `TaskActions` owns one optional primary action and up to two supporting actions. Use typed feedback with explicit success/information/warning intent. Failed platform actions reopen their row and focus the nearby recovery message; field errors focus and describe the affected input. Success must not steal focus. Read-only text remains selectable. See [the implemented checks and remaining limits](ui-verification.md).
 
 ## Mobile and visual acceptance
@@ -116,4 +114,4 @@ Review copy in the context of the agent request, not as an isolated landing page
 
 The baseline follows Cloudflare's [Kumo design guidance](https://kumo-ui.com/skill/), [Text API](https://kumo-ui.com/components/text/), [semantic colors](https://kumo-ui.com/colors/), [LayerCard](https://kumo-ui.com/components/layer-card/) and [Collapsible](https://kumo-ui.com/components/collapsible/). The pinned package is 2.19.1. Use its actual TypeScript declarations to settle API details: the bundled quick-reference file includes some older examples, such as deprecated Surface and heading variants.
 
-The mobile input exception, page width, spacing roles, task recipes and default disclosure behavior are R2cast decisions. Update the guide, shared components and registry together when they change. Prefer improving a shared recipe over adding another special-case stylesheet.
+The mobile input exception, page width, spacing roles, task recipes and default disclosure behavior are Podstead decisions. Update the guide, shared components and registry together when they change. Prefer improving a shared recipe over adding another special-case stylesheet.

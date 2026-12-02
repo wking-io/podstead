@@ -11,10 +11,9 @@ await test("CLI rejects malformed connection and credential files without echoin
   try {
     const profile = join(directory, "connection.json");
     const token = join(directory, "agent.json");
-    const access = join(directory, "access.json");
     const secret = "private-value-never-print";
 
-    const run = (args, env = {}) =>
+    const run = (args) =>
       spawnSync(
         process.execPath,
         ["packages/cli/dist/main.js", "podcast", "list", "--profile", profile, ...args],
@@ -22,11 +21,9 @@ await test("CLI rejects malformed connection and credential files without echoin
           encoding: "utf8",
           env: {
             ...process.env,
-            R2CAST_URL: "",
-            R2CAST_MCP_TOKEN: "",
-            R2CAST_MCP_TOKEN_FILE: "",
-            R2CAST_ACCESS_TOKEN_FILE: "",
-            ...env,
+            PODSTEAD_URL: "",
+            PODSTEAD_MCP_TOKEN: "",
+            PODSTEAD_MCP_TOKEN_FILE: "",
           },
         },
       );
@@ -42,11 +39,6 @@ await test("CLI rejects malformed connection and credential files without echoin
     assert.equal(invalidToken.status, 1);
     assert.match(invalidToken.stderr, /Invalid agent credential/);
     assert.ok(!invalidToken.stderr.includes(secret));
-    await writeFile(access, JSON.stringify({ CF_ACCESS_CLIENT_ID: secret }));
-    const invalidAccess = run([], { R2CAST_ACCESS_TOKEN_FILE: access });
-    assert.equal(invalidAccess.status, 1);
-    assert.match(invalidAccess.stderr, /Invalid Access credential/);
-    assert.ok(!invalidAccess.stderr.includes(secret));
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

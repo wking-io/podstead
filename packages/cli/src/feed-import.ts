@@ -6,7 +6,7 @@ import {
   ImportedSource,
   FeedUrl,
   importedEpisodeId,
-} from "@r2cast/contracts";
+} from "@podstead/contracts";
 
 const object = (value: Schema.Json | undefined) =>
   Schema.is(Schema.JsonObject)(value) ? value : {};

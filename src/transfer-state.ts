@@ -1,5 +1,5 @@
 import { Schema } from "effect";
-import { Asset, TransferSchema, DomainError, fail } from "@r2cast/contracts";
+import { Asset, TransferSchema, DomainError, fail } from "@podstead/contracts";
 
 const lease = { id: Schema.String, until: Schema.Number };
 
@@ -20,8 +20,7 @@ export const TransferRecord = Schema.Struct({
   receipt: Schema.String,
   fingerprint: Schema.String,
   principal: Schema.String,
-  actorKind: Schema.Literals(["owner", "agent"]),
-  legacyEpoch: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  actorKind: Schema.Literals(["owner", "agent", "collaborator"]),
   slug: Schema.String,
   type: Asset.fields.type,
   bytes: Asset.fields.bytes,

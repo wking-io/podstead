@@ -5,11 +5,10 @@ import {
   Show as ShowSchema,
   fail,
   ManifestSchema,
-  Timestamp,
-} from "@r2cast/contracts";
-import type { Show, Episode } from "@r2cast/contracts";
-import { Repository, ReleaseStateSchema, isPendingRelease } from "@r2cast/core";
-import type { Transaction } from "@r2cast/core";
+} from "@podstead/contracts";
+import type { Show, Episode } from "@podstead/contracts";
+import { Repository, ReleaseStateSchema, isPendingRelease } from "@podstead/core";
+import type { Transaction } from "@podstead/core";
 import { Schema } from "effect";
 import { recordRevision } from "./revisions";
 
@@ -28,47 +27,18 @@ export function releaseStore(storage: DurableObjectStorage) {
       CREATE TABLE IF NOT EXISTS command_receipts (key TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, document TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS audit_records (seq INTEGER PRIMARY KEY AUTOINCREMENT, document TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS upload_sessions (key TEXT PRIMARY KEY, document TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS preview_tokens (hash TEXT PRIMARY KEY, key TEXT NOT NULL, principal TEXT NOT NULL, expires_at INTEGER NOT NULL);
-      CREATE TABLE IF NOT EXISTS migration_notes (id INTEGER PRIMARY KEY, document TEXT NOT NULL);`);
+      CREATE TABLE IF NOT EXISTS preview_tokens (hash TEXT PRIMARY KEY, key TEXT NOT NULL, principal TEXT NOT NULL, expires_at INTEGER NOT NULL);`);
 
     sql.exec(`CREATE INDEX IF NOT EXISTS releases_pending ON releases(id)
       WHERE json_extract(document,'$.status') IN ('queued','scheduled','publishing')`);
-    sql.exec(`CREATE INDEX IF NOT EXISTS releases_episode_acceptance ON releases(json_extract(document,'$.episodeId'),id)
-      WHERE json_extract(document,'$.episodeId') IS NOT NULL
-        AND json_extract(document,'$.acceptedAt') IS NOT NULL AND json_extract(document,'$.status') != 'cancelled'`);
-    sql.exec("DROP INDEX IF EXISTS releases_acceptance");
     sql.exec(
       "CREATE INDEX IF NOT EXISTS episodes_guid ON episodes(json_extract(document,'$.guid'))",
     );
 
-    const migrated = sql
-      .exec("SELECT version FROM podcast_schema_migrations WHERE version=2")
-      .toArray().length;
-
-    if (!migrated) {
-      const legacy = sql.exec("SELECT id FROM episodes WHERE status != 'draft'").toArray();
-      sql.exec(
-        "INSERT OR IGNORE INTO released_manifest VALUES (1, ?)",
-        JSON.stringify({ generation: 0, show: null, episodes: {} }),
-      );
-
-      if (
-        legacy.length ||
-        sql.exec("SELECT id FROM publication WHERE publishedRevision >= 0").toArray().length
-      ) {
-        sql.exec(
-          "INSERT OR IGNORE INTO migration_notes VALUES (1, ?)",
-          JSON.stringify({
-            blocked: true,
-            message:
-              "Legacy public content needs reconciliation against the public feed before release jobs can run. Existing public objects are preserved.",
-            episodeCount: legacy.length,
-          }),
-        );
-      }
-
-      sql.exec("INSERT INTO podcast_schema_migrations VALUES (2)");
-    }
+    sql.exec(
+      "INSERT OR IGNORE INTO released_manifest VALUES (1, ?)",
+      JSON.stringify({ generation: 0, show: null, episodes: {} }),
+    );
   });
 
   const read = (query: string, ...params: Array<SqlStorageValue>): Schema.Json => {
@@ -145,7 +115,7 @@ export function releaseStore(storage: DurableObjectStorage) {
 
       recordRevision(sql, "episode", value.id, value.revision, JSON.stringify(value));
       sql.exec(
-        "INSERT INTO episodes VALUES (?, ?, 'draft', NULL, ?) ON CONFLICT(id) DO UPDATE SET document=excluded.document, audio_key=excluded.audio_key",
+        "INSERT INTO episodes VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET document=excluded.document, audio_key=excluded.audio_key",
         value.id,
         JSON.stringify(value),
         value.audio?.key ?? null,
@@ -211,16 +181,6 @@ export function releaseStore(storage: DurableObjectStorage) {
   return {
     tx,
     allReleases: () => readReleases("SELECT document FROM releases ORDER BY id"),
-    firstAcceptance: (episodeId: string) => {
-      const row = sql
-        .exec<{ acceptedAt: string }>(
-          "SELECT json_extract(document,'$.acceptedAt') AS acceptedAt FROM releases WHERE json_extract(document,'$.episodeId')=? AND json_extract(document,'$.episodeId') IS NOT NULL AND json_extract(document,'$.acceptedAt') IS NOT NULL AND json_extract(document,'$.status') != 'cancelled' ORDER BY id LIMIT 1",
-          episodeId,
-        )
-        .toArray()[0];
-
-      return row ? Schema.decodeUnknownSync(Timestamp)(row.acceptedAt) : null;
-    },
     history: (after: string) =>
       readReleases("SELECT document FROM releases WHERE id > ? ORDER BY id LIMIT 51", after),
     service: Repository.of({

@@ -13,8 +13,8 @@ Both packages are required parts of the [standard local installation we are pack
 
 ```tsx
 import { Effect } from "effect";
-import { TaskView, type OperationClient } from "@r2cast/ui";
-import "@r2cast/ui/style.css";
+import { TaskView, type OperationClient } from "@podstead/ui";
+import "@podstead/ui/style.css";
 
 const operations: OperationClient = {
   call: (name, input) => Effect.runPromise(client.call(name, input)),

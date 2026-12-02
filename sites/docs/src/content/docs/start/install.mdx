@@ -5,13 +5,13 @@ sidebar:
   order: 1
 ---
 
-You need a terminal-capable agent or a terminal on your computer for installation. After setup, a compatible chat app can connect remotely.
+You need a terminal-capable agent or a terminal on your computer for installation. The MCP server runs in your Cloudflare account. After setup, connect from any device using a compatible chat app; no local server needs to stay running.
 
 ## Before you start
 
 Have these ready:
 
-- Node.js 24.11.1 or newer, npm, and Git.
+- Node.js 24.22.0+ LTS or 26.12.0+, npm, and Git.
 - A Cloudflare account with R2 enabled.
 - A domain whose DNS is managed in that account.
 - A Cloudflare Zero Trust organization and its team domain, such as `your-team.cloudflareaccess.com`.
@@ -20,7 +20,7 @@ Have these ready:
 
 The installer does not buy a domain, enable R2 billing, or create the Zero Trust organization. See [costs](/reference/costs/) before choosing a paid plan.
 
-If this is an existing installation, follow [upgrades and adoption](/guides/upgrades/) first. Keep its original resource names and deployment state.
+This pre-release uses a fresh v0.1 schema. Create a new installation; there is no adoption or conversion of earlier experimental storage. [Deployment updates](/guides/upgrades/) explains repeated deployments of this version.
 
 ## Download and build
 
@@ -43,9 +43,9 @@ Podstead uses Alchemy to create and update infrastructure. Authenticate Alchemy 
 cp infra/installation.example.json installation.local.json
 ```
 
-Edit the file with your two hostnames, team domain, owner email, and unique bucket names. Leave `adopt` false for a fresh installation. Leave `createEmailIdentityProvider` false if your organization already has a sign-in method. [Configuration reference](/reference/configuration/)
+Edit the file with your two hostnames, team domain, owner email, and unique bucket names. Set `createEmailIdentityProvider` true for email PIN login. To reuse existing providers, set it false and supply their `identityProviderIds`. [Configuration reference](/reference/configuration/)
 
-The setting named `studioHost` is the management hostname. It does not create a dashboard.
+The setting named `controlHost` is the management hostname. It does not create a dashboard.
 
 ## Check the plan, then deploy
 
@@ -66,7 +66,7 @@ The stack creates two R2 buckets, a Worker, SQLite-backed Durable Objects, an OA
 
 1. Let DNS and TLS become ready.
 2. Open your management hostname. Its root shows service information, not a dashboard.
-3. Connect an agent to `https://YOUR_MANAGEMENT_HOST/mcp` and complete owner sign-in.
+3. Connect an agent to `https://YOUR_MANAGEMENT_HOST/mcp` and sign in as the configured owner.
 4. [Create a show and publish a test episode](/start/first-episode/).
 5. Open the returned RSS and audio URLs.
 

@@ -11,7 +11,7 @@ import {
 import type { Transfer, TransferOperation } from "../src/transfer-state";
 import { emptyDistribution } from "../src/distribution";
 import { distributionState, transitionDistribution } from "../src/distribution-state";
-import type { Actor } from "@r2cast/contracts";
+import type { Actor } from "@podstead/contracts";
 
 afterEach(reset);
 

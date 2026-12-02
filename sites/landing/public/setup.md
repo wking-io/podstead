@@ -15,6 +15,8 @@ Use the conversation first. Ask only for missing details, in plain language:
 - Which email should have owner access?
 - Do they want to use a podcast they already have, or create a new show?
 
+The MCP server and shipped task views run in the user’s Cloudflare account. No local server needs to remain running. Collaborators sign in individually and receive permissions scoped to selected shows.
+
 A phone can connect to an installed remote MCP server and use task views. Installing needs a terminal-capable environment somewhere. If this host cannot run commands, explain that requirement and help them continue in a coding agent or terminal.
 
 ## Read the current installation guide
@@ -23,7 +25,7 @@ Fetch https://podstead.wking.dev/docs/start/install/index.md before running comm
 
 For a local trial, use https://podstead.wking.dev/docs/start/local/index.md instead.
 
-For an existing installation, read https://podstead.wking.dev/docs/guides/upgrades/index.md first. Preserve its resource names, buckets, Durable Objects, Access applications, stack name, stage, and Alchemy state. Inspect the checkout and respect local changes before modifying it.
+For repeated deployments of v0.1, read https://podstead.wking.dev/docs/guides/upgrades/index.md and preserve its configuration and Alchemy state. Earlier experimental schemas have no adoption or conversion path; create fresh storage. Inspect the checkout and respect local changes before modifying it.
 
 Authenticate through the provider's supported flow. Do not request passwords or tokens in chat. Keep credentials and installation state in private local files or the provider's credential store. Do not commit them.
 
@@ -37,7 +39,7 @@ Read effective capabilities. New agents cannot publish by default. Ask for only 
 
 The root management URL shows service information. Chat is the default interface; use a focused visual when it helps the user understand their data or finish the current task. Read https://podstead.wking.dev/docs/agents/task-views/index.md before explaining or opening UI.
 
-Local coding agents compose ad hoc views with the existing SDK, UI kit, design rules, and their build/preview tools. MCP can directly open the shipped views. Packaging the local dependencies and guidance into one standard installation remains work to finish. Read https://podstead.wking.dev/docs/architecture/local-workspace/index.md before setting up that workspace. A remote MCP connection does not install local authoring tools or host new layouts automatically.
+Local coding agents compose ad hoc views with the existing SDK, UI kit, design rules, and their build/preview tools. MCP can directly open the shipped views. Local authoring dependencies are optional and do not belong on every user’s device. Read https://podstead.wking.dev/docs/architecture/local-workspace/index.md before setting up that workspace. A remote MCP connection does not install local authoring tools or host new layouts automatically.
 
 ## Prove the installation works
 
@@ -52,7 +54,7 @@ Read https://podstead.wking.dev/docs/start/first-episode/index.md. Use a small r
 
 A live publication exposes its feed, media, and owner email. A local trial does not. Keep drafts private until the user approves publication.
 
-Do not register with Apple Podcasts, Spotify, Amazon Music, or Podcast Index unless the user explicitly asks. Testing the RSS and audio does not require directory registration. Existing RSS feeds are useful references; Podstead has no built-in whole-feed import command.
+Do not register with Apple Podcasts, Spotify, Amazon Music, or Podcast Index unless the user explicitly asks. Testing the RSS and audio does not require directory registration. For an existing podcast, use the RSS inspection, import and verification tools described at https://podstead.wking.dev/docs/guides/migration/index.md. Preserve GUIDs and publication dates.
 
 ## Finish with what they need
 

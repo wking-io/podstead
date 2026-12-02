@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, cp, readFile, writeFile, stat, rm, symlink, mkdir } from "node:fs/promises";
+import { mkdtemp, cp, readFile, writeFile, rm, symlink, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { spawnSync } from "node:child_process";
 
 async function fixture(task) {
-  const root = await mkdtemp(join(tmpdir(), "r2cast-installer-"));
+  const root = await mkdtemp(join(tmpdir(), "podstead-installer-"));
 
   try {
     for (const path of [
@@ -39,53 +39,25 @@ const run = (root, file, args = [], environment = {}) => {
 };
 
 const config = {
-  name: "r2cast",
+  name: "podstead",
   stage: "production",
-  studioHost: "studio.example.com",
+  controlHost: "studio.example.com",
   mediaHost: "media.example.com",
   teamDomain: "team.cloudflareaccess.com",
   ownerEmail: "owner@example.com",
-  publicBucket: "r2cast-public",
-  privateBucket: "r2cast-private",
-  adopt: false,
-  createEmailIdentityProvider: false,
+  publicBucket: "podstead-public",
+  privateBucket: "podstead-private",
+  createEmailIdentityProvider: true,
 };
 
 const save = (root, value = config) =>
   writeFile(join(root, "installation.local.json"), JSON.stringify(value));
 
-const legacy = {
-  name: "r2cast",
-  vars: {
-    PUBLIC_BASE_URL: "https://media.example.com",
-    ACCESS_TEAM_DOMAIN: "team.cloudflareaccess.com",
-  },
-  routes: [{ pattern: "studio.example.com", custom_domain: true }],
-  r2_buckets: [
-    { binding: "PUBLIC", bucket_name: "r2cast-public" },
-    { binding: "PRIVATE", bucket_name: "r2cast-private" },
-  ],
-  durable_objects: {
-    bindings: [
-      { name: "DIRECTORY", class_name: "Directory" },
-      { name: "PODCASTS", class_name: "Podcast" },
-    ],
-  },
-  migrations: [{ tag: "v1", new_sqlite_classes: ["Directory", "Podcast"] }],
-};
-
-await test("local setup writes private credentials, preserves existing credentials and never prints them", () =>
+await test("local development uses loopback authentication without generating credentials", () =>
   fixture(async (root) => {
-    await writeFile(join(root, ".dev.vars"), "ADMIN_TOKEN=existing-admin\n");
-    const first = run(root, "setup.mjs", ["--local"]);
-    assert.equal(first.code, 0, first.output);
-    const vars = await readFile(join(root, ".dev.vars"), "utf8");
-    assert.match(vars, /ADMIN_TOKEN=existing-admin/);
-    const key = JSON.parse(await readFile(join(root, "mcp-dev-key.local.json"), "utf8"));
-    assert.equal(first.output.includes(key.MCP_TOKEN), false);
-    assert.equal((await stat(join(root, ".dev.vars"))).mode & 0o777, 0o600);
-    assert.equal(run(root, "setup.mjs", ["--local"]).code, 0);
-    assert.equal(await readFile(join(root, ".dev.vars"), "utf8"), vars);
+    const result = run(root, "setup.mjs", ["--local"]);
+    assert.equal(result.code, 0, result.output);
+    await assert.rejects(readFile(join(root, ".dev.vars")));
   }));
 
 await test("setup and deploy validate the same Alchemy configuration without remote changes", () =>
@@ -97,14 +69,12 @@ await test("setup and deploy validate the same Alchemy configuration without rem
       assert.equal(result.code, 0, result.output);
       assert.match(result.output, /livePlan: false/);
     }
-
-    await assert.rejects(readFile(join(root, "wrangler.production.jsonc")));
   }));
 
 await test("production installation refuses absent or unsafe configuration", () =>
   fixture(async (root) => {
     assert.equal(run(root, "deploy.mjs", ["--validate"]).code, 1);
-    await save(root, { ...config, studioHost: config.mediaHost });
+    await save(root, { ...config, controlHost: config.mediaHost });
     const result = run(root, "deploy.mjs", ["--validate"]);
     assert.equal(result.code, 1);
     assert.match(result.output, /distinct/);
@@ -132,43 +102,29 @@ await test("GitHub feedback configuration accepts a repository and rejects retir
     }
   }));
 
-await test("adoption preserves Worker, bucket, hostname and DO identities and requires Access IDs", () =>
+await test("sign-in requires an identity provider and rejects unknown configuration", () =>
   fixture(async (root) => {
-    await writeFile(join(root, "wrangler.production.jsonc"), JSON.stringify(legacy));
-    await save(root, { ...config, adopt: true });
+    await save(root, { ...config, createEmailIdentityProvider: false });
     assert.equal(run(root, "setup.mjs", ["--validate"]).code, 1);
-
-    const adopt = {
+    await save(root, {
       ...config,
-      adopt: true,
-      accessApplicationId: "owner-app",
-      protocolApplicationId: "mcp-app",
-    };
-
-    await save(root, adopt);
-    const valid = run(root, "setup.mjs", ["--validate"]);
-    assert.equal(valid.code, 0, valid.output);
-    await save(root, { ...adopt, publicBucket: "replacement-public" });
-    const changed = run(root, "setup.mjs", ["--validate"]);
-    assert.equal(changed.code, 1);
-    assert.match(changed.output, /identity/);
-    await save(root, adopt);
-    await writeFile(
-      join(root, "wrangler.production.jsonc"),
-      JSON.stringify({ ...legacy, durable_objects: { bindings: [] } }),
-    );
-    assert.match(run(root, "setup.mjs", ["--validate"]).output, /Cannot safely adopt/);
+      createEmailIdentityProvider: false,
+      identityProviderIds: ["provider-id"],
+    });
+    assert.equal(run(root, "setup.mjs", ["--validate"]).code, 0);
+    await save(root, { ...config, unknown: true });
+    assert.equal(run(root, "setup.mjs", ["--validate"]).code, 1);
   }));
 
 await test("an existing apply lock prevents even a concurrent live plan", () =>
   fixture(async (root) => {
     await save(root);
-    await mkdir(join(root, ".r2cast"));
-    await writeFile(join(root, ".r2cast/install.lock"), "12345\n");
+    await mkdir(join(root, ".podstead"));
+    await writeFile(join(root, ".podstead/install.lock"), "12345\n");
     const result = run(root, "deploy.mjs", ["--plan"]);
     assert.equal(result.code, 1);
     assert.match(result.output, /Another installation/);
-    assert.equal(await readFile(join(root, ".r2cast/install.lock"), "utf8"), "12345\n");
+    assert.equal(await readFile(join(root, ".podstead/install.lock"), "utf8"), "12345\n");
   }));
 
 await test("metadata backup is consistent, includes release history, and does not print or save credentials", () =>
@@ -183,7 +139,7 @@ await test("metadata backup is consistent, includes release history, and does no
     );
 
     const result = run(root, "backup.mjs", ["http://localhost:8787"], {
-      R2CAST_MCP_TOKEN_FILE: credential,
+      PODSTEAD_MCP_TOKEN_FILE: credential,
       NODE_OPTIONS: `--import ${mock}`,
     });
 

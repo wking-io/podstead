@@ -2,7 +2,6 @@ import { assert } from "vitest";
 import { env, exports } from "cloudflare:workers";
 import {
   reset,
-  createExecutionContext,
   runInDurableObject,
   runDurableObjectAlarm,
   evictDurableObject,
@@ -11,10 +10,9 @@ import { afterEach, expect, it, vi } from "vitest";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { execute } from "../src/operations";
 import { feedbackPolicy } from "../src/feedback";
-import { feedbackInstructions, GitHubRepository, outputs } from "@r2cast/contracts";
-import type { Actor, Input } from "@r2cast/contracts";
+import { feedbackInstructions, GitHubRepository, outputs } from "@podstead/contracts";
+import type { Actor, Input } from "@podstead/contracts";
 import { Schema } from "effect";
-import worker from "../src/index";
 import { designSystem } from "../packages/ui/src/registry";
 
 const origin = "http://localhost:8787";
@@ -92,11 +90,21 @@ it("advertises preparation through real MCP, with collection off and no receiver
   const client = new Client({ name: "feedback-test", version: "1" });
 
   try {
+    const credential = await stub().createGrant(
+      {
+        shows: ["test-show"],
+        capabilities: ["podcasts:read"],
+        expiresAt: null,
+        idempotencyKey: crypto.randomUUID(),
+      },
+      "owner",
+    );
+
     await client.connect(
       new StreamableHTTPClientTransport(new URL(`${origin}/mcp`), {
         requestInit: {
           headers: {
-            Authorization: "Bearer test-agent-key-not-for-production-0987654321",
+            Authorization: `Bearer ${credential.token}`,
             Host: "localhost:8787",
           },
         },
@@ -317,36 +325,7 @@ it("escapes GitHub markdown and falls back to pasteable content for oversized UR
   expect(long.github.body).toContain("界".repeat(400));
 });
 
-it("keeps retired intake unavailable even with legacy flags and credentials present", async () => {
-  const legacyEnv = { ...env, FEEDBACK_RECEIVER: "true", FEEDBACK_TOKEN: "legacy" };
-
-  const response = await worker.fetch(
-    new Request(`${origin}/api/feedback/v1/reports`, {
-      method: "POST",
-      headers: {
-        Authorization: "Bearer r2f_old-credential-with-at-least-32-bytes",
-        "Content-Type": "application/json",
-      },
-      body: "x".repeat(9000),
-    }),
-    legacyEnv,
-    createExecutionContext(),
-  );
-
-  expect(response.status).toBe(404);
-  await runInDurableObject(stub(), (instance) => {
-    for (const name of [
-      "receiveFeedback",
-      "feedbackSender",
-      "manageFeedbackKeys",
-      "reportFeedback",
-    ]) {
-      expect(name in instance).toBe(false);
-    }
-  });
-});
-
-it("bounds local drafts, supports deletion and expires new and retired reports", async () => {
+it("bounds local drafts, supports deletion and expires reports", async () => {
   const cfg = await setup();
   const contextId = await context();
   const first = await prepare(input(contextId, "0"), cfg);
@@ -365,14 +344,11 @@ it("bounds local drafts, supports deletion and expires new and retired reports",
   await runInDurableObject(stub(), (_, state) => {
     state.storage.sql.exec("UPDATE feedback_drafts SET created=0");
     state.storage.sql.exec("UPDATE feedback_contexts SET created=0");
-    state.storage.sql.exec("CREATE TABLE ui_feedback (id TEXT PRIMARY KEY, created INTEGER)");
-    state.storage.sql.exec("INSERT INTO ui_feedback VALUES ('legacy', 0)");
   });
   await evictDurableObject(stub());
   await runDurableObjectAlarm(stub());
   expect((await list(cfg)).items).toEqual([]);
   await runInDurableObject(stub(), (_, state) => {
     expect(state.storage.sql.exec("SELECT id FROM feedback_contexts").toArray()).toEqual([]);
-    expect(state.storage.sql.exec("SELECT id FROM ui_feedback").toArray()).toEqual([]);
   });
 });

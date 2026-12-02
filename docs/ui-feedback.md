@@ -1,6 +1,6 @@
 # UI feedback through GitHub
 
-R2cast prepares a small GitHub issue draft. The user's agent submits it through its own authorized GitHub connection, or offers a link to review and submit in GitHub. R2cast never receives GitHub credentials, creates issues itself, or accepts reports through a public feedback inbox.
+Podstead prepares a small GitHub issue draft. The user's agent submits it through its own authorized GitHub connection, or offers a link to review and submit in GitHub. Podstead never receives GitHub credentials, creates issues itself, or accepts reports through a public feedback inbox.
 
 The MCP cannot read conversations or call another MCP server's tools. It supplies a typed draft and instructions for the host agent's next step. Automatic submission depends on the host following those instructions, having GitHub access, and having explicit user consent.
 
@@ -17,7 +17,7 @@ Configure the destination in the installation JSON:
 }
 ```
 
-Use the existing build, plan and deployment commands. For local `cf dev` development, the equivalent variables are `FEEDBACK_MODE` and `FEEDBACK_REPOSITORY`. There are no sender keys or feedback secrets to provision. Each user authenticates GitHub in their host agent or browser. R2cast does not use your maintainer account to submit other people's reports.
+Use the existing build, plan and deployment commands. For local `cf dev` development, the equivalent variables are `FEEDBACK_MODE` and `FEEDBACK_REPOSITORY`. There are no sender keys or feedback secrets to provision. Each user authenticates GitHub in their host agent or browser. Podstead does not use your maintainer account to submit other people's reports.
 
 Reporting defaults to **off**. With no repository configured, review mode can prepare a local draft but returns no submission links; automatic mode refuses preparation. The agent must not guess a repository. A GitHub account is required to submit an issue. Users without one can keep the draft, but it has not reached the maintainer.
 
@@ -61,7 +61,7 @@ Only tell the user feedback was sent after GitHub returns a confirmed issue URL 
 
 ## Local drafts and data
 
-Drafts are stored on the user's R2cast installation, not in a maintainer inbox. The owner can inspect them with `list_ui_feedback` and `{}`; pass its `next` cursor as `after` for another page. `delete_ui_feedback` takes `{ "id": "REPORT-ID" }` and deletes only that local draft, never a GitHub issue. Ordinary agents cannot read all local drafts.
+Drafts are stored on the user's Podstead installation, not in a maintainer inbox. The owner can inspect them with `list_ui_feedback` and `{}`; pass its `next` cursor as `after` for another page. `delete_ui_feedback` takes `{ "id": "REPORT-ID" }` and deletes only that local draft, never a GitHub issue. Ordinary agents cannot read all local drafts.
 
 Issue text contains the UI problem, optional correction, view/recipe, package/design versions, evidence, outcome, coarse viewport and host type, plus a random report marker. It excludes internal context IDs, account identity, podcast slugs, transcripts, field values and screenshots. Treat the destination as public when preparing text.
 
@@ -71,7 +71,7 @@ Contexts expire after seven days and drafts after 30 days, with daily cleanup. E
 
 ## Upgrading from the receiver pilot
 
-Remove `feedbackReceiver`, `feedbackUrl`, `FEEDBACK_RECEIVER`, `FEEDBACK_URL`, and any `FEEDBACK_TOKEN` / `R2CAST_FEEDBACK_TOKEN` secret configuration. Replace the URL with `feedbackRepository`. The installer rejects obsolete configuration fields rather than silently continuing collection.
+Remove `feedbackReceiver`, `feedbackUrl`, `FEEDBACK_RECEIVER`, `FEEDBACK_URL`, and any `FEEDBACK_TOKEN` / `PODSTEAD_FEEDBACK_TOKEN` secret configuration. Replace the URL with `feedbackRepository`. The installer rejects obsolete configuration fields rather than silently continuing collection.
 
 The deployment removes the ingestion Access bypass. `/api/feedback/*` returns 404 if it reaches the Worker, including with old credentials or flags. Sender-key management, `report_ui_feedback` and `send_ui_feedback` are removed. Reconnect MCP clients to refresh their tool lists. Old pilot reports are never sent or converted into GitHub drafts; their original 30-day cleanup continues. Existing sender credentials have no usable endpoint.
 

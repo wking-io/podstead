@@ -4,24 +4,19 @@ Workflow state lives in a named union. Events describe what happened; transition
 
 ## Where to read
 
-| Workflow                            | States / transition owner                                                                                                                                        |
-| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Release and publisher               | [`packages/core/src/release-machine.ts`](../packages/core/src/release-machine.ts), executed by [`src/release-service.ts`](../src/release-service.ts)             |
-| Server upload                       | [`src/transfer-state.ts`](../src/transfer-state.ts), persisted by [`src/podcast.ts`](../src/podcast.ts), executed by [`src/operations.ts`](../src/operations.ts) |
-| SDK upload                          | `UploadState` in [`packages/sdk/src/index.ts`](../packages/sdk/src/index.ts)                                                                                     |
-| Task command and follow-up          | [`packages/ui/src/task-action-state.ts`](../packages/ui/src/task-action-state.ts)                                                                                |
-| Content and distribution loading    | [`packages/ui/src/task-load-state.ts`](../packages/ui/src/task-load-state.ts)                                                                                    |
-| Selected-file recovery              | [`packages/ui/src/upload-attempt.ts`](../packages/ui/src/upload-attempt.ts)                                                                                      |
-| Inline host connection              | [`apps/task-ui/src/host-state.ts`](../apps/task-ui/src/host-state.ts)                                                                                            |
-| Directory provider request          | [`src/distribution-state.ts`](../src/distribution-state.ts)                                                                                                      |
-| Legacy reconciliation               | `not-required`, `blocked` and `reconciled` in [`src/migration.ts`](../src/migration.ts)                                                                          |
-| Podcast creation                    | `creationState`, `claimCreate` and `completeCreate` in [`src/podcast.ts`](../src/podcast.ts)                                                                     |
-| Grant and consent                   | [`src/grants.ts`](../src/grants.ts), [`src/consent-state.ts`](../src/consent-state.ts), executed by [`src/oauth.ts`](../src/oauth.ts)                            |
-| Installer journal                   | [`scripts/installation-state.mjs`](../scripts/installation-state.mjs)                                                                                            |
-| CLI deployment and health           | [`packages/cli/src/install.ts`](../packages/cli/src/install.ts), [`health.ts`](../packages/cli/src/health.ts)                                                    |
-| Legacy agent upload                 | [`scripts/upload-state.mjs`](../scripts/upload-state.mjs)                                                                                                        |
-| Legacy studio navigation and writes | [`public/studio-state.js`](../public/studio-state.js), used by [`app.js`](../public/app.js)                                                                      |
-| Artwork loading and export          | [`sites/podstead/src/lifecycle.ts`](../sites/podstead/src/lifecycle.ts)                                                                                          |
+| Workflow                         | States / transition owner                                                                                                                                        |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Release and publisher            | [`packages/core/src/release-machine.ts`](../packages/core/src/release-machine.ts), executed by [`src/release-service.ts`](../src/release-service.ts)             |
+| Server upload                    | [`src/transfer-state.ts`](../src/transfer-state.ts), persisted by [`src/podcast.ts`](../src/podcast.ts), executed by [`src/operations.ts`](../src/operations.ts) |
+| SDK upload                       | `UploadState` in [`packages/sdk/src/index.ts`](../packages/sdk/src/index.ts)                                                                                     |
+| Task command and follow-up       | [`packages/ui/src/task-action-state.ts`](../packages/ui/src/task-action-state.ts)                                                                                |
+| Content and distribution loading | [`packages/ui/src/task-load-state.ts`](../packages/ui/src/task-load-state.ts)                                                                                    |
+| Selected-file recovery           | [`packages/ui/src/upload-attempt.ts`](../packages/ui/src/upload-attempt.ts)                                                                                      |
+| Inline host connection           | [`apps/task-ui/src/host-state.ts`](../apps/task-ui/src/host-state.ts)                                                                                            |
+| Directory provider request       | [`src/distribution-state.ts`](../src/distribution-state.ts)                                                                                                      |
+| Podcast creation                 | `creationState`, `claimCreate` and `completeCreate` in [`src/podcast.ts`](../src/podcast.ts)                                                                     |
+| Grant and consent                | [`src/grants.ts`](../src/grants.ts), [`src/consent-state.ts`](../src/consent-state.ts), executed by [`src/oauth.ts`](../src/oauth.ts)                            |
+| CLI deployment and health        | [`packages/cli/src/install.ts`](../packages/cli/src/install.ts), [`health.ts`](../packages/cli/src/health.ts)                                                    |
 
 ## Releases
 
@@ -65,7 +60,7 @@ stateDiagram-v2
 
 Each active operation has a persisted claim ID and expiry. A second request cannot interrupt an active claim. An expired part/validation claim can be replaced; its late callback cannot write a receipt. Once sealing or abortion starts, only that operation can be retried. A terminal upload cannot reopen. Repeated completion and abortion return their terminal result.
 
-The compatibility `state` field remains `uploading`, `completed` or `aborted`. The persisted `activity` field distinguishes in-flight work; it is not exposed in public responses. Old records without an activity remain readable. A two-minute claim expiry permits recovery after a lost request or object eviction.
+The public `state` field is `uploading`, `completed` or `aborted`. The persisted `activity` field distinguishes in-flight work; it is not exposed in public responses. An absent activity means no operation is in flight. A two-minute claim expiry permits recovery after a lost request or object eviction.
 
 The SDK advances through `sending → completing → completed`. It can only finish after every part has a checked receipt. UI file selection separately advances through `idle → uploading → idle/retryable/restart-required`. A retryable conflict preserves the upload key; a terminal conflict or different file starts a new attempt.
 
@@ -94,12 +89,10 @@ Content loading uses `loading`, `missing`, `ready`, `failed` and `inactive`; dis
 - **Creation:** `initializing → ready`, with idempotent replay of the ready result. A conflicting claim is an explicit result, not an optional error beside a nullable result.
 - **Grants:** `active → expired/revoked`; revocation cannot reactivate an expired credential. Authorization evaluates the current lifecycle.
 - **Consent:** `reviewing → approved → granted → redirected`, or `reviewing → denied`. The OAuth provider continues to own one-use consent and token protocol state.
-- **Installation:** `pending/interrupted → running → complete/interrupted`. The saved journal preserves compatibility with existing installations; illegal journal transitions fail before mutation.
-- **Artwork:** wordmark loading, font loading and export each have independent states. A late wordmark response cannot replace a newer source.
 
 ## Performance
 
-[Performance benchmarks](performance.md) cover the lifecycle states above, including failure, retry, stale-response and terminal paths. The typed benchmark maps require every state in each union. Browser and local Worker workloads measure the work around those transitions. [Cloudflare storage benchmarks](cloudflare-performance.md) verify that terminal release history does not inflate active-work reads, that episode pages read the pending queue once, and that publication loads only the frozen episode revisions included by the feed limit. They also measure persisted retries and index build, replacement and reopening costs.
+[Performance benchmarks](performance.md) cover the lifecycle states above, including failure, retry, stale-response and terminal paths. The typed benchmark maps require every state in each union. Browser and local Worker workloads measure the work around those transitions. [Cloudflare storage benchmarks](cloudflare-performance.md) verify that terminal release history does not inflate active-work reads, that episode pages read the pending queue once, and that publication loads only the frozen episode revisions included by the feed limit. They also measure persisted retries and index build and reopening costs.
 
 ## Rules for changes
 
@@ -133,10 +126,14 @@ A settings edit cancels the action and replaces its cache without replaying it. 
 
 `sites/landing/src/button-copy.ts` owns `ready → copying → copied` or `failed`. Pointer hover and keyboard focus select the ready label without starting clipboard work. Repeated activation during copying is ignored. A failed Clipboard API request falls back to a temporary offscreen selection; failure of both methods leaves a retry label in the button. Only a matching request can complete. Page suspension invalidates pending requests and clears success timers; late completions cannot alter a resumed session. Success returns to ready after five seconds. `button-label.ts` clips upward label transitions, replaces interrupted transitions and honors reduced motion. The workload and browser cases are recorded in `bench/landing-prompt.md`.
 
-Cloudflare development and website deployment now use `cf` with `cloudflare.config.ts`. The unused legacy runtime-provisioning helper was removed; production installation continues through the existing Alchemy workflow. Legacy installation-config import remains available for adoption. Browser verification uses the `browser` config mode and isolated `.cloudflare/browser-tests/` state; benchmarks supply a temporary state directory.
+Cloudflare development and website deployment now use `cf` with `cloudflare.config.ts`. Production installation uses the Alchemy workflow and a fresh v0.1 schema. Browser verification uses the `browser` config mode and isolated `.cloudflare/browser-tests/` state; benchmarks supply a temporary state directory.
 
 ## External podcast imports
 
 External imports reuse the private revision and release workflows; there is no independently mutable migration status flag. `import_episode` is an atomic private write with durable command receipts and a GUID-derived episode ID. Identical replay returns the existing episode; changed content conflicts. Its validated `importedSource` survives edits and revision persistence. Release activation takes the original publication date from the frozen imported episode revision. Once activated, retries keep the frozen manifest and cannot reset historical dates.
 
 Local feed snapshots are immutable and content-addressed. Partial downloads use exclusive temporary files and are never exposed as completed media; publication uses a non-overwriting file link, and repeated downloads must match their saved bytes. Uploads reuse the existing resumable transfer state machine. Verification is read-only and paginated: it reports observed comparison/media results, not a persisted assertion that subscribers migrated. `test/import-podcast.test.ts` and `test/feed-import.node.mjs` cover conflict, replay, correction, scope, publication and snapshot boundaries; the release benchmark includes activation of an imported episode.
+
+## Collaborator membership
+
+A membership is active until its expiry or explicit revocation. Revocation is terminal for that membership ID. Adding the same email after revocation creates a new ID and does not revive old delegated grants. Only the configured owner can manage memberships. Sign-in resolves the current membership; OAuth delegation verifies that the requested show/capability pairs are a subset of current access. Every delegated request rechecks its parent membership. `test/access.test.ts` covers scoped sign-in, forbidden operations, delegation, and revocation of commands, transfers and previews. This is a persisted authorization workflow case rather than a browser timing benchmark.

@@ -3,7 +3,6 @@ node_modules
 .cloudflare
 .dev.vars*
 *.local.json
-wrangler.production.jsonc
 worker-configuration.d.ts
 package-lock.json
 test-results
@@ -12,6 +11,6 @@ backups
 **/dist
 public/task
 .alchemy
-.r2cast
+.podstead
 sites/
 tools/oxlint/anti-slop/

@@ -13,7 +13,7 @@ export type ViewId = (typeof viewIds)[number];
 export const designSystem = {
   version: "5",
   guide: "docs/ui-design.md",
-  foundation: "Kumo 2.19.1; @r2cast/ui/style.css",
+  foundation: "Kumo 2.19.1; @podstead/ui/style.css",
   rules: [
     "Use the requesting agent task and session as context. Show only what is needed to identify, decide and act; do not repeat the conversation or explain obvious controls. Descriptions and helper text are absent by default. Keep labels, current state, errors and consequential action details visible; offer setup help on demand. Use short, everyday language.",
     "Start with a task recipe, one user decision and the next action; do not build a dashboard shell.",
@@ -29,33 +29,8 @@ export const designSystem = {
     "Verify screenshots at 320px, 390px and desktop in light and dark modes. Check hierarchy, first-screen usefulness, long text, keyboard behavior and errors, not just overflow.",
   ],
   generationPolicy:
-    "Use open_view for a shipped view. A local coding agent can compose an ad hoc view with @r2cast/sdk and @r2cast/ui using its build and preview tools. Follow shared recipes, source checks and visual review; new layouts do not inherit a recipe's tested status. Use task/session context to remove repeated copy, never to infer permission or saved state. For distribution, use DistributionRecipe with typed data and named callbacks. open_view accepts registered view IDs and context, not generated source. Without local authoring tools, use a shipped view or text/tool results. Never infer authorization from UI state.",
-  standaloneRecipes: [
-    {
-      id: "type-effects",
-      purpose: "Adjust a wordmark's elastic distortion and download the rendered artwork.",
-      scope: "Standalone PODSTEAD tool; not a server task or inline MCP App.",
-      maturity: "tested",
-      version: "1",
-      implementation: "sites/podstead/src/main.tsx",
-      composition: [
-        "TaskFrame",
-        "ResourceHeader",
-        "Section",
-        "RangeField",
-        "DisclosureRow",
-        "TaskActions",
-      ],
-      supportedHosts: ["browser"],
-      testedStates: ["ready", "original", "edited", "empty", "font-error", "load-error", "export"],
-      evidence: ["sites/podstead/test/editor.spec.ts", "sites/podstead/test/visual.spec.ts"],
-      limitations: [
-        "The supplied Die Grotesk wordmark is a raster source for PODSTEAD only",
-        "Other text in Die Grotesk requires the user's local font file",
-        "PNG export; no vector output or inline host integration",
-      ],
-    },
-  ],
+    "Use open_view for a shipped view. A local coding agent can compose an ad hoc view with @podstead/sdk and @podstead/ui using its build and preview tools. Follow shared recipes, source checks and visual review; new layouts do not inherit a recipe's tested status. Use task/session context to remove repeated copy, never to infer permission or saved state. For distribution, use DistributionRecipe with typed data and named callbacks. open_view accepts registered view IDs and context, not generated source. Without local authoring tools, use a shipped view or text/tool results. Never infer authorization from UI state.",
+  standaloneRecipes: [],
   recipes: [
     {
       id: "edit",
@@ -118,10 +93,10 @@ export const designSystem = {
     ...recipe,
     version: "1",
     maturity: recipe.id === "distribution" ? "tested" : "guidance",
-    owner: "R2cast maintainers",
+    owner: "Podstead maintainers",
     implementation:
       recipe.id === "distribution"
-        ? "@r2cast/ui#DistributionRecipe"
+        ? "@podstead/ui#DistributionRecipe"
         : "Existing TaskView; typed recipe migration pending",
     supportedHosts: ["browser", "mcp-app"],
     testedStates:
@@ -173,8 +148,8 @@ export const designSystem = {
 
 export const registry = {
   version: "1",
-  apiVersion: "0.2.0",
-  resourceUri: "ui://r2cast/task-v1.html",
+  apiVersion: "0.1.0",
+  resourceUri: "ui://podstead/task-v1.html",
   design: designSystem,
   views: viewIds.map((id) => ({
     id,
@@ -271,9 +246,9 @@ export const registry = {
     id,
     purpose: id.replaceAll(/([a-z])([A-Z])/g, "$1 $2"),
     controlled: true,
-    propsTypes: `@r2cast/ui#${id}`,
+    propsTypes: `@podstead/ui#${id}`,
     states: ["ready", "disabled", "error"],
-    compatibility: "React 19; R2cast API 0.2",
+    compatibility: "React 19; Podstead API 0.1",
     sizing: "Responsive from 320px",
     accessibility: "Use provided labels and callbacks; no privileged credentials in props.",
   })),

@@ -4,7 +4,9 @@ import {
   AuthorizationError,
   CimdFetchError,
 } from "@cloudflare/workers-oauth-provider";
-import { capabilities, defaultAgentCapabilities, Capability } from "@r2cast/contracts";
+import { capabilities, defaultAgentCapabilities, Capability } from "@podstead/contracts";
+import type { Actor } from "@podstead/contracts";
+import { allowed, authorize } from "@podstead/core";
 import { transitionConsent } from "./consent-state";
 import type { Consent } from "./consent-state";
 
@@ -25,7 +27,7 @@ export function oauthServer(origin: string) {
     authorizeEndpoint: "/authorize",
     tokenEndpoint: "/oauth/token",
     clientRegistrationEndpoint: "/oauth/register",
-    scopesSupported: ["r2cast", "offline_access"],
+    scopesSupported: ["podstead", "offline_access"],
     accessTokenTTL: 3600,
     refreshTokenTTL: 2_592_000,
     clientIdMetadataDocumentEnabled: false,
@@ -47,7 +49,7 @@ export async function oauthActor(request: Request, env: Env, token: string) {
 
   if (
     !valid ||
-    !valid.scope.includes("r2cast") ||
+    !valid.scope.includes("podstead") ||
     !Schema.is(Schema.String)(valid.props.principal)
   ) {
     return null;
@@ -64,7 +66,7 @@ export async function oauthRoute(request: Request, env: Env, ctx: ExecutionConte
     return json({
       resource: `${url.origin}/mcp`,
       authorization_servers: [url.origin],
-      scopes_supported: ["r2cast"],
+      scopes_supported: ["podstead"],
     });
   }
 
@@ -80,11 +82,19 @@ export async function oauthRoute(request: Request, env: Env, ctx: ExecutionConte
     });
   }
 
+  const actor = await env.DIRECTORY.getByName("directory").session(user.email);
+
+  if (!actor) {
+    return new Response("Ask the podcast owner to add your email as a collaborator.", {
+      status: 403,
+    });
+  }
+
   const api = server.getOAuthApi(env);
 
   try {
     if (request.method === "GET") {
-      return await consentPage(request, env, api);
+      return await consentPage(request, env, api, actor);
     }
 
     if (request.method !== "POST") {
@@ -103,7 +113,7 @@ export async function oauthRoute(request: Request, env: Env, ctx: ExecutionConte
       return form;
     }
 
-    return await completeConsent(request, env, api, form, user.email);
+    return await completeConsent(request, env, api, form, user.email, actor);
   } catch (error) {
     if (error instanceof AuthorizationError || error instanceof CimdFetchError) {
       return new Response(
@@ -120,6 +130,7 @@ async function consentPage(
   request: Request,
   env: Env,
   api: ReturnType<ReturnType<typeof oauthServer>["getOAuthApi"]>,
+  actor: Actor,
 ) {
   const auth = await api.parseAuthRequest(request);
   const details = await api.describeConsent(auth);
@@ -129,15 +140,17 @@ async function consentPage(
 
   do {
     const page = await env.DIRECTORY.getByName("directory").list(after);
-    shows.push(...page.items);
+    shows.push(
+      ...page.items.filter((show) => allowed(actor, "podcasts:read", show.slug, Date.now())),
+    );
     after = page.next ?? "";
   } while (after);
 
   consent.headers.set("Content-Type", "text/html; charset=utf-8");
 
   return new Response(
-    `<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connect to R2cast</title><main><h1>Allow ${escape(details.clientName)} to use R2cast?</h1><p>${details.clientDomain ? `Client domain: ${escape(details.clientDomain)}` : "This client name is self-reported."}</p><p>Authorization returns to <strong>${escape(details.redirectHost)}</strong>.</p>${details.redirectIsLoopback ? "<p>Only continue if you started signing in from this local app.</p>" : ""}<form method="post"><input type="hidden" name="handle" value="${escape(consent.handle)}"><fieldset><legend>Podcasts this connection can access</legend>${shows.map((s) => `<label><input type="checkbox" name="show" value="${escape(s.slug)}">${escape(s.slug)}</label><br>`).join("")}</fieldset><fieldset><legend>Capabilities (publishing disabled by default)</legend>${capabilities
-      .filter((c) => c !== "grants:manage")
+    `<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connect to Podstead</title><main><h1>Allow ${escape(details.clientName)} to use Podstead?</h1><p>${details.clientDomain ? `Client domain: ${escape(details.clientDomain)}` : "This client name is self-reported."}</p><p>Authorization returns to <strong>${escape(details.redirectHost)}</strong>.</p>${details.redirectIsLoopback ? "<p>Only continue if you started signing in from this local app.</p>" : ""}<form method="post"><input type="hidden" name="handle" value="${escape(consent.handle)}"><fieldset><legend>Podcasts this connection can access</legend>${shows.map((s) => `<label><input type="checkbox" name="show" value="${escape(s.slug)}">${escape(s.slug)}</label><br>`).join("")}</fieldset><fieldset><legend>Capabilities (publishing disabled by default)</legend>${capabilities
+      .filter((c) => c !== "grants:manage" && allowed(actor, c, undefined, Date.now()))
       .map(
         (c) =>
           `<label><input type="checkbox" name="capability" value="${c}" ${defaultAgentCapabilities.includes(c) ? "checked" : ""}>${c}</label><br>`,
@@ -181,7 +194,7 @@ async function issueConsent(
 ): Promise<Response> {
   switch (state.phase) {
     case "approved": {
-      const credential = await directory.createGrant(
+      const credential = await directory.connectionGrant(
         {
           shows: input.shows,
           capabilities: input.capabilities,
@@ -232,6 +245,7 @@ async function completeConsent(
   api: ReturnType<ReturnType<typeof oauthServer>["getOAuthApi"]>,
   form: URLSearchParams,
   email: string,
+  actor: Actor,
 ) {
   const handle = String(form.get("handle") ?? "");
 
@@ -263,8 +277,20 @@ async function completeConsent(
   }
 
   for (const slug of shows) {
+    authorize(actor, "podcasts:read", slug, Date.now());
+
     if (!(await env.DIRECTORY.getByName("directory").exists(slug))) {
       return new Response("Unknown podcast.", { status: 400 });
+    }
+  }
+
+  for (const capability of selected) {
+    if (!shows.length) {
+      authorize(actor, capability, undefined, Date.now());
+    }
+
+    for (const slug of shows) {
+      authorize(actor, capability, slug, Date.now());
     }
   }
 

@@ -12,8 +12,15 @@ it("completes OAuth PKCE consent with publishing unchecked, and revocation inval
   const origin = "https://localhost:8787";
   const resource = `${origin}/mcp`;
   const callback = "http://127.0.0.1:5643/callback";
-  await env.DIRECTORY.getByName("directory").create("oauth-show");
-  await env.PODCASTS.getByName("oauth-show").initialize("oauth-show");
+  await exports.default.fetch(`${origin}/api/v1/create_podcast`, {
+    method: "POST",
+    headers: { Origin: origin, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      slug: "oauth-show",
+      title: "OAuth show",
+      idempotencyKey: crypto.randomUUID(),
+    }),
+  });
 
   const request = (path: string, init?: RequestInit) =>
     exports.default.fetch(`${origin}${path}`, init);
@@ -49,7 +56,7 @@ it("completes OAuth PKCE consent with publishing unchecked, and revocation inval
     client_id: client.client_id,
     redirect_uri: callback,
     response_type: "code",
-    scope: "r2cast offline_access",
+    scope: "podstead offline_access",
     resource,
     code_challenge: challenge,
     code_challenge_method: "S256",

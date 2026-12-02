@@ -1,5 +1,5 @@
-import { fail } from "@r2cast/contracts";
-import type { Asset } from "@r2cast/contracts";
+import { fail } from "@podstead/contracts";
+import type { Asset } from "@podstead/contracts";
 
 export function inspectMediaHeader(bytes: Uint8Array, type: Asset["type"]) {
   const tag = new TextDecoder().decode(bytes.subarray(0, 12));

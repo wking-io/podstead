@@ -1,24 +1,5 @@
 import type { Client } from "@modelcontextprotocol/client";
 import { z } from "zod";
-import { episodeSchema } from "../src/model";
-
-export const legacyEpisode = episodeSchema.safeExtend({
-  id: z.string(),
-  guid: z.string(),
-  revision: z.number(),
-  createdAt: z.string(),
-  source: z.enum(["studio", "agent"]).optional(),
-  approvedAt: z.string().nullable().optional(),
-});
-
-export const legacyDraft = z.object({ episode: legacyEpisode, reviewUrl: z.string() });
-
-export const legacyUpload = z.object({
-  key: z.string(),
-  uploadId: z.string(),
-  partUrl: z.string(),
-  completeUrl: z.string(),
-});
 
 export function mcpData(response: Awaited<ReturnType<Client["callTool"]>>) {
   const envelope = z

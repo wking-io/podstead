@@ -1,7 +1,7 @@
 import { podcastStack } from "./infra/stack";
 
 export default podcastStack(
-  process.env.R2CAST_INSTALLATION ?? "installation.local.json",
+  process.env.PODSTEAD_INSTALLATION ?? "installation.local.json",
   "./src/index.ts",
-  "./.r2cast/assets",
+  "./.podstead/assets",
 );

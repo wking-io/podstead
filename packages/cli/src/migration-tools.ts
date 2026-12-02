@@ -277,7 +277,7 @@ const safe = async <T>(task: () => Promise<T>) => {
 export function registerMigrationTools(server: McpServer, configuredRoot?: string) {
   const root = () => {
     if (!configuredRoot) {
-      throw new Error("Set R2CAST_UPLOAD_ROOT to an existing authorized migration folder.");
+      throw new Error("Set PODSTEAD_UPLOAD_ROOT to an existing authorized migration folder.");
     }
 
     return configuredRoot;
@@ -304,7 +304,7 @@ export function registerMigrationTools(server: McpServer, configuredRoot?: strin
     "download_feed_asset",
     {
       description:
-        "Download an inspected episode (zero-based index) or show artwork (omit episode) into R2CAST_UPLOAD_ROOT. Checks length and stable bytes. Returns a local path for upload_file; never returns media bytes or publishes.",
+        "Download an inspected episode (zero-based index) or show artwork (omit episode) into PODSTEAD_UPLOAD_ROOT. Checks length and stable bytes. Returns a local path for upload_file; never returns media bytes or publishes.",
       inputSchema: z
         .object({ snapshot: snapshotId, episode: z.number().int().min(0).optional() })
         .strict(),
@@ -353,7 +353,7 @@ export async function migrationCommand(
 
   if (!root) {
     throw new Error(
-      "Set --upload-root or R2CAST_UPLOAD_ROOT to an existing authorized migration folder.",
+      "Set --upload-root or PODSTEAD_UPLOAD_ROOT to an existing authorized migration folder.",
     );
   }
 

@@ -9,8 +9,8 @@ import {
   transitionAcceptance,
   transitionPublisherRun,
   transitionRelease,
-} from "@r2cast/core";
-import type { ReleaseEvent } from "@r2cast/core";
+} from "@podstead/core";
+import type { ReleaseEvent } from "@podstead/core";
 
 const time = "2026-11-28T12:00:00.000Z";
 
@@ -118,11 +118,11 @@ describe("release lifecycle", () => {
     expect(transitionRelease(scheduled, { type: "cancel" }).status).toBe("cancelled");
   });
 
-  it("rehydrates legal legacy authority and both cancelled forms", () => {
+  it("rehydrates recorded authority and both cancelled forms", () => {
     const scheduled = transitionRelease(proposal(null), {
       type: "schedule",
-      actor: "legacy-owner",
-      authority: ["legacy-schedule"],
+      actor: "owner",
+      authority: ["releases:schedule"],
       acceptedAt: time,
       at: new Date(now + 60_000).toISOString(),
     });

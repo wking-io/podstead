@@ -63,7 +63,7 @@ if (window.parent === window) {
       <LoadingState />
     </TaskFrame>,
   );
-  const app = new App({ name: "R2cast task", version: "0.2.0" }, {});
+  const app = new App({ name: "Podstead task", version: "0.1.0" }, {});
   app.onhostcontextchanged = (context) => {
     if (context.theme) {
       hostTheme = context.theme;

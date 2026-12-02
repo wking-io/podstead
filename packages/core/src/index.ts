@@ -6,7 +6,7 @@ import {
   EpisodeInput,
   Show,
   importedEpisodeId,
-} from "@r2cast/contracts";
+} from "@podstead/contracts";
 import {
   ReleaseStateSchema,
   proposeRelease,
@@ -26,7 +26,7 @@ import type {
   Input,
   Manifest,
   ValidationReport,
-} from "@r2cast/contracts";
+} from "@podstead/contracts";
 
 export type Audit = {
   actor: string;
@@ -62,7 +62,7 @@ export class Repository extends Context.Service<
   {
     transaction: <A>(f: (tx: Transaction) => A) => Effect.Effect<A, DomainError>;
   }
->()("r2cast/Repository") {}
+>()("podstead/Repository") {}
 
 export class Assets extends Context.Service<
   Assets,
@@ -80,17 +80,17 @@ export class Assets extends Context.Service<
       at: string,
     ) => Effect.Effect<void, DomainError>;
   }
->()("r2cast/Assets") {}
+>()("podstead/Assets") {}
 
 export class Scheduler extends Context.Service<
   Scheduler,
   { arm: (at: number) => Effect.Effect<void, DomainError>; sleep: Effect.Effect<void, DomainError> }
->()("r2cast/Scheduler") {}
+>()("podstead/Scheduler") {}
 
-export class ActorContext extends Context.Service<ActorContext, Actor>()("r2cast/Actor") {}
+export class ActorContext extends Context.Service<ActorContext, Actor>()("podstead/Actor") {}
 
 export class Runtime extends Context.Service<Runtime, { now: () => number; id: () => string }>()(
-  "r2cast/Runtime",
+  "podstead/Runtime",
 ) {}
 
 export function allowed(

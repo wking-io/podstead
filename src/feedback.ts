@@ -1,7 +1,7 @@
 import { Option, Schema } from "effect";
-import { authorize, fingerprint } from "@r2cast/core";
-import { fail, GitHubRepository, feedbackInstructions, FeedbackPayload } from "@r2cast/contracts";
-import type { Actor, FeedbackDraft, Input } from "@r2cast/contracts";
+import { authorize, fingerprint } from "@podstead/core";
+import { fail, GitHubRepository, feedbackInstructions, FeedbackPayload } from "@podstead/contracts";
+import type { Actor, FeedbackDraft, Input } from "@podstead/contracts";
 import { registry } from "../packages/ui/src/registry";
 
 const day = 86_400_000;
@@ -21,7 +21,7 @@ export function validateFeedbackPrivacy(report: FeedbackPayload) {
   const content = `${report.details.summary}\n${report.details.change ?? ""}`;
 
   if (
-    /(?:https?:\/\/|www\.|[\w.+-]+@[\w.-]+\.[a-z]{2,}|@[a-z\d][a-z\d-]*|\bBearer\s+|\b(?:gh[pousr]_|github_pat_|sk-|r2c_|r2f_)[\w.-]+|\beyJ[\w-]+\.[\w-]+\.|-----BEGIN|\b(?:password|api[_ -]?key|token|secret)\s*[:=]\s*\S+)/i.test(
+    /(?:https?:\/\/|www\.|[\w.+-]+@[\w.-]+\.[a-z]{2,}|@[a-z\d][a-z\d-]*|\bBearer\s+|\b(?:gh[pousr]_|github_pat_|sk-|podstead_)[\w.-]+|\beyJ[\w-]+\.[\w-]+\.|-----BEGIN|\b(?:password|api[_ -]?key|token|secret)\s*[:=]\s*\S+)/i.test(
       content,
     )
   ) {
@@ -68,7 +68,7 @@ function draft(row: Row, env: Env): FeedbackDraft {
     row.mode === "automatic" && policy.mode === "automatic" ? "host-user-opt-in" : "review";
 
   const title = `[UI] ${report.ui.view}: ${report.details.category}`;
-  const marker = `r2cast-ui-feedback:${report.id}`;
+  const marker = `podstead-ui-feedback:${report.id}`;
 
   const body = [
     "### Problem",
@@ -124,7 +124,6 @@ function draft(row: Row, env: Env): FeedbackDraft {
 
 export class FeedbackStore {
   private sql: SqlStorage;
-  private legacyReports: boolean;
   constructor(private storage: DurableObjectStorage) {
     this.sql = storage.sql;
     this.sql.exec(`
@@ -135,18 +134,10 @@ export class FeedbackStore {
       );
       CREATE INDEX IF NOT EXISTS feedback_draft_created ON feedback_drafts(created);
     `);
-    this.legacyReports =
-      this.sql
-        .exec("SELECT name FROM sqlite_master WHERE type='table' AND name='ui_feedback'")
-        .toArray().length > 0;
   }
   prune() {
     this.sql.exec("DELETE FROM feedback_contexts WHERE created < ?", Date.now() - 7 * day);
     this.sql.exec("DELETE FROM feedback_drafts WHERE created < ?", Date.now() - 30 * day);
-
-    if (this.legacyReports) {
-      this.sql.exec("DELETE FROM ui_feedback WHERE created < ?", Date.now() - 30 * day);
-    }
   }
   async scheduleCleanup() {
     if (!(await this.storage.getAlarm())) {
@@ -158,8 +149,7 @@ export class FeedbackStore {
 
     if (
       this.sql.exec("SELECT id FROM feedback_drafts LIMIT 1").toArray().length ||
-      this.sql.exec("SELECT id FROM feedback_contexts LIMIT 1").toArray().length ||
-      (this.legacyReports && this.sql.exec("SELECT id FROM ui_feedback LIMIT 1").toArray().length)
+      this.sql.exec("SELECT id FROM feedback_contexts LIMIT 1").toArray().length
     ) {
       await this.storage.setAlarm(Date.now() + day);
     }
@@ -186,7 +176,7 @@ export class FeedbackStore {
               : input.view === "episode-review" || input.view === "episode-correct"
                 ? "review"
                 : "edit",
-        packageVersion: "0.2.0",
+        packageVersion: "0.1.0",
         designVersion: registry.design.version,
       },
     };

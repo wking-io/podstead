@@ -19,11 +19,11 @@ The local agent is the generator. It reads data through the SDK, writes a focuse
 
 ## Two ways to show a view
 
-**Open a shipped view.** The MCP server lets the agent choose one of seven built-in views and supply its context. These views use Podstead's reviewed React components, built with Cloudflare Kumo. `list_views` describes them and their composition rules; `open_view` opens them.
+**Open a shipped view.** The MCP server lets the agent choose a shipped view and supply its context. These views use Podstead's reviewed React components, built with Cloudflare Kumo. `list_views` describes them and their composition rules; `open_view` opens them.
 
 **Compose a local view.** A coding agent can use the SDK and UI package to author another layout, run the available checks, and display it through its normal preview tools. It does not need a new server-side generator. Each new layout still needs review; existing recipe tests do not automatically validate it.
 
-`open_view` only accepts its registered view IDs. Its inline and authenticated-browser delivery does not automatically host an agent-authored layout. Local preview availability depends on the agent environment. The remaining installation work is to ship the SDK, UI kit, guidance, and authoring dependencies together so new users can use this workflow without assembling it themselves.
+`open_view` only accepts its registered view IDs. Its inline and authenticated-browser delivery does not automatically host an agent-authored layout. Local preview availability depends on the agent environment. Local authoring dependencies are optional; the hosted MCP server and its shipped views work across devices without a local workspace.
 
 ## The seven views
 
@@ -44,7 +44,7 @@ The local agent is the generator. It reads data through the SDK, writes a focuse
 3. Podstead returns context, an MCP Apps resource, and an authenticated browser URL.
 4. A compatible host renders the inline resource. Other clients use the browser URL.
 
-Both paths use the same components. Inline actions call the server through the host's authorized MCP bridge; browser actions use the owner's same-origin Access session. Credentials are not placed in the view's HTML.
+Both paths use the same components. Inline actions call the server through the host's authorized MCP bridge; browser actions use the signed-in owner's or collaborator's same-origin Access session. Credentials are not placed in the view's HTML.
 
 Opening a view does not save, publish, schedule, or grant access. A publish view still needs a prepared release and publishing permission. A scheduling view still needs an eligible episode release.
 
@@ -62,4 +62,4 @@ Inline support depends on the host. Local browser and MCP Apps bridge tests do n
 
 ## Building a custom view
 
-Use [the UI package guide](/agents/ui-package/) for components, data access, and review. The [local workspace guide](/architecture/local-workspace/) explains the existing workflow and remaining packaging work. When the agent cannot build or preview local code, use a shipped view or keep the result in chat.
+Use [the UI package guide](/agents/ui-package/) for components, data access, and review. The [local workspace guide](/architecture/local-workspace/) explains the optional authoring workflow. When the agent cannot build or preview local code, use a shipped view or keep the result in chat.

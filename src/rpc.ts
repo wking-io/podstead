@@ -1,9 +1,9 @@
-import { DomainError } from "@r2cast/contracts";
+import { DomainError } from "@podstead/contracts";
 
 function rethrow(cause: unknown): never {
   if (cause instanceof DomainError) {
     throw new Error(
-      `R2cast/${cause.code}/${cause.retryable ? "retryable" : "terminal"}:${cause.message}`,
+      `Podstead/${cause.code}/${cause.retryable ? "retryable" : "terminal"}:${cause.message}`,
     );
   }
 

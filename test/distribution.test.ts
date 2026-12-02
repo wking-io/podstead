@@ -1,6 +1,4 @@
 import { assert } from "vitest";
-import { Schema } from "effect";
-import { outputs } from "../packages/contracts/src/index";
 import { env, exports } from "cloudflare:workers";
 import {
   reset,
@@ -18,11 +16,17 @@ import {
 } from "../src/distribution";
 import { publicKey } from "../src/model";
 import type { Asset } from "../src/model";
+import { operationData } from "./operation-response";
+import type { Operation, EncodedInput } from "@podstead/contracts";
 import { createHash } from "node:crypto";
 
 const agent = "test-agent-key-not-for-production-0987654321";
 
-const call = <T>(path: string, method = "GET", data?: T, token = "") => {
+const slug = "distribution-show";
+
+const key = () => crypto.randomUUID();
+
+const call = <T>(name: Operation, data: T, token = "") => {
   const headers = new Headers({
     Origin: "http://localhost:8787",
     "Content-Type": "application/json",
@@ -32,12 +36,33 @@ const call = <T>(path: string, method = "GET", data?: T, token = "") => {
     headers.set("Authorization", `Bearer ${token}`);
   }
 
-  return exports.default.fetch(`http://localhost:8787/api/shows/distribution-show${path}`, {
-    method,
+  return exports.default.fetch(`http://localhost:8787/api/v1/${name}`, {
+    method: "POST",
     headers,
-    body: data ? JSON.stringify(data) : undefined,
+    body: JSON.stringify(data),
   });
 };
+
+const op = async <K extends Operation>(name: K, data: EncodedInput<K>) =>
+  (await operationData(name, await call(name, data))).value;
+
+async function publishCurrent() {
+  const podcast = await op("get_podcast", { slug });
+  const episode = podcast.episodes[0];
+
+  const release = await op("prepare_release", {
+    slug,
+    showRevision: podcast.show.revision,
+    episodeId: episode.id,
+    episodeRevision: episode.revision,
+    expectedShow: podcast.manifest.show,
+    expectedEpisode: podcast.manifest.episodes[episode.id]?.revision ?? null,
+    idempotencyKey: key(),
+  });
+
+  await op("publish_release", { slug, releaseId: release.id, idempotencyKey: key() });
+  await runDurableObjectAlarm(env.PODCASTS.getByName(slug));
+}
 
 afterEach(async () => {
   vi.restoreAllMocks();
@@ -45,9 +70,8 @@ afterEach(async () => {
 });
 
 async function fixture(published = true) {
-  await env.DIRECTORY.getByName("directory").create("distribution-show");
-  const stub = env.PODCASTS.getByName("distribution-show");
-  await stub.initialize("distribution-show", "Distribution show");
+  await op("create_podcast", { slug, title: "Distribution show", idempotencyKey: key() });
+  const stub = env.PODCASTS.getByName(slug);
 
   const cover: Asset = {
     key: `uploads/distribution-show/${crypto.randomUUID()}.png`,
@@ -63,31 +87,34 @@ async function fixture(published = true) {
 
   await env.PRIVATE.put(cover.key, "cover", { httpMetadata: { contentType: cover.type } });
   await env.PRIVATE.put(audio.key, "ID3audio", { httpMetadata: { contentType: audio.type } });
-  await stub.saveShow(
-    {
+  await op("save_podcast", {
+    slug,
+    revision: 1,
+    idempotencyKey: key(),
+    show: {
       title: "Distribution show",
       description: "Ready for listeners",
       author: "Owner",
       email: "host@example.com",
       cover,
     },
-    1,
-  );
+  });
 
-  const episode = await stub.saveEpisode(
-    crypto.randomUUID(),
-    {
-      title: "A published episode",
-      audio,
-      status: published ? "published" : "draft",
-      publishAt: published ? new Date(Date.now() - 1000).toISOString() : null,
-    },
-    0,
-  );
+  const episode = await op("save_episode", {
+    slug,
+    id: key(),
+    revision: 0,
+    idempotencyKey: key(),
+    episode: { title: "A published episode", audio },
+  });
 
-  await runDurableObjectAlarm(stub);
+  if (published) {
+    await publishCurrent();
+  }
 
-  return { stub, cover, audio, episode };
+  const current = (await op("get_podcast", { slug })).manifest.episodes[episode.id];
+
+  return { stub, cover, audio, episode: { ...episode, publishAt: current?.publishedAt ?? null } };
 }
 
 const integrationEnv = () => ({
@@ -98,9 +125,9 @@ const integrationEnv = () => ({
 
 it("reports localhost and drafts as blockers and constructs Apple's prefilled submission URL", async () => {
   await fixture(false);
-  const response = await call("/distribution");
+  const response = await call("get_distribution", { slug });
   expect(response.status).toBe(200);
-  const data = Schema.decodeUnknownSync(outputs.get_distribution)(await response.json());
+  const data = (await operationData("get_distribution", response)).value;
   expect(data.ready).toBe(false);
   expect(data.checks.flatMap((c) => (!c.passed ? [c.id] : []))).toContain("address");
   expect(data.checks.find((c) => c.id === "episode")?.passed).toBe(false);
@@ -108,7 +135,7 @@ it("reports localhost and drafts as blockers and constructs Apple's prefilled su
   assert.ok(apple);
   expect(new URL(apple.submitUrl).searchParams.get("submitfeed")).toBe(data.feedUrl);
   expect(data.providers.find((p) => p.id === "podcast_index")?.mode).toBe("setup_required");
-  expect((await call("/distribution", "GET", undefined, agent)).status).toBe(401);
+  expect((await call("get_distribution", { slug }, agent)).status).toBe(401);
 });
 
 it("checks publication state and the real stored media, including missing enclosures", async () => {
@@ -124,7 +151,7 @@ it("checks publication state and the real stored media, including missing enclos
       configurable: true,
     });
   });
-  await stub.republish();
+  await publishCurrent();
   await runDurableObjectAlarm(stub);
   const snapshot = await stub.snapshot();
 
@@ -142,7 +169,6 @@ it("checks publication state and the real stored media, including missing enclos
 
   const future = {
     ...episode,
-    status: "scheduled" as const,
     publishAt: new Date(Date.now() + 60_000).toISOString(),
   };
 
@@ -160,15 +186,32 @@ it("persists owner records across eviction without queuing publication and preve
     notes: "Claimed the existing listing",
   };
 
-  const response = await call("/distribution/apple", "PUT", { record, revision: 0 });
+  const response = await call("save_distribution", {
+    slug,
+    provider: "apple",
+    record,
+    revision: 0,
+    idempotencyKey: key(),
+  });
+
   expect(response.status).toBe(200);
-  expect(await response.json()).toMatchObject({
+  expect((await operationData("save_distribution", response)).value).toMatchObject({
     ...record,
     source: "owner",
     revision: 1,
     checkedAt: null,
   });
-  expect((await call("/distribution/apple", "PUT", { record, revision: 0 })).status).toBe(409);
+  expect(
+    (
+      await call("save_distribution", {
+        slug,
+        provider: "apple",
+        record,
+        revision: 0,
+        idempotencyKey: key(),
+      })
+    ).status,
+  ).toBe(409);
   await evictDurableObject(stub);
   expect((await stub.snapshot()).distribution.find((r) => r.provider === "apple")).toMatchObject(
     record,
@@ -189,7 +232,10 @@ it("rejects unsafe or wrong-directory URLs, forged API verification and unsuppor
   ]) {
     expect(
       (
-        await call("/distribution/spotify", "PUT", {
+        await call("save_distribution", {
+          slug,
+          provider: "spotify",
+          idempotencyKey: key(),
           record: { status: "listed", listingUrl },
           revision: 0,
         })
@@ -199,22 +245,48 @@ it("rejects unsafe or wrong-directory URLs, forged API verification and unsuppor
 
   expect(
     (
-      await call("/distribution/spotify", "PUT", {
+      await call("save_distribution", {
+        slug,
+        provider: "spotify",
+        idempotencyKey: key(),
         record: { status: "submitted", source: "api" },
         revision: 0,
       })
     ).status,
   ).toBe(400);
-  expect((await call("/distribution/apple/submit", "POST", { revision: 0 })).status).toBe(400);
-  expect((await call("/distribution/podcast_index/submit", "POST", { revision: 0 })).status).toBe(
-    400,
-  );
+  expect(
+    (
+      await call("distribution_action", {
+        slug,
+        provider: "apple",
+        action: "submit",
+        revision: 0,
+        idempotencyKey: key(),
+      })
+    ).status,
+  ).toBe(400);
+  expect(
+    (
+      await call("distribution_action", {
+        slug,
+        provider: "podcast_index",
+        action: "submit",
+        revision: 0,
+        idempotencyKey: key(),
+      })
+    ).status,
+  ).toBe(400);
   expect(
     (
       await call(
-        "/distribution/spotify",
-        "PUT",
-        { record: { status: "submitted" }, revision: 0 },
+        "save_distribution",
+        {
+          slug,
+          provider: "spotify",
+          record: { status: "submitted" },
+          revision: 0,
+          idempotencyKey: key(),
+        },
         agent,
       )
     ).status,
@@ -297,7 +369,7 @@ it("records automatic submissions durably and makes repeated submissions harmles
       configurable: true,
     });
   });
-  await stub.republish();
+  await publishCurrent();
   await runDurableObjectAlarm(stub);
 
   const fetch = vi
@@ -335,7 +407,7 @@ it("retains actionable failure state and does not overwrite owner changes made d
       configurable: true,
     });
   });
-  await stub.republish();
+  await publishCurrent();
   await runDurableObjectAlarm(stub);
 
   const fetch = vi

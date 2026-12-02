@@ -1,9 +1,9 @@
 import { readInstallation } from "./config";
+import type { Output } from "alchemy/Output";
 import { Effect } from "effect";
 import { Stack } from "alchemy/Stack";
 import { localState } from "alchemy/State";
 import { protect } from "alchemy/RemovalPolicy";
-import { adopt } from "alchemy/AdoptPolicy";
 import { Access, DurableObject, KV, R2, Worker, providers } from "@alchemy.run/cloudflare";
 import type { ApplicationProps } from "@alchemy.run/cloudflare/Access/Application";
 
@@ -25,7 +25,7 @@ export function podcastStack(configPath: string, entry: string, assets: string) 
             exposeHeaders: ["Content-Length", "Content-Range", "Accept-Ranges"],
           },
         ],
-      }).pipe(protect(), adopt(config.adopt));
+      }).pipe(protect());
 
       const privateBucket = yield* R2.Bucket("Private", {
         name: config.privateBucket,
@@ -36,36 +36,33 @@ export function podcastStack(configPath: string, entry: string, assets: string) 
             abortMultipartUploadsTransition: { condition: { type: "Age", maxAge: 86_400 } },
           },
         ],
-      }).pipe(protect(), adopt(config.adopt));
+      }).pipe(protect());
 
       const oauth = yield* KV.Namespace("OAuth", { title: `${config.name}-oauth` }).pipe(protect());
 
+      const identityProviders: Array<string | Output<string, never>> = [
+        ...(config.identityProviderIds ?? []),
+      ];
+
       if (config.createEmailIdentityProvider) {
-        yield* Access.IdentityProvider("EmailLogin", {
+        const emailLogin = yield* Access.IdentityProvider("EmailLogin", {
           name: `${config.name} email login`,
           type: "onetimepin",
           config: {},
         }).pipe(protect());
+
+        identityProviders.push(emailLogin.identityProviderId);
       }
 
-      const ownerConfig: ApplicationProps = {
+      const owner = yield* Access.Application("SignIn", {
         type: "self_hosted",
-        name: `${config.name} owner`,
-        domain: config.studioHost,
-      };
-
-      if (config.accessApplicationId) {
-        ownerConfig.applicationId = config.accessApplicationId;
-      }
-
-      if (!config.adopt) {
-        ownerConfig.policies = [{ decision: "allow", include: [{ email: config.ownerEmail }] }];
-      }
-
-      const owner = yield* Access.Application("Owner", ownerConfig).pipe(
-        protect(),
-        adopt(config.adopt),
-      );
+        name: `${config.name} sign in`,
+        domain: config.controlHost,
+        allowedIdps: identityProviders,
+        policies: [
+          { decision: "allow", include: identityProviders.map((loginMethod) => ({ loginMethod })) },
+        ],
+      }).pipe(protect());
 
       const protocolConfig: ApplicationProps = {
         type: "self_hosted",
@@ -77,15 +74,11 @@ export function podcastStack(configPath: string, entry: string, assets: string) 
           "/api/preview/*",
           "/.well-known/*",
           "/oauth/*",
-        ].map((path) => ({ type: "public" as const, uri: `${config.studioHost}${path}` })),
+        ].map((path) => ({ type: "public" as const, uri: `${config.controlHost}${path}` })),
         policies: [{ decision: "bypass", include: ["everyone"] }],
       };
 
-      if (config.protocolApplicationId) {
-        protocolConfig.applicationId = config.protocolApplicationId;
-      }
-
-      yield* Access.Application("Protocol", protocolConfig).pipe(protect(), adopt(config.adopt));
+      yield* Access.Application("Protocol", protocolConfig).pipe(protect());
       yield* Worker("Application", {
         name: config.name,
         main: entry,
@@ -93,7 +86,7 @@ export function podcastStack(configPath: string, entry: string, assets: string) 
           directory: assets,
           runWorkerFirst: ["/api/*", "/mcp", "/authorize", "/oauth/*", "/.well-known/*"],
         },
-        domain: config.studioHost,
+        domain: config.controlHost,
         workersDev: { enabled: false, previewsEnabled: false },
         compatibility: { date: "2026-11-26", flags: ["nodejs_compat"] },
         observability: { enabled: true, headSamplingRate: 0.1 },
@@ -112,18 +105,19 @@ export function podcastStack(configPath: string, entry: string, assets: string) 
           PUBLIC_BASE_URL: `https://${config.mediaHost}`,
           LOCAL_MEDIA: "false",
           AUTH_MODE: "access",
+          OWNER_EMAIL: config.ownerEmail.toLowerCase(),
           ACCESS_TEAM_DOMAIN: config.teamDomain,
           ACCESS_AUD: owner.aud,
           FEEDBACK_MODE: config.feedbackMode ?? "off",
           FEEDBACK_REPOSITORY: config.feedbackRepository ?? "",
         },
-      }).pipe(protect(), adopt(config.adopt));
+      }).pipe(protect());
 
       return {
-        version: "0.2.0",
-        controlPlane: `https://${config.studioHost}`,
+        version: "0.1.0",
+        controlPlane: `https://${config.controlHost}`,
         media: `https://${config.mediaHost}`,
-        mcp: `https://${config.studioHost}/mcp`,
+        mcp: `https://${config.controlHost}/mcp`,
         connect:
           "Use OAuth, or sign in as owner and create a per-show grant. No agent can publish by default.",
       };

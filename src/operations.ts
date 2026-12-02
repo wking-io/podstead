@@ -1,8 +1,6 @@
 import type { Podcast, Transfer } from "./podcast";
-import { tokenHash } from "./grants";
 import { Match, Schema } from "effect";
 import {
-  defaultAgentCapabilities,
   DomainError,
   remoteError,
   operations,
@@ -11,10 +9,10 @@ import {
   operationNames,
   fail,
   Operation,
-} from "@r2cast/contracts";
-import type { Output, Actor } from "@r2cast/contracts";
-import { allowed, authorize } from "@r2cast/core";
-import { agentAuthorized, identity, localAuth, checkOrigin } from "./auth";
+} from "@podstead/contracts";
+import type { Output, Actor } from "@podstead/contracts";
+import { allowed, authorize } from "@podstead/core";
+import { identity, localAuth, checkOrigin } from "./auth";
 import { body, json, serveObject, RequestBodyError } from "./http";
 import { uploads } from "./uploads";
 import { publicKey } from "./model";
@@ -38,33 +36,6 @@ export async function actorFor(request: Request, env: Env): Promise<Actor | null
       return actor;
     }
 
-    if (agentAuthorized(request, env)) {
-      const shows: Array<string> = [];
-      let after = "";
-
-      do {
-        const page = await env.DIRECTORY.getByName("directory").list(after);
-        shows.push(...page.items.map((s) => s.slug));
-        after = page.next ?? "";
-      } while (after);
-
-      return {
-        id: "legacy-agent",
-        kind: "agent",
-        source: "legacy",
-        grants: [
-          {
-            id: "legacy-installation-drafts",
-            principal: "legacy-agent",
-            shows,
-            capabilities: defaultAgentCapabilities,
-            expiresAt: null,
-            revokedAt: null,
-          },
-        ],
-      };
-    }
-
     return oauthActor(request, env, bearer.slice(7));
   }
 
@@ -74,7 +45,7 @@ export async function actorFor(request: Request, env: Env): Promise<Actor | null
     return null;
   }
 
-  return { id: user.email, kind: "owner", source: "api", grants: [] };
+  return env.DIRECTORY.getByName("directory").session(user.email);
 }
 
 export const errorStatus = {
@@ -175,7 +146,7 @@ export async function execute(
 
     case "capabilities": {
       return {
-        version: "0.2.0",
+        version: "0.1.0",
         actor: { id: actor.id, kind: actor.kind },
         operations: operationNames.map((name) => ({
           name,
@@ -196,6 +167,13 @@ export async function execute(
           "Accepted schedules survive credential revocation; cancel explicitly.",
       };
     }
+
+    case "list_collaborators":
+      return directory.listCollaborators();
+    case "add_collaborator":
+      return directory.addCollaborator(command.input, actor.id);
+    case "revoke_collaborator":
+      return directory.revokeCollaborator(command.input, actor.id);
 
     case "list_grants": {
       return directory.listGrants();
@@ -263,7 +241,6 @@ export async function execute(
         fingerprint: _fingerprint,
         principal: _principal,
         actorKind: _actorKind,
-        legacyEpoch: _legacyEpoch,
         accessToken,
         activity: _activity,
         expiresAt: _expiresAt,
@@ -306,7 +283,7 @@ export async function execute(
     operation === "get_distribution"
       ? {
           ...Schema.decodeUnknownSync(Schema.JsonObject)(result),
-          studioUrl: `${origin}/?show=${slug}&view=distribution`,
+          taskUrl: `${origin}/task/index.html?slug=${slug}&view=distribution`,
         }
       : result;
 
@@ -332,29 +309,6 @@ async function transferActor(
     }
 
     actor = await env.DIRECTORY.getByName("directory").principal(access.principal);
-
-    if (
-      !actor &&
-      access.principal === "legacy-agent" &&
-      env.MCP_TOKEN &&
-      access.legacyEpoch === tokenHash(env.MCP_TOKEN)
-    ) {
-      actor = {
-        id: "legacy-agent",
-        kind: "agent",
-        source: "legacy",
-        grants: [
-          {
-            id: "legacy",
-            principal: "legacy-agent",
-            shows: [slug],
-            capabilities: ["assets:upload"],
-            expiresAt: null,
-            revokedAt: null,
-          },
-        ],
-      };
-    }
 
     if (!actor) {
       if (access.actorKind !== "owner") {
@@ -453,7 +407,7 @@ export async function transferRoute(request: Request, env: Env) {
   }
 
   try {
-    const response = await uploads(request, env, match[1], action, url, false, {
+    const response = await uploads(request, env, match[1], action, url, {
       bytes: claim.transfer.bytes,
       partBytes: claim.transfer.partBytes,
       onCompletionReady: async () => {
@@ -577,19 +531,14 @@ export async function previewRoute(request: Request, env: Env) {
 }
 
 async function previewAuthorization(env: Env, slug: string, principal: string) {
-  if (principal.startsWith("legacy:")) {
-    if (!env.MCP_TOKEN || principal !== `legacy:${tokenHash(env.MCP_TOKEN)}`) {
-      return json({ error: "Preview permission revoked." }, 403);
-    }
-  } else if (principal !== "owner") {
-    const actor =
-      principal === "legacy-agent"
-        ? null
-        : await env.DIRECTORY.getByName("directory").principal(principal);
+  if (principal === "owner") {
+    return;
+  }
 
-    if (!actor || !allowed(actor, "assets:preview", slug, Date.now())) {
-      return json({ error: "Preview permission revoked." }, 403);
-    }
+  const actor = await env.DIRECTORY.getByName("directory").principal(principal);
+
+  if (!actor || !allowed(actor, "assets:preview", slug, Date.now())) {
+    return json({ error: "Preview permission revoked." }, 403);
   }
 }
 

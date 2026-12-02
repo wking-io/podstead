@@ -26,7 +26,7 @@ test("CLI publishes without a studio; task edits stay private and run in an MCP 
   page,
   request,
 }) => {
-  const directory = await mkdtemp(join(tmpdir(), "r2cast-cli-flow-"));
+  const directory = await mkdtemp(join(tmpdir(), "podstead-cli-flow-"));
   const slug = `cli-${Date.now()}`;
 
   const run = async <A>(schema: Schema.Codec<A>, ...args: Array<string>) =>
@@ -47,9 +47,8 @@ test("CLI publishes without a studio; task edits stay private and run in an MCP 
             {
               env: {
                 ...process.env,
-                R2CAST_MCP_TOKEN: "",
-                R2CAST_MCP_TOKEN_FILE: "",
-                R2CAST_ACCESS_TOKEN_FILE: "",
+                PODSTEAD_MCP_TOKEN: "",
+                PODSTEAD_MCP_TOKEN_FILE: "",
               },
             },
           )
@@ -264,7 +263,7 @@ test("CLI publishes without a studio; task edits stay private and run in an MCP 
             "--profile",
             join(directory, "profile.json"),
           ],
-          env: { PATH: process.env.PATH ?? "", R2CAST_MCP_TOKEN: "" },
+          env: { PATH: process.env.PATH ?? "", PODSTEAD_MCP_TOKEN: "" },
         }),
       );
 
@@ -295,7 +294,7 @@ test("CLI publishes without a studio; task edits stay private and run in an MCP 
           stale.structuredContent,
         ).error.code,
       ).toBe("Conflict");
-      const resource = await local.readResource({ uri: "ui://r2cast/task-v1.html" });
+      const resource = await local.readResource({ uri: "ui://podstead/task-v1.html" });
       expect(resource.contents[0].mimeType).toContain("text/html");
     } finally {
       await local.close();

@@ -10,12 +10,11 @@ coverage/
 backups/
 *.local.json
 playwright-report/
-wrangler.production.jsonc
 test-results/
 audio/
 *.tmp
 .alchemy/
-.r2cast/
+.podstead/
 public/task/
 *.tgz
 .DS_Store
