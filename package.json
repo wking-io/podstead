@@ -97,7 +97,7 @@
     "vitest": "^4.1.12"
   },
   "overrides": {
-    "cross-spawn": "7.1.0",
+    "cross-spawn": "7.1.2",
     "ws": "8.23.1",
     "tsup": {
       "esbuild": "$esbuild"

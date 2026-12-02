@@ -17,7 +17,7 @@
     "@modelcontextprotocol/ext-apps": "2.0.4",
     "@modelcontextprotocol/server": "2.4.0",
     "alchemy": "2.0.0-beta.87",
-    "cross-spawn": "7.1.0",
+    "cross-spawn": "7.1.2",
     "effect": "4.1.6",
     "vite": "8.4.0",
     "zod": "4.6.7"
