@@ -15,7 +15,8 @@
     "check:deploy": "npm run build && cf deploy --prebuilt --dry-run",
     "build:artwork": "node scripts/build-artwork.mjs",
     "test:artwork": "node --test vendor/inkfield/test/*.test.js",
-    "render:social": "npm run prebuild && tsc --noEmit -p scripts/social/tsconfig.json && node scripts/render-social.mjs"
+    "render:social": "npm run prebuild && tsc --noEmit -p scripts/social/tsconfig.json && node scripts/render-social.mjs",
+    "test:production": "npm run build && playwright test --config playwright.production.config.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

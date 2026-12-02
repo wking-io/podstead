@@ -16,11 +16,12 @@ Preview: http://127.0.0.1:5180
 ```sh
 npm run build
 npm test
+npm run test:production
 ```
 
 ## Design and assets
 
-The artwork build uses Chromium to render the fixed animation frames from the approved recipe. It writes ignored, content-addressed PNG masks and a generated manifest before development or production bundling. Lossless indexed encoding preserves every alpha value. Browsers decode these assets for playback; failed decoding falls back to the original renderer. The interactive robot still renders at runtime. `test/prepared-artwork.spec.ts` checks source-pixel equality, loading, failure, early interaction, superseded preparation, and suspension.
+The artwork build uses Chromium to render the fixed animation frames from the approved recipe. It writes ignored, content-addressed PNG masks and a generated manifest before development or production bundling. Lossless indexed encoding preserves every alpha value. Browsers fetch and decode these assets into local blob URLs for playback, so CSS masks never need another network request as frames change. Prepared images stay available for the document lifetime. If preparation fails, all created blob URLs are revoked and the original renderer takes over. The interactive robot still renders at runtime. `test/prepared-artwork.spec.ts` checks source-pixel equality, loading, failure, early interaction, superseded preparation, and suspension. `test:production` checks every frame of the first water loop in the optimized production build, with repeat network requests held back to expose blank masks.
 
 The 1512 × 982 reference has a pink background, a centered extruded Podstead wordmark, and a single Get Started For Free button. The implementation matches the reference geometry at that size and adapts the spacing and scale for phones. The selected palette remains the same in light and dark system appearance.
 

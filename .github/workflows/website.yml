@@ -47,6 +47,7 @@ jobs:
       - run: npm --prefix sites run check
       - run: npm --prefix sites run test:browser
       - run: npm --prefix sites/landing test
+      - run: npm --prefix sites/landing run test:production
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

@@ -14,6 +14,7 @@ declare global {
     };
     slashHarness: { createReaperSlash: typeof createReaperSlash };
     finishPreviousFrames: () => void;
+    preparedFrameUrls: { created: Array<string>; revoked: Array<string> };
   }
 }
 
@@ -170,13 +171,114 @@ test("permanent artwork decodes all frames without rerendering them", async ({ p
   await expect(page.locator(".reaper-art")).toHaveAttribute("data-slash-renders", "0");
 });
 
+test("prepared masks stay visible on first use without another network request", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const requests = new Map<string, number>();
+  let release: (() => void) | undefined;
+
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+
+  await page.route("**/artwork/frames/*.png", async (route) => {
+    const url = route.request().url();
+    const count = (requests.get(url) ?? 0) + 1;
+    requests.set(url, count);
+
+    if (count > 1) {
+      await held;
+    }
+
+    await route.continue();
+  });
+
+  try {
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    const art = page.locator(".sink-art");
+    await expect(art).toHaveAttribute("data-boil-state", "playing");
+
+    for (let frame = 0; frame < frames.sink.length; frame++) {
+      await art.evaluate((node, index) => {
+        const animation = node.getAnimations()[0];
+
+        if (!animation) {
+          throw new Error("The sink animation is missing.");
+        }
+
+        animation.pause();
+        animation.currentTime = (index * 1000) / 12 + 1;
+      }, frame);
+
+      const screenshot = await art.screenshot({
+        style: ".wordmark-heading { visibility: hidden; }",
+      });
+
+      const ink = await page.evaluate(async (base64) => {
+        const image = new Image();
+        image.src = `data:image/png;base64,${base64}`;
+        await image.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+        const context = canvas.getContext("2d");
+
+        if (!context) {
+          throw new Error("The drawing screenshot could not be read.");
+        }
+
+        context.drawImage(image, 0, 0);
+        const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+        let count = 0;
+
+        for (let index = 0; index < pixels.length; index += 4) {
+          if (pixels[index] < 230 && pixels[index + 1] < 70 && pixels[index + 2] < 200) {
+            count++;
+          }
+        }
+
+        return count;
+      }, screenshot.toString("base64"));
+
+      expect(ink, `The sink must remain painted on first use of frame ${frame}`).toBeGreaterThan(
+        1000,
+      );
+    }
+
+    expect([...requests.values()].every((count) => count === 1)).toBe(true);
+  } finally {
+    release?.();
+    await page.unrouteAll({ behavior: "wait" });
+  }
+});
+
 test("image failure falls back to the original renderer", async ({ page }) => {
   const errors: Array<string> = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.route("**/artwork/frames/*.png", (route) => route.abort());
+  await page.addInitScript(() => {
+    const create = URL.createObjectURL.bind(URL);
+    const revoke = URL.revokeObjectURL.bind(URL);
+    window.preparedFrameUrls = { created: [], revoked: [] };
+    URL.createObjectURL = (blob) => {
+      const url = create(blob);
+      window.preparedFrameUrls.created.push(url);
+
+      return url;
+    };
+
+    URL.revokeObjectURL = (url) => {
+      window.preparedFrameUrls.revoked.push(url);
+      revoke(url);
+    };
+  });
+  await page.route(`**${frames.sink[0]}`, (route) => route.abort());
   await page.goto("/");
   await expect(page.locator("html")).toHaveAttribute("data-artwork-preparation", "fallback");
+  const urls = await page.evaluate(() => window.preparedFrameUrls);
+  expect(urls.created.length).toBeGreaterThan(0);
+  expect(new Set(urls.revoked)).toEqual(new Set(urls.created));
 
   for (const name of ["reaper", "sink", "cloud"]) {
     const art = page.locator(`.${name}-art`);
