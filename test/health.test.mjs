@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { tsImport } from "tsx/esm/api";
 
 const { verifyInstallationHealth } = await tsImport(
-  "../packages/cli/src/health.ts",
+  "../packages/installer/src/health.ts",
   import.meta.url,
 );
 

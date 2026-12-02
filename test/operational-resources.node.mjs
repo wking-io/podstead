@@ -34,6 +34,12 @@ for (const failExport of [false, true]) {
           return;
         }
 
+        if (request.url.endsWith("list_collaborators") || request.url.endsWith("list_grants")) {
+          response.end(JSON.stringify({ value: [] }));
+
+          return;
+        }
+
         exports++;
 
         if (failExport && exports > 1) {
@@ -92,7 +98,10 @@ for (const failExport of [false, true]) {
         assert.equal(exports, 2);
         const [name] = await readdir(join(directory, "backups"));
         const backup = join(directory, "backups", name);
-        assert.deepEqual(await readdir(backup), failExport ? [] : ["backup-show.ndjson"]);
+        assert.deepEqual(
+          (await readdir(backup)).sort(),
+          failExport ? [] : ["backup-show.ndjson", "directory.json"],
+        );
 
         if (!failExport) {
           const lines = (await readFile(join(backup, "backup-show.ndjson"), "utf8"))

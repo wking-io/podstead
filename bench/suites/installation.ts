@@ -1,7 +1,7 @@
-import { transitionInstallation } from "../../packages/cli/src/install";
-import type { Installation } from "../../packages/cli/src/install";
-import { transitionHealth } from "../../packages/cli/src/health";
-import type { DeploymentHealth } from "../../packages/cli/src/health";
+import { transitionInstallation } from "../../packages/installer/src/install";
+import type { Installation } from "../../packages/installer/src/install";
+import { transitionHealth } from "../../packages/installer/src/health";
+import type { DeploymentHealth } from "../../packages/installer/src/health";
 import { scenario as c, rejected } from "../harness";
 import type { Cases, Suite } from "../harness";
 

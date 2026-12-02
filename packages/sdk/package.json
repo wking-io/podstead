@@ -11,8 +11,11 @@
   "files": [
     "dist"
   ],
+  "engines": {
+    "node": ">=22.0.0"
+  },
   "peerDependencies": {
-    "effect": "4.1.6"
+    "effect": "^4.1.6"
   },
   "description": "Typed Effect client and operation contracts for Podstead.",
   "license": "MIT",

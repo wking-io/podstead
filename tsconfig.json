@@ -19,6 +19,7 @@
     "packages/core/**/*.ts",
     "packages/sdk/**/*.ts",
     "packages/cli/**/*.ts",
+    "packages/installer/**/*.ts",
     "worker-configuration.d.ts"
   ]
 }

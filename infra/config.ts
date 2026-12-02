@@ -6,6 +6,18 @@ const Host = Schema.String.check(
   Schema.isPattern(/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/),
 );
 
+const StateWorkerName = Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9_-]{0,53}$/));
+
+const StateConfig = Schema.Union([
+  Schema.Struct({ backend: Schema.Literal("local") }),
+  Schema.Struct({
+    backend: Schema.Literal("cloudflare"),
+    accountId: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1))),
+    domain: Schema.optionalKey(Host),
+    workerName: Schema.optionalKey(StateWorkerName),
+  }),
+]);
+
 export const Installation = Schema.Struct({
   name: Name,
   stage: Name,
@@ -17,6 +29,7 @@ export const Installation = Schema.Struct({
   privateBucket: Name,
   createEmailIdentityProvider: Schema.Boolean,
   identityProviderIds: Schema.optionalKey(Schema.Array(Schema.String.check(Schema.isMinLength(1)))),
+  state: Schema.optionalKey(StateConfig),
   feedbackMode: Schema.optionalKey(Schema.Literals(["off", "review", "automatic"])),
   feedbackRepository: Schema.optionalKey(
     Schema.String.check(

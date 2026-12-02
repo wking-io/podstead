@@ -13,7 +13,7 @@ const option = (name, fallback) => {
 
 const main = Effect.gen(function* () {
   const { install } = yield* Effect.tryPromise(() =>
-    tsImport("../packages/cli/src/install.ts", import.meta.url),
+    tsImport("../packages/installer/src/install.ts", import.meta.url),
   );
 
   console.log(

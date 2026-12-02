@@ -12,12 +12,21 @@ Podstead is open-source podcast hosting deployed to your own Cloudflare account.
 - Serve released media directly from Cloudflare R2.
 - Track directory setup for Apple Podcasts, Spotify, Amazon Music, and Podcast Index.
 
-Start with [installation](https://podstead.wking.dev/docs/start/install/) or [try it locally](https://podstead.wking.dev/docs/start/local/). The public packages are `@podstead/cli`, `@podstead/sdk`, and `@podstead/ui`; the command is `podstead`. They currently build from source and are not published yet. The first release targets fresh installations and agent-guided podcast migration; pre-release installations have no supported legacy upgrade path.
+Start with [installation](docs/install.md) ([online](https://podstead.wking.dev/docs/start/install/)) or run locally:
 
-For agents: read [the docs index](https://podstead.wking.dev/docs/llms.txt). To understand the system: read [the architecture](https://podstead.wking.dev/docs/architecture/).
+```sh
+npm ci
+npm run types
+npm run build
+npm run dev
+```
+
+The public packages are `@podstead/cli`, `@podstead/installer`, `@podstead/sdk`, and `@podstead/ui`; the commands are `podstead` and `podstead-install`. They currently build from source and are not published yet. The first release targets fresh installations and agent-guided podcast migration; pre-release installations have no supported legacy upgrade path.
+
+For agents: read [the docs index](https://podstead.wking.dev/docs/llms.txt). To understand the system: read [the architecture](docs/architecture.md) and [operations guide](docs/operations.md).
 
 ## Contributing
 
-Use Node.js 24.22.0+ LTS or 26.12.0+. See [CONTRIBUTING.md](CONTRIBUTING.md) for development and checks, [the benchmark guide](docs/performance.md) for performance work, and [the website guide](sites/README.md) for docs and landing-page updates.
+Use Node.js 24.22.0+ LTS or 26.12.0+ (required by the CLI, installer, and local storage tests; `@podstead/sdk` and `@podstead/ui` support Node.js 22+). See [CONTRIBUTING.md](CONTRIBUTING.md) for development and checks, [the benchmark guide](docs/performance.md) for performance work, and [the website guide](sites/README.md) for docs and landing-page updates.
 
 MIT licensed. Podstead hosts finished audio; it does not record, edit, or transcode it.

@@ -1,11 +1,48 @@
 import { readInstallation } from "./config";
+import pkg from "../package.json" with { type: "json" };
 import type { Output } from "alchemy/Output";
 import { Effect } from "effect";
 import { Stack } from "alchemy/Stack";
 import { localState } from "alchemy/State";
 import { protect } from "alchemy/RemovalPolicy";
-import { Access, DurableObject, KV, R2, Worker, providers } from "@alchemy.run/cloudflare";
+import {
+  Access,
+  DurableObject,
+  KV,
+  R2,
+  Worker,
+  providers,
+  state as cloudflareState,
+} from "@alchemy.run/cloudflare";
 import type { ApplicationProps } from "@alchemy.run/cloudflare/Access/Application";
+
+type MutableCloudflareStateOptions = {
+  accountId?: string;
+  domain?: string;
+  workerName?: string;
+};
+
+const stackState = (config: Effect.Success<ReturnType<typeof readInstallation>>) => {
+  if (config.state?.backend === "cloudflare") {
+    const options: MutableCloudflareStateOptions = {};
+
+    if (config.state.accountId) {
+      options.accountId = config.state.accountId;
+    }
+
+    if (config.state.domain) {
+      options.domain = config.state.domain;
+    }
+
+    if (config.state.workerName) {
+      options.workerName = config.state.workerName;
+    }
+
+    return cloudflareState(options);
+  }
+
+  return localState();
+};
 
 export const podcastStack = Effect.fn(function* (
   configPath: string,
@@ -16,7 +53,7 @@ export const podcastStack = Effect.fn(function* (
 
   return Stack(
     config.name,
-    { providers: providers(), state: localState() },
+    { providers: providers(), state: stackState(config) },
     Effect.gen(function* () {
       const publicBucket = yield* R2.Bucket("Public", {
         name: config.publicBucket,
@@ -92,7 +129,7 @@ export const podcastStack = Effect.fn(function* (
         },
         domain: config.controlHost,
         workersDev: { enabled: false, previewsEnabled: false },
-        compatibility: { date: "2026-11-26", flags: ["nodejs_compat"] },
+        compatibility: { date: "2026-11-16", flags: ["nodejs_compat"] },
         observability: { enabled: true, headSamplingRate: 0.1 },
         env: {
           PUBLIC: publicBucket,
@@ -118,7 +155,7 @@ export const podcastStack = Effect.fn(function* (
       }).pipe(protect());
 
       return {
-        version: "0.1.0",
+        version: pkg.version,
         controlPlane: `https://${config.controlHost}`,
         media: `https://${config.mediaHost}`,
         mcp: `https://${config.controlHost}/mcp`,

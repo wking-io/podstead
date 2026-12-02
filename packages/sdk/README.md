@@ -2,7 +2,7 @@
 
 `@podstead/sdk` provides a typed Effect client for Podstead's operation contracts. It validates operation inputs and responses and preserves typed permission, validation, conflict, and transport failures.
 
-The package requires `effect@4.1.6` as a peer dependency. Package publication is pending; see the repository's launch checklist for availability.
+The package requires `effect@^4.1.6` as a peer dependency and supports Node.js 22+. Package publication is pending; see the repository's launch checklist for availability.
 
 ```ts
 import { Effect } from "effect";

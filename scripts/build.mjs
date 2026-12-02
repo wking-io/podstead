@@ -69,7 +69,10 @@ NodeRuntime.runMain(
       const path = `packages/${name}/dist/index.d.ts`;
       yield* fs.writeFileString(
         path,
-        (yield* fs.readFileString(path)).replaceAll("'@podstead/contracts'", "'./contracts.js'"),
+        (yield* fs.readFileString(path)).replaceAll(
+          /(['"])@podstead\/contracts\1/g,
+          "'./contracts.js'",
+        ),
       );
     }
 
@@ -80,7 +83,30 @@ NodeRuntime.runMain(
         format: ["esm"],
         target: "node24",
         noExternal: ["@podstead/contracts", "fast-xml-parser"],
-        external: ["effect", "@modelcontextprotocol/server", "zod", "vite", "cross-spawn"],
+        external: [
+          "effect",
+          "@effect/platform-node",
+          "@modelcontextprotocol/server",
+          "@modelcontextprotocol/ext-apps",
+          "vite",
+          "cross-spawn",
+          "@podstead/installer",
+        ],
+        clean: true,
+        tsconfig: "tsconfig.json",
+      }),
+    );
+    yield* Effect.tryPromise(() =>
+      build({
+        entry: {
+          index: "packages/installer/src/index.ts",
+          main: "packages/installer/src/main.ts",
+        },
+        outDir: "packages/installer/dist",
+        format: ["esm"],
+        target: "node24",
+        dts: true,
+        external: ["effect", "@effect/platform-node", "alchemy", "@alchemy.run/cloudflare"],
         clean: true,
         tsconfig: "tsconfig.json",
       }),
@@ -108,11 +134,13 @@ NodeRuntime.runMain(
     yield* fs.makeDirectory(deploymentAssets, { recursive: true });
     yield* fs.copy("public/task", `${deploymentAssets}/task`);
     yield* fs.copy("public/_headers", `${deploymentAssets}/_headers`);
-    yield* fs.makeDirectory("packages/cli/dist/deployment", { recursive: true });
+    yield* fs.makeDirectory("packages/cli/dist/task", { recursive: true });
+    yield* fs.copy("public/task/inline.html", "packages/cli/dist/task/inline.html");
+    yield* fs.makeDirectory("packages/installer/dist/deployment", { recursive: true });
     yield* Effect.tryPromise(() =>
       bundle({
         entryPoints: ["src/index.ts"],
-        outfile: "packages/cli/dist/deployment/worker.js",
+        outfile: "packages/installer/dist/deployment/worker.js",
         bundle: true,
         format: "esm",
         platform: "browser",
@@ -124,7 +152,7 @@ NodeRuntime.runMain(
     yield* Effect.tryPromise(() =>
       bundle({
         entryPoints: ["infra/stack.ts"],
-        outfile: "packages/cli/dist/deployment/stack.js",
+        outfile: "packages/installer/dist/deployment/stack.js",
         bundle: true,
         format: "esm",
         platform: "node",
@@ -133,10 +161,10 @@ NodeRuntime.runMain(
       }),
     );
     yield* fs.writeFileString(
-      "packages/cli/dist/deployment/alchemy.run.mjs",
+      "packages/installer/dist/deployment/alchemy.run.mjs",
       `import {fileURLToPath} from 'node:url';\nimport {podcastStack} from './stack.js';\nimport {Effect} from 'effect';\nimport {NodeFileSystem} from '@effect/platform-node';\nexport default await Effect.runPromise(podcastStack(process.env.PODSTEAD_INSTALLATION ?? 'installation.local.json',fileURLToPath(new URL('./worker.js',import.meta.url)),fileURLToPath(new URL('./public',import.meta.url))).pipe(Effect.provide(NodeFileSystem.layer)));\n`,
     );
-    yield* fs.copy(deploymentAssets, "packages/cli/dist/deployment/public");
+    yield* fs.copy(deploymentAssets, "packages/installer/dist/deployment/public");
     yield* fs.copy("skills/podstead-migrate", "packages/cli/dist/skills/podstead-migrate");
     yield* fs.copy("packages/cli/workspace", "packages/cli/dist/workspace");
     yield* fs.makeDirectory("packages/cli/dist/packages", { recursive: true });
@@ -150,6 +178,6 @@ NodeRuntime.runMain(
       ]);
     }
 
-    console.log("Built SDK, CLI, UI, inline task resources, and deployment artifacts.");
+    console.log("Built SDK, CLI, UI, installer, inline task resources, and deployment artifacts.");
   }).pipe(Effect.provide(NodeServices.layer)),
 );

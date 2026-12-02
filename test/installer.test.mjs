@@ -11,7 +11,7 @@ async function fixture(task) {
   try {
     for (const path of [
       "scripts",
-      "packages/cli/src",
+      "packages/installer/src",
       "packages/sdk/dist",
       "infra",
       "alchemy.run.ts",
@@ -162,15 +162,35 @@ await test("an existing apply lock prevents even a concurrent live plan", () =>
     assert.equal(await readFile(join(root, ".podstead/install.lock"), "utf8"), "12345\n");
   }));
 
-await test("metadata backup is consistent, includes release history, and does not print or save credentials", () =>
+await test("installation supports local and remote cloudflare state backends and rejects unknown backends", () =>
   fixture(async (root) => {
+    await save(root, { ...config, state: { backend: "local" } });
+    assert.equal(run(root, "deploy.mjs", ["--validate"]).code, 0);
+
+    await save(root, {
+      ...config,
+      state: { backend: "cloudflare", workerName: "podstead-state", domain: "state.example.com" },
+    });
+    const remote = run(root, "deploy.mjs", ["--validate"]);
+    assert.equal(remote.code, 0, remote.output);
+
+    await save(root, { ...config, state: { backend: "s3" } });
+    assert.equal(run(root, "deploy.mjs", ["--validate"]).code, 1);
+  }));
+
+await test("metadata backup is consistent, exports Directory metadata, includes release history, and does not print or save credentials", () =>
+  fixture(async (root) => {
+    const missingUrl = run(root, "backup.mjs");
+    assert.equal(missingUrl.code, 2);
+    assert.match(missingUrl.output, /Usage:/);
+
     const secret = "test-credential-not-for-logs";
     const credential = join(root, "credential.local.json");
     await writeFile(credential, JSON.stringify({ token: secret }));
     const mock = join(root, "mock.mjs");
     await writeFile(
       mock,
-      `globalThis.fetch=async(url,options)=>{if(new Headers(options.headers).get("Authorization")!==${JSON.stringify("Bearer " + secret)})throw new Error('Credential missing');return Response.json({value:String(url).endsWith('list_podcasts')?{items:[{slug:'test-show',createdAt:'2026-01-01T00:00:00Z'}],next:null}:{version:'consistent',next:null,records:[{table:'podcast_revisions',values:{document:'history'}}]}});};`,
+      `globalThis.fetch=async(url,options)=>{if(new Headers(options.headers).get("Authorization")!==${JSON.stringify("Bearer " + secret)})throw new Error('Credential missing');const s=String(url);if(s.endsWith('list_podcasts'))return Response.json({value:{items:[{slug:'test-show',createdAt:'2026-01-01T00:00:00Z'}],next:null}});if(s.endsWith('list_collaborators'))return Response.json({value:[{id:'collab-1',email:'editor@example.com',shows:['test-show'],capabilities:['drafts:write'],expiresAt:null,revokedAt:null}]});if(s.endsWith('list_grants'))return Response.json({value:[{id:'grant-1',principal:'agent-grant-1',shows:['test-show'],capabilities:['podcasts:read'],expiresAt:null,revokedAt:null}]});return Response.json({value:{version:'consistent',next:null,records:[{table:'podcast_revisions',values:{document:'history'}}]}});};`,
     );
 
     const result = run(root, "backup.mjs", ["http://localhost:8787"], {
@@ -185,4 +205,15 @@ await test("metadata backup is consistent, includes release history, and does no
     const output = await readFile(join(root, "backups", folder, "test-show.ndjson"), "utf8");
     assert.match(output, /history/);
     assert.equal(output.includes(secret), false);
+
+    const directoryBackup = JSON.parse(
+      await readFile(join(root, "backups", folder, "directory.json"), "utf8"),
+    );
+
+    assert.equal(directoryBackup.format, 1);
+    assert.equal(directoryBackup.shows.length, 1);
+    assert.equal(directoryBackup.shows[0].slug, "test-show");
+    assert.equal(directoryBackup.collaborators[0].email, "editor@example.com");
+    assert.equal(directoryBackup.grants[0].id, "grant-1");
+    assert.equal(JSON.stringify(directoryBackup).includes(secret), false);
   }));

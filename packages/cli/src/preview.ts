@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { resolve } from "node:path";
 import { createServer } from "vite";
-import { Effect, FileSystem, FiberSet, Schema, Stream } from "effect";
+import { Effect, FileSystem, FiberSet, Option, Schema, Stream } from "effect";
 import { NodeStream } from "@effect/platform-node";
 import { createClient, operations, DomainError, Operation } from "../../sdk/src/index";
 import type { Connection } from "../../sdk/src/index";
@@ -16,7 +16,7 @@ function respond<T>(response: ServerResponse, status: number, body: T) {
   response.end(JSON.stringify(body));
 }
 
-const input = Effect.fn(function* (request: IncomingMessage) {
+const readBody = Effect.fn(function* (request: IncomingMessage, maxBytes: number) {
   const chunks: Array<Uint8Array> = [];
   yield* NodeStream.fromReadable({
     evaluate: () => request,
@@ -31,11 +31,11 @@ const input = Effect.fn(function* (request: IncomingMessage) {
     Stream.runFoldEffect(
       () => 0,
       (bytes, chunk) => {
-        if (bytes + chunk.length > 1024 * 1024) {
+        if (bytes + chunk.length > maxBytes) {
           return Effect.fail(
             new LocalError({
               operation: "preview.input",
-              message: "Preview requests must be no larger than 1 MiB.",
+              message: "Preview request exceeds the allowed size.",
             }),
           );
         }
@@ -52,23 +52,63 @@ const input = Effect.fn(function* (request: IncomingMessage) {
     ),
   );
 
+  return Buffer.concat(chunks);
+});
+
+const input = Effect.fn(function* (request: IncomingMessage) {
+  const bytes = yield* readBody(request, 1024 * 1024);
+
   return yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Json))(
-    Buffer.concat(chunks).toString("utf8"),
+    bytes.toString("utf8"),
   );
 });
+
+const rewriteUrlOrigin = (value: string, remoteOrigin: string, localOrigin: string) =>
+  value.startsWith(`${remoteOrigin}/`)
+    ? `${localOrigin}${value.slice(remoteOrigin.length)}`
+    : value;
+
+const rewriteTransferUrls = <T>(value: T, remoteOrigin: string, localOrigin: string): T => {
+  const transfer = Schema.decodeUnknownOption(
+    Schema.Struct({
+      partUrl: Schema.String,
+      completeUrl: Schema.String,
+      abortUrl: Schema.String,
+    }),
+  )(value);
+
+  if (Option.isNone(transfer)) {
+    return value;
+  }
+
+  return {
+    ...value,
+    partUrl: rewriteUrlOrigin(transfer.value.partUrl, remoteOrigin, localOrigin),
+    completeUrl: rewriteUrlOrigin(transfer.value.completeUrl, remoteOrigin, localOrigin),
+    abortUrl: rewriteUrlOrigin(transfer.value.abortUrl, remoteOrigin, localOrigin),
+  };
+};
 
 const forward = Effect.fn(function* (
   request: IncomingMessage,
   response: ServerResponse,
   client: ReturnType<typeof createClient>,
   operation: Operation,
+  remoteOrigin: string,
+  localOrigin: string,
 ) {
   const command = yield* Schema.decodeUnknownEffect(operations[operation].input, {
     onExcessProperty: "error",
   })(yield* input(request));
 
   const value = yield* client.call(operation, command);
-  respond(response, 200, { value });
+
+  const rewritten =
+    operation === "prepare_upload" || operation === "get_upload"
+      ? rewriteTransferUrls(value, remoteOrigin, localOrigin)
+      : value;
+
+  respond(response, 200, { value: rewritten });
 });
 
 const allowFile = Effect.fn(function* (
@@ -117,6 +157,7 @@ export const startPreview = Effect.fn(function* (options: {
   const fs = yield* FileSystem.FileSystem;
   const directory = yield* fs.realPath(resolve(options.directory));
   const origin = `http://127.0.0.1:${options.port}`;
+  const remoteOrigin = new URL(options.connection.url).origin;
   const client = createClient(options.connection);
 
   const privateFiles = yield* Effect.forEach(options.privateFiles, (file) =>
@@ -175,19 +216,21 @@ export const startPreview = Effect.fn(function* (options: {
   const runFork = yield* FiberSet.makeRuntime<FileSystem.FileSystem>();
 
   const handle = (request: IncomingMessage, response: ServerResponse, next: () => void) => {
-    const task = !request.url?.startsWith("/api/")
-      ? allowFile(request, directory, privateFiles).pipe(
-          Effect.match({
-            onSuccess: (allowed) =>
-              allowed
-                ? next()
-                : respond(response, 403, {
-                    error: "Private files and symlink aliases are unavailable in the preview.",
-                  }),
-            onFailure: () => respond(response, 400, { error: "Invalid file request." }),
-          }),
-        )
-      : apiRequest(request, response, client, origin, options.port);
+    const task = request.url?.startsWith("/api/transfers/")
+      ? transferRequest(request, response, options.connection, remoteOrigin, origin, options.port)
+      : request.url?.startsWith("/api/")
+        ? apiRequest(request, response, client, remoteOrigin, origin, options.port)
+        : allowFile(request, directory, privateFiles).pipe(
+            Effect.match({
+              onSuccess: (allowed) =>
+                allowed
+                  ? next()
+                  : respond(response, 403, {
+                      error: "Private files and symlink aliases are unavailable in the preview.",
+                    }),
+              onFailure: () => respond(response, 400, { error: "Invalid file request." }),
+            }),
+          );
 
     const fiber = runFork(task);
     const abort = () => fiber.interruptUnsafe();
@@ -204,18 +247,116 @@ export const startPreview = Effect.fn(function* (options: {
   return { server, origin };
 });
 
+const validPreviewOrigin = (request: IncomingMessage, origin: string, port: number) =>
+  request.headers.host === `127.0.0.1:${port}` &&
+  request.headers.origin === origin &&
+  request.headers["sec-fetch-site"] !== "cross-site";
+
+const transferRequest = Effect.fn(function* (
+  request: IncomingMessage,
+  response: ServerResponse,
+  connection: Connection,
+  remoteOrigin: string,
+  origin: string,
+  port: number,
+) {
+  if (!validPreviewOrigin(request, origin, port)) {
+    respond(response, 403, {
+      error: { code: "Forbidden", message: "Use the local preview origin.", retryable: false },
+    });
+
+    return;
+  }
+
+  const method = request.method;
+
+  if (method !== "PUT" && method !== "POST" && method !== "DELETE") {
+    respond(response, 400, {
+      error: { code: "Validation", message: "Unsupported transfer method.", retryable: false },
+    });
+
+    return;
+  }
+
+  const fetcher = connection.fetch ?? globalThis.fetch;
+  const isHeaderRecord = Schema.is(Schema.Record(Schema.String, Schema.String));
+
+  yield* Effect.gen(function* () {
+    const body = yield* readBody(request, 11 * 1024 * 1024);
+
+    const extra = !connection.headers
+      ? {}
+      : isHeaderRecord(connection.headers)
+        ? connection.headers
+        : yield* Effect.tryPromise({
+            try: () =>
+              Promise.resolve(
+                connection.headers && !isHeaderRecord(connection.headers)
+                  ? connection.headers()
+                  : {},
+              ),
+            catch: () =>
+              new LocalError({
+                operation: "preview.transfer",
+                message: "Cannot resolve preview headers.",
+              }),
+          });
+
+    const headers = new Headers({ Origin: remoteOrigin, ...extra });
+
+    if (request.headers["content-type"]) {
+      headers.set("Content-Type", request.headers["content-type"]);
+    }
+
+    const upstream = yield* Effect.tryPromise({
+      try: () =>
+        fetcher(`${remoteOrigin}${request.url ?? ""}`, {
+          method,
+          headers,
+          redirect: "error",
+          body: method === "DELETE" ? undefined : new Uint8Array(body),
+        }),
+      catch: () =>
+        new LocalError({
+          operation: "preview.transfer",
+          message: "Transfer request failed.",
+        }),
+    });
+
+    const payload = yield* Effect.tryPromise({
+      try: () => upstream.json(),
+      catch: () =>
+        new LocalError({
+          operation: "preview.transfer",
+          message: "Invalid transfer response.",
+        }),
+    });
+
+    respond(response, upstream.status, payload);
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.sync(() => {
+        respond(response, 400, {
+          error: {
+            code: "Transport",
+            message: error instanceof Error ? error.message : "Transfer failed.",
+            retryable: true,
+          },
+        });
+      }),
+    ),
+  );
+});
+
 const apiRequest = Effect.fn(function* (
   request: IncomingMessage,
   response: ServerResponse,
   client: ReturnType<typeof createClient>,
+  remoteOrigin: string,
   origin: string,
   port: number,
 ) {
-  if (
-    request.headers.host !== `127.0.0.1:${port}` ||
-    request.headers.origin !== origin ||
-    request.headers["sec-fetch-site"] === "cross-site"
-  ) {
+  if (!validPreviewOrigin(request, origin, port)) {
     respond(response, 403, {
       error: { code: "Forbidden", message: "Use the local preview origin.", retryable: false },
     });
@@ -238,7 +379,7 @@ const apiRequest = Effect.fn(function* (
     return;
   }
 
-  yield* forward(request, response, client, operation).pipe(
+  yield* forward(request, response, client, operation, remoteOrigin, origin).pipe(
     Effect.catch((error) =>
       Effect.sync(() => {
         respond(response, 400, {

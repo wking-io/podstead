@@ -100,7 +100,7 @@ await test("duplicate or substituted package identities cannot pass verification
       join(directory, "manifest.json"),
       JSON.stringify({
         ...manifest,
-        packages: [manifest.packages[0], manifest.packages[0], manifest.packages[2]],
+        packages: [manifest.packages[0], manifest.packages[0], ...manifest.packages.slice(2)],
       }),
     );
     await assert.rejects(verify(directory), /identities or order/);
@@ -197,7 +197,7 @@ await test("publication resumes identical partial releases and rejects conflicti
 
   assert.deepEqual(publicationPlan(manifest, existing), []);
   assert.deepEqual(
-    publicationPlan(manifest, [existing[0] ?? null, null, null]),
+    publicationPlan(manifest, [existing[0] ?? null, ...manifest.packages.slice(1).map(() => null)]),
     manifest.packages.slice(1),
   );
   assert.throws(
@@ -205,7 +205,7 @@ await test("publication resumes identical partial releases and rejects conflicti
       publicationPlan(manifest, [
         null,
         { name: "@podstead/ui", version, dist: { integrity: "different" } },
-        null,
+        ...manifest.packages.slice(2).map(() => null),
       ]),
     /differs/,
   );
