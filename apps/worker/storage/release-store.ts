@@ -10,7 +10,7 @@ import type { Show, Episode } from "@podstead/contracts";
 import { Repository, ReleaseStateSchema, isPendingRelease } from "@podstead/core";
 import type { Transaction } from "@podstead/core";
 import { Schema } from "effect";
-import { recordRevision } from "./revisions";
+import { initializeRevisionHistory, recordRevision } from "./revisions";
 
 type Row = { document: string };
 
@@ -22,21 +22,29 @@ export const storageError = (cause: unknown) =>
 export function releaseStore(storage: DurableObjectStorage) {
   const sql = storage.sql;
   storage.transactionSync(() => {
-    sql.exec(`CREATE TABLE IF NOT EXISTS released_manifest (id INTEGER PRIMARY KEY CHECK(id=1), document TEXT NOT NULL);
+    sql.exec(`CREATE TABLE IF NOT EXISTS config (id INTEGER PRIMARY KEY CHECK(id=1), document TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS episodes (id TEXT PRIMARY KEY, document TEXT NOT NULL, audio_key TEXT UNIQUE);
+      CREATE TABLE IF NOT EXISTS public_assets (key TEXT PRIMARY KEY);
+      CREATE TABLE IF NOT EXISTS distribution (provider TEXT PRIMARY KEY, document TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS released_manifest (id INTEGER PRIMARY KEY CHECK(id=1), document TEXT NOT NULL, published_at TEXT);
       CREATE TABLE IF NOT EXISTS releases (id TEXT PRIMARY KEY, document TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS command_receipts (key TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, document TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS audit_records (seq INTEGER PRIMARY KEY AUTOINCREMENT, document TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS upload_sessions (key TEXT PRIMARY KEY, document TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS preview_tokens (hash TEXT PRIMARY KEY, key TEXT NOT NULL, principal TEXT NOT NULL, expires_at INTEGER NOT NULL);`);
+    initializeRevisionHistory(sql);
 
     sql.exec(`CREATE INDEX IF NOT EXISTS releases_pending ON releases(id)
       WHERE json_extract(document,'$.status') IN ('queued','scheduled','publishing')`);
     sql.exec(
       "CREATE INDEX IF NOT EXISTS episodes_guid ON episodes(json_extract(document,'$.guid'))",
     );
+    sql.exec(
+      "CREATE INDEX IF NOT EXISTS upload_sessions_receipt ON upload_sessions(json_extract(document,'$.receipt'))",
+    );
 
     sql.exec(
-      "INSERT OR IGNORE INTO released_manifest VALUES (1, ?)",
+      "INSERT OR IGNORE INTO released_manifest (id, document, published_at) VALUES (1, ?, NULL)",
       JSON.stringify({ generation: 0, show: null, episodes: {} }),
     );
   });
@@ -127,11 +135,9 @@ export function releaseStore(storage: DurableObjectStorage) {
         read("SELECT document FROM released_manifest WHERE id=1"),
       ),
     saveManifest(value) {
-      sql.exec("UPDATE released_manifest SET document=? WHERE id=1", JSON.stringify(value));
       sql.exec(
-        "UPDATE publication SET revision=?, publishedRevision=?, lastPublishedAt=?, error=NULL WHERE id=1",
-        value.generation,
-        value.generation,
+        "UPDATE released_manifest SET document=?, published_at=? WHERE id=1",
+        JSON.stringify(value),
         new Date().toISOString(),
       );
     },
@@ -180,6 +186,12 @@ export function releaseStore(storage: DurableObjectStorage) {
 
   return {
     tx,
+    lastPublishedAt: () =>
+      sql
+        .exec<{ published_at: string | null }>(
+          "SELECT published_at FROM released_manifest WHERE id=1",
+        )
+        .one().published_at,
     allReleases: () => readReleases("SELECT document FROM releases ORDER BY id"),
     history: (after: string) =>
       readReleases("SELECT document FROM releases WHERE id > ? ORDER BY id LIMIT 51", after),

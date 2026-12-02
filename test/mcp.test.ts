@@ -175,4 +175,45 @@ it("publishes a new podcast entirely through scoped MCP and binary transfer, wit
   expect(
     (await client.listTools()).tools.find((t) => t.name === "get_episode")?._meta,
   ).toBeUndefined();
+  expect(client.getInstructions()).not.toContain("prepare_ui_feedback");
+
+  const patchedShow = await call("save_podcast", {
+    slug,
+    revision: show.revision,
+    show: { description: "Patched description" },
+    idempotencyKey: key(),
+  });
+
+  expect(patchedShow.title).toBe("MCP show");
+  expect(patchedShow.author).toBe("Owner");
+  expect(patchedShow.cover).toEqual(cover);
+  expect(patchedShow.description).toBe("Patched description");
+
+  const withMarkers = await call("save_episode", {
+    slug,
+    id: episode.id,
+    revision: episode.revision,
+    episode: {
+      duration: 60,
+      markers: [{ id: "ch-1", offset: 5, title: "Intro" }],
+    },
+    idempotencyKey: key(),
+  });
+
+  expect(withMarkers.title).toBe("MCP episode");
+  expect(withMarkers.audio).toEqual(audio);
+  expect(withMarkers.markers).toHaveLength(1);
+
+  const patchedEpisode = await call("save_episode", {
+    slug,
+    id: episode.id,
+    revision: withMarkers.revision,
+    episode: { description: "Updated notes" },
+    idempotencyKey: key(),
+  });
+
+  expect(patchedEpisode.title).toBe("MCP episode");
+  expect(patchedEpisode.audio).toEqual(audio);
+  expect(patchedEpisode.markers).toHaveLength(1);
+  expect(patchedEpisode.description).toBe("Updated notes");
 });

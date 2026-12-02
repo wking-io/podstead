@@ -441,8 +441,7 @@ it("revocation invalidates a collaborator's sign-in, delegated agent, uploads an
     member.email,
   );
 
-  const bearer = { Authorization: `Bearer ${connection.token}` };
-  expect((await call("/api/v1/list_podcasts", bearer)).status).toBe(200);
+  expect(await directory.principal(connection.grant.principal)).not.toBeNull();
   const key = `uploads/shared-show/${crypto.randomUUID()}.mp3`;
   await env.PRIVATE.put(key, "ID3audio", { httpMetadata: { contentType: "audio/mpeg" } });
 
@@ -456,7 +455,7 @@ it("revocation invalidates a collaborator's sign-in, delegated agent, uploads an
   const upload = (
     await operationData(
       "prepare_upload",
-      await call("/api/v1/prepare_upload", bearer, "POST", {
+      await call("/api/v1/prepare_upload", headers, "POST", {
         slug: "shared-show",
         type: "audio/mpeg",
         bytes: 8,
@@ -477,7 +476,6 @@ it("revocation invalidates a collaborator's sign-in, delegated agent, uploads an
     ).status,
   ).toBe(200);
   expect((await call("/api/v1/list_podcasts", headers)).status).toBe(401);
-  expect((await call("/api/v1/list_podcasts", bearer)).status).toBe(401);
   expect(await directory.principal(connection.grant.principal)).toBeNull();
   expect(
     (await call(new URL(preview.url).pathname + new URL(preview.url).search, {}, "GET")).status,

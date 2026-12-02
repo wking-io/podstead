@@ -1,6 +1,6 @@
 import { integrationError } from "./errors";
 import { Effect, Schema } from "effect";
-import { defaulted, integer } from "@podstead/contracts";
+import { defaulted, fail, integer } from "@podstead/contracts";
 import { readBytes } from "./http";
 import { createHash } from "node:crypto";
 import { publicKey, publicUrl, readiness } from "./model";
@@ -363,7 +363,7 @@ const indexRequest = Effect.fn(
 
     if (!credentials) {
       return yield* Effect.fail(
-        new Error("400:Configure Podcast Index credentials before using this integration."),
+        fail("Validation", "Configure Podcast Index credentials before using this integration."),
       );
     }
 
@@ -396,23 +396,26 @@ const indexRequest = Effect.fn(
           },
         }),
       catch: () =>
-        new Error(
-          "502:Podcast Index did not confirm the request. Check listing or retry with the same feed; a timeout does not prove submission failed.",
+        fail(
+          "Transport",
+          "Podcast Index did not confirm the request. Check listing or retry with the same feed; a timeout does not prove submission failed.",
         ),
     });
 
     if (!response.ok) {
       if ([401, 403].includes(response.status)) {
         return yield* Effect.fail(
-          new Error(
-            "400:Podcast Index rejected the credentials. Check the key and its write permission before submitting.",
+          fail(
+            "Validation",
+            "Podcast Index rejected the credentials. Check the key and its write permission before submitting.",
           ),
         );
       }
 
       return yield* Effect.fail(
-        new Error(
-          `502:Podcast Index returned HTTP ${response.status}. Check listing before retrying.`,
+        fail(
+          "Transport",
+          `Podcast Index returned HTTP ${response.status}. Check listing before retrying.`,
         ),
       );
     }
@@ -423,8 +426,9 @@ const indexRequest = Effect.fn(
   Effect.timeout(8000),
   Effect.catchTag("TimeoutError", () =>
     Effect.fail(
-      new Error(
-        "502:Podcast Index did not confirm the request. Check listing or retry with the same feed; a timeout does not prove submission failed.",
+      fail(
+        "Transport",
+        "Podcast Index did not confirm the request. Check listing or retry with the same feed; a timeout does not prove submission failed.",
       ),
     ),
   ),
@@ -434,23 +438,23 @@ const readIndexResponse = Effect.fn(function* (response: Response) {
   const bytes = yield* readBytes(response.body, 256 * 1024).pipe(
     Effect.mapError((error) =>
       error instanceof RangeError
-        ? new Error("502:Podcast Index returned an oversized response.", { cause: error })
+        ? fail("Transport", "Podcast Index returned an oversized response.")
         : error,
     ),
   );
 
   if (!bytes) {
-    return yield* Effect.fail(new Error("502:Podcast Index returned an empty response."));
+    return yield* Effect.fail(fail("Transport", "Podcast Index returned an empty response."));
   }
 
   return yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Json))(
     new TextDecoder().decode(bytes),
   ).pipe(
-    Effect.mapError(
-      () =>
-        new Error(
-          "502:Podcast Index returned an unreadable response. Check listing before retrying.",
-        ),
+    Effect.mapError(() =>
+      fail(
+        "Transport",
+        "Podcast Index returned an unreadable response. Check listing before retrying.",
+      ),
     ),
   );
 });
@@ -459,9 +463,8 @@ export const submitToPodcastIndex = Effect.fn(function* (env: Env, feedUrl: stri
   const result = yield* Schema.decodeUnknownEffect(Submission)(
     yield* indexRequest(env, feedUrl, "submit"),
   ).pipe(
-    Effect.mapError(
-      () =>
-        new Error("502:Podcast Index did not confirm acceptance. Check listing before retrying."),
+    Effect.mapError(() =>
+      fail("Transport", "Podcast Index did not confirm acceptance. Check listing before retrying."),
     ),
   );
 
@@ -475,9 +478,11 @@ export const checkPodcastIndex = Effect.fn(function* (env: Env, feedUrl: string)
   const result = yield* Schema.decodeUnknownEffect(Listing)(
     yield* indexRequest(env, feedUrl, "check"),
   ).pipe(
-    Effect.mapError(
-      () =>
-        new Error("502:Podcast Index did not confirm a listing. Your saved status has been kept."),
+    Effect.mapError(() =>
+      fail(
+        "Transport",
+        "Podcast Index did not confirm a listing. Your saved status has been kept.",
+      ),
     ),
   );
 
@@ -487,8 +492,9 @@ export const checkPodcastIndex = Effect.fn(function* (env: Env, feedUrl: string)
 
   if (result.feed.url !== feedUrl) {
     return yield* Effect.fail(
-      new Error(
-        "502:Podcast Index returned a different feed. Check the listing before changing your saved status.",
+      fail(
+        "Transport",
+        "Podcast Index returned a different feed. Check the listing before changing your saved status.",
       ),
     );
   }

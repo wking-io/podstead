@@ -2,7 +2,7 @@ import { assert } from "vitest";
 import { Schema } from "effect";
 import { operationData } from "./operation-response";
 import { env, exports } from "cloudflare:workers";
-import { reset } from "cloudflare:test";
+import { reset, runInDurableObject } from "cloudflare:test";
 import { afterEach, expect, it } from "vitest";
 import { createHash } from "node:crypto";
 
@@ -116,9 +116,9 @@ it("completes OAuth PKCE consent with publishing unchecked, and revocation inval
 
   expect(token.status, await token.clone().text()).toBe(200);
 
-  const credential = Schema.decodeUnknownSync(Schema.Struct({ access_token: Schema.String }))(
-    await token.json(),
-  );
+  const credential = Schema.decodeUnknownSync(
+    Schema.Struct({ access_token: Schema.String, refresh_token: Schema.String }),
+  )(await token.json());
 
   const caps = () =>
     request("/api/v1/capabilities", {
@@ -137,16 +137,114 @@ it("completes OAuth PKCE consent with publishing unchecked, and revocation inval
       (o) => o.name === "publish_release",
     )?.available,
   ).toBe(false);
-  const grants = await env.DIRECTORY.getByName("directory").listGrants();
-  await env.DIRECTORY.getByName("directory").revokeGrant(
-    { id: grants[0].id, idempotencyKey: crypto.randomUUID() },
-    "owner",
+  const directory = env.DIRECTORY.getByName("directory");
+  const grants = await directory.listGrants();
+
+  const storedHash = await runInDurableObject(
+    directory,
+    (_, state) =>
+      state.storage.sql
+        .exec<{ token_hash: string | null }>(
+          "SELECT token_hash FROM agent_grants WHERE id=?",
+          grants[0].id,
+        )
+        .one().token_hash,
   );
+
+  expect(storedHash).toBeNull();
+  await directory.revokeGrant({ id: grants[0].id, idempotencyKey: crypto.randomUUID() }, "owner");
   expect((await caps()).status).toBe(401);
+
+  const refreshed = await request("/oauth/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "refresh_token",
+      client_id: client.client_id,
+      refresh_token: credential.refresh_token,
+      resource,
+    }).toString(),
+  });
+
+  expect(refreshed.status).toBe(400);
 });
 
 it("returns a recoverable error for an invalid consent request", async () => {
   const response = await exports.default.fetch("https://localhost:8787/authorize");
   expect(response.status).toBe(400);
   expect(await response.text()).toContain("Restart connection");
+});
+
+it("rejects OAuth consent approval with zero capabilities", async () => {
+  const origin = "https://localhost:8787";
+  const resource = `${origin}/mcp`;
+  const callback = "http://127.0.0.1:5644/callback";
+
+  await exports.default.fetch(`${origin}/api/v1/create_podcast`, {
+    method: "POST",
+    headers: { Origin: origin, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      slug: "empty-cap-show",
+      title: "Empty cap show",
+      idempotencyKey: crypto.randomUUID(),
+    }),
+  });
+
+  const registration = await exports.default.fetch(`${origin}/oauth/register`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      client_name: "Zero cap client",
+      redirect_uris: [callback],
+      grant_types: ["authorization_code"],
+      response_types: ["code"],
+      token_endpoint_auth_method: "none",
+    }),
+  });
+
+  const client = Schema.decodeUnknownSync(Schema.Struct({ client_id: Schema.String }))(
+    await registration.json(),
+  );
+
+  const challenge = createHash("sha256").update("b".repeat(64)).digest("base64url");
+
+  const consent = await exports.default.fetch(
+    `${origin}/authorize?${new URLSearchParams({
+      client_id: client.client_id,
+      redirect_uri: callback,
+      response_type: "code",
+      scope: "podstead",
+      resource,
+      code_challenge: challenge,
+      code_challenge_method: "S256",
+      state: "state-empty",
+    }).toString()}`,
+  );
+
+  const html = await consent.text();
+  const handle = /name="handle" value="([^"]+)"/.exec(html)?.[1];
+  assert.ok(handle);
+
+  const cookies = consent.headers
+    .getSetCookie()
+    .map((c) => c.split(";")[0])
+    .join("; ");
+
+  const approved = await exports.default.fetch(`${origin}/authorize`, {
+    method: "POST",
+    headers: {
+      Origin: origin,
+      Cookie: cookies,
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: new URLSearchParams({
+      handle,
+      decision: "approve",
+      show: "empty-cap-show",
+    }).toString(),
+  });
+
+  expect(approved.status).toBe(400);
+  expect(await approved.text()).toContain("at least one capability");
+  expect(await env.DIRECTORY.getByName("directory").listGrants()).toHaveLength(0);
 });

@@ -1,6 +1,7 @@
 import { integrationError } from "./errors";
+import { rpc } from "./rpc";
 import type { Podcast, Transfer } from "./podcast";
-import { Effect, Match, Schema } from "effect";
+import { Effect, Exit, Match, Schema } from "effect";
 import {
   DomainError,
   remoteError,
@@ -32,10 +33,7 @@ export function actorFor(request: Request, env: Env): Effect.Effect<Actor | null
         return null;
       }
 
-      const actor = yield* Effect.tryPromise({
-        try: () => Promise.resolve(env.DIRECTORY.getByName("directory").actor(bearer.slice(7))),
-        catch: integrationError,
-      });
+      const actor = yield* rpc(() => env.DIRECTORY.getByName("directory").actor(bearer.slice(7)));
 
       if (actor) {
         return actor;
@@ -50,10 +48,7 @@ export function actorFor(request: Request, env: Env): Effect.Effect<Actor | null
       return null;
     }
 
-    return yield* Effect.tryPromise({
-      try: () => Promise.resolve(env.DIRECTORY.getByName("directory").session(user.email)),
-      catch: integrationError,
-    });
+    return yield* rpc(() => env.DIRECTORY.getByName("directory").session(user.email));
   });
 }
 
@@ -572,16 +567,12 @@ export const transferRoute = Effect.fn(function* (request: Request, env: Env) {
 
         return response;
       }),
-    (claim) =>
-      claim.kind === "replayed"
+    (claim, exit) =>
+      claim.kind === "replayed" || (Exit.isSuccess(exit) && exit.value.ok)
         ? Effect.void
-        : Effect.tryPromise({
-            try: () =>
-              Promise.resolve(
-                stub.finishTransfer(key, uploadId, actor, claim.id, { kind: "failed" }),
-              ),
-            catch: integrationError,
-          }).pipe(Effect.orDie),
+        : rpc(() => stub.finishTransfer(key, uploadId, actor, claim.id, { kind: "failed" })).pipe(
+            Effect.ignore,
+          ),
   );
 });
 

@@ -1,7 +1,7 @@
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { env, exports } from "cloudflare:workers";
 import { Schema } from "effect";
-import { reset, evictDurableObject } from "cloudflare:test";
+import { reset, evictDurableObject, runInDurableObject } from "cloudflare:test";
 import {
   beginTransfer,
   finishTransfer,
@@ -11,6 +11,7 @@ import {
 import type { Transfer, TransferOperation } from "../src/transfer-state";
 import { emptyDistribution } from "../src/distribution";
 import { distributionState, transitionDistribution } from "../src/distribution-state";
+import { normalizeMediaType } from "@podstead/contracts";
 import type { Actor } from "@podstead/contracts";
 
 afterEach(reset);
@@ -234,4 +235,81 @@ it("rejects a persisted terminal upload with an active operation", () => {
       activity: { kind: "abort", id: "old", until: 1000 },
     }),
   ).toThrow();
+});
+
+it("normalizes m4a MIME aliases and skips failed finishTransfer on successful upload parts", async () => {
+  expect(normalizeMediaType("audio/x-m4a")).toBe("audio/mp4");
+  expect(normalizeMediaType("audio/m4a")).toBe("audio/mp4");
+  expect(normalizeMediaType("", "episode.m4a")).toBe("audio/mp4");
+  expect(normalizeMediaType("application/octet-stream", "cover.JPG")).toBe("image/jpeg");
+
+  const origin = "http://localhost:8787";
+  const slug = "m4a-upload";
+
+  await exports.default.fetch(`${origin}/api/v1/create_podcast`, {
+    method: "POST",
+    headers: { Origin: origin, "Content-Type": "application/json" },
+    body: JSON.stringify({ slug, title: "M4A show", idempotencyKey: crypto.randomUUID() }),
+  });
+
+  const prepared = await exports.default.fetch(`${origin}/api/v1/prepare_upload`, {
+    method: "POST",
+    headers: { Origin: origin, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      slug,
+      type: "audio/x-m4a",
+      bytes: 12,
+      idempotencyKey: crypto.randomUUID(),
+    }),
+  });
+
+  expect(prepared.status).toBe(200);
+
+  const session = Schema.decodeUnknownSync(
+    Schema.Struct({
+      value: Schema.Struct({
+        key: Schema.String,
+        type: Schema.String,
+        partUrl: Schema.String,
+        completeUrl: Schema.String,
+      }),
+    }),
+  )(await prepared.json()).value;
+
+  expect(session.type).toBe("audio/mp4");
+  expect(session.key.endsWith(".m4a")).toBe(true);
+
+  const stub = env.PODCASTS.getByName(slug);
+  const events: Array<string> = [];
+
+  await runInDurableObject(stub, (instance) => {
+    const transfers = instance["transfers"];
+    const original = transfers.finish.bind(transfers);
+
+    vi.spyOn(transfers, "finish").mockImplementation((key, uploadId, actor, id, event) => {
+      events.push(event.kind);
+
+      return original(key, uploadId, actor, id, event);
+    });
+  });
+
+  const m4aBytes = new Uint8Array([0, 0, 0, 12, 102, 116, 121, 112, 77, 52, 65, 32]);
+
+  const part = await exports.default.fetch(`${session.partUrl}&part=1`, {
+    method: "PUT",
+    headers: { "Content-Length": String(m4aBytes.byteLength) },
+    body: m4aBytes,
+  });
+
+  expect(part.status).toBe(200);
+
+  const completed = await exports.default.fetch(session.completeUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify([await part.json()]),
+  });
+
+  expect(completed.status).toBe(200);
+  expect(events).toEqual(["part_received", "validated", "completed"]);
+  vi.restoreAllMocks();
 });

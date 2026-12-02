@@ -285,7 +285,8 @@ export function saveShow(input: Input<"save_podcast">) {
         throw fail("Conflict", "Show changed. Reload and merge your edits.");
       }
 
-      const show = {
+      const show: Show = {
+        ...previous,
         ...input.show,
         slug: input.slug,
         revision: tx.nextRevision("show", input.slug),
@@ -308,18 +309,43 @@ export function saveShow(input: Input<"save_podcast">) {
   });
 }
 
+function resolveEpisodeInput(
+  previous: Episode | null,
+  patch: Input<"save_episode">["episode"],
+): EpisodeInput {
+  if (previous) {
+    const {
+      id: _id,
+      guid: _guid,
+      revision: _revision,
+      createdAt: _createdAt,
+      importedSource: _importedSource,
+      ...current
+    } = previous;
+
+    return { ...current, ...patch };
+  }
+
+  if (!patch.title) {
+    throw fail("Validation", "New episodes require a title.");
+  }
+
+  return Schema.decodeUnknownSync(EpisodeInput)(patch);
+}
+
+function audioReplaced(previous: Episode | null, patch: Input<"save_episode">["episode"]) {
+  return previous !== null && patch.audio !== undefined && previous.audio?.key !== patch.audio?.key;
+}
+
 function workingEpisode(
   input: Input<"save_episode">,
   previous: Episode | null,
   revision: number,
   now: string,
 ): Episode {
-  const changedAudio = !!previous && previous.audio?.key !== input.episode.audio?.key;
-
-  const data = {
-    ...input.episode,
-    markers: changedAudio && !input.carryMarkers ? [] : input.episode.markers,
-  };
+  const resolved = resolveEpisodeInput(previous, input.episode);
+  const clearMarkers = audioReplaced(previous, input.episode) && !input.carryMarkers;
+  const data: EpisodeInput = clearMarkers ? { ...resolved, markers: [] } : resolved;
 
   validateMarkers(data);
 
@@ -593,90 +619,100 @@ export type ReleaseAcceptance =
 export function acceptRelease(command: ReleaseAcceptance) {
   return Effect.gen(function* () {
     const { input } = command;
+    const operation = command.kind === "schedule" ? "schedule_release" : "publish_release";
     const capability = command.kind === "schedule" ? "releases:schedule" : "releases:publish";
     const actor = yield* ActorContext;
     const runtime = yield* Runtime;
     const repo = yield* Repository;
     const assets = yield* Assets;
 
-    const content = yield* repo.transaction((tx) => {
+    const initial = yield* repo.transaction((tx) => {
       authorize(actor, capability, input.slug, runtime.now());
+      const receipt = mutationReceipt(tx, actor, operation, input, ReleaseStateSchema);
 
-      return releaseContent(tx, required(tx.release(input.releaseId), "Release not found."));
+      if (receipt.replay) {
+        return { replayed: true as const, release: receipt.replay.result };
+      }
+
+      const release = required(tx.release(input.releaseId), "Release not found.");
+
+      if (release.withdraw) {
+        authorize(actor, "releases:withdraw", input.slug, runtime.now());
+      }
+
+      return { replayed: false as const, content: releaseContent(tx, release) };
     });
 
-    if (content.show.cover) {
-      yield* assets.verify(content.show.cover, input.slug, "image");
+    if (initial.replayed) {
+      return initial.release;
     }
 
-    if (content.episode?.audio) {
-      yield* assets.verify(content.episode.audio, input.slug, "audio");
+    if (initial.content.show.cover) {
+      yield* assets.verify(initial.content.show.cover, input.slug, "image");
+    }
+
+    if (initial.content.episode?.audio) {
+      yield* assets.verify(initial.content.episode.audio, input.slug, "audio");
     }
 
     const scheduler = yield* Scheduler;
 
     yield* scheduler.arm(runtime.now() + 1000);
 
-    return yield* mutate(
-      command.kind === "schedule" ? "schedule_release" : "publish_release",
-      capability,
-      input,
-      ReleaseStateSchema,
-      (tx, a, now) => {
-        const release = required(tx.release(input.releaseId), "Release not found.");
+    return yield* mutate(operation, capability, input, ReleaseStateSchema, (tx, a, now) => {
+      const release = required(tx.release(input.releaseId), "Release not found.");
 
-        if (release.withdraw) {
-          authorize(a, "releases:withdraw", input.slug, runtime.now());
-        }
+      if (release.withdraw) {
+        authorize(a, "releases:withdraw", input.slug, runtime.now());
+      }
 
-        const authorization = {
-          actor: a.id,
-          authority: releaseAuthority(a, capability, input.slug, runtime.now()),
-          acceptedAt: now,
-        };
+      const authorization = {
+        actor: a.id,
+        authority: releaseAuthority(a, capability, input.slug, runtime.now()),
+        acceptedAt: now,
+      };
 
-        const accepted =
-          command.kind === "schedule"
-            ? transitionRelease(release, {
-                type: "schedule",
-                ...authorization,
-                at: new Date(command.input.at).toISOString(),
-              })
-            : transitionRelease(release, { type: "publish", ...authorization });
+      const accepted =
+        command.kind === "schedule"
+          ? transitionRelease(release, {
+              type: "schedule",
+              ...authorization,
+              at: new Date(command.input.at).toISOString(),
+            })
+          : transitionRelease(release, { type: "publish", ...authorization });
 
-        checkBase(tx, release);
+      checkBase(tx, release);
 
-        if (
-          tx
-            .pendingReleases()
-            .some(
-              (r) =>
-                r.id !== release.id &&
-                ((release.episodeId && r.episodeId === release.episodeId) ||
-                  (release.showRevision && r.showRevision)),
-            )
-        ) {
-          throw fail(
-            "Conflict",
-            "A pending release already targets this resource. Cancel it explicitly first.",
-          );
-        }
+      if (
+        tx
+          .pendingReleases()
+          .some(
+            (r) =>
+              r.id !== release.id &&
+              ((release.episodeId && r.episodeId === release.episodeId) ||
+                (release.showRevision && r.showRevision)),
+          )
+      ) {
+        throw fail(
+          "Conflict",
+          "A pending release already targets this resource. Cancel it explicitly first.",
+        );
+      }
 
-        tx.saveRelease(accepted);
-        tx.audit({
-          actor: a.id,
-          source: a.source,
-          operation: command.kind === "schedule" ? "schedule_release" : "publish_release",
-          resource: release.episodeId ?? input.slug,
-          time: now,
-          before: release.expectedEpisode ?? release.expectedShow,
-          after: release.episodeRevision ?? release.showRevision,
-          releaseId: release.id,
-        });
+      tx.saveRelease(accepted);
+      tx.audit({
+        actor: a.id,
+        source: a.source,
+        operation,
+        resource: release.episodeId ?? input.slug,
+        time: now,
+        before: release.expectedEpisode ?? release.expectedShow,
+        after: release.episodeRevision ?? release.showRevision,
+        releaseId: release.id,
+      });
 
-        return accepted;
-      },
-    );
+      return accepted;
+    });
   });
 }
 
