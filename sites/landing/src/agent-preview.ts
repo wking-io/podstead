@@ -13,7 +13,7 @@ type DrawingState =
 const restingHead = { yaw: 24, pitch: -12 };
 
 export function createAgentPreview(canvas: HTMLCanvasElement) {
-  const context = canvas.getContext("2d");
+  const context = canvas.getContext("2d", { willReadFrequently: true });
 
   if (!context) {
     throw new Error("Agent drawing context is unavailable.");
@@ -85,7 +85,7 @@ export function createAgentPreview(canvas: HTMLCanvasElement) {
         const snapshot = document.createElement("canvas");
         snapshot.width = canvas.width;
         snapshot.height = canvas.height;
-        snapshot.getContext("2d")?.drawImage(canvas, 0, 0);
+        snapshot.getContext("2d", { willReadFrequently: true })?.drawImage(canvas, 0, 0);
         stillFrames.set(frame, snapshot);
       }
     }

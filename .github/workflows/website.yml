@@ -19,7 +19,7 @@ jobs:
       - run: npm ci
       - run: npm --prefix sites/landing ci
       - run: npx playwright install --with-deps chromium webkit
-      - run: npm --prefix sites/landing test -- --project=webkit test/webkit-diagnostic.spec.mjs --workers=1
+      - run: npm --prefix sites/landing test -- --project=webkit test/agent.spec.ts -g 'agent eyes blink' --repeat-each=3
       - uses: actions/upload-artifact@v4
         if: always()
         with:

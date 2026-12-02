@@ -46,7 +46,7 @@ export function createAgentComposition(
     const text = canvas();
     text.width = width;
     text.height = height;
-    const context = text.getContext("2d");
+    const context = text.getContext("2d", { willReadFrequently: true });
     const scene = boilScene({ marks }, { seed: drawingSettings.seed, frame, amount: boilAmount });
     context.setTransform(scale, 0, 0, scale, 0, 0);
     paintDryMarks(context, scene.marks, drawingSettings);
@@ -72,11 +72,8 @@ export function createAgentComposition(
   let color = ink;
 
   function draw(yaw = 24, pitch = -12, eyePose = {}, boilFrame = 0) {
-    const start = performance.now();
     const text = textFrame(boilFrame);
-    const afterText = performance.now();
     const scene = headRenderer.render(yaw, pitch, eyePose, boilFrame);
-    const afterHead = performance.now();
 
     const h = layout.head,
       factor = h.width / 540;
@@ -84,7 +81,7 @@ export function createAgentComposition(
     const tx = h.x - (40 / 3) * factor,
       ty = h.y - (410 / 3) * factor;
 
-    const mask = silhouette.getContext("2d");
+    const mask = silhouette.getContext("2d", { willReadFrequently: true });
     mask.resetTransform();
     mask.clearRect(0, 0, silhouette.width, silhouette.height);
     mask.setTransform(factor * scale, 0, 0, factor * scale, tx * scale, ty * scale);
@@ -111,10 +108,10 @@ export function createAgentComposition(
     }
 
     mask.resetTransform();
-    const front = foreground.getContext("2d");
+    const front = foreground.getContext("2d", { willReadFrequently: true });
     front.clearRect(0, 0, foreground.width, foreground.height);
     front.drawImage(head, tx * scale, ty * scale, 640 * factor * scale, 640 * factor * scale);
-    const ctx = target.getContext("2d");
+    const ctx = target.getContext("2d", { willReadFrequently: true });
     ctx.globalCompositeOperation = "source-over";
     ctx.clearRect(0, 0, target.width, target.height);
     ctx.drawImage(text, 0, 0);
@@ -129,9 +126,6 @@ export function createAgentComposition(
     ctx.fillRect(0, 0, target.width, target.height);
     ctx.globalCompositeOperation = "source-over";
 
-    target.dataset.debugTextMs = String(afterText - start);
-    target.dataset.debugHeadMs = String(afterHead - afterText);
-    target.dataset.debugCompositionMs = String(performance.now() - afterHead);
     return { silhouette, foreground, text };
   }
 
