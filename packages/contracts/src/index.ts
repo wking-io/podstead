@@ -27,6 +27,11 @@ export const Timestamp = text(40, 1).check(
 export const defaulted = <T extends S.Constraint>(schema: T, value: T["Encoded"]) =>
   S.withDecodingDefaultKey<T>(Effect.succeed(value))(schema);
 
+export const standardSchema = <T extends S.ConstraintDecoder<unknown>>(schema: T) =>
+  S.toStandardSchemaV1(S.toStandardJSONSchemaV1(schema), {
+    parseOptions: { onExcessProperty: "error" },
+  });
+
 export const MediaType = S.Literals(["audio/mpeg", "audio/mp4", "image/jpeg", "image/png"]);
 
 export const Asset = S.Struct({ key: Key, bytes: integer(1, 2 * 1024 ** 3), type: MediaType });

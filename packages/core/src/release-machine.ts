@@ -1,3 +1,4 @@
+import type { Deferred } from "effect";
 import { Schema } from "effect";
 import { fail, integer, ManifestSchema, ReleaseSchema, Timestamp } from "@podstead/contracts";
 import type { Manifest, Release } from "@podstead/contracts";
@@ -414,9 +415,11 @@ export function idlePublisherAlarm(state: AcceptanceState, now: number): AlarmDe
   return state.kind === "accepting" ? { kind: "arm", at: now + 1000 } : { kind: "sleep" };
 }
 
-export type PublisherRunState = { kind: "idle" } | { kind: "running"; completion: Promise<void> };
+export type PublisherRunState =
+  { kind: "idle" } | { kind: "running"; completion: Deferred.Deferred<void, Error> };
 
-type PublisherRunEvent = { type: "started"; completion: Promise<void> } | { type: "finished" };
+type PublisherRunEvent =
+  { type: "started"; completion: Deferred.Deferred<void, Error> } | { type: "finished" };
 
 export function transitionPublisherRun(
   state: PublisherRunState,

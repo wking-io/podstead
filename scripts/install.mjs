@@ -1,52 +1,59 @@
-import { readFile, writeFile, rename } from "node:fs/promises";
+import { Effect, Schema } from "effect";
+import { FileSystem } from "effect";
 import { randomUUID } from "node:crypto";
-import { resolve } from "node:path";
-import { CloudflareError } from "./cloudflare-api.mjs";
+import { dirname, join, resolve } from "node:path";
 
 export const hostnamePattern = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/;
 
-export async function readJson(file) {
-  try {
-    return JSON.parse(await readFile(file, "utf8"));
-  } catch (error) {
-    if (error.code === "ENOENT") {
-      return null;
-    }
+export const readJson = Effect.fn(function* (file) {
+  const fs = yield* FileSystem.FileSystem;
 
-    throw error;
-  }
-}
+  return yield* fs.readFileString(file).pipe(
+    Effect.flatMap(Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Json))),
+    Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(null)),
+  );
+});
 
-export async function saveJson(file, value) {
-  const temp = `${file}.${randomUUID()}.tmp`;
-  await writeFile(temp, JSON.stringify(value, null, 2) + "\n", { mode: 0o600, flag: "wx" });
-  await rename(temp, file);
-}
+export const saveJson = Effect.fn(function* (file, value) {
+  const fs = yield* FileSystem.FileSystem;
 
-export async function inspectAccount(api, account) {
+  const temporary = yield* fs.makeTempDirectoryScoped({
+    directory: dirname(file),
+    prefix: ".podstead-",
+  });
+
+  const staged = join(temporary, randomUUID());
+  yield* fs.writeFileString(staged, JSON.stringify(value, null, 2) + "\n", {
+    mode: 0o600,
+    flag: "wx",
+  });
+  yield* fs.rename(staged, file);
+}, Effect.scoped);
+
+export const inspectAccount = Effect.fn(function* (api, account) {
   const root = `/accounts/${account}`;
-  let organization;
 
-  try {
-    organization = await api.get(`${root}/access/organizations`);
-  } catch (error) {
-    if (error instanceof CloudflareError && error.status === 404) {
-      organization = null;
-    } else {
-      throw error;
-    }
-  }
+  const organization = yield* api
+    .get(`${root}/access/organizations`)
+    .pipe(
+      Effect.catchTag("CloudflareError", (error) =>
+        error.status === 404 ? Effect.succeed(null) : Effect.fail(error),
+      ),
+    );
 
-  const [providers, apps, services, buckets, scripts] = await Promise.all([
-    api.list(`${root}/access/identity_providers`),
-    api.list(`${root}/access/apps`),
-    api.list(`${root}/access/service_tokens`),
-    api.get(`${root}/r2/buckets`),
-    api.get(`${root}/workers/scripts`),
-  ]);
+  const [providers, apps, services, buckets, scripts] = yield* Effect.all(
+    [
+      api.list(`${root}/access/identity_providers`),
+      api.list(`${root}/access/apps`),
+      api.list(`${root}/access/service_tokens`),
+      api.get(`${root}/r2/buckets`),
+      api.get(`${root}/workers/scripts`),
+    ],
+    { concurrency: "unbounded" },
+  );
 
   return { organization, providers, apps, services, buckets: buckets.buckets, scripts };
-}
+});
 
 function appDomains(app) {
   return [
@@ -156,182 +163,212 @@ function validateAgentToken(service, credentials) {
   }
 }
 
-async function provisionAgentToken({ api, root, prefix, snapshot, directory }) {
-  const serviceName = `${prefix}-agent`;
-  const secretFile = resolve(directory, "access-agent.local.json");
-  let credentials = await readJson(secretFile);
-  let service = snapshot.services.find((s) => s.name === serviceName);
+function provisionAgentToken({ api, root, prefix, snapshot, directory }) {
+  return Effect.gen(function* () {
+    const serviceName = `${prefix}-agent`;
+    const secretFile = resolve(directory, "access-agent.local.json");
+    let credentials = yield* readJson(secretFile);
+    let service = snapshot.services.find((s) => s.name === serviceName);
 
-  if (service) {
-    validateAgentToken(service, credentials);
-  } else {
-    service = await api.post(`${root}/access/service_tokens`, {
-      name: serviceName,
-      duration: "8760h",
-    });
+    if (service) {
+      yield* Effect.try({
+        try: () => validateAgentToken(service, credentials),
+        catch: (error) => error,
+      });
+    } else {
+      service = yield* api.post(`${root}/access/service_tokens`, {
+        name: serviceName,
+        duration: "8760h",
+      });
 
-    if (!service.id || !service.client_id || !service.client_secret) {
-      throw new Error(
-        "Cloudflare did not return complete agent credentials. Inspect the new service token before retrying.",
+      if (!service.id || !service.client_id || !service.client_secret) {
+        return yield* Effect.fail(
+          new Error(
+            "Cloudflare did not return complete agent credentials. Inspect the new service token before retrying.",
+          ),
+        );
+      }
+
+      credentials = {
+        id: service.id,
+        CF_ACCESS_CLIENT_ID: service.client_id,
+        CF_ACCESS_CLIENT_SECRET: service.client_secret,
+        expires_at: service.expires_at ?? null,
+      };
+      yield* saveJson(secretFile, credentials);
+    }
+
+    return service;
+  });
+}
+
+export function provisionAccess({ api, state, snapshot, save, directory = "." }) {
+  return Effect.gen(function* () {
+    const root = `/accounts/${state.plan.account}`;
+    const prefix = `r2cast-${state.installId}`;
+
+    if (!snapshot.organization) {
+      snapshot.organization = yield* api.post(`${root}/access/organizations`, {
+        name: state.plan.name,
+        deny_unmatched_requests: false,
+      });
+    }
+
+    const team = snapshot.organization.auth_domain;
+
+    if (!/^[a-z0-9-]+\.cloudflareaccess\.com$/.test(team ?? "")) {
+      return yield* Effect.fail(new Error("Cloudflare did not return a valid Access team domain."));
+    }
+
+    let provider = snapshot.providers.find((p) => p.id === state.plan.provider);
+
+    if (!provider && state.plan.provider !== "new-otp") {
+      return yield* Effect.fail(
+        new Error("The chosen identity provider no longer exists. Review setup.local.json."),
       );
     }
 
-    credentials = {
-      id: service.id,
-      CF_ACCESS_CLIENT_ID: service.client_id,
-      CF_ACCESS_CLIENT_SECRET: service.client_secret,
-      expires_at: service.expires_at ?? null,
-    };
-
-    await saveJson(secretFile, credentials);
-  }
-
-  return service;
-}
-
-export async function provisionAccess({ api, state, snapshot, save, directory = "." }) {
-  const root = `/accounts/${state.plan.account}`;
-  const prefix = `r2cast-${state.installId}`;
-
-  if (!snapshot.organization) {
-    snapshot.organization = await api.post(`${root}/access/organizations`, {
-      name: state.plan.name,
-      deny_unmatched_requests: false,
-    });
-  }
-
-  const team = snapshot.organization.auth_domain;
-
-  if (!/^[a-z0-9-]+\.cloudflareaccess\.com$/.test(team ?? "")) {
-    throw new Error("Cloudflare did not return a valid Access team domain.");
-  }
-
-  let provider = snapshot.providers.find((p) => p.id === state.plan.provider);
-
-  if (!provider && state.plan.provider !== "new-otp") {
-    throw new Error("The chosen identity provider no longer exists. Review setup.local.json.");
-  }
-
-  if (!provider) {
-    provider = snapshot.providers.find((p) => p.type === "onetimepin");
-
     if (!provider) {
-      provider = await api.post(`${root}/access/identity_providers`, {
-        name: `${prefix}-email-login`,
-        type: "onetimepin",
-        config: {},
+      provider = snapshot.providers.find((p) => p.type === "onetimepin");
+
+      if (!provider) {
+        provider = yield* api.post(`${root}/access/identity_providers`, {
+          name: `${prefix}-email-login`,
+          type: "onetimepin",
+          config: {},
+        });
+      }
+    }
+
+    const service = yield* provisionAgentToken({ api, root, prefix, snapshot, directory });
+    state.access = { ...state.access, team, serviceId: service.id };
+    yield* save();
+
+    function app(key, domain, policy, human = false) {
+      return Effect.gen(function* () {
+        const name = `${prefix}-${key}`;
+        let existing = snapshot.apps.find((a) => a.name === name);
+
+        if (existing) {
+          existing = yield* api.get(`${root}/access/apps/${existing.id}`);
+
+          if (
+            existing.type !== "self_hosted" ||
+            JSON.stringify(appDomains(existing)) !== JSON.stringify([domain])
+          ) {
+            return yield* Effect.fail(
+              new Error(
+                `Access application ${name} has changed. Inspect it before rerunning setup.`,
+              ),
+            );
+          }
+
+          if (
+            human &&
+            (JSON.stringify(existing.allowed_idps) !== JSON.stringify([provider.id]) ||
+              existing.allow_authenticate_via_warp === true)
+          ) {
+            return yield* Effect.fail(
+              new Error(
+                `Studio identity settings have changed. Inspect ${name} before rerunning setup.`,
+              ),
+            );
+          }
+
+          const policies = yield* api.list(`${root}/access/apps/${existing.id}/policies`);
+
+          if (
+            policies.length !== 1 ||
+            JSON.stringify(policyRules(policies[0])) !== JSON.stringify(policyRules(policy))
+          ) {
+            return yield* Effect.fail(
+              new Error(
+                `Access policies for ${name} differ from the saved installation plan. Setup will not overwrite them.`,
+              ),
+            );
+          }
+        } else {
+          const application = {
+            name,
+            domain,
+            type: "self_hosted",
+            session_duration: "8h",
+            app_launcher_visible: human,
+            policies: [
+              { name: human ? "Studio owner" : "Draft upload agent", precedence: 1, ...policy },
+            ],
+          };
+
+          if (human) {
+            application.allowed_idps = [provider.id];
+            application.auto_redirect_to_identity = true;
+            application.allow_authenticate_via_warp = false;
+          }
+
+          existing = yield* api.post(`${root}/access/apps`, application);
+          snapshot.apps.push(existing);
+        }
+
+        state.access[key] = existing.id;
+        yield* save();
+
+        return existing;
       });
     }
-  }
 
-  const service = await provisionAgentToken({ api, root, prefix, snapshot, directory });
+    const studio = yield* app(
+      "studio",
+      state.plan.studio,
+      {
+        decision: "allow",
+        include: [{ email: { email: state.plan.email } }],
+        exclude: [],
+        require: [],
+      },
+      true,
+    );
 
-  state.access = { ...state.access, team, serviceId: service.id };
-  await save();
-
-  async function app(key, domain, policy, human = false) {
-    const name = `${prefix}-${key}`;
-    let existing = snapshot.apps.find((a) => a.name === name);
-
-    if (existing) {
-      existing = await api.get(`${root}/access/apps/${existing.id}`);
-
-      if (
-        existing.type !== "self_hosted" ||
-        JSON.stringify(appDomains(existing)) !== JSON.stringify([domain])
-      ) {
-        throw new Error(
-          `Access application ${name} has changed. Inspect it before rerunning setup.`,
-        );
-      }
-
-      if (
-        human &&
-        (JSON.stringify(existing.allowed_idps) !== JSON.stringify([provider.id]) ||
-          existing.allow_authenticate_via_warp === true)
-      ) {
-        throw new Error(
-          `Studio identity settings have changed. Inspect ${name} before rerunning setup.`,
-        );
-      }
-
-      const policies = await api.list(`${root}/access/apps/${existing.id}/policies`);
-
-      if (
-        policies.length !== 1 ||
-        JSON.stringify(policyRules(policies[0])) !== JSON.stringify(policyRules(policy))
-      ) {
-        throw new Error(
-          `Access policies for ${name} differ from the saved installation plan. Setup will not overwrite them.`,
-        );
-      }
-    } else {
-      const application = {
-        name,
-        domain,
-        type: "self_hosted",
-        session_duration: "8h",
-        app_launcher_visible: human,
-        policies: [
-          { name: human ? "Studio owner" : "Draft upload agent", precedence: 1, ...policy },
-        ],
-      };
-
-      if (human) {
-        application.allowed_idps = [provider.id];
-        application.auto_redirect_to_identity = true;
-        application.allow_authenticate_via_warp = false;
-      }
-
-      existing = await api.post(`${root}/access/apps`, application);
-      snapshot.apps.push(existing);
-    }
-
-    state.access[key] = existing.id;
-    await save();
-
-    return existing;
-  }
-
-  const studio = await app(
-    "studio",
-    state.plan.studio,
-    {
-      decision: "allow",
-      include: [{ email: { email: state.plan.email } }],
+    const agentPolicy = {
+      decision: "non_identity",
+      include: [{ service_token: { token_id: service.id } }],
       exclude: [],
       require: [],
-    },
-    true,
-  );
+    };
 
-  const agentPolicy = {
-    decision: "non_identity",
-    include: [{ service_token: { token_id: service.id } }],
-    exclude: [],
-    require: [],
-  };
+    yield* app("mcp", `${state.plan.studio}/mcp`, agentPolicy);
+    yield* app("uploads", `${state.plan.studio}/api/agent/*`, agentPolicy);
 
-  await app("mcp", `${state.plan.studio}/mcp`, agentPolicy);
-  await app("uploads", `${state.plan.studio}/api/agent/*`, agentPolicy);
+    if (!/^[a-f0-9]{64}$/.test(studio.aud ?? "")) {
+      return yield* Effect.fail(new Error("Cloudflare did not return a valid studio AUD tag."));
+    }
 
-  if (!/^[a-f0-9]{64}$/.test(studio.aud ?? "")) {
-    throw new Error("Cloudflare did not return a valid studio AUD tag.");
-  }
-
-  return { team, audience: studio.aud };
+    return { team, audience: studio.aud };
+  });
 }
 
-export async function verifyDeployment(studio, fetcher = fetch) {
-  try {
-    const response = await fetcher(`https://${studio}/api/session`, {
-      redirect: "manual",
-      signal: AbortSignal.timeout(10_000),
-      headers: { "X-Requested-With": "XMLHttpRequest" },
-    });
+export function verifyDeployment(studio, fetcher = fetch) {
+  return Effect.gen(function* () {
+    const controller = yield* Effect.acquireRelease(
+      Effect.sync(() => new AbortController()),
+      (controller) => Effect.sync(() => controller.abort()),
+    );
+
+    const response = yield* Effect.tryPromise(() =>
+      fetcher(`https://${studio}/api/session`, {
+        redirect: "manual",
+        signal: controller.signal,
+        headers: { "X-Requested-With": "XMLHttpRequest" },
+      }),
+    );
+
+    yield* Effect.addFinalizer(() =>
+      response.body
+        ? Effect.tryPromise(() => response.body.cancel()).pipe(Effect.ignore)
+        : Effect.void,
+    );
 
     if (response.status === 302) {
-      const location = new URL(response.headers.get("location"));
+      const location = yield* Effect.try(() => new URL(response.headers.get("location")));
 
       return location.hostname.endsWith(".cloudflareaccess.com")
         ? "Access sign-in is responding."
@@ -343,7 +380,13 @@ export async function verifyDeployment(studio, fetcher = fetch) {
     }
 
     return "The studio is deployed, but Access protection could not be confirmed. Check DNS, TLS and the Access application before use.";
-  } catch {
-    return "Deployment finished; DNS or TLS may still be activating. Open the studio shortly to verify Access sign-in.";
-  }
+  }).pipe(
+    Effect.scoped,
+    Effect.timeout(10_000),
+    Effect.catch(() =>
+      Effect.succeed(
+        "Deployment finished; DNS or TLS may still be activating. Open the studio shortly to verify Access sign-in.",
+      ),
+    ),
+  );
 }

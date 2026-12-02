@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { Deferred, Effect, Fiber, Schema } from "effect";
 import { exports } from "cloudflare:workers";
 import { reset } from "cloudflare:test";
 import { afterEach, expect, it } from "vitest";
@@ -50,7 +50,7 @@ it("bounds streamed bytes, cancels over-limit input and releases its reader", as
     },
   });
 
-  await expect(readBytes(stream, 3)).rejects.toThrow(RangeError);
+  await expect(Effect.runPromise(readBytes(stream, 3))).rejects.toThrow(RangeError);
   expect(cancelled).toBe(true);
   expect(stream.locked).toBe(false);
 
@@ -62,7 +62,7 @@ it("bounds streamed bytes, cancels over-limit input and releases its reader", as
     },
   });
 
-  expect(await readBytes(exact, 3)).toEqual(new Uint8Array([1, 2, 3]));
+  expect(await Effect.runPromise(readBytes(exact, 3))).toEqual(new Uint8Array([1, 2, 3]));
   expect(exact.locked).toBe(false);
 });
 
@@ -82,6 +82,26 @@ it("keeps the size-limit response when stream cancellation itself fails", async 
     body: stream,
   });
 
-  await expect(body(request, 3)).rejects.toBeInstanceOf(RequestBodyError);
+  await expect(Effect.runPromise(body(request, 3))).rejects.toBeInstanceOf(RequestBodyError);
+  expect(stream.locked).toBe(false);
+});
+
+it("cancels an interrupted body read and releases its reader", async () => {
+  const started = Deferred.makeUnsafe<void>();
+  let cancelled = false;
+
+  const stream = new ReadableStream<Uint8Array>({
+    pull() {
+      Deferred.doneUnsafe(started, Effect.void);
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
+
+  const fiber = Effect.runFork(readBytes(stream, 8));
+  await Effect.runPromise(Deferred.await(started));
+  await Effect.runPromise(Fiber.interrupt(fiber));
+  expect(cancelled).toBe(true);
   expect(stream.locked).toBe(false);
 });

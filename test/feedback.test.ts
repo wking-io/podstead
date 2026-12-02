@@ -13,7 +13,7 @@ import { execute } from "../src/operations";
 import { feedbackPolicy } from "../src/feedback";
 import { feedbackInstructions, GitHubRepository, outputs } from "@podstead/contracts";
 import type { Actor, Input } from "@podstead/contracts";
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
 import worker from "../src/index";
 import { designSystem } from "../packages/ui/src/registry";
 
@@ -75,12 +75,12 @@ const input = (contextId: string, key = "report-1") => ({
 
 const prepare = async (data: Input<"prepare_ui_feedback">, cfg: Env, actor = agent) =>
   Schema.decodeUnknownSync(outputs.prepare_ui_feedback)(
-    await execute("prepare_ui_feedback", data, actor, cfg, origin),
+    await Effect.runPromise(execute("prepare_ui_feedback", data, actor, cfg, origin)),
   );
 
 const list = async (cfg: Env) =>
   Schema.decodeUnknownSync(outputs.list_ui_feedback)(
-    await execute("list_ui_feedback", {}, owner, cfg, origin),
+    await Effect.runPromise(execute("list_ui_feedback", {}, owner, cfg, origin)),
   );
 
 afterEach(async () => {
@@ -133,8 +133,11 @@ it("advertises preparation through real MCP, with collection off and no receiver
       await runInDurableObject(
         stub(),
         (_, state) =>
-          state.storage.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM feedback_contexts").one()
-            .n,
+          state.storage.sql
+            .exec<{
+              n: number;
+            }>("SELECT COUNT(*) AS n FROM feedback_contexts")
+            .one().n,
       ),
     ).toBe(0);
   } finally {
@@ -194,11 +197,11 @@ it("retains one draft on retries, isolates callers and rechecks show access", as
     prepare(request, cfg, { ...agent, grants: [{ ...agent.grants[0], shows: ["other-show"] }] }),
   ).rejects.toThrow("for test-show");
   await expect(prepare(request, cfg, { ...agent, grants: [] })).rejects.toThrow("podcasts:read");
-  await expect(execute("list_ui_feedback", {}, agent, cfg, origin)).rejects.toThrow(
-    "grants:manage",
-  );
   await expect(
-    execute("delete_ui_feedback", { id: result.report.id }, agent, cfg, origin),
+    Effect.runPromise(execute("list_ui_feedback", {}, agent, cfg, origin)),
+  ).rejects.toThrow("grants:manage");
+  await expect(
+    Effect.runPromise(execute("delete_ui_feedback", { id: result.report.id }, agent, cfg, origin)),
   ).rejects.toThrow("grants:manage");
 });
 
@@ -208,7 +211,9 @@ it("rejects private data, mentions and extra fields before storing any draft", a
 
   for (const field of ["transcript", "githubToken", "repository"]) {
     await expect(
-      execute("prepare_ui_feedback", { ...request, [field]: "private" }, agent, cfg, origin),
+      Effect.runPromise(
+        execute("prepare_ui_feedback", { ...request, [field]: "private" }, agent, cfg, origin),
+      ),
     ).rejects.toThrow();
   }
 
@@ -356,10 +361,18 @@ it("bounds local drafts, supports deletion and expires new and retired reports",
   }
 
   await expect(prepare(input(contextId, "limit"), cfg)).rejects.toThrow("limit reached");
-  expect(await execute("delete_ui_feedback", { id: first.report.id }, owner, cfg, origin)).toEqual({
+  expect(
+    await Effect.runPromise(
+      execute("delete_ui_feedback", { id: first.report.id }, owner, cfg, origin),
+    ),
+  ).toEqual({
     deleted: true,
   });
-  expect(await execute("delete_ui_feedback", { id: first.report.id }, owner, cfg, origin)).toEqual({
+  expect(
+    await Effect.runPromise(
+      execute("delete_ui_feedback", { id: first.report.id }, owner, cfg, origin),
+    ),
+  ).toEqual({
     deleted: false,
   });
   await runInDurableObject(stub(), (_, state) => {

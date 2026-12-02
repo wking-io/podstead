@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tsImport } from "tsx/esm/api";
@@ -39,7 +40,7 @@ await test("multipart completion validates persisted metadata omitted from the c
     body: JSON.stringify([{ partNumber: 1, etag: "part" }]),
   });
 
-  const response = await uploads(request, env, "test-show", "complete", url);
+  const response = await Effect.runPromise(uploads(request, env, "test-show", "complete", url));
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { key, bytes: 202_501, type: "image/jpeg" });
 });

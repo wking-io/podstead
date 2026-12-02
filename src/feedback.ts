@@ -1,4 +1,5 @@
-import { Option, Schema } from "effect";
+import { integrationError } from "./errors";
+import { Effect, Option, Schema } from "effect";
 import { authorize, fingerprint } from "@podstead/core";
 import { fail, GitHubRepository, feedbackInstructions, FeedbackPayload } from "@podstead/contracts";
 import type { Actor, FeedbackDraft, Input } from "@podstead/contracts";
@@ -148,21 +149,44 @@ export class FeedbackStore {
       this.sql.exec("DELETE FROM ui_feedback WHERE created < ?", Date.now() - 30 * day);
     }
   }
-  async scheduleCleanup() {
-    if (!(await this.storage.getAlarm())) {
-      await this.storage.setAlarm(Date.now() + day);
-    }
-  }
-  async alarm() {
-    this.prune();
+  scheduleCleanup() {
+    return Effect.gen({ self: this }, function* () {
+      const alarm = yield* Effect.tryPromise({
+        try: () => this.storage.getAlarm(),
+        catch: integrationError,
+      });
 
-    if (
-      this.sql.exec("SELECT id FROM feedback_drafts LIMIT 1").toArray().length ||
-      this.sql.exec("SELECT id FROM feedback_contexts LIMIT 1").toArray().length ||
-      (this.legacyReports && this.sql.exec("SELECT id FROM ui_feedback LIMIT 1").toArray().length)
-    ) {
-      await this.storage.setAlarm(Date.now() + day);
-    }
+      if (!alarm) {
+        yield* Effect.tryPromise({
+          try: () => this.storage.setAlarm(Date.now() + day),
+          catch: integrationError,
+        });
+      }
+    });
+  }
+  alarm() {
+    return Effect.gen({ self: this }, function* () {
+      const pending = yield* Effect.try({
+        try: () => {
+          this.prune();
+
+          return (
+            this.sql.exec("SELECT id FROM feedback_drafts LIMIT 1").toArray().length ||
+            this.sql.exec("SELECT id FROM feedback_contexts LIMIT 1").toArray().length ||
+            (this.legacyReports &&
+              this.sql.exec("SELECT id FROM ui_feedback LIMIT 1").toArray().length)
+          );
+        },
+        catch: integrationError,
+      });
+
+      if (pending) {
+        yield* Effect.tryPromise({
+          try: () => this.storage.setAlarm(Date.now() + day),
+          catch: integrationError,
+        });
+      }
+    });
   }
   context(input: Input<"open_view">, actor: Actor, env: Env) {
     const policy = feedbackPolicy(env);

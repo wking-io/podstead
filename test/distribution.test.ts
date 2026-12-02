@@ -1,5 +1,5 @@
 import { assert } from "vitest";
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
 import { outputs } from "../packages/contracts/src/index";
 import { env, exports } from "cloudflare:workers";
 import {
@@ -129,11 +129,13 @@ it("checks publication state and the real stored media, including missing enclos
   const snapshot = await stub.snapshot();
 
   const report = () =>
-    checkDistribution(
-      { ...env, PUBLIC_BASE_URL: "https://media.example.com" },
-      snapshot.show,
-      snapshot.publication,
-      episode,
+    Effect.runPromise(
+      checkDistribution(
+        { ...env, PUBLIC_BASE_URL: "https://media.example.com" },
+        snapshot.show,
+        snapshot.publication,
+        episode,
+      ),
     );
 
   expect((await report()).ready).toBe(true);
@@ -146,7 +148,10 @@ it("checks publication state and the real stored media, including missing enclos
     publishAt: new Date(Date.now() + 60_000).toISOString(),
   };
 
-  const stale = await checkDistribution(env, snapshot.show, snapshot.publication, future);
+  const stale = await Effect.runPromise(
+    checkDistribution(env, snapshot.show, snapshot.publication, future),
+  );
+
   expect(stale.checks.find((c) => c.id === "current")?.passed).toBe(false);
 });
 
@@ -241,7 +246,7 @@ it("signs the real Podcast Index protocol, handles receipts separately from list
     );
 
   const feedUrl = "https://media.example.com/feed.xml";
-  expect(await submitToPodcastIndex(integrationEnv(), feedUrl)).toEqual({
+  expect(await Effect.runPromise(submitToPodcastIndex(integrationEnv(), feedUrl))).toEqual({
     status: "submitted",
     listingUrl: "https://podcastindex.org/podcast/123",
   });
@@ -257,7 +262,9 @@ it("signs the real Podcast Index protocol, handles receipts separately from list
       .update("test-index-keytest-index-secret" + headers.get("X-Auth-Date"))
       .digest("hex"),
   );
-  expect(await checkPodcastIndex(integrationEnv(), feedUrl)).toMatchObject({ status: "listed" });
+  expect(await Effect.runPromise(checkPodcastIndex(integrationEnv(), feedUrl))).toMatchObject({
+    status: "listed",
+  });
 });
 
 it("never treats rejection, mismatched feeds or invalid provider responses as success", async () => {
@@ -266,21 +273,21 @@ it("never treats rejection, mismatched feeds or invalid provider responses as su
     Response.json({ status: "false", description: "raw-private-provider-error" }),
   );
   await expect(
-    submitToPodcastIndex(integrationEnv(), "https://media.example.com/feed.xml"),
+    Effect.runPromise(submitToPodcastIndex(integrationEnv(), "https://media.example.com/feed.xml")),
   ).rejects.toThrow("did not confirm");
   fetch.mockResolvedValueOnce(new Response("sensitive-error", { status: 403 }));
   await expect(
-    submitToPodcastIndex(integrationEnv(), "https://media.example.com/feed.xml"),
+    Effect.runPromise(submitToPodcastIndex(integrationEnv(), "https://media.example.com/feed.xml")),
   ).rejects.toThrow("write permission");
   fetch.mockResolvedValueOnce(
     Response.json({ status: true, feed: { id: 1, url: "https://another.example.com/feed.xml" } }),
   );
   await expect(
-    checkPodcastIndex(integrationEnv(), "https://media.example.com/feed.xml"),
+    Effect.runPromise(checkPodcastIndex(integrationEnv(), "https://media.example.com/feed.xml")),
   ).rejects.toThrow("different feed");
   fetch.mockResolvedValueOnce(new Response("x".repeat(256 * 1024 + 1)));
   await expect(
-    submitToPodcastIndex(integrationEnv(), "https://media.example.com/feed.xml"),
+    Effect.runPromise(submitToPodcastIndex(integrationEnv(), "https://media.example.com/feed.xml")),
   ).rejects.toThrow("oversized");
 });
 

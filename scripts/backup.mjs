@@ -1,70 +1,95 @@
-import { mkdir, writeFile, rename, rm, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
-import { Effect } from "effect";
+import { Effect, FileSystem, Schema, Stream } from "effect";
+import { ChildProcess } from "effect/process";
+import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import { createClient } from "../packages/sdk/dist/index.js";
 
-try {
-  const url = new URL(process.argv[2] ?? "");
+const accessToken = Effect.gen(function* () {
+  const child = yield* ChildProcess.make(
+    "cloudflared",
+    ["access", "token", `-app=${new URL(process.argv[2]).origin}`],
+    {
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "ignore",
+      forceKillAfter: 2000,
+    },
+  );
+
+  const [output, code] = yield* Effect.all(
+    [child.stdout.pipe(Stream.decodeText(), Stream.mkString), child.exitCode],
+    { concurrency: "unbounded" },
+  );
+
+  if (code !== 0) {
+    return yield* Effect.fail(new Error("Cannot obtain Access token."));
+  }
+
+  return output.trim();
+}).pipe(
+  Effect.scoped,
+  Effect.mapError(() => new Error("Sign in with cloudflared access login for this studio first.")),
+);
+
+const main = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const url = yield* Effect.try(() => new URL(process.argv[2] ?? ""));
   const headers = {};
 
   if (process.env.PODSTEAD_MCP_TOKEN_FILE) {
-    headers.Authorization = `Bearer ${JSON.parse(await readFile(process.env.PODSTEAD_MCP_TOKEN_FILE, "utf8")).token}`;
-  } else if (!["localhost", "127.0.0.1"].includes(url.hostname)) {
-    const { stdout } = await promisify(execFile)("cloudflared", [
-      "access",
-      "token",
-      `-app=${url.origin}`,
-    ]).catch(() => {
-      throw new Error("Sign in with cloudflared access login for this studio first.");
-    });
+    const saved = yield* fs.readFileString(process.env.PODSTEAD_MCP_TOKEN_FILE);
 
-    headers["cf-access-token"] = stdout.trim();
+    const credential = yield* Schema.decodeUnknownEffect(
+      Schema.fromJsonString(Schema.Struct({ token: Schema.String.check(Schema.isMinLength(1)) })),
+    )(saved);
+
+    headers.Authorization = `Bearer ${credential.token}`;
+  } else if (!["localhost", "127.0.0.1"].includes(url.hostname)) {
+    headers["cf-access-token"] = yield* accessToken;
   }
 
   const client = createClient({ url: url.href, headers });
-  const call = (op, input) => Effect.runPromise(client.call(op, input));
   const directory = resolve("backups", new Date().toISOString().replaceAll(/[:.]/g, "-"));
-  await mkdir(directory, { recursive: true, mode: 0o700 });
+  yield* fs.makeDirectory(directory, { recursive: true, mode: 0o700 });
   let after = "";
 
   do {
-    const shows = await call("list_podcasts", { after });
+    const shows = yield* client.call("list_podcasts", { after });
 
     for (const { slug } of shows.items) {
-      const path = `${directory}/${slug}.ndjson`;
-      const temporary = `${path}.partial`;
-      let cursor = 0;
-      let version;
-      await writeFile(temporary, JSON.stringify({ format: 3, slug }) + "\n", { mode: 0o600 });
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const staging = yield* fs.makeTempDirectoryScoped({ directory, prefix: ".partial-" });
+          const temporary = `${staging}/${slug}.ndjson`;
+          yield* fs.writeFileString(temporary, JSON.stringify({ format: 3, slug }) + "\n", {
+            mode: 0o600,
+            flag: "wx",
+          });
+          let cursor = 0;
+          let version;
 
-      try {
-        do {
-          const input = { slug, after: cursor };
+          do {
+            const input = { slug, after: cursor };
 
-          if (version) {
-            input.version = version;
-          }
+            if (version) {
+              input.version = version;
+            }
 
-          const page = await call("export_metadata", input);
+            const page = yield* client.call("export_metadata", input);
+            version = page.version;
+            yield* fs.writeFileString(
+              temporary,
+              page.records.map((record) => JSON.stringify(record)).join("\n") + "\n",
+              { flag: "a" },
+            );
+            cursor = page.next;
+          } while (cursor !== null);
 
-          version = page.version;
-          await writeFile(
-            temporary,
-            page.records.map((record) => JSON.stringify(record)).join("\n") + "\n",
-            { flag: "a" },
-          );
-          cursor = page.next;
-        } while (cursor !== null);
-
-        await call("export_metadata", { slug, after: 0, version });
-        await rename(temporary, path);
-        console.log(`Exported ${slug}`);
-      } catch (error) {
-        await rm(temporary, { force: true });
-        throw error;
-      }
+          yield* client.call("export_metadata", { slug, after: 0, version });
+          yield* fs.rename(temporary, `${directory}/${slug}.ndjson`);
+          console.log(`Exported ${slug}`);
+        }),
+      );
     }
 
     after = shows.next ?? "";
@@ -73,7 +98,17 @@ try {
   console.log(
     `Metadata saved to ${directory}. Copy both R2 buckets separately; metadata is not a media backup.`,
   );
-} catch (error) {
-  console.error(error.message);
-  process.exitCode = 1;
-}
+});
+
+NodeRuntime.runMain(
+  main.pipe(
+    Effect.provide(NodeServices.layer),
+    Effect.match({
+      onSuccess: () => {},
+      onFailure: (error) => {
+        console.error(error.message);
+        process.exitCode = 1;
+      },
+    }),
+  ),
+);

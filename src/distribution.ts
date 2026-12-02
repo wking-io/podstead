@@ -1,22 +1,22 @@
+import { integrationError } from "./errors";
+import { Effect, Schema } from "effect";
+import { defaulted, integer } from "@podstead/contracts";
 import { readBytes } from "./http";
 import { createHash } from "node:crypto";
-import { z } from "zod";
 import { publicKey, publicUrl, readiness } from "./model";
 import type { Asset, Episode, Publication, Show } from "./model";
 
-export const providerSchema = z.enum(["apple", "spotify", "amazon", "podcast_index"]);
+export const providerSchema = Schema.Literals(["apple", "spotify", "amazon", "podcast_index"]);
 
-export type Provider = z.infer<typeof providerSchema>;
+export type Provider = typeof providerSchema.Type;
 
-export const distributionUpdateSchema = z
-  .object({
-    status: z.enum(["not_submitted", "submitted", "listed", "needs_attention"]),
-    listingUrl: z.string().trim().max(2048).default(""),
-    notes: z.string().trim().max(2000).default(""),
-  })
-  .strict();
+export const distributionUpdateSchema = Schema.Struct({
+  status: Schema.Literals(["not_submitted", "submitted", "listed", "needs_attention"]),
+  listingUrl: defaulted(Schema.Trim.check(Schema.isMaxLength(2048)), ""),
+  notes: defaulted(Schema.Trim.check(Schema.isMaxLength(2000)), ""),
+});
 
-export type DistributionRecord = z.infer<typeof distributionUpdateSchema> & {
+export type DistributionRecord = typeof distributionUpdateSchema.Type & {
   provider: Provider;
   revision: number;
   source: "owner" | "api";
@@ -103,12 +103,12 @@ export function publicFeedAddress(value: string) {
 }
 
 export function podcastIndexCredentials(env: Env) {
-  const optional = z
-    .object({
-      PODCAST_INDEX_KEY: z.string().optional(),
-      PODCAST_INDEX_SECRET: z.string().optional(),
-    })
-    .parse(env);
+  const optional = Schema.decodeUnknownSync(
+    Schema.Struct({
+      PODCAST_INDEX_KEY: Schema.optionalKey(Schema.String),
+      PODCAST_INDEX_SECRET: Schema.optionalKey(Schema.String),
+    }),
+  )(env);
 
   return optional.PODCAST_INDEX_KEY && optional.PODCAST_INDEX_SECRET
     ? { key: optional.PODCAST_INDEX_KEY, secret: optional.PODCAST_INDEX_SECRET }
@@ -174,35 +174,49 @@ export function providers(feedUrl: string, automatic: boolean) {
   ];
 }
 
-export async function checkDistribution(
+export function checkDistribution(
   env: Env,
   show: Show,
   publication: Publication,
   latest: Episode | null,
 ) {
-  const feedUrl = publicUrl(env.PUBLIC_BASE_URL, show.slug, "feed.xml");
+  return Effect.gen(function* () {
+    const feedUrl = publicUrl(env.PUBLIC_BASE_URL, show.slug, "feed.xml");
+    const coverKey = show.cover ? publicKey(show.cover.key) : null;
+    const audioKey = latest?.audio ? publicKey(latest.audio.key) : null;
 
-  const [feed, cover, audio] = await Promise.all([
-    env.PUBLIC.head(`shows/${show.slug}/feed.xml`),
-    show.cover ? env.PUBLIC.head(publicKey(show.cover.key)) : null,
-    latest?.audio ? env.PUBLIC.head(publicKey(latest.audio.key)) : null,
-  ]);
+    const [feed, cover, audio] = yield* Effect.all(
+      [
+        Effect.tryPromise({
+          try: () => env.PUBLIC.head(`shows/${show.slug}/feed.xml`),
+          catch: integrationError,
+        }),
+        coverKey
+          ? Effect.tryPromise({ try: () => env.PUBLIC.head(coverKey), catch: integrationError })
+          : Effect.succeed(null),
+        audioKey
+          ? Effect.tryPromise({ try: () => env.PUBLIC.head(audioKey), catch: integrationError })
+          : Effect.succeed(null),
+      ],
+      { concurrency: "unbounded" },
+    );
 
-  const checks = [
-    ...metadataChecks(show, feedUrl, latest),
-    ...publicationChecks(publication, feed, feedUrl, latest),
-    publishedAssetCheck("cover", show.cover, cover),
-    publishedAssetCheck("audio", latest?.audio ?? null, audio),
-  ];
+    const checks = [
+      ...metadataChecks(show, feedUrl, latest),
+      ...publicationChecks(publication, feed, feedUrl, latest),
+      publishedAssetCheck("cover", show.cover, cover),
+      publishedAssetCheck("audio", latest?.audio ?? null, audio),
+    ];
 
-  return {
-    feedUrl,
-    ready: checks.every((c) => c.passed),
-    checks,
-    checkedAt: new Date().toISOString(),
-    scope:
-      "Preflight checks cover R2cast settings and stored publication files. They do not verify external DNS/TLS, artwork dimensions, audio codecs, every older enclosure, or provider approval. Open the feed and preview your audio before submitting.",
-  };
+    return {
+      feedUrl,
+      ready: checks.every((c) => c.passed),
+      checks,
+      checkedAt: new Date().toISOString(),
+      scope:
+        "Preflight checks cover R2cast settings and stored publication files. They do not verify external DNS/TLS, artwork dimensions, audio codecs, every older enclosure, or provider approval. Open the feed and preview your audio before submitting.",
+    };
+  });
 }
 
 function metadataChecks(show: Show, feedUrl: string, latest: Episode | null) {
@@ -321,139 +335,165 @@ function publishedAssetCheck(
   };
 }
 
-const truth = z
-  .union([z.boolean(), z.enum(["true", "false"])])
-  .transform((v) => v === true || v === "true");
+const positiveId = Schema.Union([
+  integer(1),
+  Schema.NumberFromString.check(
+    Schema.isInt(),
+    Schema.isBetween({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER }),
+  ),
+]);
 
-const positiveId = z
-  .union([z.number(), z.string().regex(/^\d+$/)])
-  .transform(Number)
-  .pipe(z.number().int().positive().max(Number.MAX_SAFE_INTEGER));
+const Accepted = Schema.Literals([true, "true"]);
 
-async function indexRequest(env: Env, feedUrl: string, operation: "submit" | "check") {
-  const credentials = podcastIndexCredentials(env);
+const Submission = Schema.Struct({
+  status: Accepted,
+  feedId: Schema.optionalKey(positiveId),
+  existed: Schema.optionalKey(Schema.Literals([true, false, "true", "false"])),
+});
 
-  if (!credentials) {
-    throw new Error("400:Configure Podcast Index credentials before using this integration.");
-  }
+const Listing = Schema.Struct({
+  status: Accepted,
+  feed: Schema.optional(Schema.NullOr(Schema.Struct({ id: positiveId, url: Schema.String }))),
+});
 
-  const time = String(Math.floor(Date.now() / 1000));
+const indexRequest = Effect.fn(
+  function* (env: Env, feedUrl: string, operation: "submit" | "check") {
+    const credentials = podcastIndexCredentials(env);
 
-  const url = new URL(
-    `https://api.podcastindex.org/api/1.0/${operation === "submit" ? "add/byfeedurl" : "podcasts/byfeedurl"}`,
-  );
-
-  url.searchParams.set("url", feedUrl);
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 8000);
-
-  try {
-    let response: Response;
-
-    try {
-      response = await fetch(url, {
-        method: operation === "submit" ? "POST" : "GET",
-        redirect: "error",
-        signal: controller.signal,
-        headers: {
-          "User-Agent": "R2cast/0.1",
-          "X-Auth-Key": credentials.key,
-          "X-Auth-Date": time,
-          Authorization: createHash("sha1")
-            .update(credentials.key + credentials.secret + time)
-            .digest("hex"),
-        },
-      });
-    } catch {
-      throw new Error(
-        "502:Podcast Index did not confirm the request. Check listing or retry with the same feed; a timeout does not prove submission failed.",
+    if (!credentials) {
+      return yield* Effect.fail(
+        new Error("400:Configure Podcast Index credentials before using this integration."),
       );
     }
 
-    if (!response.ok) {
-      await response.body?.cancel();
+    const time = String(Math.floor(Date.now() / 1000));
 
+    const url = new URL(
+      `https://api.podcastindex.org/api/1.0/${operation === "submit" ? "add/byfeedurl" : "podcasts/byfeedurl"}`,
+    );
+
+    url.searchParams.set("url", feedUrl);
+
+    const controller = yield* Effect.acquireRelease(
+      Effect.sync(() => new AbortController()),
+      (controller) => Effect.sync(() => controller.abort()),
+    );
+
+    const response = yield* Effect.tryPromise({
+      try: () =>
+        fetch(url, {
+          method: operation === "submit" ? "POST" : "GET",
+          redirect: "error",
+          signal: controller.signal,
+          headers: {
+            "User-Agent": "R2cast/0.1",
+            "X-Auth-Key": credentials.key,
+            "X-Auth-Date": time,
+            Authorization: createHash("sha1")
+              .update(credentials.key + credentials.secret + time)
+              .digest("hex"),
+          },
+        }),
+      catch: () =>
+        new Error(
+          "502:Podcast Index did not confirm the request. Check listing or retry with the same feed; a timeout does not prove submission failed.",
+        ),
+    });
+
+    if (!response.ok) {
       if ([401, 403].includes(response.status)) {
-        throw new Error(
-          "400:Podcast Index rejected the credentials. Check the key and its write permission before submitting.",
+        return yield* Effect.fail(
+          new Error(
+            "400:Podcast Index rejected the credentials. Check the key and its write permission before submitting.",
+          ),
         );
       }
 
-      throw new Error(
-        `502:Podcast Index returned HTTP ${response.status}. Check listing before retrying.`,
+      return yield* Effect.fail(
+        new Error(
+          `502:Podcast Index returned HTTP ${response.status}. Check listing before retrying.`,
+        ),
       );
     }
 
-    return await readIndexResponse(response);
-  } finally {
-    clearTimeout(timeout);
-  }
-}
+    return yield* readIndexResponse(response);
+  },
+  Effect.scoped,
+  Effect.timeout(8000),
+  Effect.catchTag("TimeoutError", () =>
+    Effect.fail(
+      new Error(
+        "502:Podcast Index did not confirm the request. Check listing or retry with the same feed; a timeout does not prove submission failed.",
+      ),
+    ),
+  ),
+);
 
-async function readIndexResponse(response: Response) {
-  let bytes;
-
-  try {
-    bytes = await readBytes(response.body, 256 * 1024);
-  } catch (error) {
-    if (error instanceof RangeError) {
-      throw new Error("502:Podcast Index returned an oversized response.", { cause: error });
-    }
-
-    throw error;
-  }
+const readIndexResponse = Effect.fn(function* (response: Response) {
+  const bytes = yield* readBytes(response.body, 256 * 1024).pipe(
+    Effect.mapError((error) =>
+      error instanceof RangeError
+        ? new Error("502:Podcast Index returned an oversized response.", { cause: error })
+        : error,
+    ),
+  );
 
   if (!bytes) {
-    throw new Error("502:Podcast Index returned an empty response.");
+    return yield* Effect.fail(new Error("502:Podcast Index returned an empty response."));
   }
 
-  try {
-    return z.json().parse(JSON.parse(new TextDecoder().decode(bytes)));
-  } catch {
-    throw new Error(
-      "502:Podcast Index returned an unreadable response. Check listing before retrying.",
-    );
-  }
-}
+  return yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Json))(
+    new TextDecoder().decode(bytes),
+  ).pipe(
+    Effect.mapError(
+      () =>
+        new Error(
+          "502:Podcast Index returned an unreadable response. Check listing before retrying.",
+        ),
+    ),
+  );
+});
 
-export async function submitToPodcastIndex(env: Env, feedUrl: string) {
-  const result = z
-    .object({ status: truth, feedId: positiveId.optional(), existed: truth.optional() })
-    .safeParse(await indexRequest(env, feedUrl, "submit"));
-
-  if (!result.success || !result.data.status) {
-    throw new Error("502:Podcast Index did not confirm acceptance. Check listing before retrying.");
-  }
+export const submitToPodcastIndex = Effect.fn(function* (env: Env, feedUrl: string) {
+  const result = yield* Schema.decodeUnknownEffect(Submission)(
+    yield* indexRequest(env, feedUrl, "submit"),
+  ).pipe(
+    Effect.mapError(
+      () =>
+        new Error("502:Podcast Index did not confirm acceptance. Check listing before retrying."),
+    ),
+  );
 
   return {
     status: "submitted" as const,
-    listingUrl: result.data.feedId ? `https://podcastindex.org/podcast/${result.data.feedId}` : "",
+    listingUrl: result.feedId ? `https://podcastindex.org/podcast/${result.feedId}` : "",
   };
-}
+});
 
-export async function checkPodcastIndex(env: Env, feedUrl: string) {
-  const result = z
-    .object({ status: truth, feed: z.object({ id: positiveId, url: z.string() }).nullish() })
-    .safeParse(await indexRequest(env, feedUrl, "check"));
+export const checkPodcastIndex = Effect.fn(function* (env: Env, feedUrl: string) {
+  const result = yield* Schema.decodeUnknownEffect(Listing)(
+    yield* indexRequest(env, feedUrl, "check"),
+  ).pipe(
+    Effect.mapError(
+      () =>
+        new Error("502:Podcast Index did not confirm a listing. Your saved status has been kept."),
+    ),
+  );
 
-  if (!result.success || !result.data.status) {
-    throw new Error(
-      "502:Podcast Index did not confirm a listing. Your saved status has been kept.",
-    );
-  }
-
-  if (!result.data.feed) {
+  if (!result.feed) {
     return null;
   }
 
-  if (result.data.feed.url !== feedUrl) {
-    throw new Error(
-      "502:Podcast Index returned a different feed. Check the listing before changing your saved status.",
+  if (result.feed.url !== feedUrl) {
+    return yield* Effect.fail(
+      new Error(
+        "502:Podcast Index returned a different feed. Check the listing before changing your saved status.",
+      ),
     );
   }
 
   return {
     status: "listed" as const,
-    listingUrl: `https://podcastindex.org/podcast/${result.data.feed.id}`,
+    listingUrl: `https://podcastindex.org/podcast/${result.feed.id}`,
   };
-}
+});

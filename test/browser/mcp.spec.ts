@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { z } from "zod";
+import { Schema } from "effect";
 import { mcpData, legacyDraft } from "../mcp-response";
 import { assetSchema, showSchema } from "../../src/model";
 import { test, expect } from "@playwright/test";
@@ -26,11 +26,15 @@ test("a local MCP agent uploads playable audio; the owner reviews and publishes 
 
   expect(created.status()).toBe(201);
 
-  const data = z
-    .object({ show: showSchema.safeExtend({ slug: z.string(), revision: z.number() }) })
-    .parse(await created.json());
+  const data = Schema.decodeUnknownSync(
+    Schema.Struct({
+      show: Schema.Struct({ ...showSchema.fields, slug: Schema.String, revision: Schema.Number }),
+    }),
+  )(await created.json());
 
-  const session = z.object({ key: z.string(), uploadId: z.string() }).parse(
+  const session = Schema.decodeUnknownSync(
+    Schema.Struct({ key: Schema.String, uploadId: Schema.String }),
+  )(
     await (
       await request.post(`/api/shows/${slug}/uploads`, {
         headers,
@@ -41,7 +45,9 @@ test("a local MCP agent uploads playable audio; the owner reviews and publishes 
 
   const query = new URLSearchParams({ key: session.key, uploadId: session.uploadId });
 
-  const part = z.object({ partNumber: z.number(), etag: z.string() }).parse(
+  const part = Schema.decodeUnknownSync(
+    Schema.Struct({ partNumber: Schema.Number, etag: Schema.String }),
+  )(
     await (
       await request.put(`/api/shows/${slug}/uploads/part?${query}&part=1`, {
         headers,
@@ -50,7 +56,7 @@ test("a local MCP agent uploads playable audio; the owner reviews and publishes 
     ).json(),
   );
 
-  const cover = assetSchema.parse(
+  const cover = Schema.decodeUnknownSync(assetSchema)(
     await (
       await request.post(`/api/shows/${slug}/uploads/complete?${query}`, { headers, data: [part] })
     ).json(),
@@ -164,15 +170,16 @@ test("a local MCP agent uploads playable audio; the owner reviews and publishes 
 
     expect(submitted.isError, JSON.stringify(submitted)).not.toBe(true);
 
-    const result = legacyDraft.parse(mcpData(submitted));
+    const result = Schema.decodeUnknownSync(legacyDraft)(mcpData(submitted));
     assert.ok(result.episode.audio);
 
     expect(result.episode.status).toBe("draft");
     const readiness = await client.callTool({ name: "get_distribution", arguments: { slug } });
     expect(readiness.isError).not.toBe(true);
-    expect(z.object({ studioUrl: z.string() }).parse(mcpData(readiness)).studioUrl).toContain(
-      "view=distribution",
-    );
+    expect(
+      Schema.decodeUnknownSync(Schema.Struct({ studioUrl: Schema.String }))(mcpData(readiness))
+        .studioUrl,
+    ).toContain("view=distribution");
     const publicPath = `/local/${result.episode.audio.key.replace(/^uploads\//, "media/")}`;
     expect((await request.get(publicPath)).status()).toBe(404);
 

@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { NodeServices } from "@effect/platform-node";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { checkTsx, checkCss, checkUi } from "../scripts/check-ui.mjs";
@@ -33,4 +35,7 @@ await test("design checks reject bypasses and accept supported composition", () 
 });
 
 await test("the shipped task UI satisfies the design rules", async () =>
-  assert.deepEqual(await checkUi(), []));
+  assert.deepEqual(
+    await Effect.runPromise(checkUi().pipe(Effect.provide(NodeServices.layer))),
+    [],
+  ));

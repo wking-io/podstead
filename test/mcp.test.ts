@@ -90,7 +90,7 @@ async function fixture(slug = "agent-show") {
 }
 
 async function upload(client: Client, slug = "agent-show") {
-  const session = legacyUpload.parse(
+  const session = Schema.decodeUnknownSync(legacyUpload)(
     mcpData(
       await client.callTool({
         name: "prepare_episode_upload",
@@ -177,7 +177,7 @@ it("uploads privately, requires owner approval, supports preview ranges, and kee
 
   const submitted = await client.callTool({ name: "submit_episode_draft", arguments: args });
   expect(submitted.isError).not.toBe(true);
-  const { episode, reviewUrl } = legacyDraft.parse(mcpData(submitted));
+  const { episode, reviewUrl } = Schema.decodeUnknownSync(legacyDraft)(mcpData(submitted));
   expect(episode).toMatchObject({
     status: "draft",
     source: "agent",
@@ -223,12 +223,12 @@ it("uploads privately, requires owner approval, supports preview ranges, and kee
   });
 
   expect(approved.status).toBe(200);
-  expect(legacyEpisode.parse(await approved.json()).approvedAt).toBeTruthy();
+  expect(Schema.decodeUnknownSync(legacyEpisode)(await approved.json()).approvedAt).toBeTruthy();
   await runDurableObjectAlarm(podcast);
   expect(await env.PUBLIC.head(publicKey(session.key))).not.toBeNull();
   expect(await publishedText("shows/agent-show/feed.xml")).toContain("Owner approved title");
 
-  const retried = legacyDraft.parse(
+  const retried = Schema.decodeUnknownSync(legacyDraft)(
     mcpData(await client.callTool({ name: "submit_episode_draft", arguments: args })),
   );
 
@@ -246,7 +246,7 @@ it("rejects forged publication metadata, incomplete uploads, and another show's 
   await fixture("other-show");
   const client = await connect();
 
-  const session = legacyUpload.parse(
+  const session = Schema.decodeUnknownSync(legacyUpload)(
     mcpData(
       await client.callTool({
         name: "prepare_episode_upload",

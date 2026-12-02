@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
 import type { Episode } from "@podstead/contracts";
 import { transitionRelease } from "@podstead/core";
 import { Podcast } from "../src/podcast";
@@ -175,7 +175,7 @@ export class BenchmarkPodcast extends Podcast {
 
         return 1;
       case "publication": {
-        await this.service.alarm();
+        await Effect.runPromise(this.service.alarm());
         const feed = await this.env.PUBLIC.get(`shows/${slug}/feed.xml`);
         assert.ok(feed, "Publication did not create a feed.");
 

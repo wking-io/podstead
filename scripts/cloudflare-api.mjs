@@ -1,108 +1,98 @@
-import { z } from "zod";
+import { Effect, Schema } from "effect";
+import { readJsonResponse } from "./http.mjs";
 
-export class CloudflareError extends Error {
-  constructor(status, codes, path) {
-    super(
-      `Cloudflare ${path} failed (HTTP ${status}${codes.length ? `; codes ${codes.join(", ")}` : ""}). Check the token permissions and account prerequisites in docs/install.md.`,
-    );
-    this.status = status;
-    this.codes = codes;
+export class CloudflareError extends Schema.TaggedError()("CloudflareError", {
+  status: Schema.Number,
+  codes: Schema.Array(Schema.Number),
+  path: Schema.String,
+}) {
+  get message() {
+    return `Cloudflare ${this.path} failed (HTTP ${this.status}${this.codes.length ? `; codes ${this.codes.join(", ")}` : ""}). Check the token permissions and account prerequisites in docs/install.md.`;
   }
 }
 
-async function readResponse(response) {
-  const reader = response.body?.getReader();
-  const chunks = [];
-  let size = 0;
-
-  if (reader) {
-    for (;;) {
-      const { value, done } = await reader.read();
-
-      if (done) {
-        break;
-      }
-
-      size += value.length;
-
-      if (size > 8 * 1024 ** 2) {
-        await reader.cancel();
-        throw new Error("Oversized API response");
-      }
-
-      chunks.push(value);
-    }
-  }
-
-  return JSON.parse(Buffer.concat(chunks).toString("utf8"));
-}
+const ResponseData = Schema.Struct({
+  success: Schema.Boolean,
+  result: Schema.optionalKey(Schema.Json),
+  errors: Schema.optionalKey(Schema.Array(Schema.Struct({ code: Schema.Number }))),
+  result_info: Schema.optionalKey(
+    Schema.Struct({
+      total_pages: Schema.optionalKey(
+        Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1)),
+      ),
+    }),
+  ),
+});
 
 export function cloudflareApi(token, fetcher = fetch) {
-  if (!z.string().min(20).regex(/^\S+$/).safeParse(token).success) {
+  if (!Schema.is(Schema.String.check(Schema.isMinLength(20), Schema.isPattern(/^\S+$/)))(token)) {
     throw new Error(
       "Supply a Cloudflare API token through CLOUDFLARE_API_TOKEN or --token-file. See docs/install.md.",
     );
   }
 
-  async function request(path, method = "GET", body) {
-    if (!path.startsWith("/") || path.startsWith("//") || path.includes("..")) {
-      throw new Error("Invalid Cloudflare API path.");
-    }
+  const request = Effect.fn(
+    function* (path, method = "GET", body) {
+      if (!path.startsWith("/") || path.startsWith("//") || path.includes("..")) {
+        return yield* Effect.fail(new Error("Invalid Cloudflare API path."));
+      }
 
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 30_000);
+      const controller = yield* Effect.acquireRelease(
+        Effect.sync(() => new AbortController()),
+        (controller) => Effect.sync(() => controller.abort()),
+      );
 
-    try {
-      const response = await fetcher(`https://api.cloudflare.com/client/v4${path}`, {
-        method,
-        redirect: "error",
-        signal: controller.signal,
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: body === undefined ? undefined : JSON.stringify(body),
-      });
+      const response = yield* Effect.tryPromise(() =>
+        fetcher(`https://api.cloudflare.com/client/v4${path}`, {
+          method,
+          redirect: "error",
+          signal: controller.signal,
+          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+          body: body === undefined ? undefined : JSON.stringify(body),
+        }),
+      );
 
-      const data = await readResponse(response);
+      const data = yield* Schema.decodeUnknownEffect(ResponseData)(
+        yield* readJsonResponse(response, 8 * 1024 ** 2),
+      );
 
       if (!response.ok || data.success !== true) {
-        throw new CloudflareError(
-          response.status,
-          (data.errors ?? []).map((e) => e.code).filter(Number.isInteger),
-          path.split("?")[0],
-        );
+        return yield* new CloudflareError({
+          status: response.status,
+          codes: (data.errors ?? []).map((error) => error.code).filter(Number.isInteger),
+          path: path.split("?")[0],
+        });
       }
 
       return data;
-    } catch (error) {
-      if (error instanceof CloudflareError) {
-        throw error;
-      }
-
-      throw new Error(
-        `Cloudflare ${method} ${path.split("?")[0]} could not be completed. Rerun setup to reconcile saved progress; no write is retried automatically.`,
-        { cause: error },
-      );
-    } finally {
-      clearTimeout(timeout);
-    }
-  }
+    },
+    Effect.scoped,
+    Effect.timeout(30_000),
+    (task, path, method = "GET") =>
+      task.pipe(
+        Effect.mapError((error) =>
+          error instanceof CloudflareError
+            ? error
+            : new Error(
+                `Cloudflare ${method} ${path.split("?")[0]} could not be completed. Rerun setup to reconcile saved progress; no write is retried automatically.`,
+              ),
+        ),
+      ),
+  );
 
   return {
-    async get(path) {
-      return (await request(path)).result;
-    },
-    async post(path, body) {
-      return (await request(path, "POST", body)).result;
-    },
-    async list(path) {
+    get: (path) => request(path).pipe(Effect.map((data) => data.result)),
+    post: (path, body) => request(path, "POST", body).pipe(Effect.map((data) => data.result)),
+    list: Effect.fn(function* (path) {
       const items = [];
 
       for (let page = 1; page <= 1000; page++) {
-        const data = await request(
+        const data = yield* request(
           `${path}${path.includes("?") ? "&" : "?"}page=${page}&per_page=50`,
         );
 
         if (!Array.isArray(data.result)) {
-          throw new Error(`Expected a list from ${path}.`);
+          return yield* Effect.fail(new Error(`Expected a list from ${path}.`));
         }
 
         items.push(...data.result);
@@ -112,7 +102,9 @@ export function cloudflareApi(token, fetcher = fetch) {
         }
       }
 
-      throw new Error("Too many Cloudflare results; narrow the account scope.");
-    },
+      return yield* Effect.fail(
+        new Error("Too many Cloudflare results; narrow the account scope."),
+      );
+    }),
   };
 }

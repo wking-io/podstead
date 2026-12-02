@@ -37,7 +37,7 @@ Publication manifests, release queues and upload receipts also run at 10, 100 an
 
 A benchmark associated with an initial state may measure its outgoing transition. Terminal cases measure entry, replay or rejection. Every case asserts the actual production outcome; the state catalog is not a collection of fabricated timing numbers. TypeScript `Record<State, Cases>` tables make added union members fail the benchmark type check until covered. JavaScript lifecycles use explicit state tables and outcome checks.
 
-Local workspace preparation and recovery are covered by `test/workspace.node.mjs`, interruption/resource cases in `test/effect-resources.node.mjs`, and the packed-consumer workflow in `scripts/smoke-packages.mjs`. They validate every lifecycle outcome; npm/network and archive I/O make setup unsuitable for the CPU microbenchmark budget. See the [workspace lifecycle](state-machines.md#local-agent-workspace).
+Local workspace preparation and recovery are covered by `test/workspace.node.mjs`, interruption/resource cases in `test/effect-resources.node.mjs`, and the packed-consumer workflow in `scripts/smoke-packages.mjs`. Worker cancellation and publication recovery are covered in `test/http-body.test.ts`, `test/worker-resources.test.ts`, and `test/releases.test.ts`; operational API and backup cleanup are covered in `test/operational-resources.node.mjs`. These verify resource lifetimes alongside the existing state benchmarks; npm/network and archive I/O make setup unsuitable for the CPU microbenchmark budget. See the [workspace lifecycle](state-machines.md#local-agent-workspace).
 
 ## Reading results
 

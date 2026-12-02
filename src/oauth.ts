@@ -1,4 +1,5 @@
-import { Schema } from "effect";
+import { integrationError } from "./errors";
+import { Effect, Schema } from "effect";
 import {
   OAuthAuthorizationServer,
   AuthorizationError,
@@ -7,7 +8,6 @@ import {
 import { capabilities, defaultAgentCapabilities, Capability } from "@podstead/contracts";
 import { transitionConsent } from "./consent-state";
 import type { Consent } from "./consent-state";
-
 import { identity, checkOrigin } from "./auth";
 import { escape } from "./render";
 import { json, readBytes } from "./http";
@@ -32,31 +32,40 @@ export function oauthServer(origin: string) {
   });
 }
 
-export async function oauthActor(request: Request, env: Env, token: string) {
-  const origin = new URL(request.url).origin;
+export function oauthActor(request: Request, env: Env, token: string) {
+  return Effect.gen(function* () {
+    const origin = new URL(request.url).origin;
 
-  if (!env.OAUTH_KV) {
-    return null;
-  }
+    if (!env.OAUTH_KV) {
+      return null;
+    }
 
-  const valid = await oauthServer(origin).validateToken<{ principal?: string }>(
-    `${origin}/mcp`,
-    token,
-    env,
-  );
+    const valid = yield* Effect.tryPromise({
+      try: () =>
+        oauthServer(origin).validateToken<{
+          principal?: string;
+        }>(`${origin}/mcp`, token, env),
+      catch: integrationError,
+    });
 
-  if (
-    !valid ||
-    !valid.scope.includes("podstead") ||
-    !Schema.is(Schema.String)(valid.props.principal)
-  ) {
-    return null;
-  }
+    if (
+      !valid ||
+      !valid.scope.includes("podstead") ||
+      !Schema.is(Schema.String)(valid.props.principal)
+    ) {
+      return null;
+    }
 
-  return env.DIRECTORY.getByName("directory").principal(valid.props.principal);
+    const principal = valid.props.principal;
+
+    return yield* Effect.tryPromise({
+      try: () => env.DIRECTORY.getByName("directory").principal(principal),
+      catch: integrationError,
+    });
+  });
 }
 
-export async function oauthRoute(request: Request, env: Env, ctx: ExecutionContext) {
+export const oauthRoute = Effect.fn(function* (request: Request, env: Env, ctx: ExecutionContext) {
   const url = new URL(request.url);
   const server = oauthServer(url.origin);
 
@@ -69,10 +78,13 @@ export async function oauthRoute(request: Request, env: Env, ctx: ExecutionConte
   }
 
   if (url.pathname !== "/authorize") {
-    return server.fetch(request, env, ctx);
+    return yield* Effect.tryPromise({
+      try: () => server.fetch(request, env, ctx),
+      catch: integrationError,
+    });
   }
 
-  const user = await identity(request, env);
+  const user = yield* identity(request, env);
 
   if (!user) {
     return new Response("Sign in through Cloudflare Access to authorize this connection.", {
@@ -82,74 +94,104 @@ export async function oauthRoute(request: Request, env: Env, ctx: ExecutionConte
 
   const api = server.getOAuthApi(env);
 
-  try {
-    if (request.method === "GET") {
-      return await consentPage(request, env, api);
-    }
+  return yield* authorizeConsent(request, env, api, user.email).pipe(
+    Effect.catch((error) =>
+      error instanceof AuthorizationError || error instanceof CimdFetchError
+        ? Effect.succeed(
+            new Response(
+              "Authorization request expired, invalid, or could not be verified. Restart connection.",
+              { status: 400 },
+            ),
+          )
+        : Effect.fail(error),
+    ),
+  );
+});
 
-    if (request.method !== "POST") {
-      return new Response("Method not allowed", { status: 405 });
-    }
-
-    checkOrigin(request);
-
-    if (request.headers.get("origin") !== url.origin) {
-      return new Response("Origin required", { status: 403 });
-    }
-
-    const form = await consentForm(request);
-
-    if ("status" in form) {
-      return form;
-    }
-
-    return await completeConsent(request, env, api, form, user.email);
-  } catch (error) {
-    if (error instanceof AuthorizationError || error instanceof CimdFetchError) {
-      return new Response(
-        "Authorization request expired, invalid, or could not be verified. Restart connection.",
-        { status: 400 },
-      );
-    }
-
-    throw error;
+const authorizeConsent = Effect.fn(function* (
+  request: Request,
+  env: Env,
+  api: ConsentApi,
+  email: string,
+) {
+  if (request.method === "GET") {
+    return yield* consentPage(request, env, api);
   }
-}
 
-async function consentPage(
+  if (request.method !== "POST") {
+    return new Response("Method not allowed", { status: 405 });
+  }
+
+  yield* Effect.try({ try: () => checkOrigin(request), catch: integrationError });
+
+  if (request.headers.get("origin") !== new URL(request.url).origin) {
+    return new Response("Origin required", { status: 403 });
+  }
+
+  const form = yield* consentForm(request);
+
+  if ("status" in form) {
+    return form;
+  }
+
+  return yield* completeConsent(request, env, api, form, email);
+});
+
+function consentPage(
   request: Request,
   env: Env,
   api: ReturnType<ReturnType<typeof oauthServer>["getOAuthApi"]>,
 ) {
-  const auth = await api.parseAuthRequest(request);
-  const details = await api.describeConsent(auth);
-  const consent = await api.beginConsent(auth);
-  const shows: Array<{ slug: string }> = [];
-  let after = "";
+  return Effect.gen(function* () {
+    const auth = yield* Effect.tryPromise({
+      try: () => api.parseAuthRequest(request),
+      catch: integrationError,
+    });
 
-  do {
-    const page = await env.DIRECTORY.getByName("directory").list(after);
-    shows.push(...page.items);
-    after = page.next ?? "";
-  } while (after);
+    const details = yield* Effect.tryPromise({
+      try: () => api.describeConsent(auth),
+      catch: integrationError,
+    });
 
-  consent.headers.set("Content-Type", "text/html; charset=utf-8");
+    const consent = yield* Effect.tryPromise({
+      try: () => api.beginConsent(auth),
+      catch: integrationError,
+    });
 
-  return new Response(
-    `<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connect to Podstead</title><main><h1>Allow ${escape(details.clientName)} to use Podstead?</h1><p>${details.clientDomain ? `Client domain: ${escape(details.clientDomain)}` : "This client name is self-reported."}</p><p>Authorization returns to <strong>${escape(details.redirectHost)}</strong>.</p>${details.redirectIsLoopback ? "<p>Only continue if you started signing in from this local app.</p>" : ""}<form method="post"><input type="hidden" name="handle" value="${escape(consent.handle)}"><fieldset><legend>Podcasts this connection can access</legend>${shows.map((s) => `<label><input type="checkbox" name="show" value="${escape(s.slug)}">${escape(s.slug)}</label><br>`).join("")}</fieldset><fieldset><legend>Capabilities (publishing disabled by default)</legend>${capabilities
-      .filter((c) => c !== "grants:manage")
-      .map(
-        (c) =>
-          `<label><input type="checkbox" name="capability" value="${c}" ${defaultAgentCapabilities.includes(c) ? "checked" : ""}>${c}</label><br>`,
-      )
-      .join(
-        "",
-      )}</fieldset><p>Podcast creation permits new shows with private editing access; it does not grant publication on them. Accepted schedules survive credential revocation. Cancel them explicitly.</p><button name="decision" value="approve">Allow selected access</button> <button name="decision" value="deny">Deny</button></form></main></html>`,
-    { headers: consent.headers },
-  );
+    const shows: Array<{
+      slug: string;
+    }> = [];
+
+    let after = "";
+
+    do {
+      const page = yield* Effect.tryPromise({
+        try: () => env.DIRECTORY.getByName("directory").list(after),
+        catch: integrationError,
+      });
+
+      shows.push(...page.items);
+      after = page.next ?? "";
+    } while (after);
+
+    consent.headers.set("Content-Type", "text/html; charset=utf-8");
+
+    return new Response(
+      `<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connect to Podstead</title><main><h1>Allow ${escape(details.clientName)} to use Podstead?</h1><p>${details.clientDomain ? `Client domain: ${escape(details.clientDomain)}` : "This client name is self-reported."}</p><p>Authorization returns to <strong>${escape(details.redirectHost)}</strong>.</p>${details.redirectIsLoopback ? "<p>Only continue if you started signing in from this local app.</p>" : ""}<form method="post"><input type="hidden" name="handle" value="${escape(consent.handle)}"><fieldset><legend>Podcasts this connection can access</legend>${shows.map((s) => `<label><input type="checkbox" name="show" value="${escape(s.slug)}">${escape(s.slug)}</label><br>`).join("")}</fieldset><fieldset><legend>Capabilities (publishing disabled by default)</legend>${capabilities
+        .filter((c) => c !== "grants:manage")
+        .map(
+          (c) =>
+            `<label><input type="checkbox" name="capability" value="${c}" ${defaultAgentCapabilities.includes(c) ? "checked" : ""}>${c}</label><br>`,
+        )
+        .join(
+          "",
+        )}</fieldset><p>Podcast creation permits new shows with private editing access; it does not grant publication on them. Accepted schedules survive credential revocation. Cancel them explicitly.</p><button name="decision" value="approve">Allow selected access</button> <button name="decision" value="deny">Deny</button></form></main></html>`,
+      { headers: consent.headers },
+    );
+  });
 }
 
-async function consentForm(request: Request) {
+const consentForm = Effect.fn(function* (request: Request) {
   if (Number(request.headers.get("content-length") ?? 0) > 16_384) {
     return new Response("Form too large", { status: 413 });
   }
@@ -158,128 +200,155 @@ async function consentForm(request: Request) {
     return new Response("Use an encoded consent form", { status: 400 });
   }
 
-  try {
-    const bytes = await readBytes(request.body, 16_384);
-
-    return new URLSearchParams(bytes ? new TextDecoder().decode(bytes) : "");
-  } catch (error) {
-    if (error instanceof RangeError) {
-      return new Response("Form too large", { status: 413 });
-    }
-
-    throw error;
-  }
-}
+  return yield* readBytes(request.body, 16_384).pipe(
+    Effect.map((bytes) => new URLSearchParams(bytes ? new TextDecoder().decode(bytes) : "")),
+    Effect.catch((error) =>
+      error instanceof RangeError
+        ? Effect.succeed(new Response("Form too large", { status: 413 }))
+        : Effect.fail(error),
+    ),
+  );
+});
 
 type ConsentApi = ReturnType<ReturnType<typeof oauthServer>["getOAuthApi"]>;
 
-async function issueConsent(
+function issueConsent(
   state: Consent,
   api: ConsentApi,
   directory: ReturnType<Env["DIRECTORY"]["getByName"]>,
-  input: { shows: Array<string>; capabilities: Array<Capability>; handle: string; email: string },
-): Promise<Response> {
-  switch (state.phase) {
-    case "approved": {
-      const credential = await directory.createGrant(
-        {
-          shows: input.shows,
-          capabilities: input.capabilities,
-          expiresAt: null,
-          idempotencyKey: tokenHash(input.handle),
-        },
-        input.email,
-      );
+  input: {
+    shows: Array<string>;
+    capabilities: Array<Capability>;
+    handle: string;
+    email: string;
+  },
+): Effect.Effect<Response, Error> {
+  return Effect.gen(function* () {
+    switch (state.phase) {
+      case "approved": {
+        const credential = yield* Effect.tryPromise({
+          try: () =>
+            directory.createGrant(
+              {
+                shows: input.shows,
+                capabilities: input.capabilities,
+                expiresAt: null,
+                idempotencyKey: tokenHash(input.handle),
+              },
+              input.email,
+            ),
+          catch: integrationError,
+        });
 
-      return issueConsent(
-        transitionConsent(state, { type: "granted", grant: credential.grant }),
-        api,
-        directory,
-        input,
-      );
+        return yield* issueConsent(
+          transitionConsent(state, { type: "granted", grant: credential.grant }),
+          api,
+          directory,
+          input,
+        );
+      }
+
+      case "granted": {
+        const completed = yield* Effect.tryPromise({
+          try: () =>
+            api.completeAuthorization({
+              request: state.approval.request,
+              userId: input.email,
+              metadata: { grantId: state.grant.id },
+              scope: state.approval.request.scope,
+              props: { principal: state.grant.principal },
+            }),
+          catch: integrationError,
+        });
+
+        state.approval.headers.set("Location", completed.redirectTo);
+
+        return yield* issueConsent(
+          transitionConsent(state, { type: "redirected", headers: state.approval.headers }),
+          api,
+          directory,
+          input,
+        );
+      }
+
+      case "redirected":
+      case "denied":
+        return new Response(null, { status: 302, headers: state.headers });
+      case "reviewing":
+        return yield* Effect.fail(
+          new Error("Consent must be approved before issuing a credential."),
+        );
     }
-
-    case "granted": {
-      const completed = await api.completeAuthorization({
-        request: state.approval.request,
-        userId: input.email,
-        metadata: { grantId: state.grant.id },
-        scope: state.approval.request.scope,
-        props: { principal: state.grant.principal },
-      });
-
-      state.approval.headers.set("Location", completed.redirectTo);
-
-      return issueConsent(
-        transitionConsent(state, { type: "redirected", headers: state.approval.headers }),
-        api,
-        directory,
-        input,
-      );
-    }
-
-    case "redirected":
-    case "denied":
-      return new Response(null, { status: 302, headers: state.headers });
-    case "reviewing":
-      throw new Error("Consent must be approved before issuing a credential.");
-  }
+  });
 }
 
-async function completeConsent(
+function completeConsent(
   request: Request,
   env: Env,
   api: ReturnType<ReturnType<typeof oauthServer>["getOAuthApi"]>,
   form: URLSearchParams,
   email: string,
 ) {
-  const handle = String(form.get("handle") ?? "");
+  return Effect.gen(function* () {
+    const handle = String(form.get("handle") ?? "");
 
-  if (form.get("decision") !== "approve") {
-    const denied = await api.denyConsent(request, handle);
+    if (form.get("decision") !== "approve") {
+      const denied = yield* Effect.tryPromise({
+        try: () => api.denyConsent(request, handle),
+        catch: integrationError,
+      });
 
-    const state = transitionConsent(
+      const state = transitionConsent(
+        { phase: "reviewing" },
+        { type: "denied", headers: denied.headers },
+      );
+
+      return yield* issueConsent(state, api, env.DIRECTORY.getByName("directory"), {
+        shows: [],
+        capabilities: [],
+        handle,
+        email,
+      });
+    }
+
+    const shows = form.getAll("show").map(String);
+
+    const selected = form
+      .getAll("capability")
+      .map(String)
+      .filter((c): c is Capability => Schema.is(Capability)(c) && c !== "grants:manage");
+
+    if (!shows.length && !selected.includes("podcasts:create")) {
+      return new Response("Choose at least one podcast.", { status: 400 });
+    }
+
+    for (const slug of shows) {
+      if (
+        !(yield* Effect.tryPromise({
+          try: () => env.DIRECTORY.getByName("directory").exists(slug),
+          catch: integrationError,
+        }))
+      ) {
+        return new Response("Unknown podcast.", { status: 400 });
+      }
+    }
+
+    const approved = transitionConsent(
       { phase: "reviewing" },
-      { type: "denied", headers: denied.headers },
+      {
+        type: "approved",
+        approval: yield* Effect.tryPromise({
+          try: () => api.approveConsent(request, handle),
+          catch: integrationError,
+        }),
+      },
     );
 
-    return issueConsent(state, api, env.DIRECTORY.getByName("directory"), {
-      shows: [],
-      capabilities: [],
+    return yield* issueConsent(approved, api, env.DIRECTORY.getByName("directory"), {
+      shows,
+      capabilities: selected,
       handle,
       email,
     });
-  }
-
-  const shows = form.getAll("show").map(String);
-
-  const selected = form
-    .getAll("capability")
-    .map(String)
-    .filter((c): c is Capability => Schema.is(Capability)(c) && c !== "grants:manage");
-
-  if (!shows.length && !selected.includes("podcasts:create")) {
-    return new Response("Choose at least one podcast.", { status: 400 });
-  }
-
-  for (const slug of shows) {
-    if (!(await env.DIRECTORY.getByName("directory").exists(slug))) {
-      return new Response("Unknown podcast.", { status: 400 });
-    }
-  }
-
-  const approved = transitionConsent(
-    { phase: "reviewing" },
-    {
-      type: "approved",
-      approval: await api.approveConsent(request, handle),
-    },
-  );
-
-  return issueConsent(approved, api, env.DIRECTORY.getByName("directory"), {
-    shows,
-    capabilities: selected,
-    handle,
-    email,
   });
 }

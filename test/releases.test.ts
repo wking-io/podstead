@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { Deferred, Effect, Schema } from "effect";
+import { Deferred, Effect, Fiber, Schema } from "effect";
 import { releaseStore } from "@podstead/worker/storage/release-store";
 import { transitionRelease } from "@podstead/core";
 import { ReleaseService } from "../src/release-service";
@@ -1277,5 +1277,51 @@ it("replaces the broad acceptance index without losing accepted episode history"
     const reopened = new ReleaseService(state.storage, instance["env"]);
     expect(reopened.store.allReleases()).toEqual(before);
     expect(reopened.store.firstAcceptance(episode.id)).toBe(now);
+  });
+});
+
+it("keeps publisher ownership until an interrupted storage write settles", async () => {
+  const { slug, release } = await setup();
+  const stub = env.PODCASTS.getByName(slug);
+  await op("publish_release", { slug, releaseId: release.id, idempotencyKey: key() });
+  await runInDurableObject(stub, async (instance, state) => {
+    const service = new ReleaseService(state.storage, instance["env"]);
+    const writing = signal();
+    const resume = signal();
+    const bucket = instance["env"].PUBLIC;
+    const put = bucket.put.bind(bucket);
+    let writes = 0;
+
+    const fault = vi.spyOn(bucket, "put").mockImplementation(async (...args) => {
+      if (args[0].endsWith("feed.xml")) {
+        writes++;
+        writing.resolve();
+        await resume.promise;
+      }
+
+      return put(...args);
+    });
+
+    const first = Effect.runFork(service.alarm());
+
+    try {
+      await writing.promise;
+      const interrupted = Effect.runPromise(Fiber.interrupt(first));
+      const second = Effect.runFork(service.alarm());
+      await Effect.runPromise(Effect.yieldNow);
+      expect(writes).toBe(1);
+      expect(service["publisher"].kind).toBe("running");
+      resume.resolve();
+      await interrupted;
+      await Effect.runPromise(Fiber.await(second));
+      expect(service["publisher"].kind).toBe("idle");
+      await Effect.runPromise(service.alarm());
+      expect(service.get(release.id).status).toBe("completed");
+      expect(writes).toBe(2);
+    } finally {
+      resume.resolve();
+      await Effect.runPromise(Fiber.interrupt(first));
+      fault.mockRestore();
+    }
   });
 });

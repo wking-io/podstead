@@ -1,6 +1,5 @@
 import { NodeServices } from "@effect/platform-node";
-import { Effect, Scope, Exit } from "effect";
-import { z } from "zod";
+import { Effect, Scope, Exit, Schema } from "effect";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, writeFile, readFile, rm, mkdir, symlink } from "node:fs/promises";
@@ -16,7 +15,11 @@ async function availablePort() {
   await new Promise((resolve) => {
     server.listen(0, "127.0.0.1", resolve);
   });
-  const address = z.object({ port: z.number() }).parse(server.address());
+
+  const address = Schema.decodeUnknownSync(Schema.Struct({ port: Schema.Number }))(
+    server.address(),
+  );
+
   const port = address.port;
   await new Promise((resolve) => {
     server.close(resolve);
@@ -90,7 +93,7 @@ await test("local preview forwards validated operations while retaining credenti
         fetch: async (url, options) => {
           requests.push({ url, options });
 
-          if (z.string().parse(url).endsWith("get_podcast")) {
+          if (Schema.decodeUnknownSync(Schema.String)(url).endsWith("get_podcast")) {
             return Response.json(
               {
                 error: {

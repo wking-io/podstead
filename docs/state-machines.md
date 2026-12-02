@@ -43,7 +43,7 @@ stateDiagram-v2
 
 `prepared` cannot contain authorization or a publication snapshot. `scheduled` requires an episode revision and a time. `publishing` requires a frozen manifest and an attempt count. `completed` requires a completion timestamp. The storage adapter validates these combinations when reading and writing.
 
-An accepted schedule retains its authority after credential revocation. Cancellation cannot roll back an active publication. Publisher planning distinguishes no work, a future wake and due work; acceptance and alarm execution have their own coordination states.
+An accepted schedule retains its authority after credential revocation. Cancellation cannot roll back an active publication. Publisher planning distinguishes no work, a future wake and due work; acceptance and alarm execution have their own coordination states. Acceptance uses scoped cleanup, and concurrent alarms share an Effect Deferred. Interruption waits for an in-flight Cloudflare storage write to settle before releasing publisher ownership. A later alarm resumes the recorded frozen generation.
 
 ## Uploads
 
@@ -151,6 +151,10 @@ Local feed snapshots are immutable and content-addressed. Partial downloads use 
 
 ## Effect resource ownership
 
-Non-UI workflows compose Effect v4 internally. CLI process, MCP, Vite middleware, Alchemy module, and test entry points run the Effects. Owned contracts use Effect Schema. Native callback and Promise APIs remain at integration boundaries; rendering, animation, and pure calculations keep their native forms.
+Non-UI workflows compose Effect v4 internally. CLI process, Worker fetch/alarm/RPC, MCP, Vite middleware, Alchemy module, operational-script, and test entry points run the Effects. Synchronous SQL transactions remain atomic native integration boundaries. Owned contracts use Effect Schema. Native callback and Promise APIs remain at integration boundaries; rendering, animation, and pure calculations keep their native forms.
 
 `test/effect-resources.node.mjs` verifies interruption after HTTP headers, during a streaming migration download, during an npm installation with descendant processes, and while a preview request is active. Cancellation aborts HTTP bodies, removes incomplete private download directories, retains authored workspace files and recovery state, and frees the preview listener. Preview request fibers close before the Vite server. These are resource-lifetime workflow cases; no new domain lifecycle states or CPU budgets are introduced. The suite runs in Linux and Windows qualification.
+
+Worker resource cases in `test/http-body.test.ts`, `test/worker-resources.test.ts`, and `test/releases.test.ts` exercise interrupted readers and streamed uploads, failed upload-receipt storage, and publisher interruption while a storage write is pending. Multipart acquisition owns cleanup until a durable receipt exists; raced or failed preparations abort their unused upload. R2 media reads have scoped bodies. Storage writes without cancellation support settle before operation ownership is released.
+
+Operational scripts use Effect for API pagination, retries, subprocesses, private temporary files, and backup publication. `test/operational-resources.node.mjs` verifies API cancellation after response headers, cleanup failures, and version-checked backup publication/removal. It runs alongside the local resource suite on both supported Node versions and in Windows qualification. The legacy MCP adapter preserves its completion/submission recovery states, cancels active request fibers at shutdown, and closes local files in scopes.

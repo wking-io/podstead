@@ -1,5 +1,7 @@
+import { readBytes } from "./http";
+import { integrationError } from "./errors";
 import { XMLParser } from "fast-xml-parser";
-import { Schema, Option } from "effect";
+import { Effect, Schema, Option } from "effect";
 import { Show, Episode, fail, Asset, integer, Timestamp } from "@podstead/contracts";
 import type { Manifest } from "@podstead/contracts";
 import { recordRevision } from "@podstead/worker/storage/revisions";
@@ -64,13 +66,23 @@ const ReconciledMigration = Schema.Struct({
 const MigrationNotes = Schema.Union([BlockedMigration, ReconciledMigration]);
 
 export type MigrationState =
-  | { kind: "not-required" }
-  | { kind: "blocked"; notes: typeof BlockedMigration.Type }
-  | { kind: "reconciled"; notes: typeof ReconciledMigration.Type };
+  | {
+      kind: "not-required";
+    }
+  | {
+      kind: "blocked";
+      notes: typeof BlockedMigration.Type;
+    }
+  | {
+      kind: "reconciled";
+      notes: typeof ReconciledMigration.Type;
+    };
 
 function readMigration(storage: DurableObjectStorage): MigrationState {
   const row = storage.sql
-    .exec<{ document: string }>("SELECT document FROM migration_notes WHERE id=1")
+    .exec<{
+      document: string;
+    }>("SELECT document FROM migration_notes WHERE id=1")
     .toArray()[0];
 
   return migrationState(row?.document ?? null);
@@ -88,7 +100,11 @@ export function migrationState(document: string | null): MigrationState {
 
 export function transitionMigration(
   state: MigrationState,
-  event: { type: "reconciled"; at: string; episodeCount: number },
+  event: {
+    type: "reconciled";
+    at: string;
+    episodeCount: number;
+  },
 ) {
   if (state.kind !== "blocked") {
     throw fail("Conflict", "Legacy publication was already reconciled.");
@@ -103,221 +119,287 @@ export function transitionMigration(
   });
 }
 
-export async function reconcileLegacy(storage: DurableObjectStorage, env: Env, tx: Transaction) {
-  if (readMigration(storage).kind !== "blocked") {
-    return;
-  }
-
-  const current = tx.show();
-  const object = await env.PUBLIC.get(`shows/${current.slug}/feed.xml`);
-
-  if (!object) {
-    throw fail(
-      "Precondition",
-      "Legacy published/scheduled documents have no public feed to reconcile. Export metadata and reconcile deliberately before publishing.",
-    );
-  }
-
-  const channel = await readLegacyFeed(object);
-
-  const asset = async (url: string, bytes?: number, type?: Asset["type"]): Promise<Asset> => {
-    const prefix = `${env.PUBLIC_BASE_URL.replace(/\/$/, "")}/media/${current.slug}/`;
-
-    if (!url.startsWith(prefix)) {
-      throw fail(
-        "Precondition",
-        "Legacy enclosure/artwork URL does not match this installation's immutable media path.",
-      );
-    }
-
-    const publicKey = `media/${current.slug}/${url.slice(prefix.length)}`;
-
-    if (!/^media\/[a-z0-9-]+\/[a-f0-9-]{36}\.(mp3|m4a|jpg|png)$/.test(publicKey)) {
-      throw fail("Precondition", "Legacy media path is unsupported.");
-    }
-
-    const head = await env.PUBLIC.head(publicKey);
-
-    if (!head) {
-      throw fail(
-        "Precondition",
-        "Referenced public media is missing. Restore it before migrating.",
-      );
-    }
-
-    if (bytes !== undefined && head.size !== bytes) {
-      throw fail("Precondition", "Legacy enclosure byte length differs from R2.");
-    }
-
-    return {
-      key: publicKey.replace(/^media\//, "uploads/"),
-      bytes: head.size,
-      type: type ?? Schema.decodeUnknownSync(Asset.fields.type)(head.httpMetadata?.contentType),
-    };
-  };
-
-  const cover = channel["itunes:image"] ? await asset(channel["itunes:image"]["@_href"]) : null;
-  const publicShow = showFromFeed(current, channel, cover);
-
-  const legacy = storage.sql
-    .exec<{ document: string }>("SELECT document FROM episodes")
-    .toArray()
-    .map((r) => Schema.decodeUnknownSync(legacyEpisode)(JSON.parse(r.document)));
-
-  const items = channel.item ?? [];
-  const published: Array<{ episode: typeof Episode.Type; at: string }> = [];
-
-  for (const item of items) {
-    const guid = Schema.is(Schema.String)(item.guid) ? item.guid : item.guid["#text"];
-    const original = legacy.find((e) => e.guid === guid);
-
-    if (!original) {
-      throw fail(
-        "Precondition",
-        "A public episode has no matching local GUID. Migration requires reconciliation.",
-      );
-    }
-
-    const enclosure = item.enclosure;
-
-    const audio = await asset(
-      enclosure["@_url"],
-      Number(enclosure["@_length"]),
-      enclosure["@_type"],
-    );
-
-    const episode = episodeFromFeed(item, original, audio);
-
-    const date = Date.parse(item.pubDate);
-
-    if (!Number.isFinite(date)) {
-      throw fail("Precondition", "Legacy publication date is invalid.");
-    }
-
-    published.push({ episode, at: new Date(date).toISOString() });
-  }
-
-  const latest = await env.PUBLIC.head(`shows/${current.slug}/feed.xml`);
-
-  if (latest?.etag !== object.etag) {
-    throw fail("Conflict", "Public feed changed during migration. Retry.");
-  }
-
-  await storage.setAlarm(Date.now() + 1000);
-  storage.transactionSync(() => {
-    const migration = readMigration(storage);
-
-    if (migration.kind !== "blocked") {
+export function reconcileLegacy(storage: DurableObjectStorage, env: Env, tx: Transaction) {
+  return Effect.gen(function* () {
+    if (
+      (yield* Effect.try({ try: () => readMigration(storage), catch: integrationError })).kind !==
+      "blocked"
+    ) {
       return;
     }
 
-    const show = { ...publicShow, revision: tx.nextRevision("show", current.slug) };
-    recordRevision(storage.sql, "show", current.slug, show.revision, JSON.stringify(show));
-    const manifest: Manifest = { generation: 0, show: show.revision, episodes: {} };
+    const current = yield* Effect.try({ try: () => tx.show(), catch: integrationError });
 
-    for (const { episode, at } of published) {
-      const value = { ...episode, revision: tx.nextRevision("episode", episode.id) };
-      recordRevision(storage.sql, "episode", value.id, value.revision, JSON.stringify(value));
-      manifest.episodes[value.id] = { revision: value.revision, publishedAt: at };
+    const object = yield* Effect.acquireRelease(
+      Effect.tryPromise({
+        try: () => env.PUBLIC.get(`shows/${current.slug}/feed.xml`),
+        catch: integrationError,
+      }),
+      (object) =>
+        object
+          ? Effect.tryPromise({ try: () => object.body.cancel(), catch: integrationError }).pipe(
+              Effect.ignore,
+            )
+          : Effect.void,
+    );
+
+    if (!object) {
+      return yield* Effect.fail(
+        fail(
+          "Precondition",
+          "Legacy published/scheduled documents have no public feed to reconcile. Export metadata and reconcile deliberately before publishing.",
+        ),
+      );
     }
 
-    tx.saveManifest(manifest);
+    const channel = yield* readLegacyFeed(object);
 
-    for (const episode of legacy) {
-      if (
-        episode.status !== "scheduled" ||
-        !episode.publishAt ||
-        !(Date.parse(episode.publishAt) > Date.now())
-      ) {
-        continue;
+    const asset = Effect.fn(function* (url: string, bytes?: number, type?: Asset["type"]) {
+      const prefix = `${env.PUBLIC_BASE_URL.replace(/\/$/, "")}/media/${current.slug}/`;
+
+      if (!url.startsWith(prefix)) {
+        return yield* fail(
+          "Precondition",
+          "Legacy enclosure/artwork URL does not match this installation's immutable media path.",
+        );
       }
 
-      const now = new Date().toISOString();
+      const publicKey = `media/${current.slug}/${url.slice(prefix.length)}`;
 
-      const proposal = proposeRelease({
-        id: crypto.randomUUID(),
-        slug: current.slug,
-        showRevision: null,
-        episodeId: episode.id,
-        episodeRevision: episode.revision,
-        expectedShow: manifest.show,
-        expectedEpisode: manifest.episodes[episode.id]?.revision ?? null,
-        withdraw: false,
-        actor: "legacy-owner",
-        createdAt: now,
+      if (!/^media\/[a-z0-9-]+\/[a-f0-9-]{36}\.(mp3|m4a|jpg|png)$/.test(publicKey)) {
+        return yield* fail("Precondition", "Legacy media path is unsupported.");
+      }
+
+      const head = yield* Effect.tryPromise({
+        try: () => env.PUBLIC.head(publicKey),
+        catch: integrationError,
       });
 
-      const release = transitionRelease(proposal, {
-        type: "schedule",
-        actor: "legacy-owner",
-        authority: ["legacy-schedule"],
-        acceptedAt: now,
-        at: episode.publishAt,
+      if (!head) {
+        return yield* fail(
+          "Precondition",
+          "Referenced public media is missing. Restore it before migrating.",
+        );
+      }
+
+      if (bytes !== undefined && head.size !== bytes) {
+        return yield* fail("Precondition", "Legacy enclosure byte length differs from R2.");
+      }
+
+      return {
+        key: publicKey.replace(/^media\//, "uploads/"),
+        bytes: head.size,
+        type:
+          type ??
+          (yield* Schema.decodeUnknownEffect(Asset.fields.type)(head.httpMetadata?.contentType)),
+      };
+    });
+
+    const cover = channel["itunes:image"] ? yield* asset(channel["itunes:image"]["@_href"]) : null;
+
+    const publicShow = yield* Effect.try({
+      try: () => showFromFeed(current, channel, cover),
+      catch: integrationError,
+    });
+
+    const legacy = yield* Effect.try({
+      try: () =>
+        storage.sql
+          .exec<{
+            document: string;
+          }>("SELECT document FROM episodes")
+          .toArray()
+          .map((r) => Schema.decodeUnknownSync(legacyEpisode)(JSON.parse(r.document))),
+      catch: integrationError,
+    });
+
+    const items = channel.item ?? [];
+
+    const published: Array<{
+      episode: typeof Episode.Type;
+      at: string;
+    }> = [];
+
+    for (const item of items) {
+      const guid = Schema.is(Schema.String)(item.guid) ? item.guid : item.guid["#text"];
+      const original = legacy.find((e) => e.guid === guid);
+
+      if (!original) {
+        return yield* Effect.fail(
+          fail(
+            "Precondition",
+            "A public episode has no matching local GUID. Migration requires reconciliation.",
+          ),
+        );
+      }
+
+      const enclosure = item.enclosure;
+
+      const audio = yield* asset(
+        enclosure["@_url"],
+        Number(enclosure["@_length"]),
+        enclosure["@_type"],
+      );
+
+      const episode = yield* Effect.try({
+        try: () => episodeFromFeed(item, original, audio),
+        catch: integrationError,
       });
 
-      tx.saveRelease(release);
+      const date = Date.parse(item.pubDate);
+
+      if (!Number.isFinite(date)) {
+        return yield* Effect.fail(fail("Precondition", "Legacy publication date is invalid."));
+      }
+
+      published.push({ episode, at: new Date(date).toISOString() });
     }
 
-    storage.sql.exec(
-      "UPDATE migration_notes SET document=? WHERE id=1",
-      JSON.stringify(
-        transitionMigration(migration, {
-          type: "reconciled",
-          at: new Date().toISOString(),
-          episodeCount: published.length,
-        }),
-      ),
-    );
-    tx.audit({
-      actor: "migration",
-      source: "migration-v2",
-      operation: "reconstruct-public-feed",
-      resource: current.slug,
-      time: new Date().toISOString(),
-      before: null,
-      after: show.revision,
-      releaseId: null,
+    const latest = yield* Effect.tryPromise({
+      try: () => env.PUBLIC.head(`shows/${current.slug}/feed.xml`),
+      catch: integrationError,
     });
-  });
 
-  const next = tx
-    .pendingReleases()
-    .flatMap((r) => (r.status === "scheduled" && r.at ? [Date.parse(r.at)] : []))
-    .sort((a, b) => a - b)[0];
+    if (latest?.etag !== object.etag) {
+      return yield* Effect.fail(fail("Conflict", "Public feed changed during migration. Retry."));
+    }
 
-  if (next) {
-    await storage.setAlarm(next);
-  }
+    yield* Effect.tryPromise({
+      try: () => storage.setAlarm(Date.now() + 1000),
+      catch: integrationError,
+    });
+    yield* Effect.try({
+      try: () =>
+        storage.transactionSync(() => {
+          const migration = readMigration(storage);
+
+          if (migration.kind !== "blocked") {
+            return;
+          }
+
+          const show = { ...publicShow, revision: tx.nextRevision("show", current.slug) };
+          recordRevision(storage.sql, "show", current.slug, show.revision, JSON.stringify(show));
+          const manifest: Manifest = { generation: 0, show: show.revision, episodes: {} };
+
+          for (const { episode, at } of published) {
+            const value = { ...episode, revision: tx.nextRevision("episode", episode.id) };
+            recordRevision(storage.sql, "episode", value.id, value.revision, JSON.stringify(value));
+            manifest.episodes[value.id] = { revision: value.revision, publishedAt: at };
+          }
+
+          tx.saveManifest(manifest);
+
+          for (const episode of legacy) {
+            if (
+              episode.status !== "scheduled" ||
+              !episode.publishAt ||
+              !(Date.parse(episode.publishAt) > Date.now())
+            ) {
+              continue;
+            }
+
+            const now = new Date().toISOString();
+
+            const proposal = proposeRelease({
+              id: crypto.randomUUID(),
+              slug: current.slug,
+              showRevision: null,
+              episodeId: episode.id,
+              episodeRevision: episode.revision,
+              expectedShow: manifest.show,
+              expectedEpisode: manifest.episodes[episode.id]?.revision ?? null,
+              withdraw: false,
+              actor: "legacy-owner",
+              createdAt: now,
+            });
+
+            const release = transitionRelease(proposal, {
+              type: "schedule",
+              actor: "legacy-owner",
+              authority: ["legacy-schedule"],
+              acceptedAt: now,
+              at: episode.publishAt,
+            });
+
+            tx.saveRelease(release);
+          }
+
+          storage.sql.exec(
+            "UPDATE migration_notes SET document=? WHERE id=1",
+            JSON.stringify(
+              transitionMigration(migration, {
+                type: "reconciled",
+                at: new Date().toISOString(),
+                episodeCount: published.length,
+              }),
+            ),
+          );
+          tx.audit({
+            actor: "migration",
+            source: "migration-v2",
+            operation: "reconstruct-public-feed",
+            resource: current.slug,
+            time: new Date().toISOString(),
+            before: null,
+            after: show.revision,
+            releaseId: null,
+          });
+        }),
+      catch: integrationError,
+    });
+
+    const next = (yield* Effect.try({ try: () => tx.pendingReleases(), catch: integrationError }))
+      .flatMap((r) => (r.status === "scheduled" && r.at ? [Date.parse(r.at)] : []))
+      .sort((a, b) => a - b)[0];
+
+    if (next) {
+      yield* Effect.tryPromise({ try: () => storage.setAlarm(next), catch: integrationError });
+    }
+  }).pipe(Effect.scoped);
 }
 
-async function readLegacyFeed(object: R2ObjectBody) {
-  if (object.size > 32 * 1024 * 1024) {
-    throw fail("Precondition", "Legacy feed exceeds the automatic migration size limit.");
-  }
+function readLegacyFeed(object: R2ObjectBody) {
+  return Effect.gen(function* () {
+    if (object.size > 32 * 1024 * 1024) {
+      return yield* Effect.fail(
+        fail("Precondition", "Legacy feed exceeds the automatic migration size limit."),
+      );
+    }
 
-  const xml = await object.text();
-
-  if (/<!DOCTYPE|<!ENTITY/i.test(xml)) {
-    throw fail("Precondition", "Legacy feed includes unsupported XML declarations.");
-  }
-
-  const parsed = Schema.decodeUnknownOption(legacyFeed)(
-    new XMLParser({
-      ignoreAttributes: false,
-      parseTagValue: false,
-      trimValues: false,
-      isArray: (name) => name === "item",
-    }).parse(xml),
-  );
-
-  if (Option.isNone(parsed)) {
-    throw fail(
-      "Precondition",
-      "Cannot read the existing public feed. Public objects were preserved.",
+    const xml = new TextDecoder().decode(
+      (yield* readBytes(object.body, 32 * 1024 * 1024)) ?? new Uint8Array(),
     );
-  }
 
-  return parsed.value.rss.channel;
+    if (/<!DOCTYPE|<!ENTITY/i.test(xml)) {
+      return yield* Effect.fail(
+        fail("Precondition", "Legacy feed includes unsupported XML declarations."),
+      );
+    }
+
+    const parsed = yield* Effect.try({
+      try: () =>
+        Schema.decodeUnknownOption(legacyFeed)(
+          new XMLParser({
+            ignoreAttributes: false,
+            parseTagValue: false,
+            trimValues: false,
+            isArray: (name) => name === "item",
+          }).parse(xml),
+        ),
+      catch: integrationError,
+    });
+
+    if (Option.isNone(parsed)) {
+      return yield* Effect.fail(
+        fail(
+          "Precondition",
+          "Cannot read the existing public feed. Public objects were preserved.",
+        ),
+      );
+    }
+
+    return parsed.value.rss.channel;
+  });
 }
 
 function showFromFeed(

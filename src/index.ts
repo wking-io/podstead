@@ -1,61 +1,66 @@
-import { Match, Option, Schema } from "effect";
+import { integrationError } from "./errors";
+import { Effect, Cause, Match, Option, Schema } from "effect";
 import { handleMcp } from "./mcp";
 import { operationRoute, transferRoute, previewRoute, errorStatus } from "./operations";
-import { DomainError, remoteError } from "@podstead/contracts";
+import { DomainError, remoteError, integer } from "@podstead/contracts";
 import { oauthRoute } from "./oauth";
 import { body, json, serveObject, RequestBodyError } from "./http";
 import { uploads } from "./uploads";
 import { distributionUpdateSchema, providerSchema } from "./distribution";
-import { z, ZodError } from "zod";
 import { agentAuthorized, identity, checkOrigin, localAuth, accessConfigured } from "./auth";
 import { publicKey, categories, episodeSchema, showSchema, slugSchema } from "./model";
 
 export { Directory, Podcast } from "./podcast";
 
-async function route(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-  const url = new URL(request.url);
+function route(request: Request, env: Env, ctx: ExecutionContext): Effect.Effect<Response, Error> {
+  return Effect.gen(function* () {
+    const url = new URL(request.url);
 
-  if (url.pathname.startsWith("/api/feedback/")) {
-    return json({ error: "Not found" }, 404);
-  }
+    if (url.pathname.startsWith("/api/feedback/")) {
+      return json({ error: "Not found" }, 404);
+    }
 
-  if (url.pathname === "/" && ["GET", "HEAD"].includes(request.method)) {
-    return serviceInformation(request, url);
-  }
+    if (url.pathname === "/" && ["GET", "HEAD"].includes(request.method)) {
+      return serviceInformation(request, url);
+    }
 
-  if (oauthPath(url.pathname)) {
-    return oauthRoute(request, env, ctx);
-  }
+    if (oauthPath(url.pathname)) {
+      return yield* oauthRoute(request, env, ctx);
+    }
 
-  if (url.pathname.startsWith("/api/transfers/")) {
-    return transferRoute(request, env);
-  }
+    if (url.pathname.startsWith("/api/transfers/")) {
+      return yield* transferRoute(request, env);
+    }
 
-  if (url.pathname.startsWith("/api/preview/")) {
-    return previewRoute(request, env);
-  }
+    if (url.pathname.startsWith("/api/preview/")) {
+      return yield* previewRoute(request, env);
+    }
 
-  if (url.pathname.startsWith("/api/v1/")) {
-    return operationRoute(request, env, url.pathname.slice(8));
-  }
+    if (url.pathname.startsWith("/api/v1/")) {
+      return yield* operationRoute(request, env, url.pathname.slice(8));
+    }
 
-  if (localMedia(url, env)) {
-    return serveObject(request, env.PUBLIC, url.pathname.slice(7));
-  }
+    if (localMedia(url, env)) {
+      return yield* serveObject(request, env.PUBLIC, url.pathname.slice(7));
+    }
 
-  if (url.pathname === "/mcp") {
-    return handleMcp(request, env, ctx);
-  }
+    if (url.pathname === "/mcp") {
+      return yield* handleMcp(request, env, ctx);
+    }
 
-  if (url.pathname.startsWith("/api/agent/")) {
-    return legacyAgentRoute(request, env, url);
-  }
+    if (url.pathname.startsWith("/api/agent/")) {
+      return yield* legacyAgentRoute(request, env, url);
+    }
 
-  if (!url.pathname.startsWith("/api/")) {
-    return env.ASSETS.fetch(request);
-  }
+    if (!url.pathname.startsWith("/api/")) {
+      return yield* Effect.tryPromise({
+        try: () => env.ASSETS.fetch(request),
+        catch: integrationError,
+      });
+    }
 
-  return legacyOwnerRoute(request, env, url);
+    return yield* legacyOwnerRoute(request, env, url);
+  });
 }
 
 function oauthPath(path: string) {
@@ -81,76 +86,92 @@ function serviceInformation(request: Request, url: URL) {
   return request.method === "HEAD" ? new Response(null, { headers: response.headers }) : response;
 }
 
-async function legacyOwnerRoute(request: Request, env: Env, url: URL): Promise<Response> {
-  checkOrigin(request);
-  const local = localAuth(request, env);
-  const ready = local || accessConfigured(env);
+function legacyOwnerRoute(request: Request, env: Env, url: URL): Effect.Effect<Response, Error> {
+  return Effect.gen(function* () {
+    yield* Effect.try({ try: () => checkOrigin(request), catch: integrationError });
+    const local = localAuth(request, env);
+    const ready = local || accessConfigured(env);
 
-  if (url.pathname === "/api/session") {
-    return ownerSession(request, env, local, ready);
-  }
+    if (url.pathname === "/api/session") {
+      return yield* ownerSession(request, env, local, ready);
+    }
 
-  if (!ready) {
-    return json({ error: "Cloudflare Access is not configured. See docs/access.md." }, 503);
-  }
+    if (!ready) {
+      return json({ error: "Cloudflare Access is not configured. See docs/access.md." }, 503);
+    }
 
-  if (!(await identity(request, env))) {
+    if (!(yield* identity(request, env))) {
+      return json(
+        {
+          error: local
+            ? "Use the local studio without an Authorization header."
+            : "Sign in through Cloudflare Access.",
+        },
+        401,
+      );
+    }
+
+    if (
+      local &&
+      !["GET", "HEAD"].includes(request.method) &&
+      request.headers.get("origin") !== url.origin
+    ) {
+      return json({ error: "Local admin writes require a matching Origin header." }, 403);
+    }
+
+    return yield* legacyShowsRoute(request, env, url);
+  });
+}
+
+function ownerSession(request: Request, env: Env, local: boolean, ready: boolean) {
+  return Effect.gen(function* () {
+    if (request.method === "GET") {
+      const user = ready ? yield* identity(request, env) : null;
+
+      return json({ mode: local ? "local" : "access", configured: ready, user });
+    }
+
     return json(
       {
         error: local
-          ? "Use the local studio without an Authorization header."
+          ? "Local development does not require login."
           : "Sign in through Cloudflare Access.",
       },
-      401,
+      405,
     );
-  }
-
-  if (
-    local &&
-    !["GET", "HEAD"].includes(request.method) &&
-    request.headers.get("origin") !== url.origin
-  ) {
-    return json({ error: "Local admin writes require a matching Origin header." }, 403);
-  }
-
-  return legacyShowsRoute(request, env, url);
+  });
 }
 
-async function ownerSession(request: Request, env: Env, local: boolean, ready: boolean) {
-  if (request.method === "GET") {
-    const user = ready ? await identity(request, env) : null;
-
-    return json({ mode: local ? "local" : "access", configured: ready, user });
-  }
-
-  return json(
-    {
-      error: local
-        ? "Local development does not require login."
-        : "Sign in through Cloudflare Access.",
-    },
-    405,
-  );
-}
-
-async function legacyShowsRoute(request: Request, env: Env, url: URL): Promise<Response> {
+const legacyShowsRoute = Effect.fn(function* (request: Request, env: Env, url: URL) {
   const directory = env.DIRECTORY.getByName("directory");
 
   if (url.pathname === "/api/shows") {
     if (request.method === "GET") {
-      return json({ ...(await directory.list(url.searchParams.get("after") ?? "")), categories });
+      return json({
+        ...(yield* Effect.tryPromise({
+          try: () => directory.list(url.searchParams.get("after") ?? ""),
+          catch: integrationError,
+        })),
+        categories,
+      });
     }
 
     if (request.method === "POST") {
-      const { slug, title } = z
-        .object({ slug: slugSchema, title: showSchema.shape.title })
-        .parse(await body(request));
+      const { slug, title } = yield* Schema.decodeUnknownEffect(
+        Schema.Struct({ slug: slugSchema, title: showSchema.fields.title }),
+      )(yield* body(request));
 
-      await directory.create(slug);
+      yield* Effect.tryPromise({ try: () => directory.create(slug), catch: integrationError });
       const podcast = env.PODCASTS.getByName(slug);
-      await podcast.initialize(slug, title);
+      yield* Effect.tryPromise({
+        try: () => podcast.initialize(slug, title),
+        catch: integrationError,
+      });
 
-      return json(await podcast.snapshot(), 201);
+      return json(
+        yield* Effect.tryPromise({ try: () => podcast.snapshot(), catch: integrationError }),
+        201,
+      );
     }
   }
 
@@ -160,55 +181,69 @@ async function legacyShowsRoute(request: Request, env: Env, url: URL): Promise<R
     return json({ error: "Not found" }, 404);
   }
 
-  const slug = slugSchema.parse(match[1]);
-  const rest = match[2] ?? "";
+  const slug = yield* Schema.decodeUnknownEffect(slugSchema)(match[1]);
 
-  if (!(await directory.exists(slug))) {
+  if (!(yield* Effect.tryPromise({ try: () => directory.exists(slug), catch: integrationError }))) {
     return json({ error: "Podcast not found" }, 404);
   }
 
   const podcast = env.PODCASTS.getByName(slug);
-  await podcast.initialize(slug);
+  yield* Effect.tryPromise({ try: () => podcast.initialize(slug), catch: integrationError });
 
-  return legacyPodcastRoute(request, env, url, slug, podcast, rest);
-}
+  return yield* legacyPodcastRoute(request, env, url, slug, podcast, match[2] ?? "");
+});
 
-async function legacyPodcastRoute(
+const legacyPodcastRoute = Effect.fn(function* (
   request: Request,
   env: Env,
   url: URL,
   slug: string,
   podcast: ReturnType<Env["PODCASTS"]["getByName"]>,
   rest: string,
-): Promise<Response> {
+) {
   if (rest === "distribution" || rest.startsWith("distribution/")) {
-    return legacyDistributionRoute(request, podcast, rest);
+    return yield* legacyDistributionRoute(request, podcast, rest);
   }
 
   if (rest === "" && request.method === "GET") {
-    return json(await podcast.snapshot(url.searchParams.get("after") ?? ""));
+    return json(
+      yield* Effect.tryPromise({
+        try: () => podcast.snapshot(url.searchParams.get("after") ?? ""),
+        catch: integrationError,
+      }),
+    );
   }
 
   if (rest === "" && request.method === "PUT") {
-    const data = z
-      .object({ show: showSchema, revision: z.number().int().positive() })
-      .parse(await body(request));
+    const data = yield* Schema.decodeUnknownEffect(
+      Schema.Struct({ show: showSchema, revision: integer(1) }),
+    )(yield* body(request));
 
-    return json(await podcast.saveShow(data.show, data.revision));
+    return json(
+      yield* Effect.tryPromise({
+        try: () => podcast.saveShow(data.show, data.revision),
+        catch: integrationError,
+      }),
+    );
   }
 
   if (rest === "publish" && request.method === "POST") {
-    return json(await podcast.republish(), 202);
+    return json(
+      yield* Effect.tryPromise({ try: () => podcast.republish(), catch: integrationError }),
+      202,
+    );
   }
 
   if (rest === "uploads" || rest.startsWith("uploads/")) {
-    return uploads(request, env, slug, rest.slice(8), url);
+    return yield* uploads(request, env, slug, rest.slice(8), url);
   }
 
-  return legacyEpisodeRoute(request, env, podcast, rest);
-}
+  return yield* legacyEpisodeRoute(request, env, podcast, rest);
+});
 
-async function legacyEpisodeRoute(
+const LegacyId = Schema.String.check(Schema.isUUID());
+
+const legacyEpisodeRoute = Effect.fn(function* (
   request: Request,
   env: Env,
   podcast: ReturnType<Env["PODCASTS"]["getByName"]>,
@@ -217,22 +252,35 @@ async function legacyEpisodeRoute(
   const episode = /^episodes\/([a-f0-9-]{36})$/.exec(rest);
 
   if (episode && request.method === "GET") {
-    return json(await podcast.getEpisode(z.uuid().parse(episode[1])));
+    const id = yield* Schema.decodeUnknownEffect(LegacyId)(episode[1]);
+
+    return json(
+      yield* Effect.tryPromise({ try: () => podcast.getEpisode(id), catch: integrationError }),
+    );
   }
 
   const preview = /^episodes\/([a-f0-9-]{36})\/audio$/.exec(rest);
 
   if (preview && ["GET", "HEAD"].includes(request.method)) {
-    const item = await podcast.getEpisode(z.uuid().parse(preview[1]));
+    const id = yield* Schema.decodeUnknownEffect(LegacyId)(preview[1]);
+
+    const item = yield* Effect.tryPromise({
+      try: () => podcast.getEpisode(id),
+      catch: integrationError,
+    });
 
     if (!item.audio) {
-      throw new Error("404:This episode has no audio.");
+      return json({ error: "This episode has no audio." }, 404);
     }
 
     const key = item.audio.key;
-    const privateCopy = await env.PRIVATE.head(key);
 
-    return serveObject(
+    const privateCopy = yield* Effect.tryPromise({
+      try: () => env.PRIVATE.head(key),
+      catch: integrationError,
+    });
+
+    return yield* serveObject(
       request,
       privateCopy ? env.PRIVATE : env.PUBLIC,
       privateCopy ? key : publicKey(key),
@@ -241,64 +289,81 @@ async function legacyEpisodeRoute(
   }
 
   if (episode && request.method === "PUT") {
-    const id = z.uuid().parse(episode[1]);
+    const id = yield* Schema.decodeUnknownEffect(LegacyId)(episode[1]);
 
-    const data = z
-      .object({ episode: episodeSchema, revision: z.number().int().nonnegative() })
-      .parse(await body(request));
+    const data = yield* Schema.decodeUnknownEffect(
+      Schema.Struct({ episode: episodeSchema, revision: integer() }),
+    )(yield* body(request));
 
-    return json(await podcast.saveEpisode(id, data.episode, data.revision));
+    return json(
+      yield* Effect.tryPromise({
+        try: () => podcast.saveEpisode(id, data.episode, data.revision),
+        catch: integrationError,
+      }),
+    );
   }
 
   return json({ error: "Not found" }, 404);
-}
+});
 
-async function legacyDistributionRoute(
+const legacyDistributionRoute = Effect.fn(function* (
   request: Request,
   podcast: ReturnType<Env["PODCASTS"]["getByName"]>,
   rest: string,
 ) {
   if (rest === "distribution" && request.method === "GET") {
-    return json(await podcast.distributionSnapshot());
+    return json(
+      yield* Effect.tryPromise({
+        try: () => podcast.distributionSnapshot(),
+        catch: integrationError,
+      }),
+    );
   }
 
   const distribution = /^distribution\/([^/]+)(?:\/(submit|check))?$/.exec(rest);
 
-  if (distribution) {
-    const provider = providerSchema.parse(distribution[1]);
-
-    if (!distribution[2] && request.method === "PUT") {
-      const data = z
-        .object({ record: distributionUpdateSchema, revision: z.number().int().nonnegative() })
-        .strict()
-        .parse(await body(request));
-
-      return json(await podcast.saveDistribution(provider, data.record, data.revision));
-    }
-
-    if (distribution[2] && request.method === "POST") {
-      const data = z
-        .object({ revision: z.number().int().nonnegative() })
-        .strict()
-        .parse(await body(request));
-
-      return json(
-        await podcast.runDistributionAction(
-          provider,
-          z.enum(["submit", "check"]).parse(distribution[2]),
-          data.revision,
-        ),
-      );
-    }
-
-    return json({ error: "Method not allowed" }, 405);
+  if (!distribution) {
+    return json({ error: "Not found" }, 404);
   }
 
-  return json({ error: "Not found" }, 404);
-}
+  const provider = yield* Schema.decodeUnknownEffect(providerSchema)(distribution[1]);
 
-async function legacyAgentRoute(request: Request, env: Env, url: URL) {
-  checkOrigin(request);
+  if (!distribution[2] && request.method === "PUT") {
+    const data = yield* Schema.decodeUnknownEffect(
+      Schema.Struct({ record: distributionUpdateSchema, revision: integer() }),
+      { onExcessProperty: "error" },
+    )(yield* body(request));
+
+    return json(
+      yield* Effect.tryPromise({
+        try: () => podcast.saveDistribution(provider, data.record, data.revision),
+        catch: integrationError,
+      }),
+    );
+  }
+
+  if (distribution[2] && request.method === "POST") {
+    const data = yield* Schema.decodeUnknownEffect(Schema.Struct({ revision: integer() }), {
+      onExcessProperty: "error",
+    })(yield* body(request));
+
+    const action = yield* Schema.decodeUnknownEffect(Schema.Literals(["submit", "check"]))(
+      distribution[2],
+    );
+
+    return json(
+      yield* Effect.tryPromise({
+        try: () => podcast.runDistributionAction(provider, action, data.revision),
+        catch: integrationError,
+      }),
+    );
+  }
+
+  return json({ error: "Method not allowed" }, 405);
+});
+
+const legacyAgentRoute = Effect.fn(function* (request: Request, env: Env, url: URL) {
+  yield* Effect.try({ try: () => checkOrigin(request), catch: integrationError });
 
   if (!agentAuthorized(request, env)) {
     return json({ error: "Invalid agent key." }, 401);
@@ -310,14 +375,19 @@ async function legacyAgentRoute(request: Request, env: Env, url: URL) {
     return json({ error: "Not found" }, 404);
   }
 
-  const slug = slugSchema.parse(match[1]);
+  const slug = yield* Schema.decodeUnknownEffect(slugSchema)(match[1]);
 
-  if (!(await env.DIRECTORY.getByName("directory").exists(slug))) {
+  if (
+    !(yield* Effect.tryPromise({
+      try: () => env.DIRECTORY.getByName("directory").exists(slug),
+      catch: integrationError,
+    }))
+  ) {
     return json({ error: "Podcast not found" }, 404);
   }
 
-  return uploads(request, env, slug, match[2] ?? "", url, true);
-}
+  return yield* uploads(request, env, slug, match[2] ?? "", url, true);
+});
 
 function domainErrorResponse(request: Request, error: DomainError) {
   const path = new URL(request.url).pathname;
@@ -335,93 +405,100 @@ function domainErrorResponse(request: Request, error: DomainError) {
   return response;
 }
 
-export default {
-  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    const send = async (response: Response) => {
-      const path = new URL(request.url).pathname;
+const sendResponse = Effect.fn(function* (request: Request, response: Response) {
+  const path = new URL(request.url).pathname;
 
-      if (response.ok || !/^\/api\/(transfers|preview)\//.test(path)) {
-        return response;
-      }
+  if (response.ok || !/^\/api\/(transfers|preview)\//.test(path)) {
+    return response;
+  }
 
-      const body = Schema.decodeUnknownOption(
-        Schema.Struct({ error: Schema.optionalKey(Schema.Json) }),
-      )(
-        await response
-          .clone()
-          .json()
-          .catch(() => null),
-      ).pipe(Option.getOrNull);
+  const value = yield* Effect.tryPromise({
+    try: () => response.clone().json(),
+    catch: integrationError,
+  }).pipe(Effect.catch(() => Effect.succeed(null)));
 
-      if (Schema.is(Schema.JsonObject)(body?.error)) {
-        return response;
-      }
+  const data = Schema.decodeUnknownOption(
+    Schema.Struct({ error: Schema.optionalKey(Schema.Json) }),
+  )(value).pipe(Option.getOrNull);
 
-      const code = Match.value(response.status).pipe(
-        Match.when(Match.is(401, 403), () => "Forbidden"),
-        Match.when(404, () => "NotFound"),
-        Match.when(409, () => "Conflict"),
-        Match.when(412, () => "Precondition"),
-        Match.orElse((status) => (status >= 500 ? "Storage" : "Validation")),
-      );
+  if (Schema.is(Schema.JsonObject)(data?.error)) {
+    return response;
+  }
 
-      const result = json(
-        {
-          error: {
-            code,
-            message: Schema.is(Schema.String)(body?.error) ? body.error : "Request failed.",
-            retryable: response.status >= 500,
-          },
-        },
-        response.status,
-      );
+  const code = Match.value(response.status).pipe(
+    Match.when(Match.is(401, 403), () => "Forbidden"),
+    Match.when(404, () => "NotFound"),
+    Match.when(409, () => "Conflict"),
+    Match.when(412, () => "Precondition"),
+    Match.orElse((status) => (status >= 500 ? "Storage" : "Validation")),
+  );
 
-      for (const header of ["Content-Range", "Accept-Ranges", "Allow"]) {
-        const value = response.headers.get(header);
+  const result = json(
+    {
+      error: {
+        code,
+        message: Schema.is(Schema.String)(data?.error) ? data.error : "Request failed.",
+        retryable: response.status >= 500,
+      },
+    },
+    response.status,
+  );
 
-        if (value) {
-          result.headers.set(header, value);
-        }
-      }
+  for (const header of ["Content-Range", "Accept-Ranges", "Allow"]) {
+    const value = response.headers.get(header);
 
-      if (path.startsWith("/api/transfers/")) {
-        result.headers.set("Access-Control-Allow-Origin", "*");
-      }
-
-      return result;
-    };
-
-    try {
-      return await send(await route(request, env, ctx));
-    } catch (error_) {
-      const error = remoteError(error_) ?? error_;
-
-      if (error instanceof DomainError) {
-        return send(domainErrorResponse(request, error));
-      }
-
-      if (error instanceof ZodError) {
-        return send(json({ error: error.issues.map((i) => i.message).join(" ") }, 400));
-      }
-
-      if (error instanceof RequestBodyError) {
-        return await send(json({ error: error.message }, error.status));
-      }
-
-      const known = error instanceof Error && /^(4\d\d):([\s\S]*)$/.exec(error.message);
-
-      if (known) {
-        return send(json({ error: known[2] }, Number(known[1])));
-      }
-
-      console.error(
-        JSON.stringify({
-          event: "request_failed",
-          message: error instanceof Error ? error.message : "Unknown error",
-        }),
-      );
-
-      return send(json({ error: "The request could not be completed. Please retry." }, 500));
+    if (value) {
+      result.headers.set(header, value);
     }
+  }
+
+  if (path.startsWith("/api/transfers/")) {
+    result.headers.set("Access-Control-Allow-Origin", "*");
+  }
+
+  return result;
+});
+
+function errorResponse(request: Request, cause: unknown) {
+  const error = remoteError(cause) ?? cause;
+
+  if (error instanceof DomainError) {
+    return domainErrorResponse(request, error);
+  }
+
+  if (Schema.isSchemaError(error)) {
+    return json({ error: error.message }, 400);
+  }
+
+  if (error instanceof RequestBodyError) {
+    return json({ error: error.message }, error.status);
+  }
+
+  const known = error instanceof Error && /^(4\d\d):([\s\S]*)$/.exec(error.message);
+
+  if (known) {
+    return json({ error: known[2] }, Number(known[1]));
+  }
+
+  console.error(
+    JSON.stringify({
+      event: "request_failed",
+      message: error instanceof Error ? error.message : "Unknown error",
+    }),
+  );
+
+  return json({ error: "The request could not be completed. Please retry." }, 500);
+}
+
+export default {
+  fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    return Effect.runPromise(
+      route(request, env, ctx).pipe(
+        Effect.catchCause((cause) =>
+          Effect.sync(() => errorResponse(request, Cause.squash(cause))),
+        ),
+        Effect.flatMap((response) => sendResponse(request, response)),
+      ),
+    );
   },
 } satisfies ExportedHandler<Env>;

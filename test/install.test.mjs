@@ -1,3 +1,8 @@
+import { Effect } from "effect";
+import { NodeServices } from "@effect/platform-node";
+
+const runEffect = (task) => Effect.runPromise(task.pipe(Effect.provide(NodeServices.layer)));
+
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, rm, stat } from "node:fs/promises";
@@ -137,17 +142,19 @@ await test("installation provisions owner-only Access, isolated agent scopes and
   withDirectory(async (directory) => {
     const { api, records, calls } = fixtureApi();
     const saved = state();
-    const snapshot = await inspectAccount(api, saved.plan.account);
+    const snapshot = await runEffect(inspectAccount(api, saved.plan.account));
     checkConflicts(saved, snapshot);
     assert.ok(calls.every((c) => c.method === "GET"));
 
-    const access = await provisionAccess({
-      api,
-      state: saved,
-      snapshot,
-      save: async () => {},
-      directory,
-    });
+    const access = await runEffect(
+      provisionAccess({
+        api,
+        state: saved,
+        snapshot,
+        save: () => Effect.try({ try: () => {}, catch: (error) => error }),
+        directory,
+      }),
+    );
 
     assert.deepEqual(access, { team: "test.cloudflareaccess.com", audience: "a".repeat(64) });
     assert.equal(records.apps.length, 3);
@@ -166,20 +173,22 @@ await test("installation provisions owner-only Access, isolated agent scopes and
       assert.deepEqual(app.policies[0].include, [{ service_token: { token_id: "service-1" } }]);
     }
 
-    const secret = await readJson(join(directory, "access-agent.local.json"));
+    const secret = await runEffect(readJson(join(directory, "access-agent.local.json")));
     assert.equal(secret.CF_ACCESS_CLIENT_SECRET, "one-time-secret");
     assert.equal((await stat(join(directory, "access-agent.local.json"))).mode & 0o777, 0o600);
     assert.equal(JSON.stringify(saved).includes("one-time-secret"), false);
     assert.equal(JSON.stringify(saved).includes(apiToken), false);
     const writes = calls.filter((c) => c.method === "POST").length;
     records.apps[0].destinations = [{ type: "public", uri: "https://studio.example.com" }];
-    await provisionAccess({
-      api,
-      state: saved,
-      snapshot: await inspectAccount(api, saved.plan.account),
-      save: async () => {},
-      directory,
-    });
+    await runEffect(
+      provisionAccess({
+        api,
+        state: saved,
+        snapshot: await runEffect(inspectAccount(api, saved.plan.account)),
+        save: () => Effect.try({ try: () => {}, catch: (error) => error }),
+        directory,
+      }),
+    );
     assert.equal(calls.filter((c) => c.method === "POST").length, writes);
   }));
 
@@ -189,24 +198,31 @@ await test("a response lost after application creation is reconciled without dup
     const saved = state();
     fixture.loseStudioResponse();
     await assert.rejects(
-      provisionAccess({
-        api: fixture.api,
-        state: saved,
-        snapshot: await inspectAccount(fixture.api, saved.plan.account),
-        save: async () => {},
-        directory,
-      }),
+      runEffect(
+        provisionAccess({
+          api: fixture.api,
+          state: saved,
+          snapshot: await runEffect(inspectAccount(fixture.api, saved.plan.account)),
+          save: () => Effect.try({ try: () => {}, catch: (error) => error }),
+          directory,
+        }),
+      ),
       /no write is retried/,
     );
     assert.equal(fixture.records.apps.length, 1);
-    assert.equal((await readJson(join(directory, "access-agent.local.json"))).id, "service-1");
-    await provisionAccess({
-      api: fixture.api,
-      state: saved,
-      snapshot: await inspectAccount(fixture.api, saved.plan.account),
-      save: async () => {},
-      directory,
-    });
+    assert.equal(
+      (await runEffect(readJson(join(directory, "access-agent.local.json")))).id,
+      "service-1",
+    );
+    await runEffect(
+      provisionAccess({
+        api: fixture.api,
+        state: saved,
+        snapshot: await runEffect(inspectAccount(fixture.api, saved.plan.account)),
+        save: () => Effect.try({ try: () => {}, catch: (error) => error }),
+        directory,
+      }),
+    );
     assert.equal(fixture.records.apps.length, 3);
     assert.equal(fixture.records.services.length, 1);
   }));
@@ -217,13 +233,15 @@ await test("existing Access policies are never silently replaced and missing ser
     const saved = state();
 
     const run = async () =>
-      provisionAccess({
-        api,
-        state: saved,
-        snapshot: await inspectAccount(api, saved.plan.account),
-        save: async () => {},
-        directory,
-      });
+      runEffect(
+        provisionAccess({
+          api,
+          state: saved,
+          snapshot: await runEffect(inspectAccount(api, saved.plan.account)),
+          save: () => Effect.try({ try: () => {}, catch: (error) => error }),
+          directory,
+        }),
+      );
 
     await run();
     const writes = calls.filter((c) => c.method === "POST").length;
@@ -243,13 +261,15 @@ await test("new accounts get an organization and email login, while existing org
     records.providers = [];
     saved.plan.provider = "new-otp";
 
-    const result = await provisionAccess({
-      api,
-      state: saved,
-      snapshot: await inspectAccount(api, saved.plan.account),
-      save: async () => {},
-      directory,
-    });
+    const result = await runEffect(
+      provisionAccess({
+        api,
+        state: saved,
+        snapshot: await runEffect(inspectAccount(api, saved.plan.account)),
+        save: () => Effect.try({ try: () => {}, catch: (error) => error }),
+        directory,
+      }),
+    );
 
     assert.equal(result.team, "generated-team.cloudflareaccess.com");
     assert.equal(records.providers[0].type, "onetimepin");
@@ -297,7 +317,7 @@ await test("management API errors cannot echo tokens, provider messages, or resp
   );
 
   await assert.rejects(
-    api.get("/accounts"),
+    runEffect(api.get("/accounts")),
     (error) =>
       error.status === 403 && !error.message.includes(apiToken) && error.message.includes("9109"),
   );
@@ -307,7 +327,7 @@ await test("management API errors cannot echo tokens, provider messages, or resp
   });
 
   await assert.rejects(
-    network.post("/accounts/test/access/apps", {}),
+    runEffect(network.post("/accounts/test/access/apps", {})),
     (error) => !error.message.includes(apiToken),
   );
 });

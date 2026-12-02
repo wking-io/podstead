@@ -1,29 +1,34 @@
 import type { Client } from "@modelcontextprotocol/client";
-import { z } from "zod";
+import { Schema } from "effect";
 import { episodeSchema } from "../src/model";
 
-export const legacyEpisode = episodeSchema.safeExtend({
-  id: z.string(),
-  guid: z.string(),
-  revision: z.number(),
-  createdAt: z.string(),
-  source: z.enum(["studio", "agent"]).optional(),
-  approvedAt: z.string().nullable().optional(),
+export const legacyEpisode = Schema.Struct({
+  ...episodeSchema.fields,
+  id: Schema.String,
+  guid: Schema.String,
+  revision: Schema.Number,
+  createdAt: Schema.String,
+  source: Schema.optionalKey(Schema.Literals(["studio", "agent"])),
+  approvedAt: Schema.optionalKey(Schema.NullOr(Schema.String)),
 });
 
-export const legacyDraft = z.object({ episode: legacyEpisode, reviewUrl: z.string() });
+export const legacyDraft = Schema.Struct({ episode: legacyEpisode, reviewUrl: Schema.String });
 
-export const legacyUpload = z.object({
-  key: z.string(),
-  uploadId: z.string(),
-  partUrl: z.string(),
-  completeUrl: z.string(),
+export const legacyUpload = Schema.Struct({
+  key: Schema.String,
+  uploadId: Schema.String,
+  partUrl: Schema.String,
+  completeUrl: Schema.String,
 });
 
 export function mcpData(response: Awaited<ReturnType<Client["callTool"]>>) {
-  const envelope = z
-    .object({ content: z.array(z.object({ type: z.string(), text: z.string().optional() })) })
-    .parse(response);
+  const envelope = Schema.decodeUnknownSync(
+    Schema.Struct({
+      content: Schema.Array(
+        Schema.Struct({ type: Schema.String, text: Schema.optionalKey(Schema.String) }),
+      ),
+    }),
+  )(response);
 
   const text = envelope.content.find((item) => item.type === "text")?.text;
 
@@ -31,5 +36,5 @@ export function mcpData(response: Awaited<ReturnType<Client["callTool"]>>) {
     throw new Error("Missing MCP text result");
   }
 
-  return z.json().parse(JSON.parse(text));
+  return Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Json))(text);
 }
