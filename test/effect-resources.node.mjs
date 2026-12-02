@@ -143,7 +143,7 @@ await test(
     );
     await writeFile(
       join(root, "podstead.workspace.json"),
-      JSON.stringify({ format: 1, version: "0.1.0", status: "prepared" }),
+      JSON.stringify({ format: 1, version: "0.1.0", source: "local", status: "prepared" }),
     );
     await writeFile(join(root, "authored.txt"), "keep this");
     await writeFile(

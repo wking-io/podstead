@@ -43,7 +43,7 @@ test("a clean workspace previews and saves a real private revision, then renders
     expect(created.ok()).toBe(true);
     await exec(
       process.execPath,
-      [resolve("packages/cli/dist/main.js"), "workspace", "init", workspace],
+      [resolve("packages/cli/dist/main.js"), "workspace", "init", workspace, "--local"],
       { env: environment },
     );
     await writeFile(profile, JSON.stringify({ url: worker }));

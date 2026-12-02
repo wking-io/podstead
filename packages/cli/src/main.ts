@@ -11,7 +11,7 @@ import { startPreview } from "./preview";
 import { formatHelp, helpPayload } from "./help";
 import { NodeServices, NodeRuntime, NodeStream } from "@effect/platform-node";
 import { LocalError } from "./errors";
-import { dirname, resolve, extname } from "node:path";
+import { dirname, resolve } from "node:path";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
@@ -24,11 +24,12 @@ import {
   feedbackInstructions,
   decodeCommand as decodeCommandValue,
   fail,
+  normalizeMediaType,
   outputs,
   ReleaseSchema,
   Operation,
 } from "../../sdk/src/index";
-import type { Asset, EncodedInput } from "../../sdk/src/index";
+import type { EncodedInput } from "../../sdk/src/index";
 import { McpServer } from "@modelcontextprotocol/server";
 import type { ServerContext } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
@@ -287,15 +288,7 @@ const uploadFile = Effect.fn(function* (
     Effect.gen(function* () {
       const checked = yield* checkedFile(root, file);
 
-      const types = new Map<string, Asset["type"]>([
-        [".mp3", "audio/mpeg"],
-        [".m4a", "audio/mp4"],
-        [".jpg", "image/jpeg"],
-        [".jpeg", "image/jpeg"],
-        [".png", "image/png"],
-      ]);
-
-      const type = types.get(extname(checked.path).toLowerCase());
+      const type = normalizeMediaType("", checked.path);
 
       if (!type) {
         return yield* Effect.fail(validationError("upload", "Use MP3, M4A, PNG, or JPEG."));
