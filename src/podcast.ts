@@ -953,6 +953,8 @@ export class Podcast extends DurableObject<Env> {
         return await this.releases.saveShow(command.input, actor);
       case "save_episode":
         return await this.releases.saveEpisode(command.input, actor);
+      case "import_episode":
+        return await this.releases.importEpisode(command.input, actor);
       case "prepare_release":
         return await this.releases.prepare(command.input, actor);
       case "publish_release":

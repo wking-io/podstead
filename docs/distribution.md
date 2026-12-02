@@ -47,11 +47,11 @@ Podcast Index exposes a documented add-by-feed-URL API. It requires a key with *
 After obtaining your own credentials, install them as Worker secrets:
 
 ```sh
-npx wrangler secret put PODCAST_INDEX_KEY --config wrangler.production.jsonc
-npx wrangler secret put PODCAST_INDEX_SECRET --config wrangler.production.jsonc
+npx cf workers secrets update PODCAST_INDEX_KEY --worker <installed-worker-name>
+npx cf workers secrets update PODCAST_INDEX_SECRET --worker <installed-worker-name>
 ```
 
-Enter each value at Wrangler's prompt. Keep credentials out of source control and the browser. For local integration development, the same optional names can go in ignored `.dev.vars`; an actual submission still requires a published HTTPS feed.
+Enter each value at the `cf` prompt. Keep credentials out of source control and the browser. For local integration development, the same optional names can go in ignored `.dev.vars`; an actual submission still requires a published HTTPS feed.
 
 Once credentials are installed and readiness checks pass, explicitly invoke `distribution_action` with `provider: "podcast_index"` and `action: "submit"`, the current record revision, and an idempotency key. R2cast sends the feed through the API and records a submission receipt. The receipt does not prove indexing has completed. A later explicit `action: "check"` queries by feed URL; a matching returned feed is recorded as an API-confirmed listing. These actions are not triggered by the on-demand view, which provides guided links and progress tracking.
 
@@ -59,7 +59,7 @@ Requests use a fixed provider API origin, signed headers, bounded response bodie
 
 R2cast records an attempt before contacting the provider. Concurrent requests are held off for 30 seconds. If a process stops or a reply is lost, refresh and check the listing before retrying. A retry uses the same feed URL; Podcast Index's add-by-feed endpoint returns the existing feed when already registered. Successful submissions are also deduplicated locally. An interrupted request never becomes a false success. Owner edits made during a provider request take precedence over its delayed response.
 
-To disable the integration, delete either secret with Wrangler. Saved distribution records remain available.
+To disable the integration, run `npx cf workers secrets delete PODCAST_INDEX_KEY --worker <installed-worker-name>`. Saved distribution records remain available.
 
 ## MCP and API
 

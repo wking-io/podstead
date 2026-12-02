@@ -7,19 +7,18 @@ import type { Result } from "./harness";
 declare global {
   interface Window {
     lineBoilBenchmark: {
-      sketchControls: string;
-      initializeSketchControls: () => void;
+      initializeArtworkPlayback: () => void;
     };
   }
 }
 
-test("landing drawings prepare cached boil and water frames and reuse them during playback", async ({
+test("permanent drawings prepare their caches and reuse them after page suspension", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
 
   const bundle = await build({
-    entryPoints: ["sites/landing/src/sketch-controls.ts"],
+    entryPoints: ["sites/landing/src/artwork-playback.ts"],
     bundle: true,
     write: false,
     format: "iife",
@@ -30,90 +29,66 @@ test("landing drawings prepare cached boil and water frames and reuse them durin
   const script = bundle.outputFiles.at(0);
 
   if (!script) {
-    throw new Error("Sketch benchmark bundle missing.");
+    throw new Error("Artwork benchmark bundle missing.");
   }
 
   await page.route("**/__benchmark-sketch", (route) =>
     route.fulfill({ contentType: "text/html", body: "<!doctype html><html><body></body></html>" }),
   );
-  await page.goto("/__benchmark-sketch");
-  await page.addScriptTag({ content: script.text });
-  await page.evaluate(() => {
-    localStorage.removeItem("podstead:sketch");
-    document.documentElement.style.setProperty("--theme-artwork", "#A60079");
-    document.body.innerHTML = `<canvas class="agent-art"></canvas><button class="reaper-trigger"><span class="reaper-art"></span></button><div class="sink-art"></div><div class="cloud-art"></div>${window.lineBoilBenchmark.sketchControls}`;
-    window.lineBoilBenchmark.initializeSketchControls();
-  });
-  const artwork = page.locator(".reaper-art");
-  const sink = page.locator(".sink-art");
-  const cloud = page.locator(".cloud-art");
-
-  await expect(artwork).toHaveAttribute("data-boil-state", "playing");
-  await expect(sink).toHaveAttribute("data-boil-state", "playing");
-  await expect(artwork).toHaveAttribute("data-slash-state", "ready");
   const prepared: Array<number> = [];
   const cached: Array<number> = [];
 
   for (let index = 0; index < samples + 3; index++) {
-    const before = Number(await artwork.getAttribute("data-rendered-frames"));
-    const sinkBefore = Number(await sink.getAttribute("data-rendered-frames"));
+    await page.goto("/__benchmark-sketch");
+    await page.addScriptTag({ content: script.text });
 
-    await expect(artwork).toHaveAttribute("data-slash-state", "ready");
-    const slashBefore = Number(await artwork.getAttribute("data-slash-renders"));
-    const cloudBefore = Number(await cloud.getAttribute("data-rendered-frames"));
-
-    const started = await page.evaluate((iteration) => {
-      const input = document.querySelector<HTMLInputElement>("#sketch-seed");
-
-      if (!input) {
-        throw new Error("Sketch seed input missing.");
-      }
-
+    const started = await page.evaluate(() => {
+      document.documentElement.style.setProperty("--theme-artwork", "#A60079");
+      document.body.innerHTML =
+        '<canvas class="agent-art"></canvas><button class="reaper-trigger"><span class="reaper-art"></span></button><div class="sink-art"></div><div class="cloud-art"></div>';
       const start = performance.now();
-
-      input.value = `BENCH-${iteration}`;
-      input.dispatchEvent(new Event("input", { bubbles: true }));
+      window.lineBoilBenchmark.initializeArtworkPlayback();
 
       return start;
-    }, index);
+    });
 
-    await expect(artwork).toHaveAttribute("data-seed", `BENCH-${index}`);
-    await expect(sink).toHaveAttribute("data-seed", `BENCH-${index}`);
-    await expect(artwork).toHaveAttribute("data-boil-state", "playing");
-    await expect(sink).toHaveAttribute("data-boil-state", "playing");
-    expect(Number(await artwork.getAttribute("data-rendered-frames")) - before).toBe(3);
-    expect(Number(await sink.getAttribute("data-rendered-frames")) - sinkBefore).toBe(12);
-    await expect(artwork).toHaveAttribute("data-slash-state", "ready");
-    expect(Number(await artwork.getAttribute("data-slash-renders")) - slashBefore).toBe(16);
-    expect(Number(await cloud.getAttribute("data-rendered-frames")) - cloudBefore).toBe(3);
+    for (const [drawing, frames] of [
+      ["reaper", 3],
+      ["sink", 12],
+      ["cloud", 3],
+    ] as const) {
+      const art = page.locator(`.${drawing}-art`);
+      await expect(art).toHaveAttribute("data-boil-state", "playing");
+      await expect(art).toHaveAttribute("data-rendered-frames", String(frames));
+    }
+
+    await expect(page.locator(".agent-art")).toHaveAttribute("data-ready", "true");
+    await expect(page.locator(".reaper-art")).toHaveAttribute("data-slash-state", "ready");
+    await expect(page.locator(".reaper-art")).toHaveAttribute("data-slash-frames", "16");
     const elapsed = await page.evaluate((start) => performance.now() - start, started);
 
     const playback = await page.evaluate(() => {
-      const toggle = document.querySelector<HTMLInputElement>("#sketch-boil-enabled");
-      const drawings = [...document.querySelectorAll<HTMLElement>(".reaper-art, .sink-art")];
+      const drawings = [
+        ...document.querySelectorAll<HTMLElement>(".reaper-art, .sink-art, .cloud-art"),
+      ];
 
-      if (!toggle || drawings.length !== 2) {
-        throw new Error("Sketch playback controls missing.");
-      }
-
+      const before = drawings.map((art) => art.dataset.renderedFrames);
       const start = performance.now();
 
       for (let repeat = 0; repeat < 10; repeat++) {
-        toggle.checked = false;
-        toggle.dispatchEvent(new Event("change", { bubbles: true }));
-        toggle.checked = true;
-        toggle.dispatchEvent(new Event("change", { bubbles: true }));
+        window.dispatchEvent(new PageTransitionEvent("pagehide"));
+        window.dispatchEvent(new PageTransitionEvent("pageshow"));
       }
 
       return {
         elapsed: (performance.now() - start) / 20,
         playing: drawings.every((art) => art.dataset.boilState === "playing"),
+        reused: drawings.every((art, i) => art.dataset.renderedFrames === before[i]),
       };
     });
 
     expect(playback.playing).toBe(true);
-    expect(Number(await artwork.getAttribute("data-rendered-frames")) - before).toBe(3);
-    expect(Number(await sink.getAttribute("data-rendered-frames")) - sinkBefore).toBe(12);
+    expect(playback.reused).toBe(true);
 
     if (index >= 3) {
       prepared.push(elapsed);
@@ -122,9 +97,9 @@ test("landing drawings prepare cached boil and water frames and reuse them durin
   }
 
   const results: Array<Result> = [
-    summarize("landing-sketch/building/four-drawings-water-and-scythe", prepared),
-    summarize("landing-sketch/ready/cached-playback", cached, 20, "batch-average"),
+    summarize("landing-artwork/building/permanent-four-drawings", prepared),
+    summarize("landing-artwork/ready/suspend-resume", cached, 20, "batch-average"),
   ];
 
-  await saveResults("landing-sketch", results, page);
+  await saveResults("landing-artwork", results, page);
 });

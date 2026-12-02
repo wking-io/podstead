@@ -15,6 +15,7 @@ import { feedbackInstructions, GitHubRepository, outputs } from "@r2cast/contrac
 import type { Actor, Input } from "@r2cast/contracts";
 import { Schema } from "effect";
 import worker from "../src/index";
+import { designSystem } from "../packages/ui/src/registry";
 
 const origin = "http://localhost:8787";
 
@@ -159,7 +160,7 @@ it("prepares a minimized, reviewable GitHub issue without network calls or share
   );
   expect(result.github.body).toContain(`<!-- ${result.github.marker} -->`);
   expect(result.github.body).toContain("- Viewport: phone");
-  expect(result.github.body).toContain("- Design: 4");
+  expect(result.github.body).toContain(`- Design: ${designSystem.version}`);
 
   for (const excluded of [
     "test-show",

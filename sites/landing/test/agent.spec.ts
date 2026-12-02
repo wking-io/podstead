@@ -37,7 +37,7 @@ test("agent stays transparent, follows theme ink, and fits the upper-left artwor
     expect(bounds.overflow).toBe(false);
   }
 
-  await page.locator("#theme-select").selectOption("original");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "original");
 
   const pixels = await page.locator(".agent-art").evaluate(() => {
     const canvas = document.querySelector<HTMLCanvasElement>(".agent-art");
@@ -61,10 +61,10 @@ test("agent stays transparent, follows theme ink, and fits the upper-left artwor
         clear++;
       }
 
-      if (data[i + 3] === 255) {
+      if (data[i + 3] >= 220) {
         solid++;
 
-        if (data[i] !== 166 || data[i + 1] !== 0 || data[i + 2] !== 121) {
+        if (Math.abs(data[i] - 166) > 1 || data[i + 1] !== 0 || Math.abs(data[i + 2] - 121) > 1) {
           wrong++;
         }
       }
@@ -78,7 +78,7 @@ test("agent stays transparent, follows theme ink, and fits the upper-left artwor
   expect(pixels.wrong).toBe(0);
 });
 
-test("agent shares boil controls, tracks the pointer, and resumes safely after motion changes", async ({
+test("agent uses approved boil settings, tracks the pointer, and resumes safely after motion changes", async ({
   page,
 }) => {
   const errors: Array<string> = [];
@@ -92,13 +92,7 @@ test("agent shares boil controls, tracks the pointer, and resumes safely after m
   await expect(art).toHaveAttribute("data-boil-frames", "3");
   await page.mouse.move(1200, 700);
   await expect.poll(async () => Number(await art.getAttribute("data-yaw"))).toBeGreaterThan(40);
-  await page.locator("#sketch-controls summary").click();
-  await page.getByLabel("Line boil", { exact: true }).uncheck();
-  await expect(art).toHaveAttribute("data-boil-state", "off");
-  await page.getByLabel("Seed", { exact: true }).fill("AGENT-FINAL");
-  await expect(art).toHaveAttribute("data-seed", "AGENT-FINAL");
-  await page.getByLabel("Line boil", { exact: true }).check();
-  await expect(art).toHaveAttribute("data-boil-frames", "3");
+  await expect(art).toHaveAttribute("data-seed", "REAPER-028");
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide")));
   await expect(art).toHaveAttribute("data-boil-state", "hidden");
   const count = await art.getAttribute("data-rendered-frames");

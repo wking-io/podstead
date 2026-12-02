@@ -1,5 +1,12 @@
 import { Context, Effect, Schema } from "effect";
-import { fail, DomainError, Episode, Show } from "@r2cast/contracts";
+import {
+  fail,
+  DomainError,
+  Episode,
+  EpisodeInput,
+  Show,
+  importedEpisodeId,
+} from "@r2cast/contracts";
 import {
   ReleaseStateSchema,
   proposeRelease,
@@ -16,7 +23,6 @@ import type {
   Actor,
   Asset,
   Capability,
-  EpisodeInput,
   Input,
   Manifest,
   ValidationReport,
@@ -317,13 +323,19 @@ function workingEpisode(
 
   validateMarkers(data);
 
-  return {
+  let episode: Episode = {
     ...data,
     id: input.id,
     guid: previous?.guid ?? `urn:uuid:${input.id}`,
     revision,
     createdAt: previous?.createdAt ?? now,
   };
+
+  if (previous?.importedSource) {
+    episode = { ...episode, importedSource: previous.importedSource };
+  }
+
+  return episode;
 }
 
 export function saveEpisode(input: Input<"save_episode">) {
@@ -363,6 +375,83 @@ export function saveEpisode(input: Input<"save_episode">) {
         resource: episode.id,
         time: now,
         before: previous?.revision ?? null,
+        after: episode.revision,
+        releaseId: null,
+      });
+
+      return episode;
+    });
+  });
+}
+
+export function importEpisode(input: Input<"import_episode">) {
+  return Effect.gen(function* () {
+    const actor = yield* ActorContext;
+    const runtime = yield* Runtime;
+
+    if (!allowed(actor, "drafts:write", input.slug, runtime.now())) {
+      return yield* Effect.fail(fail("Forbidden", "Requires drafts:write for this podcast."));
+    }
+
+    const audio = input.episode.audio;
+
+    if (!audio || audio.bytes !== input.source.bytes || audio.type !== input.source.type) {
+      return yield* Effect.fail(
+        fail("Validation", "Uploaded audio must match the source enclosure length and type."),
+      );
+    }
+
+    if (Date.parse(input.source.publishedAt) > runtime.now()) {
+      return yield* Effect.fail(
+        fail("Validation", "Only previously published episodes can be imported."),
+      );
+    }
+
+    const assets = yield* Assets;
+    yield* assets.verify(audio, input.slug, "audio");
+    const id = yield* Effect.promise(() => importedEpisodeId(input.source.guid));
+
+    return yield* mutate("import_episode", "drafts:write", input, Episode, (tx, a, now) => {
+      const previous = tx.episode(id);
+
+      const source = {
+        ...input.source,
+        publishedAt: new Date(input.source.publishedAt).toISOString(),
+      };
+
+      if (previous) {
+        if (
+          fingerprint(previous.importedSource ?? null) !== fingerprint(source) ||
+          fingerprint(Schema.encodeSync(EpisodeInput)(previous)) !== fingerprint(input.episode)
+        ) {
+          throw fail(
+            "Conflict",
+            "This GUID is already imported with different content. Read the existing episode; use an explicit correction, never create a duplicate.",
+          );
+        }
+
+        return previous;
+      }
+
+      validateMarkers(input.episode);
+
+      const episode = {
+        ...input.episode,
+        id,
+        guid: source.guid,
+        importedSource: source,
+        revision: tx.nextRevision("episode", id),
+        createdAt: now,
+      };
+
+      tx.saveEpisode(episode);
+      tx.audit({
+        actor: a.id,
+        source: a.source,
+        operation: "import_episode",
+        resource: id,
+        time: now,
+        before: null,
         after: episode.revision,
         releaseId: null,
       });
@@ -635,9 +724,11 @@ function startPublication(tx: Transaction, now: number) {
   if (plan.kind === "resume") {
     current = transitionRelease(plan.release, { type: "retry-publication" });
   } else {
+    let content: ReturnType<typeof releaseContent>;
+
     try {
       checkBase(tx, plan.release);
-      releaseContent(tx, plan.release);
+      content = releaseContent(tx, plan.release);
     } catch (error) {
       if (!(error instanceof DomainError)) {
         throw error;
@@ -650,7 +741,12 @@ function startPublication(tx: Transaction, now: number) {
       return null;
     }
 
-    current = transitionRelease(plan.release, { type: "activate", manifest: tx.manifest(), now });
+    current = transitionRelease(plan.release, {
+      type: "activate",
+      manifest: tx.manifest(),
+      now,
+      originalPublishedAt: content.episode?.importedSource?.publishedAt,
+    });
   }
 
   tx.saveRelease(current);

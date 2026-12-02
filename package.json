@@ -6,16 +6,16 @@
   "type": "module",
   "license": "MIT",
   "engines": {
-    "node": ">=24.11.1"
+    "node": "^24.22.0 || ^26.12.0"
   },
   "scripts": {
-    "dev": "wrangler dev",
+    "dev": "npm --workspace @r2cast/worker run dev",
     "setup": "node scripts/setup.mjs",
     "types": "node scripts/types.mjs",
     "check": "tsc --noEmit && tsc --noEmit -p apps/task-ui/tsconfig.json && tsc --noEmit -p infra/tsconfig.json && npm run check:tests && npm run check:bench",
     "test": "vitest run",
     "deploy": "node scripts/deploy.mjs",
-    "dry-run": "wrangler deploy --dry-run",
+    "dry-run": "npm run build && npm --workspace @r2cast/worker run check:deploy",
     "backup": "node scripts/backup.mjs",
     "test:browser": "playwright test",
     "format": "prettier --write .",
@@ -44,7 +44,8 @@
     "bench:browser": "playwright test --config bench/playwright.config.ts",
     "bench:all": "npm run bench:check && npm run bench:cloudflare && npm run bench:browser",
     "bench:cloudflare": "node --import tsx bench/cloudflare.ts",
-    "bench:compare": "node --import tsx bench/compare.ts"
+    "bench:compare": "node --import tsx bench/compare.ts",
+    "test:migration": "node --import tsx --test test/feed-import.node.mjs"
   },
   "dependencies": {
     "@alchemy.run/cloudflare": "2.0.0-beta.87",
@@ -68,7 +69,8 @@
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
     "@cloudflare/oxlint-config": "0.2.0",
-    "@cloudflare/vitest-plugin": "^1.8.3",
+    "@cloudflare/vite-plugin": "2.0.0-rc.8",
+    "@cloudflare/vitest-plugin": "1.10.2",
     "@cloudflare/workers-types": "^5.20261116.1",
     "@fontsource/inter": "5.3.0",
     "@oxlint/plugins": "1.95.0",
@@ -77,6 +79,7 @@
     "@types/node": "^26.6.6",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
+    "cf": "1.0.0-rc.7",
     "esbuild": "0.28.2",
     "jsonc-parser": "^3.3.1",
     "miniflare": "5.20261116.0-beta",
@@ -89,8 +92,7 @@
     "tsx": "4.23.15",
     "typescript": "6.0.3",
     "vite": "8.4.0",
-    "vitest": "^4.1.12",
-    "wrangler": "^4.163.0"
+    "vitest": "^4.1.12"
   },
   "workspaces": [
     "apps/*",

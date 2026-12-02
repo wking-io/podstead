@@ -472,7 +472,9 @@ it("publishes a new podcast entirely through scoped MCP and binary transfer, wit
   expect(distributionRecipe.implementation).toBe("@r2cast/ui#DistributionRecipe");
   expect(distributionRecipe.testedStates).toContain("conflict");
   expect(distributionRecipe.evidence).toContain("test/browser/ui-guardrails.spec.ts");
-  expect(viewCatalog.design.generationPolicy).toContain("Unsupported tasks fall back");
+  expect(viewCatalog.design.generationPolicy).toContain("A local coding agent can compose");
+  expect(viewCatalog.design.generationPolicy).toContain("@r2cast/sdk and @r2cast/ui");
+  expect(viewCatalog.design.generationPolicy).toContain("not generated source");
   expect((await call("open_view", { slug, view: "distribution" })).url).toContain(
     "view=distribution",
   );

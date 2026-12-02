@@ -142,6 +142,7 @@ export default defineConfig({
     ".alchemy/**",
     ".r2cast/**",
     ".wrangler/**",
+    "**/.cloudflare/**",
     "test-results/**",
     "playwright-report/**",
     "coverage/**",

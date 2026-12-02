@@ -97,6 +97,16 @@ export const publicationSuites: Array<Suite> = [
         ),
       ],
       publishing: [
+        c("activate-imported", "2018-01-02T14:30:00.000Z", () => {
+          const release = transitionRelease(queued, {
+            type: "activate",
+            manifest,
+            now,
+            originalPublishedAt: "2018-01-02T14:30:00.000Z",
+          });
+
+          return release.snapshot.episodes[queued.episodeId ?? ""].publishedAt;
+        }),
         c(
           "activate",
           "publishing",

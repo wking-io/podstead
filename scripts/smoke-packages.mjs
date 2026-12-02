@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { build } from "esbuild";
+import { createHash } from "node:crypto";
 
 const exec = promisify(execFile);
 
@@ -89,6 +90,41 @@ try {
   );
   const cli = join(directory, "node_modules/r2cast-cli/dist/main.js");
   await exec(process.execPath, [cli, "--help"], { cwd: directory });
+  const migrationXml = await readFile("test/fixtures/migration.xml", "utf8");
+
+  const migrationDocument = JSON.stringify({
+    url: "https://old.example.com/feed.xml",
+    xml: migrationXml,
+  });
+
+  const snapshot = createHash("sha256").update(migrationDocument).digest("hex");
+  await writeFile(join(directory, `podstead-feed-${snapshot}.json`), migrationDocument);
+  await writeFile(join(directory, "migration.json"), JSON.stringify({ snapshot }));
+
+  const inspection = await exec(
+    process.execPath,
+    [
+      cli,
+      "migration",
+      "inspect",
+      "--file",
+      "migration.json",
+      "--upload-root",
+      directory,
+      "--profile",
+      join(directory, "connection.json"),
+    ],
+    { cwd: directory },
+  );
+
+  if (JSON.parse(inspection.stdout).episodes[0].source.guid !== "0001") {
+    throw new Error("Packed migration parser failed to preserve source identity.");
+  }
+
+  await readFile(
+    join(directory, "node_modules/r2cast-cli/dist/skills/podstead-migrate/SKILL.md"),
+    "utf8",
+  );
   await cp("infra/installation.example.json", join(directory, "installation.json"));
   await exec(process.execPath, [cli, "install", "--validate", "--file", "installation.json"], {
     cwd: directory,

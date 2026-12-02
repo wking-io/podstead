@@ -2,7 +2,7 @@
 
 A standalone Vite + TypeScript landing page implementing the [Figma frame](https://www.figma.com/design/99kd9aDiTeDn2gmjlGUoiR/wking.dev?node-id=2308-535).
 
-Requires Node.js 24.11.1 or newer.
+Requires Node.js 24.22.0+ LTS or 26.12.0+.
 
 ```sh
 cd sites/landing
@@ -29,29 +29,21 @@ The 1512 × 982 reference has a pink background, a centered extruded Podstead wo
 - `public/setup.md` is the existing agent-friendly installation guide. The button copies a prompt with this guide's URL on the current origin.
 - The earlier headphone interaction remains in `src/cord.ts` and `src/stickers.ts` with its demo audio and tester font. It is not imported or rendered by this Figma landing page.
 
-## Visit themes
+## Permanent design
 
-**Original** is the permanent default. The arrow buttons and theme dropdown still switch all artwork and page colors immediately. An explicit selection is saved under `podstead:theme-choice` and reused on future visits; visiting again no longer randomly selects a palette.
+The public page always uses **Original**: pink `#FF4ECF` with artwork ink `#A60079`. The bootstrap applies it before the application renders. Earlier browser-saved theme, sketch and layout drafts are ignored. The theme picker, sketch controls, inspector, layout handles and copy toolbar are not mounted or bundled with the public page.
 
-`src/theme-bootstrap.ts` records the last theme under `podstead:theme` in localStorage. Only IDs in the current catalog are accepted. Missing, unrecognized, or inaccessible storage falls back to Original; clearing site data starts a new first visit. Recognition is per browser profile and origin, without an account or server tracking.
-
-The bootstrap runs in the document head before the application, setting the background, palette CSS color tokens, browser theme color, and favicon. The wordmark and button use matching SVG variants immediately, avoiding a pink flash on return visits.
-
-Tests cover first and return visits, reopening with saved browser storage, invalid and blocked storage, selection before app rendering, every palette's SVG colors, and accessibility of the page and copy dialog.
+`src/artwork-playback.ts` starts all four illustrations directly from `defaultRecipe()` in `src/sketch-settings.ts`. Carbon liner, seed `REAPER-028`, width/pressure 1, wobble 1.2, grain 1.5 and texture size 3.4 are fixed. Line boil stays enabled at amount 0.7 and 6 fps. Artwork remains transparent. The original development editor modules remain in source for future design work, separate from the public entry point.
 
 ## Copy interaction
 
-The button moves through `ready → copying → copied` on success, or `ready → copying → manual` when browser clipboard access is unavailable. Repeated activation during `copying` is ignored. Each async completion is matched to its request. The success message expires after five seconds; closing the manual-copy dialog returns focus to the button. Page navigation resets the state.
+The label reads **Get Started For Free** at rest, **Copy set up prompt** on hover or keyboard focus, and **Prompt copied** after a successful copy. Each change slides the old label upward and the new label in from below through a 24px clipping window inside the button face. Reduced motion swaps the label immediately. Label changes leave the button geometry and icons fixed; pressing still compresses the front face toward the stationary back.
 
-Tests cover reference geometry, all local asset requests, successful copying, failure recovery, keyboard focus, repeated activation, and accessibility at desktop and phone widths. Native clipboard permissions are checked in Chromium; the manual fallback and other checks run in Chromium and WebKit.
+`button-copy.ts` owns `ready → copying → copied` or `failed`. Copying starts immediately without opening a dialog or toast. If the Clipboard API is unavailable, a temporary offscreen selection attempts direct copying and restores focus. If both methods fail, the button says **Copy failed — retry**. Repeated activation during copying is ignored; completions are matched to their request and page navigation invalidates pending work. Success stays visible for five seconds, then returns to the appropriate hover/focus/rest label.
 
-## Live sketch controls
+Tests cover native copying, fallback, failure and retry, single-flight requests, stale completions, masked animation, interrupted hover, reduced motion, fixed press geometry and phone/desktop accessibility in Chromium and WebKit.
 
-Open **Sketch controls** below the theme selector to adjust the drawing tool, line weight, pressure, hand drift, paper tooth, texture size, ink color, and seed. The page and panel preview update together. The selected tool changes contour texture while preserving one pen weight; solid shadows retain wax pencil texture. Default hand drift is 1.2, paper tooth is 1.5, texture size is 3.4, and boil amount is 0.7 at 6 fps, making dry marks visible at the landing-page scale. The page artwork remains transparent. Paper and resolution options apply to PNG exports.
-
-The color follows the theme until a custom ink color is chosen. Re-enable **Follow theme color** to restore palette tracking. Settings persist on the current browser under `podstead:sketch`. **Reset sketch** restores the defaults. Reaper recipes from Inkfield v0.1 can be loaded and exported; invalid recipes leave the current drawing intact. **Inspect texture** opens a larger preview.
-
-The self-contained drawing engine is a local dependency in `vendor/inkfield`; its source and regeneration notes are in that package's README. No separate sketch server is needed at runtime.
+The website drawing runtime is a private local dependency in `vendor/inkfield`. It contains only the source needed by the landing page and rebuilds before development and production builds. The standalone Inkfield tool is not included. Run `npm run test:artwork` for its geometry and motion checks.
 
 Colors match the finalized artwork layers in [Paper](https://app.paper.design/file/01M8SV5JCMS32MMAHQVKNZ4B1Y/p-1-0). Illustration ink uses each frame's final fill, including direct layer overrides. `wordmarkShadow` preserves the separate logo shading in Jungle Rave, Purple Haze, Azure Cream, and Cream Heat; the button keeps `colors.shadow`.
 
@@ -71,25 +63,21 @@ Colors match the finalized artwork layers in [Paper](https://app.paper.design/fi
 
 ## Agent First
 
-The approved tight C layout with the larger robot head sits at the top left. Phones keep it beside the sink above the wordmark. Its letter shapes are JavaScript geometry, with the head silhouette always clearing the lettering behind it. The head and lettering share a final dry-ink texture pass; all live sketch settings and theme ink apply.
+The approved tight C layout with the larger robot head sits at the top left. Phones keep it beside the sink above the wordmark. Its letter shapes are JavaScript geometry, with the head silhouette always clearing the lettering behind it. The head and lettering share a final dry-ink texture pass; the fixed sketch recipe and theme ink apply. Its grain uses the same paper texture as the reaper, applied once across the complete robot and lettering.
 
 `src/agent-preview.ts` adds the existing three-pass boil, pointer tracking, and occasional blinks/glances. Lettering is cached by boil frame; resting head frames are reused. Reduced motion pauses the boil, tracking, and eye motion. Hidden pages suspend drawing and timers.
 
-## Arrange drawings
+## Artwork placement
 
-Open **Arrange drawings**. Theme, sketch and positioning panels hide, leaving only **Copy for agent** and **Close** in a compact toolbar. The toolbar sits at the bottom on desktop and in the reserved top space on phones. Drag a drawing, resize with its corners, or rotate with the round handle; Shift snaps rotation to 15 degrees. Arrow keys move a focused drawing, and Shift moves ten pixels. Escape cancels the current gesture.
-
-Copying or closing saves the arrangement in `podstead:artwork-layout` when browser storage is available. Desktop (above 760px) and mobile stay independent. **Copy for agent** includes both layouts, the theme and sketch settings; paste it into the chat to make the arrangement permanent. If clipboard access fails, a selectable dialog provides the same handoff. Closing restores the design controls and keeps the drawings in place.
-
-The approved desktop placement is stored in `defaultLayout` in `src/layout-settings.ts`; mobile retains its independent responsive arrangement until a mobile profile is supplied. Saved browser profiles override defaults only for their own breakpoint. Positions are percentages of the landing element measured at the artwork center, width is a percentage of landing width, and rotation is degrees. Placement changes use CSS transforms and do not redraw the image pixels.
+`src/artwork-layout.ts` applies `defaultLayout` from `src/layout-settings.ts` with CSS percentages. Desktop is above 760px; mobile keeps its separate responsive flow unless an approved mobile profile is supplied. Positions are drawing centers relative to the landing element, width is a percentage of its width, and rotation is in degrees. Resizing does not rebuild drawing pixels.
 
 ## Running water and scythe slash
 
-The sink loops twelve authored water poses: the stream travels downward, droplets arc into the basin, and ripples spread from the impact. Its body and lettering retain the shared three-pass line boil. At the default boil speed, water loops once per second; the existing speed and pause controls also control the water.
+The sink loops twelve authored water poses: the stream travels downward, droplets arc into the basin, and ripples spread from the impact. Its body and lettering retain the shared three-pass line boil. At the default boil speed, water loops once per second; the permanent motion settings also control the water.
 
-Hover over the reaper, tap it, or focus it and press Enter/Space to swing the scythe. The gripping hand follows a wind-up, fast sweep with a dry-ink crescent and speed lines, then returns to the exact resting drawing. Repeated activation during the one-second action is ignored. The sixteen action masks are cached and rebuilt only when drawing settings change. Arrangement controls move the interaction target with the drawing.
+Hover over the reaper, tap it, or focus it and press Enter/Space to swing the scythe. The gripping hand follows a wind-up, fast sweep with one tapered outline and a clean background-colored interior, then returns to the exact resting drawing. The outline follows the blade tip’s actual sweep and perspective, with its leading point moving right; it disappears before the return swing. Repeated activation during the one-second action is ignored. The sixteen action masks are cached. The scythe, grip and slash render in front of the body and hat; the interaction target follows the approved responsive placement.
 
-Both effects use the current theme ink and sketch texture with transparent backgrounds. Reduced motion keeps still artwork; hiding or leaving the page cancels an active slash without replaying it on return. PNG exports remain still images.
+Both effects use the current theme ink and sketch texture with transparent backgrounds. Reduced motion keeps still artwork; hiding or leaving the page cancels an active slash without replaying it on return.
 
 ## Social previews
 
@@ -105,4 +93,6 @@ Use `npm run render:social -- --still` for just the PNG. `scripts/social/scene.t
 
 ## Cloudflare preview Worker
 
-From the repository root, run `npm ci`, then `npm --prefix sites/landing ci`. Verify with `npm --prefix sites/landing run check:deploy` and publish with `npm --prefix sites/landing run deploy:preview`. Wrangler builds the page before uploading static assets to the dedicated `podstead-landing-preview` Worker; no production routes or podcast storage are used. The preview includes a no-index header. Its layout controls remain available for review. The unused trial font from the earlier local prototype is excluded from Git and Worker uploads.
+From the repository root, run `npm ci`, then `npm --prefix sites/landing ci`. Verify with `npm --prefix sites/landing run check:deploy` and publish with `npm --prefix sites/landing run deploy:preview`. The `cf` CLI builds the page before uploading static assets to the dedicated `podstead-landing-preview` Worker; no production routes or podcast storage are used. The preview includes a no-index header. It uses the same permanent design without editor panels. The unused trial font from the earlier local prototype is excluded from Git and Worker uploads.
+
+The preview Worker is defined in `cloudflare.config.ts` and built with the Cloudflare Vite plugin. Authenticate with `npx cf auth login` from this directory. Build output lives in `.cloudflare/output/v1/`; the build also exports `dist/` for the combined website.

@@ -12,6 +12,7 @@ import {
   retryRelease,
   validate,
   saveEpisode,
+  importEpisode,
   saveShow,
   transitionAcceptance,
   idlePublisherAlarm,
@@ -202,6 +203,9 @@ export class ReleaseService {
   }
   saveEpisode(input: Input<"save_episode">, actor: Actor) {
     return this.run(saveEpisode(input), actor);
+  }
+  importEpisode(input: Input<"import_episode">, actor: Actor) {
+    return this.run(importEpisode(input), actor);
   }
   prepare(input: Input<"prepare_release">, actor: Actor) {
     return this.run(prepareRelease(input), actor);

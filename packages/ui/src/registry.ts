@@ -11,7 +11,7 @@ export const viewIds = [
 export type ViewId = (typeof viewIds)[number];
 
 export const designSystem = {
-  version: "4",
+  version: "5",
   guide: "docs/ui-design.md",
   foundation: "Kumo 2.19.1; @r2cast/ui/style.css",
   rules: [
@@ -29,7 +29,7 @@ export const designSystem = {
     "Verify screenshots at 320px, 390px and desktop in light and dark modes. Check hierarchy, first-screen usefulness, long text, keyboard behavior and errors, not just overflow.",
   ],
   generationPolicy:
-    "Choose a shipped view. Use the task/session context to remove repeated copy, never to infer permission or saved state. For distribution, use DistributionRecipe with typed data and named callbacks. Unsupported tasks fall back to text/tool results; new layouts require a reviewed recipe change. Never execute generated markup or infer authorization from UI state.",
+    "Use open_view for a shipped view. A local coding agent can compose an ad hoc view with @r2cast/sdk and @r2cast/ui using its build and preview tools. Follow shared recipes, source checks and visual review; new layouts do not inherit a recipe's tested status. Use task/session context to remove repeated copy, never to infer permission or saved state. For distribution, use DistributionRecipe with typed data and named callbacks. open_view accepts registered view IDs and context, not generated source. Without local authoring tools, use a shipped view or text/tool results. Never infer authorization from UI state.",
   standaloneRecipes: [
     {
       id: "type-effects",

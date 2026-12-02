@@ -160,7 +160,7 @@ export const startButton = `
       </svg>
       <span class="button-front">
       <span class="button-face" data-node-id="2309:673">
-        <span class="button-label" data-node-id="2309:674">Get Started For Free</span>
+        <span class="button-label" aria-hidden="true" data-node-id="2309:674"><span class="button-label-text">Get Started For Free</span></span>
         <span class="agent-icons" aria-hidden="true" data-node-id="2309:675">
           <img src="${artworkPath}/agent-1.svg" width="16" height="16" alt="" data-node-id="2309:676" />
           <img src="${artworkPath}/agent-2.svg" width="20" height="16" alt="" data-node-id="2309:678" />

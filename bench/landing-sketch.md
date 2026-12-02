@@ -1,14 +1,7 @@
-# Landing sketch playback
+# Landing artwork playback
 
-`landing-sketch.spec.ts` measures the production sketch controller and vendored Inkfield renderer in Chromium. Run `npm run bench:browser -- bench/landing-sketch.spec.ts`. The local benchmark server supplies an isolated page; no running landing-page development server is required.
+Run `npm run bench:browser -- bench/landing-sketch.spec.ts`. The benchmark bundles the production `src/artwork-playback.ts` entry and runs it on an isolated page with no editor controls.
 
-| Cache state | Browser case                                                                                                                                                              |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `empty`     | Mount all four illustrations and require water playback and scythe readiness before measurement.                                                                          |
-| `building`  | Change the seed and require three reaper masks, twelve water masks, three cloud masks, and sixteen scythe action masks. Collect twenty samples after three warmups.       |
-| `ready`     | Stop and restart idle playback ten times per sample. Require playback to resume without rebuilding idle masks.                                                            |
-| `playing`   | The illustration-motion browser suite checks one-shot hover/keyboard replay, ignored concurrent triggers, action cancellation, stale completions and return to idle boil. |
+Each sample starts a fresh document and prepares all four drawings with the approved recipe. Assertions require three reaper/cloud masks, twelve sink masks, sixteen slash masks and a ready robot. Twenty samples follow three warmups. Cached playback measures ten pagehide/pageshow pairs and verifies all three mask animations resume without rebuilding.
 
-Preparation includes Agent First on the same main thread. Compare only against this four-artwork workload, including scythe preparation; earlier two/three-artwork timings are not equivalent. Cached playback reports a batch average per control change. The `landing-sketch-v1` report is written to `test-results/benchmarks/landing-sketch.json`; there is no baseline for this expanded workload.
-
-`sites/landing/test/boil.spec.ts` verifies distinct looping masks, synchronized previews, cached speed changes, reduced motion, page suspension, persisted settings and superseding edits in Chromium and WebKit. `illustration-motion.spec.ts` covers the scythe lifecycle and mobile interaction target. Inkfield's `tests/landing-motion.test.js` checks deterministic looping water, unchanged body/text geometry, weapon bounds and exact return to rest. Agent motion cases remain in `sites/landing/test/agent.spec.ts`.
+The report is `test-results/benchmarks/landing-artwork.json`. Its workload differs from the previous editor-driven seed replacement benchmark; compare only matching workloads and browser environments. Browser tests additionally cover scythe replay/cancellation, pointer tracking, autonomous eyes, reduced motion and mobile placement.

@@ -8,6 +8,7 @@ From the repository root:
 
 ```sh
 npm ci
+npm --prefix sites ci
 npm --prefix sites/landing ci
 npm --prefix sites/docs ci
 npm --prefix sites run build
@@ -16,6 +17,10 @@ npm --prefix sites run test:browser
 npm --prefix sites run preview
 npm --prefix sites run deploy
 ```
+
+`cloudflare.config.ts` defines the Worker; The Cloudflare Vite plugin packages the combined assets for `cf deploy`. Run `npm --prefix sites run check:deploy` for a local deployment dry run. Authenticate deployment with `npx cf auth login` from `sites/`.
+
+The combined preview runs at http://localhost:4173. Port 4190 is blocked by the new local runtime’s Fetch implementation.
 
 The website has its own static Worker, `podstead-website`. It has no podcast storage bindings. The existing landing preview remains separate.
 

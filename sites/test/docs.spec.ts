@@ -54,7 +54,7 @@ test("Markdown and onboarding have the right response headers", async ({ request
 
   const alias = await request.get("/llm.txt");
 
-  expect(alias.url()).toBe("http://localhost:4190/llms.txt");
+  expect(alias.url()).toBe("http://localhost:4173/llms.txt");
   expect(alias.status()).toBe(200);
 
   const setup = await request.get("/setup.md");

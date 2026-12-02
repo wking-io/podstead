@@ -3,13 +3,22 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node scripts/build.mjs",
+    "build": "node scripts/build.mjs && cf build",
     "check": "tsc --project tsconfig.json && npm run lint && npm --prefix docs run check && node --test test/website.test.mjs",
-    "preview": "node ../node_modules/wrangler/bin/wrangler.js dev --config wrangler.jsonc --port 4190",
-    "deploy": "node ../node_modules/wrangler/bin/wrangler.js deploy --config wrangler.jsonc",
+    "preview": "vite preview --host 127.0.0.1 --port 4173",
+    "deploy": "cf deploy --prebuilt",
     "test:browser": "playwright test --config playwright.config.ts",
     "prepreview": "npm run build",
     "predeploy": "npm run build",
-    "lint": "oxlint docs scripts test playwright.config.ts --deny-warnings --report-unused-disable-directives"
+    "lint": "oxlint docs scripts test playwright.config.ts --deny-warnings --report-unused-disable-directives",
+    "check:deploy": "npm run build && cf deploy --prebuilt --dry-run"
+  },
+  "devDependencies": {
+    "cf": "1.0.0-rc.7",
+    "@cloudflare/vite-plugin": "2.0.0-rc.8",
+    "vite": "8.4.0"
+  },
+  "engines": {
+    "node": "^24.22.0 || ^26.12.0"
   }
 }

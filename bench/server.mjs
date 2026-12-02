@@ -8,19 +8,12 @@ const directory = await mkdtemp(join(tmpdir(), "podstead-benchmark-"));
 
 const child = spawn(
   process.execPath,
-  [
-    "node_modules/wrangler/bin/wrangler.js",
-    "dev",
-    "--assets",
-    "./public",
-    "--port",
-    "8788",
-    "--persist-to",
-    directory,
-    "--var",
-    "PUBLIC_BASE_URL:http://localhost:8788/local",
-  ],
-  { stdio: "inherit" },
+  ["../../node_modules/cf/bin/cf", "dev", "--mode", "browser"],
+  {
+    cwd: new URL("../apps/worker/", import.meta.url),
+    stdio: "inherit",
+    env: { ...process.env, PODSTEAD_STATE_DIR: directory },
+  },
 );
 
 const stop = () => {

@@ -17,7 +17,7 @@ Configure the destination in the installation JSON:
 }
 ```
 
-Use the existing build, plan and deployment commands. For local Wrangler development, the equivalent variables are `FEEDBACK_MODE` and `FEEDBACK_REPOSITORY`. There are no sender keys or feedback secrets to provision. Each user authenticates GitHub in their host agent or browser. R2cast does not use your maintainer account to submit other people's reports.
+Use the existing build, plan and deployment commands. For local `cf dev` development, the equivalent variables are `FEEDBACK_MODE` and `FEEDBACK_REPOSITORY`. There are no sender keys or feedback secrets to provision. Each user authenticates GitHub in their host agent or browser. R2cast does not use your maintainer account to submit other people's reports.
 
 Reporting defaults to **off**. With no repository configured, review mode can prepare a local draft but returns no submission links; automatic mode refuses preparation. The agent must not guess a repository. A GitHub account is required to submit an issue. Users without one can keep the draft, but it has not reached the maintainer.
 

@@ -5,7 +5,9 @@ sidebar:
   order: 1
 ---
 
-Use the same tools whether the user wants text, a CLI workflow, or a task view. A view is an optional way to make a decision; it is not extra authority.
+Start in chat. Use a focused visual when it helps the user inspect data, compare options, or make a change. Custom UI continues the current task; it does not need a permanent dashboard. The SDK and UI kit support local agents composing these views. [Shipped views and local composition](/agents/task-views/).
+
+Text, CLI, and views use the same operations and permissions. Opening a view grants no extra authority.
 
 ## Read the right state first
 
@@ -28,7 +30,7 @@ After publishing, read the release until it reaches `completed` or a state that 
 
 Call `list_views`, choose a shipped view, then call `open_view` with the show's slug and the relevant episode or release ID. Use task context to keep the copy short. Do not infer permission or saved data from the conversation.
 
-[How task views work](/agents/task-views/) explains the browser and inline paths, plus the limits of UI generation.
+These are the views the MCP server can open directly. For another layout, a local coding agent can use the SDK, UI kit, shared rules, and its normal build/preview tools. Follow the [UI package guide](/agents/ui-package/) and review the result. A standard installation that supplies these dependencies and guidance together is the remaining [packaging work](/architecture/local-workspace/).
 
 ## Know the boundaries
 

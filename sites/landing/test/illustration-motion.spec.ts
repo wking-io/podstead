@@ -13,6 +13,19 @@ test("hover swings the scythe once, restores boil, and supports keyboard replay"
   await expect(art).toHaveAttribute("data-slash-state", "ready");
   await expect(art).toHaveAttribute("data-slash-frames", "16");
   const builds = await art.getAttribute("data-slash-renders");
+  await trigger.evaluate((node) => {
+    node.addEventListener(
+      "pointerenter",
+      () => {
+        node
+          .querySelector(".reaper-art")
+          ?.getAnimations()
+          .find((animation) => animation.effect?.getTiming().duration === 1000)
+          ?.pause();
+      },
+      { once: true },
+    );
+  });
   await trigger.hover();
   await expect(art).toHaveAttribute("data-slash-state", "playing");
   const samples: Array<string> = [];
@@ -82,23 +95,7 @@ test("motion preferences and suspension cancel a slash without replaying it late
   await expect(art).toHaveAttribute("data-slash-count", "2");
 });
 
-test("setting edits replace cached slash frames and never replay a cancelled action", async ({
-  page,
-}) => {
-  await page.goto("/");
-  const art = page.locator(".reaper-art");
-  await expect(art).toHaveAttribute("data-slash-state", "ready");
-  await page.locator(".reaper-trigger").hover();
-  await page.locator("#sketch-controls summary").click();
-  await page.getByLabel("Seed", { exact: true }).fill("OLD-SLASH");
-  await page.getByLabel("Seed", { exact: true }).fill("NEW-SLASH");
-  await expect(art).toHaveAttribute("data-slash-state", "ready");
-  await expect(art).toHaveAttribute("data-seed", "NEW-SLASH");
-  await expect(art).toHaveAttribute("data-slash-count", "1");
-  await expect(page.locator(".sink-art")).toHaveAttribute("data-boil-frames", "12");
-});
-
-test("mobile tap target contains the drawing and follows layout edits", async ({ page }) => {
+test("mobile tap target contains the drawing after viewport changes", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   const art = page.locator(".reaper-art");
@@ -112,13 +109,10 @@ test("mobile tap target contains the drawing and follows layout edits", async ({
 
   expect(initial.width).toBeLessThan(200);
   expect(await trigger.boundingBox()).toEqual(initial);
-  await page.locator("#layout-controls summary").click();
-  const frame = page.locator('[data-artwork="reaper"]');
-  await frame.focus();
-  await page.keyboard.press("Shift+ArrowRight");
-  await frame.locator(".layout-rotate").focus();
-  await page.keyboard.press("ArrowRight");
-  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await page.setViewportSize({ width: 1512, height: 982 });
+  await expect(trigger).toHaveClass(/artwork-fixed/);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(trigger).not.toHaveClass(/artwork-fixed/);
   expect(await trigger.boundingBox()).toEqual(await art.boundingBox());
   await trigger.dispatchEvent("click", { pointerType: "touch" });
   await expect(art).toHaveAttribute("data-slash-state", "playing");

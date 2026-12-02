@@ -59,7 +59,7 @@ await build({
   outDir: "packages/cli/dist",
   format: ["esm"],
   target: "node24",
-  noExternal: ["@r2cast/contracts"],
+  noExternal: ["@r2cast/contracts", "fast-xml-parser"],
   external: ["effect", "@modelcontextprotocol/server", "zod"],
   clean: true,
   tsconfig: "tsconfig.json",
@@ -123,5 +123,9 @@ await writeFile(
 );
 
 await cp(deploymentAssets, "packages/cli/dist/deployment/public", { recursive: true });
+
+await cp("skills/podstead-migrate", "packages/cli/dist/skills/podstead-migrate", {
+  recursive: true,
+});
 
 console.log("Built SDK, CLI, UI, inline task resources, and deployment artifacts.");

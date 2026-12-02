@@ -33,6 +33,36 @@ export const Asset = S.Struct({ key: Key, bytes: integer(1, 2 * 1024 ** 3), type
 
 export type Asset = typeof Asset.Type;
 
+export const FeedUrl = text(2000, 1).check(
+  S.makeFilter((value) => {
+    try {
+      const url = new URL(value);
+
+      return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password;
+    } catch {
+      return false;
+    }
+  }),
+);
+
+export const ImportedSource = S.Struct({
+  feedUrl: FeedUrl,
+  guid: text(500, 1),
+  guidIsPermaLink: S.Boolean,
+  publishedAt: Timestamp,
+  enclosureUrl: FeedUrl,
+  bytes: Asset.fields.bytes,
+  type: S.Literals(["audio/mpeg", "audio/mp4"]),
+});
+
+export type ImportedSource = typeof ImportedSource.Type;
+
+export async function importedEpisodeId(guid: string) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(guid));
+
+  return `import-${Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
+}
+
 export const categories = [
   "Arts",
   "Business",
@@ -77,6 +107,8 @@ export const ShowInput = S.Struct({
   feedLimit: defaulted(integer(1, 1000), 200),
   publicPages: defaulted(S.Boolean, false),
   website: defaulted(S.NullOr(text(2000).check(S.isPattern(/^https:\/\/[^\s]+$/))), null),
+  migrationSourceUrl: S.optionalKey(FeedUrl),
+  podcastGuid: S.optionalKey(text(500, 1)),
 });
 
 export type ShowInput = typeof ShowInput.Type;
@@ -88,6 +120,7 @@ export type Show = typeof Show.Type;
 export const EpisodeInput = S.Struct({
   title: text(200, 1),
   description: defaulted(text(20_000), ""),
+  contentEncoded: S.optionalKey(text(100_000)),
   audio: defaulted(S.NullOr(Asset), null),
   duration: defaulted(
     S.Number.check(S.isFinite(), S.isBetween({ minimum: 0, maximum: 604_800 })),
@@ -112,6 +145,7 @@ export const Episode = S.Struct({
   guid: text(500, 1),
   revision: integer(1),
   createdAt: Timestamp,
+  importedSource: S.optionalKey(ImportedSource),
 });
 
 export type Episode = typeof Episode.Type;
@@ -463,6 +497,12 @@ export const operations = {
     "Create or update a private draft; audio replacement clears markers unless explicitly revalidated.",
     true,
   ),
+  import_episode: op(
+    S.Struct({ ...mutation, source: ImportedSource, episode: EpisodeInput }),
+    "drafts:write",
+    "Import one private episode with its original GUID and publication date. Upload audio first. Deterministic identity prevents duplicates; conflicting reimports fail. Does not publish or redirect feeds.",
+    true,
+  ),
   get_revision: op(
     S.Struct({ ...scope, kind: S.Literals(["show", "episode"]), id: Id, revision: integer(1) }),
     "podcasts:read",
@@ -758,6 +798,7 @@ export const outputs = {
     pending: S.Array(ReleaseSchema),
   }),
   save_episode: Episode,
+  import_episode: Episode,
   get_revision: S.Union([Show, Episode]),
   validate: S.Struct({
     valid: S.Boolean,

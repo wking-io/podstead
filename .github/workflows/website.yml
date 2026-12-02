@@ -19,11 +19,14 @@ jobs:
           cache: npm
           cache-dependency-path: |
             package-lock.json
+            sites/package-lock.json
             sites/docs/package-lock.json
             sites/landing/package-lock.json
       - run: npm ci
+      - run: npm --prefix sites ci
       - run: npm --prefix sites/landing ci
       - run: npm --prefix sites/docs ci
+      - run: npm --prefix sites/landing run test:artwork
       - run: npm --prefix sites run build
       - run: npm --prefix sites run check
       - run: npx playwright install --with-deps chromium

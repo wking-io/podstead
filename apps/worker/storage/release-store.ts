@@ -37,6 +37,9 @@ export function releaseStore(storage: DurableObjectStorage) {
       WHERE json_extract(document,'$.episodeId') IS NOT NULL
         AND json_extract(document,'$.acceptedAt') IS NOT NULL AND json_extract(document,'$.status') != 'cancelled'`);
     sql.exec("DROP INDEX IF EXISTS releases_acceptance");
+    sql.exec(
+      "CREATE INDEX IF NOT EXISTS episodes_guid ON episodes(json_extract(document,'$.guid'))",
+    );
 
     const migrated = sql
       .exec("SELECT version FROM podcast_schema_migrations WHERE version=2")
@@ -116,6 +119,21 @@ export function releaseStore(storage: DurableObjectStorage) {
       return value ? episode(value) : null;
     },
     saveEpisode(value) {
+      if (
+        sql
+          .exec(
+            "SELECT id FROM episodes WHERE json_extract(document,'$.guid')=? AND id!=? LIMIT 1",
+            value.guid,
+            value.id,
+          )
+          .toArray().length
+      ) {
+        throw fail(
+          "Conflict",
+          "This episode GUID already exists in the podcast. Reuse the existing episode instead of importing a duplicate.",
+        );
+      }
+
       if (
         value.audio &&
         sql

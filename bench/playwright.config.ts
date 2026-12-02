@@ -17,6 +17,7 @@ export default defineConfig({
   },
   outputDir: "../test-results/benchmark-browser",
   webServer: {
+    gracefulShutdown: { signal: "SIGTERM", timeout: 5000 },
     cwd: fileURLToPath(new URL("..", import.meta.url)),
     command: "node bench/server.mjs",
     url: "http://localhost:8788",

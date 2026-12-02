@@ -6,7 +6,7 @@ export const artworks = [
   { id: "reaper", label: "Reaper", selector: ".reaper-trigger", ratio: 900 / 1113 },
   { id: "cloud", label: "Cloud", selector: ".cloud-art", ratio: 900 / 990 },
 ] satisfies Array<{
-  id: string;
+  id: ArtworkId;
   label: string;
   selector: string;
   ratio: number;
@@ -57,39 +57,39 @@ export const defaultLayout: LayoutDocument = {
   format: "podstead-artwork-layout",
   version: 1,
   profiles: {
-  "desktop": {
-    "viewport": {
-      "width": 1512,
-      "height": 903.8984375
+    desktop: {
+      viewport: {
+        width: 1512,
+        height: 903.8984375,
+      },
+      drawings: {
+        agent: {
+          x: 16.0286,
+          y: 20.625,
+          width: 23.1243,
+          rotation: -8.829,
+        },
+        sink: {
+          x: 83.6411,
+          y: 22.6664,
+          width: 24.2937,
+          rotation: 0,
+        },
+        reaper: {
+          x: 14.9145,
+          y: 72.7244,
+          width: 22.567,
+          rotation: 0,
+        },
+        cloud: {
+          x: 82.5898,
+          y: 73.6714,
+          width: 20.5268,
+          rotation: 12.0757,
+        },
+      },
     },
-    "drawings": {
-      "agent": {
-        "x": 14.3535,
-        "y": 21.4915,
-        "width": 23.1243,
-        "rotation": -8.829
-      },
-      "sink": {
-        "x": 88.0002,
-        "y": 30.7207,
-        "width": 17.9998,
-        "rotation": 0
-      },
-      "reaper": {
-        "x": 13.7415,
-        "y": 72.0579,
-        "width": 21.4832,
-        "rotation": 0
-      },
-      "cloud": {
-        "x": 87.7408,
-        "y": 77.2409,
-        "width": 18.5185,
-        "rotation": 0
-      }
-    }
-  }
-},
+  },
 };
 
 export const layoutStorageKey = "podstead:artwork-layout";

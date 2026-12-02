@@ -1,0 +1,4 @@
+interface:
+  display_name: "Migrate a podcast to Podstead"
+  short_description: "Preserve podcast identity while moving hosting"
+  default_prompt: "Use $podstead-migrate to inspect my existing RSS feed and prepare a migration to Podstead."

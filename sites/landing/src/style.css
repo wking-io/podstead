@@ -1,6 +1,3 @@
-@import "./design-controls.css";
-@import "./layout-controls.css";
-
 @font-face {
   font-family: "Space Grotesk";
   src: url("/fonts/SpaceGrotesk-Bold.ttf") format("truetype");
@@ -46,6 +43,7 @@ a {
 
 .landing {
   position: relative;
+  overflow: clip;
   min-height: 100svh;
   display: flex;
   flex-direction: column;
@@ -78,6 +76,23 @@ a {
   border: 0;
   padding: 0;
   background: transparent;
+}
+
+.landing .artwork-fixed {
+  position: absolute;
+  left: var(--art-left);
+  top: var(--art-top);
+  right: auto;
+  bottom: auto;
+  width: var(--art-width);
+  max-width: none;
+  margin: 0;
+  transform: translate(-50%, -50%) rotate(var(--art-rotation));
+  transform-origin: center;
+}
+
+.reaper-trigger:has(.reaper-art[data-slash-state="playing"]) {
+  z-index: 2;
 }
 
 .reaper-trigger:focus-visible {
@@ -195,13 +210,23 @@ a {
   border-radius: 0 0 8px 8px;
 }
 .button-label {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  overflow: hidden;
+  margin-right: 16px;
   font-size: 18px;
   line-height: 24px;
   font-weight: 700;
   letter-spacing: -0.36px;
   white-space: nowrap;
 }
+.button-label-text {
+  grid-area: 1 / 1;
+}
 .agent-icons {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -245,23 +270,6 @@ a {
   border-radius: 4px;
 }
 
-.toast {
-  position: fixed;
-  z-index: 2;
-  bottom: 24px;
-  left: 50%;
-  translate: -50% 0;
-  width: max-content;
-  max-width: calc(100% - 40px);
-  padding: 16px 20px;
-  border: 2px solid var(--theme-outline);
-  border-radius: 4px;
-  background: var(--theme-face);
-  box-shadow: -5px 5px 0 var(--theme-shadow);
-  font-size: 16px;
-  line-height: 1.5;
-  text-align: center;
-}
 dialog {
   width: min(540px, calc(100% - 40px));
   padding: 32px;
@@ -284,15 +292,6 @@ dialog p {
   line-height: 1.5;
   font-size: 16px;
 }
-.dialog-close {
-  color: inherit;
-  display: block;
-  margin-left: auto;
-  background: transparent;
-  border: 0;
-  padding: 12px 0 12px 12px;
-  text-decoration: underline;
-}
 textarea {
   width: 100%;
   padding: 14px;
@@ -305,24 +304,6 @@ textarea {
   border-radius: 4px;
   font-size: 16px;
   line-height: 1.5;
-}
-.dialog-actions {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 20px;
-  margin-top: 20px;
-}
-.dialog-actions a {
-  font-size: 14px;
-  line-height: 1.5;
-}
-.dialog-done {
-  border: 2px solid var(--theme-outline);
-  border-radius: 3px;
-  padding: 12px 20px;
-  background: var(--theme-face);
-  color: var(--theme-outline);
 }
 dialog :is(button, a, textarea):focus-visible {
   outline: 3px solid var(--theme-outline);
@@ -399,7 +380,7 @@ dialog :is(button, a, textarea):focus-visible {
     margin-top: 0;
   }
   .landing {
-    padding-top: max(152px, 18svh);
+    padding-top: max(24px, 5svh);
     gap: clamp(40px, 6svh, 60px);
   }
   .wordmark-heading {

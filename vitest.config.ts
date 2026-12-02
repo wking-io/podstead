@@ -1,11 +1,11 @@
 import { defineConfig } from "vitest/config";
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
-import { bindings } from "./test/bindings";
+import { bindings } from "./test/bindings.ts";
 
 export default defineConfig({
   plugins: [
     cloudflareTest({
-      wrangler: { configPath: "./wrangler.jsonc" },
+      config: "./apps/worker/cloudflare.config.ts",
       miniflare: { bindings },
     }),
   ],

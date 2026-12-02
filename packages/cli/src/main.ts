@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { checkedFile } from "./files";
+import { registerMigrationTools, migrationCommand } from "./migration-tools";
 import {
   registerAppTool,
   registerAppResource,
@@ -340,6 +341,7 @@ async function stdio(config: Profile) {
       }
     },
   );
+  registerMigrationTools(server, config.uploadRoot);
   serveStdio(() => server);
 }
 
@@ -521,6 +523,7 @@ async function main() {
         "grant list|create|revoke",
         "view VIEW --show SHOW [--episode ID]",
         "mcp --stdio",
+        "migration inspect|download|verify|redirect --file input.json --upload-root DIR",
         "install --plan --file installation.json",
       ],
       note: "release and episode operations require --show or a positional show; --key reuses idempotency. --yes never bypasses server permissions.",
@@ -564,6 +567,13 @@ async function main() {
   }
 
   const config = await profile();
+
+  if (family === "migration") {
+    output(await migrationCommand(action ?? "", config.uploadRoot, await fileInput()));
+
+    return;
+  }
+
   const client = createClient(config);
 
   if (family === "mcp") {

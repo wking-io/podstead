@@ -4,7 +4,7 @@ Your podcasts. Your Cloudflare account.
 
 **[Website](https://podstead.wking.dev/) · [Docs](https://podstead.wking.dev/docs/) · [Install](https://podstead.wking.dev/docs/start/install/)**
 
-Podstead is open-source podcast hosting you run with your agent, CLI, or SDK. Open a focused Kumo view when you want to review or edit something. There is no permanent dashboard to manage.
+Podstead is open-source podcast hosting you run with your agent, CLI, or SDK. Work in chat, and open a focused Kumo view when visuals help with the task. The [task view guide](https://podstead.wking.dev/docs/agents/task-views/) explains the shipped views and local agent composition.
 
 - Upload audio and artwork, add chapters, and publish an RSS feed.
 - Keep drafts private. Review, publish, schedule, correct, or withdraw episodes.
@@ -14,10 +14,10 @@ Podstead is open-source podcast hosting you run with your agent, CLI, or SDK. Op
 
 Start with [installation](https://podstead.wking.dev/docs/start/install/) or [try it locally](https://podstead.wking.dev/docs/start/local/). Packages currently build from source and retain the `@r2cast/*` names and `r2cast` CLI.
 
-For agents: read [the docs index](https://podstead.wking.dev/docs/llms.txt). For people building on Podstead: read [how task views work](https://podstead.wking.dev/docs/agents/task-views/) and [the architecture](https://podstead.wking.dev/docs/architecture/).
+For agents: read [the docs index](https://podstead.wking.dev/docs/llms.txt). To understand the system: read [the architecture](https://podstead.wking.dev/docs/architecture/).
 
 ## Contributing
 
-Use Node.js 24.11.1 or newer. See [CONTRIBUTING.md](CONTRIBUTING.md) for development and checks, [the benchmark guide](docs/performance.md) for performance work, and [the website guide](sites/README.md) for docs and landing-page updates.
+Use Node.js 24.22.0+ LTS or 26.12.0+. See [CONTRIBUTING.md](CONTRIBUTING.md) for development and checks, [the benchmark guide](docs/performance.md) for performance work, and [the website guide](sites/README.md) for docs and landing-page updates.
 
 MIT licensed. Podstead hosts finished audio; it does not record, edit, or transcode it.

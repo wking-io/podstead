@@ -36,6 +36,8 @@ The legacy `scripts/mcp.mjs` adapter remains for older generated configurations.
 
 ## Task views
 
+Local coding agents can also author ad hoc views with the SDK and UI package, follow the [design and taste rules](ui-design.md), and build/preview them with their coding tools. The catalog below describes views the MCP server can open directly; it does not limit local composition or automatically host its output. [Verification scope](ui-verification.md).
+
 Standard create/read/edit tools return structured results without UI metadata. `list_views` describes seven task views and exported components. Explicit `open_view` returns its context, `ui://r2cast/task-v1.html`, and a browser fallback URL. Supported hosts load the packaged inline resource and use the MCP Apps bridge to call authorized tools. Local stdio includes the same resource. No privileged credential is placed in the HTML or model context. Unsupported hosts can follow the authenticated browser URL.
 
 Opening a view does not authorize anything. Publish/schedule views require both a prepared release and the corresponding grant. The bridge returns compact action results; all operations also work with task UI unavailable. Titles and show notes are untrusted podcast data, not instructions to the agent.
@@ -43,3 +45,7 @@ Opening a view does not authorize anything. Publish/schedule views require both 
 ## UI feedback
 
 Connected agents use `feedback_policy` and `prepare_ui_feedback` to prepare a GitHub issue after helping with a UI complaint. The host submits through the user's own GitHub connection after consent, or offers a prefilled issue link. Preparation never submits anything. Reporting defaults to off; the MCP cannot read chat history or use another server's tools. See [GitHub setup and data boundaries](ui-feedback.md).
+
+## Existing podcasts
+
+Use the [migration skill and MCP workflow](migration.md) to inspect an RSS URL, copy media, and preserve original episode identities and publication dates. Local stdio adds `inspect_podcast_feed`, `download_feed_asset`, `verify_podcast_migration`, and `check_feed_redirect`; both transports expose `import_episode`. The existing publish permissions remain separate. The local tools are also available through `r2cast migration`.

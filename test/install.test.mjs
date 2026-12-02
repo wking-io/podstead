@@ -4,13 +4,7 @@ import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cloudflareApi } from "../scripts/cloudflare-api.mjs";
-import {
-  inspectAccount,
-  checkConflicts,
-  provisionAccess,
-  provisionRuntime,
-  readJson,
-} from "../scripts/install.mjs";
+import { inspectAccount, checkConflicts, provisionAccess, readJson } from "../scripts/install.mjs";
 
 const apiToken = "private-provisioning-token-for-test-only";
 
@@ -317,58 +311,3 @@ await test("management API errors cannot echo tokens, provider messages, or resp
     (error) => !error.message.includes(apiToken),
   );
 });
-
-await test("runtime provisioning records progress, uses stdin for secrets and emits a ready MCP configuration", async () =>
-  withDirectory(async (directory) => {
-    const previous = process.cwd();
-    process.chdir(directory);
-
-    try {
-      const { api } = fixtureApi();
-      const saved = state();
-
-      const config = {
-        r2_buckets: [
-          { binding: "PUBLIC", bucket_name: "podcast-test-public" },
-          { binding: "PRIVATE", bucket_name: "podcast-test-private" },
-        ],
-      };
-
-      const commands = [];
-      const persisted = [];
-
-      const run = () =>
-        provisionRuntime({
-          state: saved,
-          snapshot: { buckets: [] },
-          config,
-          api,
-          save: async () => {
-            persisted.push(structuredClone(saved));
-          },
-          wrangler: async (args, options) => {
-            commands.push({ args, options });
-          },
-        });
-
-      await run();
-      assert.ok(persisted.some((s) => s.started.includes("deploy") && !s.steps.includes("deploy")));
-      const secret = await readJson("mcp-key.local.json");
-      const secretCall = commands.find((c) => c.args[0] === "secret");
-      assert.equal(JSON.parse(secretCall.options.input).MCP_TOKEN, secret.MCP_TOKEN);
-      assert.equal(JSON.stringify(commands.map((c) => c.args)).includes(secret.MCP_TOKEN), false);
-      const mcp = await readJson("mcp-config.local.json");
-      assert.equal(mcp.mcpServers.r2cast.env.R2CAST_URL, "https://studio.example.com");
-      assert.ok(
-        mcp.mcpServers.r2cast.env.R2CAST_ACCESS_TOKEN_FILE.endsWith("access-agent.local.json"),
-      );
-      const count = commands.length;
-      await run();
-      assert.equal(commands.length, count);
-      await rm("mcp-key.local.json");
-      await assert.rejects(run(), /Restore mcp-key.local.json/);
-      assert.equal(commands.length, count);
-    } finally {
-      process.chdir(previous);
-    }
-  }));

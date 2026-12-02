@@ -1,23 +1,29 @@
 ---
 title: "How task views work"
-description: "What the on-demand UI does, and what generation means here."
+description: "Use a focused visual when the current task needs more than chat."
 sidebar:
   order: 2
 ---
 
-Ask for the task you want to do:
+Chat is the default. When a visual makes the current task easier, ask for one:
 
 > Let me review the episode before we publish it.
 
-The agent opens an episode review with your show's context. You can play the audio and inspect the details without navigating a permanent dashboard.
+The agent opens an episode review with your show's context. You can play the audio and inspect the details in a focused view.
 
-## What the agent actually generates
+## What custom UI means
 
-The current MCP server lets the agent **choose a shipped view and supply its context**. The view uses Podstead's reviewed React components, built with Cloudflare Kumo.
+Custom UI is an ad hoc visual of your data for the task at hand. It might be a comparison, a preview, a table, or a form. A read-only view can be enough; it does not need a save button or its own navigation.
 
-It does not generate and execute arbitrary HTML, JavaScript, or a new application for every request. `list_views` is a catalog of available views and composition guidance, not a general visual builder.
+The local agent is the generator. It reads data through the SDK, writes a focused React view with the UI kit, and builds and previews it using its coding environment. The components, recipes, composition rules, and taste guidelines support that workflow today. The agent uses the conversation to choose the layout and keep copy short. Saved data and permissions still come from Podstead.
 
-The separate `@r2cast/ui` package lets developers build custom interfaces from controlled components. New layouts need implementation and review. They are not automatically supported by the production MCP server just because an agent describes them.
+## Two ways to show a view
+
+**Open a shipped view.** The MCP server lets the agent choose one of seven built-in views and supply its context. These views use Podstead's reviewed React components, built with Cloudflare Kumo. `list_views` describes them and their composition rules; `open_view` opens them.
+
+**Compose a local view.** A coding agent can use the SDK and UI package to author another layout, run the available checks, and display it through its normal preview tools. It does not need a new server-side generator. Each new layout still needs review; existing recipe tests do not automatically validate it.
+
+`open_view` only accepts its registered view IDs. Its inline and authenticated-browser delivery does not automatically host an agent-authored layout. Local preview availability depends on the agent environment. The remaining installation work is to ship the SDK, UI kit, guidance, and authoring dependencies together so new users can use this workflow without assembling it themselves.
 
 ## The seven views
 
@@ -56,4 +62,4 @@ Inline support depends on the host. Local browser and MCP Apps bridge tests do n
 
 ## Building a custom view
 
-Use [the UI package guide](/agents/ui-package/). Follow the composition rules returned by `list_views` and the repository's UI design guide. Unsupported tasks can stay in text and tool results.
+Use [the UI package guide](/agents/ui-package/) for components, data access, and review. The [local workspace guide](/architecture/local-workspace/) explains the existing workflow and remaining packaging work. When the agent cannot build or preview local code, use a shipped view or keep the result in chat.

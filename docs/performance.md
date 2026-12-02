@@ -1,6 +1,6 @@
 # Performance benchmarks
 
-The benchmarks follow the [state-machine map](state-machines.md). They measure both the transitions and the work around them. Run from the repository root with Node 24.11.1 or newer.
+The benchmarks follow the [state-machine map](state-machines.md). They measure both the transitions and the work around them. Run from the repository root with Node 24.22.0+ LTS or 26.12.0+.
 
 ```sh
 npm ci
@@ -77,3 +77,5 @@ Broad p95 ceilings catch stalls: 25 ms per batched transition, 500 ms per simula
 Run `npm run bench:cloudflare` to exercise production podcast and publication code inside local workerd with SQLite-backed Durable Objects and R2. Its 48 cases measure release history, active queues, episode pages, publication, persisted retries and index build/replacement/reopen costs at 10, 100 and 1,000 records. It records actual SQL rows read/written, revision reads and pending queries, with budgets for reads and writes. Index fixtures are prepared outside the timer; initialization runs inside a warm object. It is included in `bench:all` and the CI benchmark job.
 
 See [the architecture changes, before/after evidence and reproduction commands](cloudflare-performance.md). These measurements use the `cloudflare-storage-v2` profile and an external Node timer. Keep them separate from CPU-only states, browser timing and deployed Cloudflare latency.
+
+The browser benchmark server runs `cf dev --mode browser` from `apps/worker`, with its state in a temporary directory. The runner forwards termination so the delegated Vite process exits before that directory is removed. Production builds and local tests use the same `cloudflare.config.ts` binding definitions.

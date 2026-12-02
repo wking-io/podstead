@@ -36,8 +36,7 @@
     "@tailwindcss/vite": "^4.3.5",
     "pagefind": "^1.6.0",
     "tailwindcss": "^4.3.5",
-    "typescript": "^5.9.3",
-    "wrangler": "^4.95.0"
+    "typescript": "^5.9.3"
   },
   "overrides": {
     "cross-spawn": "8.0.0",

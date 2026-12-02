@@ -133,7 +133,12 @@ type Authorization = { actor: string; authority: ReadonlyArray<string>; accepted
 
 type AcceptEvent = Authorization & ({ type: "publish" } | { type: "schedule"; at: string });
 
-type ActivateEvent = { type: "activate"; manifest: Manifest; now: number };
+type ActivateEvent = {
+  type: "activate";
+  manifest: Manifest;
+  now: number;
+  originalPublishedAt?: string;
+};
 
 type RetryEvent = { type: "retry-publication" };
 
@@ -241,7 +246,8 @@ function activate(state: ReleaseState, event: ActivateEvent): PublishingRelease 
     } else {
       snapshot.episodes[state.episodeId] = {
         revision: state.episodeRevision,
-        publishedAt: snapshot.episodes[state.episodeId]?.publishedAt ?? state.at,
+        publishedAt:
+          snapshot.episodes[state.episodeId]?.publishedAt ?? event.originalPublishedAt ?? state.at,
       };
     }
   }

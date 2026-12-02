@@ -1,0 +1,251 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile, mkdtemp, writeFile, symlink, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createHash } from "node:crypto";
+import { McpServer, InMemoryTransport } from "@modelcontextprotocol/server";
+import { Client } from "@modelcontextprotocol/client";
+import { inspectFeed, compareFeeds } from "../packages/cli/src/feed-import.ts";
+import { publicUrl, publicAddresses } from "../packages/cli/src/public-download.ts";
+import { readSnapshot, registerMigrationTools } from "../packages/cli/src/migration-tools.ts";
+
+const xml = await readFile(new URL("./fixtures/migration.xml", import.meta.url), "utf8");
+
+const url = "https://old.example.com/feed.xml";
+
+await test("preserves original GUID text, dates and HTML, and reports lossy fields", async () => {
+  const feed = await inspectFeed(xml, url);
+  assert.equal(feed.episodes[0].source.guid, "0001");
+  assert.equal(feed.episodes[0].source.publishedAt, "2018-01-02T14:30:00.000Z");
+  assert.equal(feed.episodes[0].episode.duration, 3723);
+  assert.equal(feed.episodes[0].episode.contentEncoded, "<p>Original <strong>HTML</strong>.</p>");
+  assert.deepEqual(feed.warnings, []);
+
+  const changed = await inspectFeed(
+    xml.replace("Original Episode", "Replaced").replace("2018", "2019"),
+    url,
+  );
+
+  assert.equal(compareFeeds(feed, changed).length, 2);
+
+  const truncated = await inspectFeed(
+    xml.replace(
+      "</item>",
+      '<podcast:transcript url="https://old.example.com/transcript.txt"/></item>',
+    ),
+    url,
+  );
+
+  assert.match(truncated.warnings[0], /transcript/);
+  assert.notDeepEqual(compareFeeds(truncated, feed), []);
+
+  const implicit = await inspectFeed(
+    xml.replace(
+      '<guid isPermaLink="false">0001</guid>',
+      "<guid>https://old.example.com/original</guid>",
+    ),
+    url,
+  );
+
+  assert.equal(implicit.episodes[0].source.guidIsPermaLink, true);
+  const fallback = await inspectFeed(xml.replace('<guid isPermaLink="false">0001</guid>', ""), url);
+  assert.equal(fallback.episodes[0].source.guid, "https://old.example.com/episode.mp3");
+  assert.match(fallback.warnings[0], /no GUID/);
+});
+
+await test("rejects malformed, ambiguous, oversized and unsupported inputs", async () => {
+  const item = xml.slice(xml.indexOf("<item>"), xml.indexOf("</item>") + 7);
+  await assert.rejects(
+    inspectFeed(xml.replace("</channel>", `${item}</channel>`), url),
+    /duplicate GUID/,
+  );
+  await assert.rejects(inspectFeed('<!DOCTYPE rss [<!ENTITY x "unsafe">]>' + xml, url), /DTD/);
+  await assert.rejects(inspectFeed(xml.replace('length="5"', 'length="0"'), url));
+  await assert.rejects(inspectFeed(xml.replace("audio/mpeg", "audio/ogg"), url));
+  await assert.rejects(
+    inspectFeed(xml.replace("Tue, 02 Jan 2018 08:30:00 -0600", "unknown"), url),
+    /publication date/,
+  );
+  await assert.rejects(inspectFeed(" ".repeat(8 * 1024 ** 2 + 1), url), /8 MiB/);
+  await assert.rejects(inspectFeed("<rss><channel>", url), /valid XML/);
+});
+
+await test("rejects private targets, credentials, nonweb schemes and DNS rebinding addresses", () => {
+  for (const target of [
+    "http://localhost/x",
+    "http://127.0.0.1/x",
+    "http://2130706433/x",
+    "http://[::1]/x",
+    "https://user:secret@example.com/x",
+    "file:///etc/passwd",
+    "https://example.com:8443/x",
+  ]) {
+    assert.throws(() => publicUrl(target));
+  }
+
+  for (const address of [
+    "10.0.0.1",
+    "127.0.0.1",
+    "169.254.169.254",
+    "192.168.1.1",
+    "172.16.0.1",
+    "100.64.0.1",
+    "0.0.0.0",
+    "224.0.0.1",
+  ]) {
+    assert.throws(() => publicAddresses([{ address, family: 4 }]));
+  }
+
+  assert.throws(() =>
+    publicAddresses([
+      { address: "8.8.8.8", family: 4 },
+      { address: "127.0.0.1", family: 4 },
+    ]),
+  );
+  assert.equal(publicAddresses([{ address: "8.8.8.8", family: 4 }]), "8.8.8.8");
+});
+
+await test("MCP reads immutable paginated snapshots and rejects tampered or escaped files", async () => {
+  const root = await mkdtemp(join(tmpdir(), "podstead-migration-test-"));
+  const outside = await mkdtemp(join(tmpdir(), "podstead-migration-outside-"));
+  const server = new McpServer({ name: "migration-test", version: "1" });
+  const client = new Client({ name: "migration-test-client", version: "1" });
+  registerMigrationTools(server, root);
+  const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair();
+
+  try {
+    await server.connect(serverTransport);
+    await client.connect(clientTransport);
+    const item = xml.slice(xml.indexOf("<item>"), xml.indexOf("</item>") + 7);
+
+    const many = xml.replace(
+      item,
+      Array.from({ length: 23 }, (_, index) => item.replace(">0001<", `>episode-${index}<`)).join(
+        "",
+      ),
+    );
+
+    const document = JSON.stringify({ url, xml: many });
+    const snapshot = createHash("sha256").update(document).digest("hex");
+    const name = `podstead-feed-${snapshot}.json`;
+    await writeFile(join(root, name), document);
+    const listed = (await client.listTools()).tools.map((tool) => tool.name);
+    assert.deepEqual(
+      listed.sort(),
+      [
+        "check_feed_redirect",
+        "download_feed_asset",
+        "inspect_podcast_feed",
+        "verify_podcast_migration",
+      ].sort(),
+    );
+    const first = await client.callTool({ name: "inspect_podcast_feed", arguments: { snapshot } });
+    assert.equal(first.isError, undefined);
+    assert.equal(first.structuredContent.result.episodes.length, 20);
+    assert.equal(first.structuredContent.result.next, 20);
+
+    const last = await client.callTool({
+      name: "inspect_podcast_feed",
+      arguments: { snapshot, after: 20 },
+    });
+
+    assert.equal(last.structuredContent.result.episodes.length, 3);
+    assert.equal(last.structuredContent.result.next, null);
+
+    const forbidden = await client.callTool({
+      name: "inspect_podcast_feed",
+      arguments: { url: "http://127.0.0.1/feed" },
+    });
+
+    assert.equal(forbidden.isError, true);
+    await writeFile(join(root, name), "changed");
+    await assert.rejects(readSnapshot(root, snapshot), /changed/);
+    await rm(join(root, name));
+    await writeFile(join(outside, name), document);
+    await symlink(join(outside, name), join(root, name));
+    await assert.rejects(readSnapshot(root, snapshot), /within/);
+  } finally {
+    await client.close();
+    await server.close();
+    await rm(root, { recursive: true, force: true });
+    await rm(outside, { recursive: true, force: true });
+  }
+});
+
+await test("downloads publish only complete stable bytes and preserve originals after a conflicting retry", async () => {
+  const { createServer, get } = await import("node:http");
+  const { storeAsset } = await import("../packages/cli/src/public-download.ts");
+  const { readdir } = await import("node:fs/promises");
+  const root = await mkdtemp(join(tmpdir(), "podstead-download-test-"));
+  let content = "ID3xx";
+
+  const host = createServer((_request, response) => {
+    response.writeHead(200, { "Content-Type": "audio/mpeg" });
+    response.write(content.slice(0, 2));
+    response.end(content.slice(2));
+  });
+
+  await new Promise((resolve) => {
+    host.listen(0, "127.0.0.1", resolve);
+  });
+  const address = host.address();
+  assert.ok(address && Object.hasOwn(address, "port"));
+
+  const response = () =>
+    new Promise((resolve, reject) => {
+      const request = get(`http://127.0.0.1:${address.port}/audio`, resolve);
+      request.on("error", reject);
+    });
+
+  try {
+    const first = await storeAsset(root, await response(), "snapshot:episode-1", 5, "audio/mpeg");
+    assert.equal(await readFile(first.path, "utf8"), "ID3xx");
+    assert.equal(first.sha256, createHash("sha256").update("ID3xx").digest("hex"));
+    assert.deepEqual(
+      await storeAsset(root, await response(), "snapshot:episode-1", 5, "audio/mpeg"),
+      first,
+    );
+    content = "ID3yy";
+    await assert.rejects(
+      storeAsset(root, await response(), "snapshot:episode-1", 5, "audio/mpeg"),
+      /Source media changed/,
+    );
+    assert.equal(await readFile(first.path, "utf8"), "ID3xx");
+    content = "ID3too-long";
+    await assert.rejects(
+      storeAsset(root, await response(), "snapshot:episode-2", 5, "audio/mpeg"),
+      /exceeds/,
+    );
+    content = "ID3";
+    await assert.rejects(
+      storeAsset(root, await response(), "snapshot:episode-3", 5, "audio/mpeg"),
+      /differs/,
+    );
+    assert.equal((await readdir(root)).length, 1);
+  } finally {
+    await new Promise((resolve) => {
+      host.close(resolve);
+    });
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+await test("snapshot creation is replayable and exposes only complete documents", async () => {
+  const { saveSnapshot } = await import("../packages/cli/src/migration-tools.ts");
+  const { readdir } = await import("node:fs/promises");
+  const root = await mkdtemp(join(tmpdir(), "podstead-snapshot-test-"));
+
+  try {
+    const ids = await Promise.all([
+      saveSnapshot(root, { url, xml }),
+      saveSnapshot(root, { url, xml }),
+    ]);
+
+    assert.equal(ids[0], ids[1]);
+    assert.equal((await readSnapshot(root, ids[0])).feed.episodes[0].source.guid, "0001");
+    assert.equal((await readdir(root)).length, 1);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

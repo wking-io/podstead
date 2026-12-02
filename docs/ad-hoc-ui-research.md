@@ -1,6 +1,6 @@
 # Research: guardrails for ad hoc task UIs
 
-Researched against primary sources on 26 November 2026. The findings below describe the original proposal and inspection. Implementation has since started: distribution now uses a typed recipe, local recovery, source checks and a deterministic browser/accessibility/visual suite. See [the implementation status and verification limits](ui-verification.md). The app still selects among seven shipped views; it is not an unrestricted runtime UI generator.
+Researched against primary sources on 26 November 2026. The findings below describe the original proposal and inspection. Implementation has since started: distribution now uses a typed recipe, local recovery, source checks and a deterministic browser/accessibility/visual suite. See [the implementation status and verification limits](ui-verification.md). The MCP `open_view` operation selects among seven shipped views. Local agent authoring uses the exported SDK/UI packages and coding tools; that is separate from the server accepting generated code.
 
 The strongest next step is to reduce how many independent design and behavior decisions an agent must make. Keep Kumo as the visual foundation; put tested task patterns, bounded customization and verification above it.
 

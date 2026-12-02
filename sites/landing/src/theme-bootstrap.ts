@@ -29,20 +29,5 @@ export function applyTheme(theme: Theme) {
 }
 
 export function initializeTheme(themes: Array<Theme>) {
-  let theme = themes[0];
-
-  try {
-    const selection = localStorage.getItem("podstead:theme-choice");
-    const selected = themes.find((candidate) => candidate.id === selection);
-
-    if (selected) {
-      theme = selected;
-    }
-
-    localStorage.setItem("podstead:theme", theme.id);
-  } catch {
-    theme = themes[0];
-  }
-
-  applyTheme(theme);
+  applyTheme(themes[0]);
 }

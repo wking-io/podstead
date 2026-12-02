@@ -10,6 +10,7 @@ export default defineConfig({
     { name: "webkit", use: { ...devices["Desktop Safari"] } },
   ],
   webServer: {
+    gracefulShutdown: { signal: "SIGTERM", timeout: 5000 },
     command: "npm run dev -- --strictPort",
     url: "http://127.0.0.1:5180",
     reuseExistingServer: true,

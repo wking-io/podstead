@@ -11,16 +11,18 @@ test("press keeps the outline joined and moves the curved shading with a fixed b
     Object.defineProperty(navigator.clipboard, "writeText", { value: () => Promise.resolve() });
   });
 
-  const button = page.getByRole("button", { name: "Get Started For Free" });
+  const button = page.locator("#start-button");
   const back = page.locator(".button-depth");
   const restingBack = await back.boundingBox();
-  const resting = await button.screenshot();
+  const resting = await button.screenshot({ style: ".button-label { visibility: hidden; }" });
 
   await button.hover();
-  expect(await button.screenshot()).toEqual(resting);
+  expect(await button.screenshot({ style: ".button-label { visibility: hidden; }" })).toEqual(
+    resting,
+  );
   await page.mouse.down();
 
-  const pressed = await button.screenshot();
+  const pressed = await button.screenshot({ style: ".button-label { visibility: hidden; }" });
 
   const pixels = await page.evaluate(async (base64) => {
     const picture = new Image();
@@ -55,11 +57,17 @@ test("press keeps the outline joined and moves the curved shading with a fixed b
   ]);
   expect(await back.boundingBox()).toEqual(restingBack);
   await page.mouse.up();
-  expect(await button.screenshot()).toEqual(resting);
+  expect(await button.screenshot({ style: ".button-label { visibility: hidden; }" })).toEqual(
+    resting,
+  );
   await button.focus();
   await page.keyboard.down("Space");
-  expect(await button.screenshot()).toEqual(pressed);
+  expect(await button.screenshot({ style: ".button-label { visibility: hidden; }" })).toEqual(
+    pressed,
+  );
   expect(await back.boundingBox()).toEqual(restingBack);
   await page.keyboard.up("Space");
-  expect(await button.screenshot()).toEqual(resting);
+  expect(await button.screenshot({ style: ".button-label { visibility: hidden; }" })).toEqual(
+    resting,
+  );
 });

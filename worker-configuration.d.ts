@@ -1,60 +1,15 @@
-interface __BaseEnv_Env {
-    OAUTH_KV: KVNamespace;
-    PUBLIC: R2Bucket;
-    PRIVATE: R2Bucket;
-    ASSETS: Fetcher;
-    PUBLIC_BASE_URL: string;
-    LOCAL_MEDIA: string;
-    AUTH_MODE: string;
-    ACCESS_TEAM_DOMAIN: string;
-    ACCESS_AUD: string;
-    FEEDBACK_MODE: string;
-    FEEDBACK_REPOSITORY: string;
-    ADMIN_TOKEN: string;
-    MCP_TOKEN: string;
-    DIRECTORY: DurableObjectNamespace<import("./src/index").Directory>;
-    PODCASTS: DurableObjectNamespace<import("./src/index").Podcast>;
-}
+type __Config = import("cf/config").UnwrapConfig<typeof import("./apps/worker/cloudflare.config").default>;
+type __WorkerConfig = import("cf/config").UnwrapConfig<__Config["worker"]>;
+type __Env = import("cf/config").InferEnv<__WorkerConfig>;
 declare namespace Cloudflare {
     interface GlobalProps {
-        mainModule: typeof import("./src/index");
-        durableNamespaces: "Directory" | "Podcast";
+        mainModule: import("cf/config").InferMainModule<__WorkerConfig>;
+        durableNamespaces: import("cf/config").InferDurableNamespaces<__WorkerConfig>;
     }
-    interface Env extends __BaseEnv_Env {
-    }
-}
-interface Env extends __BaseEnv_Env {
-}
-type StringifyValues<EnvType extends Record<string, unknown>> = {
-    [Binding in keyof EnvType]: EnvType[Binding] extends string ? EnvType[Binding] : string;
-};
-declare namespace NodeJS {
-    interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "PUBLIC_BASE_URL" | "LOCAL_MEDIA" | "AUTH_MODE" | "ACCESS_TEAM_DOMAIN" | "ACCESS_AUD" | "FEEDBACK_MODE" | "FEEDBACK_REPOSITORY" | "ADMIN_TOKEN" | "MCP_TOKEN">> {
+    interface Env extends __Env {
     }
 }
-declare module "*.txt" {
-    const value: string;
-    export default value;
-}
-declare module "*.html" {
-    const value: string;
-    export default value;
-}
-declare module "*.sql" {
-    const value: string;
-    export default value;
-}
-declare module "*.bin" {
-    const value: ArrayBuffer;
-    export default value;
-}
-declare module "*.wasm" {
-    const value: WebAssembly.Module;
-    export default value;
-}
-declare module "*.wasm?module" {
-    const value: WebAssembly.Module;
-    export default value;
+interface Env extends Cloudflare.Env {
 }
 declare var onmessage: never;
 type WorkerGlobalScopeEventMap = {
@@ -171,7 +126,6 @@ interface ServiceWorkerGlobalScope extends WorkerGlobalScope {
     setInterval<Args extends any[]>(callback: (...args: Args) => void, msDelay?: number, ...args: Args): number;
     clearInterval(timeoutId: number | null): void;
     queueMicrotask(task: Function): void;
-    structuredClone<T>(value: T, options?: StructuredSerializeOptions): T;
     reportError(error: any): void;
     fetch(input: RequestInfo | URL, init?: RequestInit<RequestInitCfProperties>): Promise<Response>;
     self: ServiceWorkerGlobalScope;
@@ -200,9 +154,6 @@ interface ServiceWorkerGlobalScope extends WorkerGlobalScope {
     ByteLengthQueuingStrategy: typeof ByteLengthQueuingStrategy;
     CountQueuingStrategy: typeof CountQueuingStrategy;
     ErrorEvent: typeof ErrorEvent;
-    MessageChannel: typeof MessageChannel;
-    MessagePort: typeof MessagePort;
-    EventSource: typeof EventSource;
     ReadableStreamBYOBRequest: typeof ReadableStreamBYOBRequest;
     ReadableStreamDefaultController: typeof ReadableStreamDefaultController;
     ReadableByteStreamController: typeof ReadableByteStreamController;
@@ -239,6 +190,9 @@ interface ServiceWorkerGlobalScope extends WorkerGlobalScope {
     FixedLengthStream: typeof FixedLengthStream;
     IdentityTransformStream: typeof IdentityTransformStream;
     HTMLRewriter: typeof HTMLRewriter;
+    MessageChannel: typeof MessageChannel;
+    MessagePort: typeof MessagePort;
+    EventSource: typeof EventSource;
 }
 declare function addEventListener<Type extends keyof WorkerGlobalScopeEventMap>(type: Type, handler: EventListenerOrEventListenerObject<WorkerGlobalScopeEventMap[Type]>, options?: EventTargetAddEventListenerOptions | boolean): void;
 declare function removeEventListener<Type extends keyof WorkerGlobalScopeEventMap>(type: Type, handler: EventListenerOrEventListenerObject<WorkerGlobalScopeEventMap[Type]>, options?: EventTargetEventListenerOptions | boolean): void;
@@ -252,7 +206,6 @@ declare function setInterval(callback: (...args: any[]) => void, msDelay?: numbe
 declare function setInterval<Args extends any[]>(callback: (...args: Args) => void, msDelay?: number, ...args: Args): number;
 declare function clearInterval(timeoutId: number | null): void;
 declare function queueMicrotask(task: Function): void;
-declare function structuredClone<T>(value: T, options?: StructuredSerializeOptions): T;
 declare function reportError(error: any): void;
 declare function fetch(input: RequestInfo | URL, init?: RequestInit<RequestInitCfProperties>): Promise<Response>;
 declare const self: ServiceWorkerGlobalScope;
@@ -294,9 +247,6 @@ interface ExportedHandler<Env = unknown, QueueHandlerMessage = unknown, CfHostMe
     test?: ExportedHandlerTestHandler<Env, Props>;
     email?: EmailExportedHandler<Env, Props>;
     queue?: ExportedHandlerQueueHandler<Env, QueueHandlerMessage, Props>;
-}
-interface StructuredSerializeOptions {
-    transfer?: any[];
 }
 declare abstract class Navigator {
     sendBeacon(url: string, body?: BodyInit): boolean;
@@ -572,6 +522,7 @@ declare class Blob {
 }
 interface BlobOptions {
     type?: string;
+    endings?: "transparent" | "native";
 }
 declare class File extends Blob {
     constructor(bits: ((ArrayBuffer | ArrayBufferView) | string | Blob)[] | undefined, name: string, options?: FileOptions);
@@ -581,6 +532,7 @@ declare class File extends Blob {
 interface FileOptions {
     type?: string;
     lastModified?: number;
+    endings?: "transparent" | "native";
 }
 declare abstract class CacheStorage {
     open(cacheName: string): Promise<Cache>;
@@ -732,7 +684,7 @@ interface DigestStreamOptions {
 }
 declare class TextDecoder {
     constructor(label?: string, options?: TextDecoderConstructorOptions);
-    decode(input?: (ArrayBuffer | ArrayBufferView), options?: TextDecoderDecodeOptions): string;
+    decode(input?: ArrayBuffer | ArrayBufferView, options?: TextDecoderDecodeOptions): string;
     get encoding(): string;
     get fatal(): boolean;
     get ignoreBOM(): boolean;
@@ -800,7 +752,7 @@ interface MessageEventInit {
     data?: any;
     origin?: string;
     lastEventId?: string;
-    source?: (MessagePort | null);
+    source?: MessagePort | null;
     ports?: MessagePort[];
 }
 declare abstract class PromiseRejectionEvent extends Event {
@@ -1464,10 +1416,10 @@ interface ReadableStreamValuesOptions {
     preventCancel?: boolean;
 }
 declare class CompressionStream extends TransformStream<ArrayBuffer | ArrayBufferView, Uint8Array> {
-    constructor(format: "gzip" | "deflate" | "deflate-raw");
+    constructor(format: "gzip" | "deflate" | "deflate-raw" | "brotli");
 }
 declare class DecompressionStream extends TransformStream<ArrayBuffer | ArrayBufferView, Uint8Array> {
-    constructor(format: "gzip" | "deflate" | "deflate-raw");
+    constructor(format: "gzip" | "deflate" | "deflate-raw" | "brotli");
 }
 declare class TextEncoderStream extends TransformStream<string, Uint8Array> {
     constructor();
@@ -1639,15 +1591,20 @@ declare var WebSocket: {
 };
 interface WebSocket extends EventTarget<WebSocketEventMap> {
     accept(options?: WebSocketAcceptOptions): void;
-    send(message: (ArrayBuffer | ArrayBufferView) | string): void;
+    send(message: (ArrayBuffer | ArrayBufferView) | Blob | string): void;
     close(code?: number, reason?: string): void;
     serializeAttachment(attachment: any): void;
     deserializeAttachment(): any | null;
     readyState: number;
+    bufferedAmount: number;
     url: string | null;
     protocol: string | null;
     extensions: string | null;
     binaryType: "blob" | "arraybuffer";
+    onopen: ((ev: Event) => any) | null;
+    onmessage: ((ev: MessageEvent) => any) | null;
+    onclose: ((ev: CloseEvent) => any) | null;
+    onerror: ((ev: ErrorEvent) => any) | null;
 }
 interface WebSocketAcceptOptions {
     allowHalfOpen?: boolean;
@@ -1667,10 +1624,13 @@ interface SqlStorage {
 declare abstract class SqlStorageStatement {
 }
 type SqlStorageValue = ArrayBuffer | string | number | null;
+interface SqlStorageCursor<T extends Record<string, SqlStorageValue>> extends Disposable {
+}
 declare abstract class SqlStorageCursor<T extends Record<string, SqlStorageValue>> {
     next(): IteratorResult<T, undefined>;
     toArray(): T[];
     one(): T;
+    close(): void;
     raw<U extends SqlStorageValue[]>(): IterableIterator<U>;
     columnNames: string[];
     get rowsRead(): number;
@@ -1702,27 +1662,6 @@ interface TlsOptions {
 interface SocketInfo {
     remoteAddress?: string;
     localAddress?: string;
-}
-declare class EventSource extends EventTarget {
-    constructor(url: string, init?: EventSourceEventSourceInit);
-    close(): void;
-    get url(): string;
-    get withCredentials(): boolean;
-    get readyState(): number;
-    get onopen(): any | null;
-    set onopen(value: any | null);
-    get onmessage(): any | null;
-    set onmessage(value: any | null);
-    get onerror(): any | null;
-    set onerror(value: any | null);
-    static readonly CONNECTING: number;
-    static readonly OPEN: number;
-    static readonly CLOSED: number;
-    static from(stream: ReadableStream): EventSource;
-}
-interface EventSourceEventSourceInit {
-    withCredentials?: boolean;
-    fetcher?: Fetcher;
 }
 interface ExecOutput {
     readonly stdout: ArrayBuffer;
@@ -1817,21 +1756,6 @@ interface ContainerStartResources {
     memoryMib: number;
     diskMb: number;
 }
-declare abstract class MessagePort extends EventTarget {
-    postMessage(data?: any, options?: (any[] | MessagePortPostMessageOptions)): void;
-    close(): void;
-    start(): void;
-    get onmessage(): any | null;
-    set onmessage(value: any | null);
-}
-declare class MessageChannel {
-    constructor();
-    readonly port1: MessagePort;
-    readonly port2: MessagePort;
-}
-interface MessagePortPostMessageOptions {
-    transfer?: any[];
-}
 type LoopbackForExport<T extends (new (...args: any[]) => Rpc.EntrypointBranded) | ExportedHandler<any, any, any> | undefined = undefined> = T extends new (...args: any[]) => Rpc.WorkerEntrypointBranded ? LoopbackServiceStub<InstanceType<T>> : T extends new (...args: any[]) => Rpc.DurableObjectBranded ? LoopbackDurableObjectClass<InstanceType<T>> : T extends new (...args: any[]) => CloudflareWorkersModule.WorkflowEntrypoint<any, infer Params> ? Workflow<Params> : T extends ExportedHandler<any, any, any> ? LoopbackServiceStub<undefined> : undefined;
 type LoopbackServiceStub<T extends Rpc.WorkerEntrypointBranded | undefined = undefined> = Fetcher<T> & (T extends CloudflareWorkersModule.WorkerEntrypoint<any, infer Props> ? (opts: {
     props?: Props;
@@ -1914,11 +1838,16 @@ interface Tracing {
     withActiveSpan<T, A extends unknown[]>(span: Span, callback: (...args: A) => T, ...args: A): T;
     Span: typeof Span;
 }
+interface TracingSpanLink {
+    context: TracingSpanContext;
+    attributes?: Record<string, boolean | number | string | undefined>;
+    droppedAttributesCount?: number;
+}
 declare abstract class Span {
     get isTraced(): boolean;
     spanContext(): TracingSpanContext;
-    setAttribute(key: string, value: boolean | number | string): this;
-    setAttributes(attributes: Record<string, boolean | number | string | undefined>): this;
+    setAttribute(key: string, value: boolean | number | string | Array<boolean | null | undefined> | Array<number | null | undefined> | Array<string | null | undefined>): this;
+    setAttributes(attributes: Record<string, boolean | number | string | Array<boolean | null | undefined> | Array<number | null | undefined> | Array<string | null | undefined> | undefined>): this;
     recordException(exception: string | {
         code: string | number;
         name?: string;
@@ -1938,6 +1867,8 @@ declare abstract class Span {
     updateName(name: string): this;
     setStatus(status: TracingSpanStatus): this;
     end(): void;
+    addLink(link: TracingSpanLink): this;
+    addLinks(links: readonly TracingSpanLink[]): this;
 }
 type TracingSpanStatusCode = "unset" | "ok" | "error";
 interface TracingSpanStatus {
@@ -1948,6 +1879,198 @@ interface TracingSpanContext {
     traceId: string;
     spanId: string;
     traceFlags: number;
+}
+interface DOMException extends Error {
+    readonly name: string;
+    readonly message: string;
+    readonly code: number;
+    readonly INDEX_SIZE_ERR: 1;
+    readonly DOMSTRING_SIZE_ERR: 2;
+    readonly HIERARCHY_REQUEST_ERR: 3;
+    readonly WRONG_DOCUMENT_ERR: 4;
+    readonly INVALID_CHARACTER_ERR: 5;
+    readonly NO_DATA_ALLOWED_ERR: 6;
+    readonly NO_MODIFICATION_ALLOWED_ERR: 7;
+    readonly NOT_FOUND_ERR: 8;
+    readonly NOT_SUPPORTED_ERR: 9;
+    readonly INUSE_ATTRIBUTE_ERR: 10;
+    readonly INVALID_STATE_ERR: 11;
+    readonly SYNTAX_ERR: 12;
+    readonly INVALID_MODIFICATION_ERR: 13;
+    readonly NAMESPACE_ERR: 14;
+    readonly INVALID_ACCESS_ERR: 15;
+    readonly VALIDATION_ERR: 16;
+    readonly TYPE_MISMATCH_ERR: 17;
+    readonly SECURITY_ERR: 18;
+    readonly NETWORK_ERR: 19;
+    readonly ABORT_ERR: 20;
+    readonly URL_MISMATCH_ERR: 21;
+    readonly QUOTA_EXCEEDED_ERR: 22;
+    readonly TIMEOUT_ERR: 23;
+    readonly INVALID_NODE_TYPE_ERR: 24;
+    readonly DATA_CLONE_ERR: 25;
+}
+declare var DOMException: {
+    prototype: DOMException;
+    new (message?: string, name?: string): DOMException;
+    readonly INDEX_SIZE_ERR: 1;
+    readonly DOMSTRING_SIZE_ERR: 2;
+    readonly HIERARCHY_REQUEST_ERR: 3;
+    readonly WRONG_DOCUMENT_ERR: 4;
+    readonly INVALID_CHARACTER_ERR: 5;
+    readonly NO_DATA_ALLOWED_ERR: 6;
+    readonly NO_MODIFICATION_ALLOWED_ERR: 7;
+    readonly NOT_FOUND_ERR: 8;
+    readonly NOT_SUPPORTED_ERR: 9;
+    readonly INUSE_ATTRIBUTE_ERR: 10;
+    readonly INVALID_STATE_ERR: 11;
+    readonly SYNTAX_ERR: 12;
+    readonly INVALID_MODIFICATION_ERR: 13;
+    readonly NAMESPACE_ERR: 14;
+    readonly INVALID_ACCESS_ERR: 15;
+    readonly VALIDATION_ERR: 16;
+    readonly TYPE_MISMATCH_ERR: 17;
+    readonly SECURITY_ERR: 18;
+    readonly NETWORK_ERR: 19;
+    readonly ABORT_ERR: 20;
+    readonly URL_MISMATCH_ERR: 21;
+    readonly QUOTA_EXCEEDED_ERR: 22;
+    readonly TIMEOUT_ERR: 23;
+    readonly INVALID_NODE_TYPE_ERR: 24;
+    readonly DATA_CLONE_ERR: 25;
+};
+declare class URL {
+    constructor(url: string | URL, base?: string | URL);
+    get href(): string;
+    set href(value: string);
+    get origin(): string;
+    get protocol(): string;
+    set protocol(value: string);
+    get username(): string;
+    set username(value: string);
+    get password(): string;
+    set password(value: string);
+    get host(): string;
+    set host(value: string);
+    get hostname(): string;
+    set hostname(value: string);
+    get port(): string;
+    set port(value: string);
+    get pathname(): string;
+    set pathname(value: string);
+    get search(): string;
+    set search(value: string);
+    get searchParams(): URLSearchParams;
+    get hash(): string;
+    set hash(value: string);
+    toJSON(): string;
+    toString(): string;
+    static canParse(url: string | URL, base?: string | URL): boolean;
+    static parse(url: string | URL, base?: string | URL): URL | null;
+    static createObjectURL(object: File | Blob): string;
+    static revokeObjectURL(object_url: string): void;
+}
+declare class URLSearchParams {
+    constructor(init?: Iterable<Iterable<string>> | Record<string, string> | string);
+    get size(): number;
+    append(name: string, value: string): void;
+    delete(name: string, value?: string): void;
+    get(name: string): string | null;
+    getAll(name: string): string[];
+    has(name: string, value?: string): boolean;
+    set(name: string, value: string): void;
+    sort(): void;
+    entries(): IterableIterator<[
+        key: string,
+        value: string
+    ]>;
+    keys(): IterableIterator<string>;
+    values(): IterableIterator<string>;
+    forEach<This = unknown>(callback: (this: This, value: string, key: string, parent: URLSearchParams) => void, thisArg?: This): void;
+    toString(): string;
+    [Symbol.iterator](): IterableIterator<[
+        key: string,
+        value: string
+    ]>;
+}
+declare class URLPattern {
+    constructor(input?: string | URLPatternInit, baseURL?: string | URLPatternOptions, patternOptions?: URLPatternOptions);
+    get protocol(): string;
+    get username(): string;
+    get password(): string;
+    get hostname(): string;
+    get port(): string;
+    get pathname(): string;
+    get search(): string;
+    get hash(): string;
+    get hasRegExpGroups(): boolean;
+    test(input?: string | URLPatternInit, baseURL?: string): boolean;
+    exec(input?: string | URLPatternInit, baseURL?: string): URLPatternResult | null;
+}
+interface URLPatternInit {
+    protocol?: string;
+    username?: string;
+    password?: string;
+    hostname?: string;
+    port?: string;
+    pathname?: string;
+    search?: string;
+    hash?: string;
+    baseURL?: string;
+}
+interface URLPatternComponentResult {
+    input: string;
+    groups: Record<string, string | undefined>;
+}
+interface URLPatternResult {
+    inputs: (string | URLPatternInit)[];
+    protocol: URLPatternComponentResult;
+    username: URLPatternComponentResult;
+    password: URLPatternComponentResult;
+    hostname: URLPatternComponentResult;
+    port: URLPatternComponentResult;
+    pathname: URLPatternComponentResult;
+    search: URLPatternComponentResult;
+    hash: URLPatternComponentResult;
+}
+interface URLPatternOptions {
+    ignoreCase?: boolean;
+}
+declare class EventSource extends EventTarget {
+    constructor(url: string, init?: EventSourceEventSourceInit);
+    close(): void;
+    get url(): string;
+    get withCredentials(): boolean;
+    get readyState(): number;
+    get onopen(): any | null;
+    set onopen(value: any | null);
+    get onmessage(): any | null;
+    set onmessage(value: any | null);
+    get onerror(): any | null;
+    set onerror(value: any | null);
+    static readonly CONNECTING: number;
+    static readonly OPEN: number;
+    static readonly CLOSED: number;
+    static from(stream: ReadableStream): EventSource;
+}
+interface EventSourceEventSourceInit {
+    withCredentials?: boolean;
+    fetcher?: Fetcher;
+}
+declare abstract class MessagePort extends EventTarget {
+    postMessage(data?: any, options?: any[] | MessagePortPostMessageOptions): void;
+    close(): void;
+    start(): void;
+    get onmessage(): any | null;
+    set onmessage(value: any | null);
+}
+declare class MessageChannel {
+    constructor();
+    readonly port1: MessagePort;
+    readonly port2: MessagePort;
+}
+interface MessagePortPostMessageOptions {
+    transfer?: any[];
 }
 interface CloudflareAccessIdentity extends Record<string, unknown> {
     email?: string;
@@ -5994,10 +6117,18 @@ type BrowserRunLinksOptions = BrowserRunCommonOptions & {
     visibleLinksOnly?: boolean;
     excludeExternalLinks?: boolean;
 };
-type BrowserRunSnapshotFormat = "content" | "screenshot" | "markdown" | "accessibilityTree";
-type BrowserRunSnapshotOptions = BrowserRunCommonOptions & {
+type BrowserRunSnapshotFormat = "content" | "screenshot" | "markdown" | "accessibilityTree" | "pdf" | "links" | "scrape" | "json";
+type BrowserRunSnapshotOptions = BrowserRunCommonOptions & BrowserRunJsonBaseOptions & {
     formats?: BrowserRunSnapshotFormat[];
     screenshotOptions?: Omit<BrowserRunPuppeteerScreenshotOptions, "encoding">;
+    elements?: BrowserRunScrapeOptions["elements"];
+    pdfOptions?: BrowserRunPDFOptions["pdfOptions"];
+    visibleLinksOnly?: BrowserRunLinksOptions["visibleLinksOnly"];
+    excludeExternalLinks?: BrowserRunLinksOptions["excludeExternalLinks"];
+    interestingOnly?: BrowserRunAccessibilityTreeOptions["interestingOnly"];
+    root?: BrowserRunAccessibilityTreeOptions["root"];
+    prompt?: string;
+    response_format?: AiTextGenerationResponseFormat;
 };
 type BrowserRunAccessibilityTreeOptions = BrowserRunCommonOptions & {
     interestingOnly?: boolean;
@@ -6094,6 +6225,10 @@ type BrowserRunSnapshotSuccessResponse = {
         screenshot?: string;
         markdown?: string;
         accessibilityTree?: BrowserRunSerializedAXNode;
+        pdf?: string;
+        links?: string[];
+        scrape?: BrowserRunScrapeSuccessResponse["result"];
+        json?: Record<string, unknown> | unknown[] | null;
     };
     meta: BrowserRunResponseMeta;
 };
@@ -6257,11 +6392,13 @@ type BrowserRunScriptOptions = {
     keepAlive?: number;
     lab?: boolean;
     recording?: boolean;
+    browser?: "kitesurf";
 };
 type BrowserRunScriptSessionOptions = {
+    sessionId: string;
+    targetId?: string;
     library?: BrowserRunScriptLibrary;
     timeout?: number;
-    targetId?: string;
 };
 type BrowserRunScriptSuccessResponse = {
     success: true;
@@ -6288,7 +6425,7 @@ declare abstract class BrowserRun {
     getSession(sessionId: string): Promise<BrowserRunSession | null>;
     closeSession(sessionId: string): Promise<BrowserRunCloseSessionResult>;
     script(code: string, options?: BrowserRunScriptOptions): Promise<Response>;
-    scriptInSession(sessionId: string, code: string, options?: BrowserRunScriptSessionOptions): Promise<Response>;
+    script(code: string, options: BrowserRunScriptSessionOptions): Promise<Response>;
     get devtools(): BrowserRunDevtools;
 }
 interface RequestInitCfProperties extends Record<string, unknown> {
@@ -6575,39 +6712,6 @@ declare abstract class D1PreparedStatement {
 }
 interface Disposable {
 }
-declare class DOMException extends Error {
-    constructor(message?: string, name?: string);
-    readonly message: string;
-    readonly name: string;
-    readonly code: number;
-    static readonly INDEX_SIZE_ERR: number;
-    static readonly DOMSTRING_SIZE_ERR: number;
-    static readonly HIERARCHY_REQUEST_ERR: number;
-    static readonly WRONG_DOCUMENT_ERR: number;
-    static readonly INVALID_CHARACTER_ERR: number;
-    static readonly NO_DATA_ALLOWED_ERR: number;
-    static readonly NO_MODIFICATION_ALLOWED_ERR: number;
-    static readonly NOT_FOUND_ERR: number;
-    static readonly NOT_SUPPORTED_ERR: number;
-    static readonly INUSE_ATTRIBUTE_ERR: number;
-    static readonly INVALID_STATE_ERR: number;
-    static readonly SYNTAX_ERR: number;
-    static readonly INVALID_MODIFICATION_ERR: number;
-    static readonly NAMESPACE_ERR: number;
-    static readonly INVALID_ACCESS_ERR: number;
-    static readonly VALIDATION_ERR: number;
-    static readonly TYPE_MISMATCH_ERR: number;
-    static readonly SECURITY_ERR: number;
-    static readonly NETWORK_ERR: number;
-    static readonly ABORT_ERR: number;
-    static readonly URL_MISMATCH_ERR: number;
-    static readonly QUOTA_EXCEEDED_ERR: number;
-    static readonly TIMEOUT_ERR: number;
-    static readonly INVALID_NODE_TYPE_ERR: number;
-    static readonly DATA_CLONE_ERR: number;
-    get stack(): any;
-    set stack(value: any);
-}
 declare module "cloudflare:durable-objects" {
     export function retryable(...methods: ((...args: never[]) => unknown)[]): void;
 }
@@ -6617,9 +6721,9 @@ interface EmailSendResult {
 interface EmailMessage {
     readonly from: string;
     readonly to: string;
+    readonly raw: ReadableStream<Uint8Array>;
 }
 interface ForwardableEmailMessage extends EmailMessage {
-    readonly raw: ReadableStream<Uint8Array>;
     readonly headers: Headers;
     readonly rawSize: number;
     readonly canBeForwarded: boolean;
@@ -6978,6 +7082,9 @@ declare module "cloudflare:node" {
     export function connectHandler(): ExportedHandler;
     export function handleAsNodeConnection(socket: Socket, env?: unknown, ctx?: ExecutionContext): Promise<void>;
 }
+interface OidcTokenBinding {
+    getToken(): Promise<string>;
+}
 type Params<P extends string = any> = Record<P, string | string[]>;
 type EventContext<Env, P extends string, Data> = {
     request: Request<unknown, IncomingRequestCfProperties<unknown>>;
@@ -7052,6 +7159,156 @@ interface RateLimitOutcome {
 }
 interface RateLimit {
     limit(options: RateLimitOptions): Promise<RateLimitOutcome>;
+}
+interface RealtimeKitBinding {
+    createMeeting(options?: RealtimeKitCreateMeetingOptions): Promise<RealtimeKitMeeting>;
+}
+interface RealtimeKitCreateMeetingOptions {
+    title?: string | null;
+    record_on_start?: boolean | null;
+    live_stream_on_start?: boolean | null;
+    recording_config?: RealtimeKitRecordingConfig;
+    ai_config?: RealtimeKitAIConfig;
+    persist_chat?: boolean;
+    summarize_on_end?: boolean;
+    transcribe_on_end?: boolean;
+    session_keep_alive_time_in_secs?: number;
+}
+interface RealtimeKitAddParticipantOptions {
+    custom_participant_id: string;
+    preset_name: string;
+    name?: string | null;
+    picture?: string | null;
+    token?: RealtimeKitParticipantTokenValidity;
+}
+interface RealtimeKitParticipantTokenValidity {
+    not_before?: string;
+    expires_on?: string;
+}
+interface RealtimeKitParticipant {
+    id: string;
+    custom_participant_id: string;
+    preset_name: string;
+    name?: string | null;
+    picture?: string | null;
+    created_at: string;
+    updated_at: string;
+    token: string;
+    not_before?: string;
+    expires_on?: string;
+}
+interface RealtimeKitMeeting extends Disposable {
+    readonly id: string;
+    title?: string;
+    readonly created_at: string;
+    readonly updated_at: string;
+    record_on_start?: boolean;
+    live_stream_on_start?: boolean;
+    persist_chat?: boolean;
+    summarize_on_end?: boolean;
+    transcribe_on_end?: boolean;
+    recording_config?: RealtimeKitRecordingConfigResponse;
+    ai_config?: RealtimeKitAIConfig;
+    status?: "ACTIVE" | "INACTIVE";
+    session_keep_alive_time_in_secs?: number;
+    addParticipant(options: RealtimeKitAddParticipantOptions): Promise<RealtimeKitParticipant>;
+}
+interface RealtimeKitRecordingConfig {
+    max_seconds?: number;
+    file_name_prefix?: string;
+    video_config?: RealtimeKitVideoConfig;
+    audio_config?: RealtimeKitAudioConfig;
+    storage_config?: RealtimeKitStorageConfig;
+    realtimekit_bucket_config?: RealtimeKitBucketConfig;
+    live_streaming_config?: RealtimeKitLivestreamingConfig;
+}
+interface RealtimeKitRecordingConfigResponse extends Omit<RealtimeKitRecordingConfig, "storage_config"> {
+    storage_config?: RealtimeKitStorageConfigResponse;
+}
+interface RealtimeKitVideoConfig {
+    codec?: "H264" | "VP8" | "VP9";
+    width?: number;
+    height?: number;
+    watermark?: {
+        url?: string;
+        size?: {
+            width?: number;
+            height?: number;
+        };
+        position?: "left top" | "right top" | "left bottom" | "right bottom";
+    };
+    export_file?: boolean;
+}
+interface RealtimeKitAudioConfig {
+    codec?: "MP3" | "AAC";
+    channel?: "mono" | "stereo";
+    export_file?: boolean;
+}
+interface RealtimeKitStorageConfigBase {
+    bucket: string;
+    access_key?: string;
+    secret?: string;
+    region?: string;
+    path?: string;
+    auth_method?: "KEY" | "PASSWORD";
+    username?: string;
+    password?: string;
+    host?: string;
+    port?: number;
+    private_key?: string;
+}
+type RealtimeKitStorageConfig = (RealtimeKitStorageConfigBase & ({
+    type: "gcs";
+} | {
+    type: "aws" | "azure" | "digitalocean";
+    access_key: string;
+    region: string;
+} | ({
+    type: "sftp";
+    access_key: string;
+    region: string;
+    username: string;
+    host: string;
+    port: number;
+} & ({
+    auth_method: "KEY";
+    private_key: string;
+} | {
+    auth_method: "PASSWORD";
+    password: string;
+})))) | null;
+type RealtimeKitStorageConfigResponse = (Omit<RealtimeKitStorageConfigBase, "access_key" | "secret" | "password" | "private_key"> & ({
+    type: "gcs";
+} | {
+    type: "aws" | "azure" | "digitalocean";
+    region: string;
+} | {
+    type: "sftp";
+    region: string;
+    auth_method: "KEY" | "PASSWORD";
+    username: string;
+    host: string;
+    port: number;
+})) | null;
+interface RealtimeKitBucketConfig {
+    enabled: boolean;
+}
+interface RealtimeKitLivestreamingConfig {
+    rtmp_url?: string;
+}
+interface RealtimeKitAIConfig {
+    transcription?: RealtimeKitTranscriptionConfig;
+    summarization?: RealtimeKitSummarizationConfig;
+}
+interface RealtimeKitTranscriptionConfig {
+    keywords?: string[];
+    language?: "en-US" | "en-IN" | "de" | "hi" | "sv" | "ru" | "pl" | "el" | "fr" | "nl";
+    profanity_filter?: boolean;
+}
+interface RealtimeKitSummarizationConfig {
+    word_limit?: number;
+    text_format?: "plain_text" | "markdown";
+    summary_type?: "general" | "team_meeting" | "sales_call" | "client_check_in" | "interview" | "daily_standup" | "one_on_one_meeting" | "lecture" | "code_review";
 }
 declare namespace Rpc {
     export const __RPC_STUB_BRAND: "__RPC_STUB_BRAND";
@@ -7274,6 +7531,7 @@ interface StreamBinding {
     video(id: string): StreamVideoHandle;
     upload(url: string, params?: StreamUrlUploadParams): Promise<StreamVideo>;
     createDirectUpload(params: StreamDirectUploadCreateParams): Promise<StreamDirectUpload>;
+    clip(videoId: string, params: StreamClipParams): Promise<StreamVideo>;
     videos: StreamVideos;
     watermarks: StreamWatermarks;
 }
@@ -7282,7 +7540,7 @@ interface StreamVideoHandle {
     details(): Promise<StreamVideo>;
     update(params: StreamUpdateVideoParams): Promise<StreamVideo>;
     delete(): Promise<void>;
-    generateToken(): Promise<string>;
+    generateToken(options?: StreamSignedTokenOptions): Promise<string>;
     downloads: StreamScopedDownloads;
     captions: StreamScopedCaptions;
 }
@@ -7314,6 +7572,7 @@ interface StreamVideo {
     liveInputId?: string | null;
     clippedFromId: string | null;
     publicDetails: StreamPublicDetails | null;
+    customerCode: string;
 }
 type StreamVideoStatus = {
     state: string;
@@ -7361,10 +7620,43 @@ type StreamUrlUploadParams = {
     thumbnailTimestampPct?: number;
     watermarkId?: string;
 };
+type StreamClipParams = {
+    startTimeSeconds: number;
+    endTimeSeconds: number;
+};
+type StreamSignedTokenOptions = {
+    signingKey?: StreamSigningKey;
+    expiresAt?: Date | number;
+    notBefore?: Date | number;
+    downloadable?: boolean;
+    accessRules?: StreamAccessRule[];
+    flags?: StreamSignedTokenFlags;
+};
+type StreamSigningKey = {
+    id: string;
+    pem: string;
+};
+type StreamSignedTokenFlags = {
+    original?: boolean;
+};
+type StreamAccessRuleAction = "allow" | "block";
+type StreamAccessRule = {
+    type: "any";
+    action: StreamAccessRuleAction;
+} | {
+    type: "ip.src";
+    action: StreamAccessRuleAction;
+    ip: string[];
+} | {
+    type: "ip.geoip.country";
+    action: StreamAccessRuleAction;
+    country: string[];
+};
 interface StreamScopedCaptions {
     upload(language: string, input: ReadableStream): Promise<StreamCaption>;
     generate(language: string): Promise<StreamCaption>;
     list(language?: string): Promise<StreamCaption[]>;
+    get(language: string): Promise<ReadableStream>;
     delete(language: string): Promise<void>;
 }
 interface StreamScopedDownloads {
@@ -7473,6 +7765,13 @@ interface AlreadyUploadedError extends StreamError {
 interface TooManyWatermarksError extends StreamError {
     name: "TooManyWatermarksError";
 }
+interface StructuredSerializeOptions {
+    transfer?: any[];
+}
+interface ServiceWorkerGlobalScope {
+    structuredClone<T>(value: T, options?: StructuredSerializeOptions): T;
+}
+declare function structuredClone<T>(value: T, options?: StructuredSerializeOptions): T;
 type MarkdownDocument = {
     name: string;
     blob: Blob;
@@ -7659,6 +7958,19 @@ declare namespace TailStream {
         readonly type: "spanUpdate";
         readonly info: SpanUpdateInfo;
     }
+    interface SpanLink {
+        readonly context: {
+            readonly traceId: string;
+            readonly spanId: string;
+            readonly traceFlags: number;
+        };
+        readonly attributes: readonly Attribute[];
+        readonly droppedAttributesCount: number;
+    }
+    interface SpanLinks {
+        readonly type: "spanLinks";
+        readonly links: readonly SpanLink[];
+    }
     interface DiagnosticChannelEvent {
         readonly type: "diagnosticChannel";
         readonly channel: string;
@@ -7701,13 +8013,13 @@ declare namespace TailStream {
     }
     interface Attribute {
         readonly name: string;
-        readonly value: string | string[] | boolean | boolean[] | number | number[] | bigint | bigint[];
+        readonly value: string | (string | null)[] | boolean | (boolean | null)[] | number | (number | null)[] | bigint | bigint[];
     }
     interface Attributes {
         readonly type: "attributes";
         readonly info: Attribute[];
     }
-    type EventType = Onset | Outcome | SpanOpen | SpanClose | SpanUpdate | DiagnosticChannelEvent | Exception | Log | StreamDiagnostic | Return | Attributes;
+    type EventType = Onset | Outcome | SpanOpen | SpanClose | SpanUpdate | SpanLinks | DiagnosticChannelEvent | Exception | Log | StreamDiagnostic | Return | Attributes;
     interface SpanContext {
         readonly traceId: string;
         readonly spanId?: string;
@@ -7726,6 +8038,7 @@ declare namespace TailStream {
         spanOpen?: TailEventHandler<SpanOpen>;
         spanClose?: TailEventHandler<SpanClose>;
         spanUpdate?: TailEventHandler<SpanUpdate>;
+        spanLinks?: TailEventHandler<SpanLinks>;
         diagnosticChannel?: TailEventHandler<DiagnosticChannelEvent>;
         exception?: TailEventHandler<Exception>;
         log?: TailEventHandler<Log>;
@@ -7734,103 +8047,6 @@ declare namespace TailStream {
         attributes?: TailEventHandler<Attributes>;
     };
     type TailEventHandlerType = TailEventHandler | TailEventHandlerObject;
-}
-declare class URL {
-    constructor(url: string | URL, base?: string | URL);
-    get href(): string;
-    set href(value: string);
-    get origin(): string;
-    get protocol(): string;
-    set protocol(value: string);
-    get username(): string;
-    set username(value: string);
-    get password(): string;
-    set password(value: string);
-    get host(): string;
-    set host(value: string);
-    get hostname(): string;
-    set hostname(value: string);
-    get port(): string;
-    set port(value: string);
-    get pathname(): string;
-    set pathname(value: string);
-    get search(): string;
-    set search(value: string);
-    get searchParams(): URLSearchParams;
-    get hash(): string;
-    set hash(value: string);
-    toJSON(): string;
-    toString(): string;
-    static canParse(url: string | URL, base?: string | URL): boolean;
-    static parse(url: string | URL, base?: string | URL): URL | null;
-    static createObjectURL(object: File | Blob): string;
-    static revokeObjectURL(object_url: string): void;
-}
-declare class URLSearchParams {
-    constructor(init?: Iterable<Iterable<string>> | Record<string, string> | string);
-    get size(): number;
-    append(name: string, value: string): void;
-    delete(name: string, value?: string): void;
-    get(name: string): string | null;
-    getAll(name: string): string[];
-    has(name: string, value?: string): boolean;
-    set(name: string, value: string): void;
-    sort(): void;
-    entries(): IterableIterator<[
-        key: string,
-        value: string
-    ]>;
-    keys(): IterableIterator<string>;
-    values(): IterableIterator<string>;
-    forEach<This = unknown>(callback: (this: This, value: string, key: string, parent: URLSearchParams) => void, thisArg?: This): void;
-    toString(): string;
-    [Symbol.iterator](): IterableIterator<[
-        key: string,
-        value: string
-    ]>;
-}
-declare class URLPattern {
-    constructor(input?: string | URLPatternInit, baseURL?: string | URLPatternOptions, patternOptions?: URLPatternOptions);
-    get protocol(): string;
-    get username(): string;
-    get password(): string;
-    get hostname(): string;
-    get port(): string;
-    get pathname(): string;
-    get search(): string;
-    get hash(): string;
-    get hasRegExpGroups(): boolean;
-    test(input?: string | URLPatternInit, baseURL?: string): boolean;
-    exec(input?: string | URLPatternInit, baseURL?: string): URLPatternResult | null;
-}
-interface URLPatternInit {
-    protocol?: string;
-    username?: string;
-    password?: string;
-    hostname?: string;
-    port?: string;
-    pathname?: string;
-    search?: string;
-    hash?: string;
-    baseURL?: string;
-}
-interface URLPatternComponentResult {
-    input: string;
-    groups: Record<string, string | undefined>;
-}
-interface URLPatternResult {
-    inputs: (string | URLPatternInit)[];
-    protocol: URLPatternComponentResult;
-    username: URLPatternComponentResult;
-    password: URLPatternComponentResult;
-    hostname: URLPatternComponentResult;
-    port: URLPatternComponentResult;
-    pathname: URLPatternComponentResult;
-    search: URLPatternComponentResult;
-    hash: URLPatternComponentResult;
-}
-interface URLPatternOptions {
-    ignoreCase?: boolean;
 }
 type VectorizeVectorMetadataValue = string | number | boolean | string[];
 type VectorizeVectorMetadata = VectorizeVectorMetadataValue | Record<string, VectorizeVectorMetadataValue>;

@@ -8,8 +8,10 @@ type Episode = Pick<
   CanonicalEpisode,
   | "id"
   | "guid"
+  | "importedSource"
   | "title"
   | "description"
+  | "contentEncoded"
   | "audio"
   | "duration"
   | "explicit"
@@ -51,6 +53,8 @@ export function renderFeed(
 <channel><title>${escape(show.title)}</title><link>${escape(page)}</link><description>${escape(show.description)}</description>
 <language>${escape(show.language)}</language><lastBuildDate>${now.toUTCString()}</lastBuildDate><generator>R2cast</generator>
 <atom:link href="${escape(publicUrl(base, show.slug, "feed.xml"))}" rel="self" type="application/rss+xml"/>
+${show.migrationSourceUrl ? `<itunes:new-feed-url>${escape(publicUrl(base, show.slug, "feed.xml"))}</itunes:new-feed-url>` : ""}
+${show.podcastGuid ? `<podcast:guid>${escape(show.podcastGuid)}</podcast:guid>` : ""}
 <itunes:author>${escape(show.author)}</itunes:author><itunes:owner><itunes:name>${escape(show.author)}</itunes:name><itunes:email>${escape(show.email)}</itunes:email></itunes:owner>
 <itunes:explicit>${show.explicit}</itunes:explicit><itunes:type>${show.type}</itunes:type><itunes:category text="${escape(show.category)}"/>
 ${image ? `<itunes:image href="${escape(image)}"/><image><url>${escape(image)}</url><title>${escape(show.title)}</title><link>${escape(page)}</link></image>` : ""}
@@ -60,7 +64,8 @@ ${episodes
     (
       e,
     ) => `<item><title>${escape(e.title)}</title><description>${escape(e.description)}</description>
-<guid isPermaLink="false">${escape(e.guid)}</guid><link>${escape(page)}#${e.id}</link><pubDate>${new Date(e.publishAt).toUTCString()}</pubDate>
+${e.contentEncoded ? `<content:encoded>${escape(e.contentEncoded)}</content:encoded>` : ""}
+<guid isPermaLink="${e.importedSource?.guidIsPermaLink ?? false}">${escape(e.guid)}</guid><link>${escape(page)}#${e.id}</link><pubDate>${new Date(e.publishAt).toUTCString()}</pubDate>
 <enclosure url="${escape(assetUrl(base, e.audio))}" length="${e.audio.bytes}" type="${e.audio.type}"/>
 <itunes:duration>${e.duration}</itunes:duration><itunes:explicit>${e.explicit}</itunes:explicit><itunes:episodeType>${e.type}</itunes:episodeType>
 ${e.number ? `<itunes:episode>${e.number}</itunes:episode>` : ""}${e.season ? `<itunes:season>${e.season}</itunes:season>` : ""}${e.markers?.length ? `<podcast:chapters url="${escape(publicUrl(base, show.slug, `chapters/${e.id}-${e.revision}.json`))}" type="application/json+chapters"/>` : ""}</item>`,

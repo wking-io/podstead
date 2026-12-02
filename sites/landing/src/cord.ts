@@ -25,7 +25,9 @@ type Drag = { index: number; pointerId: number; point: Point; offset: Point };
 function element<T extends Element>(selector: string) {
   const node = document.querySelector<T>(selector);
 
-  if (!node) {throw new Error(`Missing listening scene element: ${selector}`);}
+  if (!node) {
+    throw new Error(`Missing listening scene element: ${selector}`);
+  }
 
   return node;
 }
@@ -80,7 +82,9 @@ class ListeningScene {
       this.particles.push({ x, y, previousX: x, previousY: y, homeX: x, homeY: y });
       this.connectedPoints.push(dockPath.getPointAtLength((dockLength * i) / SEGMENTS));
 
-      if (i > 0) {this.lengths.push(distance(this.particles[i - 1], this.particles[i]));}
+      if (i > 0) {
+        this.lengths.push(distance(this.particles[i - 1], this.particles[i]));
+      }
     }
 
     this.bindPointerEvents();
@@ -90,8 +94,8 @@ class ListeningScene {
   }
 
   private bindPointerEvents() {
-    element("#cord-hit").addEventListener("pointerdown", (event) => {
-      if (event instanceof PointerEvent) {this.startDrag(event, false);}
+    element<SVGPathElement>("#cord-hit").addEventListener("pointerdown", (event) => {
+      this.startDrag(event, false);
     });
     this.plug.addEventListener("pointerdown", (event) => {
       this.startDrag(event, true);
@@ -109,15 +113,21 @@ class ListeningScene {
       this.endDrag(event, false);
     });
     this.svg.addEventListener("keydown", (event) => {
-      if (event.key === "Escape" && this.drag) {this.cancelDrag();}
+      if (event.key === "Escape" && this.drag) {
+        this.cancelDrag();
+      }
     });
   }
 
   private bindAudioEvents() {
     this.listen.addEventListener("click", () => {
-      if (!this.connected) {this.connect();}
-      else if (this.playbackFailed || this.audio.paused) {void this.play();}
-      else {this.pause();}
+      if (!this.connected) {
+        this.connect();
+      } else if (this.playbackFailed || this.audio.paused) {
+        void this.play();
+      } else {
+        this.pause();
+      }
     });
     this.unplug.addEventListener("click", () => {
       this.disconnect();
@@ -130,7 +140,9 @@ class ListeningScene {
     this.audio.addEventListener("pause", () => {
       this.scene.classList.remove("is-playing");
 
-      if (!this.connected || this.audio.ended || this.playbackFailed) {return;}
+      if (!this.connected || this.audio.ended || this.playbackFailed) {
+        return;
+      }
 
       this.status.textContent = "Connected. Take your time.";
       this.listen.textContent = "Play demo";
@@ -141,7 +153,9 @@ class ListeningScene {
       this.listen.textContent = "Play again";
     });
     this.audio.addEventListener("error", () => {
-      if (this.connected) {this.audioError();}
+      if (this.connected) {
+        this.audioError();
+      }
     });
     this.audio.addEventListener("timeupdate", () => {
       const duration = Number.isFinite(this.audio.duration) ? this.audio.duration : 15;
@@ -153,15 +167,20 @@ class ListeningScene {
     new IntersectionObserver(([entry]) => {
       this.inView = entry.isIntersecting;
 
-      if (!this.inView) {this.stopAnimation();}
-      else {this.wake();}
+      if (!this.inView) {
+        this.stopAnimation();
+      } else {
+        this.wake();
+      }
     }).observe(this.scene);
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) {
         this.cancelDrag();
         this.stopAnimation();
         this.pause();
-      } else {this.wake();}
+      } else {
+        this.wake();
+      }
     });
     window.addEventListener("pagehide", () => {
       this.stopAnimation();
@@ -172,7 +191,9 @@ class ListeningScene {
   private localPoint(event: PointerEvent): Point {
     const matrix = this.svg.getScreenCTM();
 
-    if (!matrix) {return this.particles[SEGMENTS];}
+    if (!matrix) {
+      return this.particles[SEGMENTS];
+    }
 
     const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
 
@@ -196,14 +217,18 @@ class ListeningScene {
   }
 
   private startDrag(event: PointerEvent, isPlug: boolean) {
-    if (event.button !== 0 || this.drag) {return;}
+    if (event.button !== 0 || this.drag) {
+      return;
+    }
 
     event.preventDefault();
     const point = this.localPoint(event);
     const index = isPlug ? SEGMENTS : this.nearest(point);
     const particle = this.particles[index];
 
-    if (isPlug && this.connected) {this.disconnect();}
+    if (isPlug && this.connected) {
+      this.disconnect();
+    }
 
     this.drag = {
       index,
@@ -217,7 +242,9 @@ class ListeningScene {
   }
 
   private moveDrag(event: PointerEvent) {
-    if (!this.drag || event.pointerId !== this.drag.pointerId) {return;}
+    if (!this.drag || event.pointerId !== this.drag.pointerId) {
+      return;
+    }
 
     const point = this.localPoint(event);
     this.drag.point = { x: point.x + this.drag.offset.x, y: point.y + this.drag.offset.y };
@@ -229,22 +256,27 @@ class ListeningScene {
   }
 
   private endDrag(event: PointerEvent, allowConnect: boolean) {
-    if (!this.drag || event.pointerId !== this.drag.pointerId) {return;}
+    if (!this.drag || event.pointerId !== this.drag.pointerId) {
+      return;
+    }
 
     const shouldConnect =
       allowConnect && this.drag.index === SEGMENTS && distance(this.drag.point, DOCK) < 65;
 
     this.cancelDrag();
 
-    if (shouldConnect) {this.connect();}
+    if (shouldConnect) {
+      this.connect();
+    }
   }
 
   private cancelDrag() {
     const drag = this.drag;
     this.drag = null;
 
-    if (drag && this.svg.hasPointerCapture(drag.pointerId))
-      {this.svg.releasePointerCapture(drag.pointerId);}
+    if (drag && this.svg.hasPointerCapture(drag.pointerId)) {
+      this.svg.releasePointerCapture(drag.pointerId);
+    }
 
     this.scene.classList.remove("is-dragging", "is-near");
     this.wake();
@@ -277,14 +309,20 @@ class ListeningScene {
     this.listen.textContent = "Pause demo";
 
     try {
-      if (this.playbackFailed || this.audio.error) {this.audio.load();}
+      if (this.playbackFailed || this.audio.error) {
+        this.audio.load();
+      }
 
       this.playbackFailed = false;
       await this.audio.play();
 
-      if (!this.connected) {this.audio.pause();}
+      if (!this.connected) {
+        this.audio.pause();
+      }
     } catch {
-      if (request === this.audioRequest && this.connected) {this.audioError();}
+      if (request === this.audioRequest && this.connected) {
+        this.audioError();
+      }
     }
   }
 
@@ -311,9 +349,13 @@ class ListeningScene {
     first.x = first.homeX;
     first.y = first.homeY;
 
-    if (this.connected) {Object.assign(this.particles[SEGMENTS], DOCK);}
+    if (this.connected) {
+      Object.assign(this.particles[SEGMENTS], DOCK);
+    }
 
-    if (this.drag) {Object.assign(this.particles[this.drag.index], this.drag.point);}
+    if (this.drag) {
+      Object.assign(this.particles[this.drag.index], this.drag.point);
+    }
   }
 
   private integrate() {
@@ -420,7 +462,9 @@ class ListeningScene {
       this.frame = requestAnimationFrame((next) => {
         this.animate(next);
       });
-    } else {this.frame = 0;}
+    } else {
+      this.frame = 0;
+    }
   }
 }
 

@@ -10,5 +10,15 @@
     "@r2cast/contracts": "0.2.0",
     "@r2cast/core": "0.2.0",
     "effect": "4.1.6"
+  },
+  "scripts": {
+    "dev": "cf dev",
+    "build": "cf build",
+    "check:deploy": "cf deploy --dry-run"
+  },
+  "devDependencies": {
+    "cf": "1.0.0-rc.7",
+    "@cloudflare/vite-plugin": "2.0.0-rc.8",
+    "vite": "8.4.0"
   }
 }

@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
@@ -14,8 +15,9 @@ export default defineConfig({
   ],
   use: { baseURL: "http://localhost:8788", viewport: { width: 1440, height: 1000 } },
   webServer: {
-    command:
-      "npx wrangler dev --assets ./public --port 8788 --persist-to .wrangler/browser-tests --var PUBLIC_BASE_URL:http://localhost:8788/local",
+    gracefulShutdown: { signal: "SIGTERM", timeout: 5000 },
+    cwd: fileURLToPath(new URL("./apps/worker/", import.meta.url)),
+    command: "node ../../node_modules/cf/bin/cf dev --mode browser",
     url: "http://localhost:8788",
     reuseExistingServer: false,
     timeout: 30_000,
