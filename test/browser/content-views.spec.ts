@@ -261,11 +261,20 @@ test("content views validate fields, honor read-only permissions, and differenti
   });
 
   await page.goto("/task/index.html?view=show-setup&slug=demo-show");
+  await expect(page.getByRole("button", { name: "Save private revision" })).toBeDisabled();
   await page.getByLabel("Show title").fill("");
+  await expect(page.getByRole("button", { name: "Save private revision" })).toBeEnabled();
   await page.getByRole("button", { name: "Save private revision" }).click();
   await expect(page.getByLabel("Show title")).toBeFocused();
   await expect(page.getByLabel("Show title")).toHaveAttribute("aria-invalid", "true");
   await expect(page.getByText("Enter a show title.")).toBeVisible();
+  expect(writeCalls).toBe(0);
+
+  await page.getByLabel("Show title").fill("Demo Show");
+  await page.getByLabel("Author").fill("a".repeat(201));
+  await page.getByRole("button", { name: "Save private revision" }).click();
+  await expect(page.getByLabel("Author")).toBeFocused();
+  await expect(page.getByText("Author must be 200 characters or fewer.")).toBeVisible();
   expect(writeCalls).toBe(0);
 
   await page.goto("/task/index.html?view=episode-create&slug=demo-show");
@@ -273,6 +282,15 @@ test("content views validate fields, honor read-only permissions, and differenti
   await expect(page.getByRole("heading", { name: "Timestamp markers" })).toHaveCount(0);
 
   await page.goto("/task/index.html?view=episode-review&slug=demo-show&id=ep-1");
+  await expect(page.getByRole("button", { name: "Save private revision" })).toBeDisabled();
+  await page.getByLabel("Marker title").first().fill("");
+  await page.getByRole("button", { name: "Save private revision" }).click();
+  await expect(
+    page.getByText("Every marker needs a title (200 characters or fewer)."),
+  ).toBeVisible();
+  await expect(page.locator(".podstead-feedback-error")).toBeFocused();
+  expect(writeCalls).toBe(0);
+
   await expect(page.getByRole("heading", { name: "Playback" })).toBeVisible();
   const diffTrigger = page.getByRole("button", { name: /^Revision changes/ });
   await expect(diffTrigger).toHaveAttribute("aria-expanded", "false");
@@ -295,6 +313,93 @@ test("content views validate fields, honor read-only permissions, and differenti
     path: testInfo.outputPath("episode-correct-390-dark.png"),
     fullPage: true,
   });
+});
+
+test("show-setup trims email and language on submit and release views use plain permission copy", async ({
+  page,
+}) => {
+  let savedShow: { email: string; language: string } | null = null;
+
+  await page.route("**/api/v1/*", async (route) => {
+    const operation = route.request().url().split("/").at(-1);
+
+    if (operation === "capabilities") {
+      return route.fulfill({
+        json: {
+          value: {
+            version: "0.1.0",
+            actor: { id: "editor", kind: "collaborator" },
+            operations: [
+              {
+                name: "save_podcast",
+                description: "",
+                available: true,
+                capability: "drafts:write",
+                mutates: true,
+              },
+            ],
+            features: {},
+            scheduleRevocationPolicy: "Explicit",
+          },
+        },
+      });
+    }
+
+    if (operation === "get_podcast") {
+      return route.fulfill({
+        json: {
+          value: {
+            show: baseShow,
+            releasedShow: baseShow,
+            manifest: baseManifest,
+            episodes: [],
+            releases: [],
+            next: null,
+          },
+        },
+      });
+    }
+
+    if (operation === "get_release") {
+      return route.fulfill({ json: { value: baseRelease } });
+    }
+
+    if (operation === "validate") {
+      return route.fulfill({ json: { value: { valid: true, checks: [] } } });
+    }
+
+    if (operation === "save_podcast") {
+      const payload = Schema.decodeUnknownSync(
+        Schema.Struct({ show: Schema.Struct({ email: Schema.String, language: Schema.String }) }),
+      )(route.request().postDataJSON());
+
+      savedShow = payload.show;
+
+      return route.fulfill({
+        json: {
+          value: { ...baseShow, revision: 3, email: savedShow.email, language: savedShow.language },
+        },
+      });
+    }
+
+    return route.fulfill({
+      status: 404,
+      json: { error: { code: "NotFound", message: "Unknown" } },
+    });
+  });
+
+  await page.goto("/task/index.html?view=show-setup&slug=demo-show");
+  await page.getByLabel("Owner email").fill("  trimmed@example.com  ");
+  await page.getByLabel("Language").fill("  en-US  ");
+  await page.getByRole("button", { name: "Save private revision" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Saved." })).toBeVisible();
+  expect(savedShow).toEqual({ email: "trimmed@example.com", language: "en-US" });
+
+  await page.goto("/task/index.html?view=release-schedule&slug=demo-show&releaseId=rel-1");
+  await expect(
+    page.getByText("Ask the owner to grant scheduling access for this podcast."),
+  ).toBeVisible();
+  await expect(page.getByText("releases:schedule")).toHaveCount(0);
 });
 
 test("read-only collaborator sees read-only fields and no save button on show-setup", async ({
@@ -430,12 +535,29 @@ test("release-schedule uses datetime-local with timezone preview and gates butto
   });
 
   await page.goto("/task/index.html?view=release-schedule&slug=demo-show&releaseId=rel-1");
+  await expect(page.getByText("Prepared", { exact: true })).toBeVisible();
+  await expect(page.getByText("prepared", { exact: true })).toHaveCount(0);
   const authorize = page.getByRole("button", { name: "Authorize schedule" });
   await expect(authorize).toBeDisabled();
-  await page.getByLabel("Publication date and time").fill("2026-12-04T09:00");
+
+  await page.getByLabel("Publication date and time").fill("2020-01-01T09:00");
+  await expect(page.getByText("Choose a future date and time.")).toBeVisible();
+  await expect(page.getByLabel("Publication date and time")).toHaveAttribute(
+    "aria-invalid",
+    "true",
+  );
+  await expect(authorize).toBeDisabled();
+
   await page.getByLabel("Timezone").selectOption("America/Chicago");
+  await page.getByLabel("Publication date and time").fill("2027-03-14T02:30");
+  await expect(page.getByText("2027-03-14T03:30:00-05:00")).toBeVisible();
+  await expect(page.getByText("Adjusted forward for daylight saving time.")).toBeVisible();
+  await expect(authorize).toBeEnabled();
+
+  await page.getByLabel("Publication date and time").fill("2026-12-04T09:00");
   await expect(page.getByText("2026-12-04T09:00:00-06:00")).toBeVisible();
   await expect(page.getByText("2026-12-04 15:00 UTC")).toBeVisible();
+  await expect(page.getByText("Adjusted forward for daylight saving time.")).toHaveCount(0);
   await expect(authorize).toBeEnabled();
 
   await page.setViewportSize({ width: 390, height: 844 });

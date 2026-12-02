@@ -105,7 +105,7 @@ export function DistributionReadiness({
 
   return (
     <Collapsible.Root className="podstead-readiness" open={open} onOpenChange={setOpen}>
-      <Collapsible.Trigger className="podstead-readiness-trigger" aria-label="Readiness checks">
+      <Collapsible.Trigger className="podstead-readiness-trigger">
         <Icon
           size={20}
           aria-hidden="true"

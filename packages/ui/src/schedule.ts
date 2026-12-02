@@ -3,6 +3,7 @@ export type ResolvedSchedule = {
   utcPreview: string;
   localPreview: string;
   epochMs: number;
+  dstAdjusted: boolean;
 };
 
 const fallbackTimeZones = [
@@ -89,6 +90,60 @@ function offsetMinutesAt(epochMs: number, timeZone: string) {
   return Math.round((asUtc - epochMs) / 60_000);
 }
 
+type WallTime = {
+  year: number;
+  month: number;
+  day: number;
+  hour: number;
+  minute: number;
+  second: number;
+};
+
+function matchesWallTime(actual: WallTime, expected: WallTime) {
+  return (
+    actual.year === expected.year &&
+    actual.month === expected.month &&
+    actual.day === expected.day &&
+    actual.hour === expected.hour &&
+    actual.minute === expected.minute &&
+    actual.second === expected.second
+  );
+}
+
+function isValidCalendarTime(naiveUtc: number, expected: WallTime) {
+  if (!Number.isFinite(naiveUtc)) {
+    return false;
+  }
+
+  const date = new Date(naiveUtc);
+
+  return (
+    date.getUTCFullYear() === expected.year &&
+    date.getUTCMonth() + 1 === expected.month &&
+    date.getUTCDate() === expected.day &&
+    date.getUTCHours() === expected.hour &&
+    date.getUTCMinutes() === expected.minute &&
+    date.getUTCSeconds() === expected.second
+  );
+}
+
+function resolveZonedEpoch(naiveUtc: number, expected: WallTime, timeZone: string) {
+  const firstOffset = offsetMinutesAt(naiveUtc, timeZone);
+  const candidateMs = naiveUtc - firstOffset * 60_000;
+  const refinedOffset = offsetMinutesAt(candidateMs, timeZone);
+  const refinedMs = naiveUtc - refinedOffset * 60_000;
+
+  if (matchesWallTime(zonedParts(refinedMs, timeZone), expected)) {
+    return { epochMs: refinedMs, dstAdjusted: false };
+  }
+
+  if (matchesWallTime(zonedParts(candidateMs, timeZone), expected)) {
+    return { epochMs: candidateMs, dstAdjusted: false };
+  }
+
+  return { epochMs: Math.max(candidateMs, refinedMs), dstAdjusted: true };
+}
+
 export function resolveScheduledTimestamp(
   localDateTime: string,
   timeZone: string,
@@ -99,23 +154,30 @@ export function resolveScheduledTimestamp(
     return null;
   }
 
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  const hour = Number(match[4]);
-  const minute = Number(match[5]);
-  const second = Number(match[6] ?? "0");
-  const naiveUtc = Date.UTC(year, month - 1, day, hour, minute, second);
+  const expected: WallTime = {
+    year: Number(match[1]),
+    month: Number(match[2]),
+    day: Number(match[3]),
+    hour: Number(match[4]),
+    minute: Number(match[5]),
+    second: Number(match[6] ?? "0"),
+  };
 
-  if (!Number.isFinite(naiveUtc)) {
+  const naiveUtc = Date.UTC(
+    expected.year,
+    expected.month - 1,
+    expected.day,
+    expected.hour,
+    expected.minute,
+    expected.second,
+  );
+
+  if (!isValidCalendarTime(naiveUtc, expected)) {
     return null;
   }
 
   try {
-    const firstOffset = offsetMinutesAt(naiveUtc, timeZone);
-    const candidateMs = naiveUtc - firstOffset * 60_000;
-    const refinedOffset = offsetMinutesAt(candidateMs, timeZone);
-    const epochMs = naiveUtc - refinedOffset * 60_000;
+    const { epochMs, dstAdjusted } = resolveZonedEpoch(naiveUtc, expected, timeZone);
     const finalOffset = offsetMinutesAt(epochMs, timeZone);
     const actual = zonedParts(epochMs, timeZone);
 
@@ -135,7 +197,7 @@ export function resolveScheduledTimestamp(
       timeZoneName: "short",
     }).format(utcDate);
 
-    return { iso, utcPreview, localPreview, epochMs };
+    return { iso, utcPreview, localPreview, epochMs, dstAdjusted };
   } catch {
     return null;
   }

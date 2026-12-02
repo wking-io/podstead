@@ -115,6 +115,9 @@ test("clipboard fallback is informational and read-only text remains focusable",
     }),
   );
   await mountDistribution(page, { mode: "read-only" });
+  await expect(
+    page.getByRole("button", { name: /Ready for platform review.*checks passed/ }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Copy RSS feed" }).click();
   await expect(page.locator('[data-tone="info"]')).toContainText(
     "Select and copy the feed address.",

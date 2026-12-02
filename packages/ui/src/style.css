@@ -169,10 +169,6 @@
 .podstead-notes {
   white-space: pre-wrap;
 }
-.podstead-muted {
-  font-size: var(--text-base);
-  color: var(--text-color-kumo-subtle);
-}
 .podstead-error {
   overflow-wrap: anywhere;
   min-width: 0;
@@ -442,8 +438,4 @@
   outline: 2px solid var(--color-kumo-brand);
   outline-offset: 2px;
   border-radius: 4px;
-}
-.podstead-input-field {
-  display: grid;
-  gap: var(--podstead-gap-control);
 }

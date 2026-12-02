@@ -4,12 +4,15 @@ import type { EpisodeInput, ShowInput } from "@podstead/contracts";
 
 export type ShowFieldErrors = {
   title?: string;
+  description?: string;
+  author?: string;
   email?: string;
   language?: string;
 };
 
 export type EpisodeFieldErrors = {
   title?: string;
+  description?: string;
   duration?: string;
   markers?: string;
 };
@@ -30,8 +33,16 @@ export function validateShowFields(show: ShowInput): ShowFieldErrors {
 
   if (!show.title.trim()) {
     errors.title = "Enter a show title.";
-  } else if (show.title.length > 200) {
+  } else if (show.title.trim().length > 200) {
     errors.title = "Show title must be 200 characters or fewer.";
+  }
+
+  if (show.description.length > 10_000) {
+    errors.description = "Description must be 10,000 characters or fewer.";
+  }
+
+  if (show.author.length > 200) {
+    errors.author = "Author must be 200 characters or fewer.";
   }
 
   const email = show.email.trim();
@@ -47,29 +58,45 @@ export function validateShowFields(show: ShowInput): ShowFieldErrors {
   return errors;
 }
 
+function validateMarkers(markers: EpisodeInput["markers"]) {
+  if (markers.length > 1000) {
+    return "Episodes can have at most 1,000 markers.";
+  }
+
+  for (const marker of markers) {
+    if (!marker.title.trim() || marker.title.length > 200) {
+      return "Every marker needs a title (200 characters or fewer).";
+    }
+
+    if (!Number.isFinite(marker.offset) || marker.offset < 0) {
+      return "Marker timestamps must be 0 seconds or later.";
+    }
+  }
+
+  return undefined;
+}
+
 export function validateEpisodeFields(episode: EpisodeInput): EpisodeFieldErrors {
   const errors: EpisodeFieldErrors = {};
 
   if (!episode.title.trim()) {
     errors.title = "Enter an episode title.";
-  } else if (episode.title.length > 200) {
+  } else if (episode.title.trim().length > 200) {
     errors.title = "Episode title must be 200 characters or fewer.";
+  }
+
+  if (episode.description.length > 20_000) {
+    errors.description = "Show notes must be 20,000 characters or fewer.";
   }
 
   if (!Number.isFinite(episode.duration) || episode.duration < 0 || episode.duration > 604_800) {
     errors.duration = "Duration must be between 0 and 604800 seconds.";
   }
 
-  for (const marker of episode.markers) {
-    if (!marker.title.trim() || marker.title.length > 200) {
-      errors.markers = "Every marker needs a title (200 characters or fewer).";
-      break;
-    }
+  const markerError = validateMarkers(episode.markers);
 
-    if (!Number.isFinite(marker.offset) || marker.offset < 0) {
-      errors.markers = "Marker timestamps must be 0 seconds or later.";
-      break;
-    }
+  if (markerError) {
+    errors.markers = markerError;
   }
 
   return errors;

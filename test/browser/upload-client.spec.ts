@@ -278,3 +278,133 @@ test("initial metadata load can retry in place without an agent-return action in
   await expect(page.getByLabel("Show title")).toHaveValue("Retry loaded show");
   await expect(page.getByRole("button", { name: "Return to agent", exact: true })).toHaveCount(0);
 });
+
+test("upload shows live part progress and cancels cleanly without losing edits", async ({
+  page,
+}) => {
+  const part2Entered = Promise.withResolvers<void>();
+  const releasePart2 = Promise.withResolvers<void>();
+
+  await page.route("**/api/v1/*", async (route) => {
+    const operation = route.request().url().split("/").at(-1);
+
+    if (operation === "capabilities") {
+      return route.fulfill({
+        json: {
+          value: {
+            version: "0.1.0",
+            actor: { id: "owner", kind: "owner" },
+            operations: [
+              {
+                name: "save_episode",
+                description: "",
+                available: true,
+                capability: "drafts:write",
+                mutates: true,
+              },
+              {
+                name: "prepare_upload",
+                description: "",
+                available: true,
+                capability: "assets:upload",
+                mutates: true,
+              },
+            ],
+            features: {},
+            scheduleRevocationPolicy: "Explicit",
+          },
+        },
+      });
+    }
+
+    if (operation === "get_podcast") {
+      return route.fulfill({
+        json: {
+          value: {
+            show: {
+              slug: "progress-show",
+              revision: 1,
+              title: "Progress Show",
+              description: "",
+              author: "",
+              email: "",
+              language: "en",
+              category: "Technology",
+              explicit: false,
+              type: "episodic",
+              cover: null,
+              feedLimit: 200,
+              publicPages: false,
+              website: null,
+            },
+            releasedShow: null,
+            manifest: { generation: 0, show: null, episodes: {} },
+            episodes: [],
+            releases: [],
+            next: null,
+          },
+        },
+      });
+    }
+
+    if (operation === "validate") {
+      return route.fulfill({ json: { value: { valid: true, checks: [] } } });
+    }
+
+    if (operation === "prepare_upload") {
+      return route.fulfill({
+        json: {
+          value: {
+            key: "audio/test.mp3",
+            uploadId: "upload-1",
+            type: "audio/mpeg",
+            bytes: 16,
+            partBytes: 8,
+            state: "uploading",
+            parts: [],
+            partUrl: "http://localhost:8788/api/transfers/progress-show/part?id=u1",
+            completeUrl: "http://localhost:8788/api/transfers/progress-show/complete?id=u1",
+            abortUrl: "http://localhost:8788/api/transfers/progress-show?id=u1",
+          },
+        },
+      });
+    }
+
+    return route.fulfill({
+      status: 404,
+      json: { error: { code: "NotFound", message: "Unknown" } },
+    });
+  });
+
+  await page.route("**/api/transfers/progress-show/part?*", async (route) => {
+    const part = new URL(route.request().url()).searchParams.get("part");
+
+    if (part === "1") {
+      return route.fulfill({ json: { partNumber: 1, etag: "etag-1" } });
+    }
+
+    part2Entered.resolve();
+    await releasePart2.promise;
+
+    return route.abort();
+  });
+
+  await page.goto("/task/index.html?view=episode-create&slug=progress-show");
+  await page.getByLabel("Episode title").fill("Keep title after cancel");
+  await page.getByLabel("Finished audio").setInputFiles({
+    name: "episode.mp3",
+    mimeType: "audio/mpeg",
+    buffer: Buffer.from("0123456789abcdef"),
+  });
+
+  await part2Entered.promise;
+  await expect(page.getByText("Uploading part 1 of 2 (50%)… Keep this view open.")).toBeVisible();
+  const cancelButton = page.getByRole("button", { name: "Cancel upload" });
+  await expect(cancelButton).toBeVisible();
+  await cancelButton.click();
+  releasePart2.resolve();
+
+  await expect(page.getByRole("status").filter({ hasText: "Upload cancelled." })).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByLabel("Episode title")).toHaveValue("Keep title after cancel");
+});
