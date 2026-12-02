@@ -72,7 +72,7 @@ Use semantic tokens for canvas, base surface, text, subtle text, line, success a
 | Primary decision           | `Button variant="primary"`                  | One visible primary action in the active task; name the outcome              |
 | Supporting action          | `Button variant="secondary"`                | Copy, open a secondary workflow, or prepare a later action                   |
 | Utility                    | `Button variant="ghost"`                    | Refresh or reload; visually subordinate to save                              |
-| Navigation                 | Kumo `LinkButton`                           | Real link semantics; inline hosts use the supplied `openLink` callback       |
+| Navigation                 | Kumo `LinkButton` / `ExternalLink`          | Real link semantics; inline hosts use the supplied `openLink` callback       |
 | Short state                | `StatusBadge`                               | Neutral for pending/unsubmitted, semantic tone for success or attention      |
 | Problem requiring action   | Kumo `Banner` / `ErrorState`                | State what happened and how to recover; keep it close to the task            |
 | Feedback after an action   | `TaskStatus`                                | One live region; empty feedback takes no space                               |
@@ -84,11 +84,11 @@ Do not make every link a prominent button. Do not color a platform's untouched s
 
 Choose a recipe before choosing components. State the user's decision, the data required for that decision, the primary action, and the detail that can wait.
 
-**Edit:** context → grouped fields → save feedback → save and supporting action. Preserve entered data on failure and edits made while saving. A committed save stays successful if readiness, preview or host delivery fails; show a warning and retry only the failed follow-up. Keep upload recovery separate from metadata edits and preserve the specific conflict message. Do not scatter several equally prominent save buttons across one form.
+**Edit:** context → grouped fields → save feedback → save and supporting action. Preserve entered data on failure and edits made while saving. Validate fields before submitting and focus the first invalid input. Show a read-only notice and keep read-only fields selectable when edit access is absent. A committed save stays successful if readiness, preview or host delivery fails; show a warning and retry only the failed follow-up. Keep upload recovery separate from metadata edits, preserve existing markers when audio is replaced, and retain the specific conflict message. Keep action feedback beside `ActionBar`; do not scatter several equally prominent save buttons across one form.
 
-**Review:** context → playback and working/live state → editable notes or markers → optional revision details. Put the media and the decision before internal metadata.
+**Review:** context → playback and working/live state → editable notes or markers → optional human-readable revision details behind `DisclosureRow`. Put the media and the decision before internal metadata.
 
-**Release:** context → exact frozen content → readiness/blockers → publish or schedule action. Visual emphasis does not change authorization; expanding a panel must never publish anything.
+**Release:** context → exact frozen content → readiness/blockers → `ScheduleField` (`datetime-local`) with `TimezoneSelect` and `SchedulePreview` when scheduling → publish or schedule action. Visual emphasis does not change authorization; expanding a panel must never publish anything.
 
 **Distribution:** use the typed `DistributionRecipe`. It owns feed and copy action → compact readiness summary → platform rows → one expanded progress form. Successful checks stay collapsed initially; new blockers open the checks. All platforms and their saved states are visible before expanding. The selected row has platform/setup-help links and labeled fields; it does not repeat a tutorial. Failed checks explain the problem; passed checks need only their label and state. A submitted/listed badge describes saved state, not unsaved form input. Single-open disclosure is specific to this task, not a rule for comparison or review views.
 

@@ -63,51 +63,62 @@ export function checkTsx(text, file) {
     }
   }
 
+  function checkClassName(classes) {
+    const check = (child) => {
+      if (
+        ts.isStringLiteral(child) &&
+        child.text.split(/\s+/).some((c) => c && !/^podstead-[\w-]+$/.test(c))
+      ) {
+        fail(
+          child,
+          "Use shared podstead-* classes; arbitrary utility styles require a reviewed foundation change.",
+        );
+      }
+
+      ts.forEachChild(child, check);
+    };
+
+    check(classes);
+  }
+
+  function checkTagSemantics(node, tag, attrs) {
+    if ((tag === "Button" || tag === "LinkButton") && !attrs.has("variant")) {
+      fail(node, "Choose an explicit action variant.");
+    }
+
+    if (tag === "Text") {
+      checkTypography(node, attrs);
+    }
+
+    if (tag === "a") {
+      fail(node, "Use Kumo LinkButton or ExternalLink instead of raw anchor tags.");
+    }
+
+    if (/^h[1-6]$/.test(tag) && !(file.endsWith("composition.tsx") && tag === "h3")) {
+      fail(node, "Use ResourceHeader, Section, or Kumo Text for heading typography.");
+    }
+  }
+
   function checkElement(node) {
-    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
-      const tag = node.tagName.getText(source);
+    if (!ts.isJsxOpeningElement(node) && !ts.isJsxSelfClosingElement(node)) {
+      return;
+    }
 
-      const attrs = new Map(
-        node.attributes.properties
-          .filter(ts.isJsxAttribute)
-          .map((a) => [a.name.getText(source), a]),
-      );
+    const tag = node.tagName.getText(source);
 
-      if (attrs.has("style")) {
-        fail(attrs.get("style"), "Inline styles bypass the shared design tokens.");
-      }
+    const attrs = new Map(
+      node.attributes.properties.filter(ts.isJsxAttribute).map((a) => [a.name.getText(source), a]),
+    );
 
-      if ((tag === "Button" || tag === "LinkButton") && !attrs.has("variant")) {
-        fail(node, "Choose an explicit action variant.");
-      }
+    if (attrs.has("style")) {
+      fail(attrs.get("style"), "Inline styles bypass the shared design tokens.");
+    }
 
-      if (tag === "Text") {
-        checkTypography(node, attrs);
-      }
+    checkTagSemantics(node, tag, attrs);
+    const classes = attrs.get("className");
 
-      if (/^h[1-6]$/.test(tag) && !(file.endsWith("composition.tsx") && tag === "h3")) {
-        fail(node, "Use ResourceHeader, Section, or Kumo Text for heading typography.");
-      }
-
-      const classes = attrs.get("className");
-
-      if (classes) {
-        const check = (child) => {
-          if (
-            ts.isStringLiteral(child) &&
-            child.text.split(/\s+/).some((c) => c && !/^podstead-[\w-]+$/.test(c))
-          ) {
-            fail(
-              child,
-              "Use shared podstead-* classes; arbitrary utility styles require a reviewed foundation change.",
-            );
-          }
-
-          ts.forEachChild(child, check);
-        };
-
-        check(classes);
-      }
+    if (classes) {
+      checkClassName(classes);
     }
   }
 

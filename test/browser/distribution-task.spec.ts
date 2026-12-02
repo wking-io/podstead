@@ -68,7 +68,7 @@ test("distribution task tracks progress, preserves conflicts, and fits a phone w
     "600",
   );
   await expect(page.locator("main")).toHaveCSS("font-size", "14px");
-  await expect(page.getByRole("button", { name: "Spotify details", exact: true })).toHaveAttribute(
+  await expect(page.getByRole("button", { name: /^Spotify\b/ })).toHaveAttribute(
     "aria-expanded",
     "false",
   );
@@ -78,19 +78,19 @@ test("distribution task tracks progress, preserves conflicts, and fits a phone w
 
   const spotify = page.getByRole("region", { name: "Spotify", exact: true });
   const apple = page.getByRole("region", { name: "Apple Podcasts", exact: true });
-  await apple.getByRole("button", { name: "Apple Podcasts details", exact: true }).click();
+  await apple.getByRole("button", { name: /^Apple Podcasts\b/ }).click();
   await expect(apple.getByRole("link", { name: "Open Apple Podcasts" })).toHaveAttribute(
     "href",
     /submitfeed=/,
   );
-  await spotify.getByRole("button", { name: "Spotify details", exact: true }).click();
+  await spotify.getByRole("button", { name: /^Spotify\b/ }).click();
   await spotify.getByLabel("Status").selectOption("listed");
   await spotify.getByLabel("Listening link").fill("https://open.spotify.com/show/Example123");
   await spotify.getByLabel("Notes").fill("Local test: already claimed.");
   await spotify.getByRole("button", { name: "Save progress", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("Saved.");
   await page.reload();
-  await spotify.getByRole("button", { name: "Spotify details", exact: true }).click();
+  await spotify.getByRole("button", { name: /^Spotify\b/ }).click();
   await expect(spotify.getByLabel("Status")).toHaveValue("listed");
   await expect(spotify.getByLabel("Notes")).toHaveValue("Local test: already claimed.");
   await expect(spotify.getByRole("link", { name: "View listing" })).toHaveAttribute(
@@ -114,12 +114,12 @@ test("distribution task tracks progress, preserves conflicts, and fits a phone w
     idempotencyKey: crypto.randomUUID(),
   });
   await spotify.getByLabel("Notes").fill("My unsaved notes");
-  await apple.getByRole("button", { name: "Apple Podcasts details", exact: true }).click();
+  await apple.getByRole("button", { name: /^Apple Podcasts\b/ }).click();
   await apple.getByLabel("Notes").fill("Other platform edits");
   await page.getByRole("button", { name: "Refresh readiness" }).click();
   await expect(page.getByRole("status")).toContainText("Checks updated.");
   await expect(spotify.getByLabel("Notes")).toHaveValue("My unsaved notes");
-  await spotify.getByRole("button", { name: "Spotify details", exact: true }).click();
+  await spotify.getByRole("button", { name: /^Spotify\b/ }).click();
   await spotify.getByRole("button", { name: "Save progress", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("Your edits are still here");
   await expect(spotify.getByLabel("Notes")).toHaveValue("My unsaved notes");
@@ -166,11 +166,12 @@ test("distribution task tracks progress, preserves conflicts, and fits a phone w
 
   expect(targets.every((height) => height >= 44)).toBe(true);
   await page.screenshot({ path: "test-results/distribution-task-dark.png", fullPage: true });
-  await spotify.getByRole("button", { name: "Spotify details", exact: true }).focus();
+  await spotify.getByRole("button", { name: /^Spotify\b/ }).focus();
   await page.keyboard.press("Enter");
-  await expect(
-    spotify.getByRole("button", { name: "Spotify details", exact: true }),
-  ).toHaveAttribute("aria-expanded", "false");
+  await expect(spotify.getByRole("button", { name: /^Spotify\b/ })).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
   expect([...new Set(calls)].sort()).toEqual([
     "capabilities",
     "get_distribution",
@@ -214,7 +215,7 @@ test("a read-only agent can inspect distribution but cannot save progress", asyn
     await expect(page.getByRole("heading", { name: "Readiness checks" })).toBeVisible();
     await expect(page.getByRole("status").filter({ hasText: "Read-only" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Save progress", exact: true })).toHaveCount(0);
-    await page.getByRole("button", { name: "Spotify details", exact: true }).click();
+    await page.getByRole("button", { name: /^Spotify\b/ }).click();
     await expect(
       page.getByRole("region", { name: "Spotify", exact: true }).getByLabel("Status"),
     ).toBeDisabled();
@@ -292,7 +293,7 @@ test("inline distribution uses the MCP Apps bridge for tools, links and saved re
   await expect(frame.locator("html")).toHaveAttribute("data-mode", "dark");
   await page.evaluate(() => window.bridge.setHostContext({ theme: "light" }));
   await expect(frame.locator("html")).toHaveAttribute("data-mode", "light");
-  await spotify.getByRole("button", { name: "Spotify details", exact: true }).click();
+  await spotify.getByRole("button", { name: /^Spotify\b/ }).click();
   await spotify.getByRole("link", { name: "Open Spotify" }).click();
   await expect
     .poll(() => page.evaluate(() => window.requestedLink))

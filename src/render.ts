@@ -61,19 +61,51 @@ ${e.number ? `<itunes:episode>${e.number}</itunes:episode>` : ""}${e.season ? `<
 </channel></rss>`;
 }
 
+function formatChapterTime(seconds: number): string {
+  const total = Math.max(0, Math.floor(seconds));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+
+  if (hours > 0) {
+    return `${hours}:${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  }
+
+  return `${minutes}:${String(secs).padStart(2, "0")}`;
+}
+
+function renderChapters(episode: Episode): string {
+  if (!episode.markers?.length) {
+    return "";
+  }
+
+  const items = episode.markers
+    .map(
+      (marker) =>
+        `<li><button type="button" class="chapter-btn" data-audio="audio-${escape(episode.id)}" data-offset="${marker.offset}"><span class="chapter-time">${escape(formatChapterTime(marker.offset))}</span><span>${escape(marker.title)}</span></button></li>`,
+    )
+    .join("");
+
+  return `<details class="chapters"><summary>Chapters (${episode.markers.length})</summary><ol>${items}</ol></details>`;
+}
+
 export function renderPage(show: Show, episodes: ReadonlyArray<Episode>, base: string): string {
+  const hasChapters = episodes.some((episode) => episode.markers?.length);
+
   return `<!doctype html><html lang="${escape(show.language)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="${escape(show.description.slice(0, 160))}"><title>${escape(show.title)}</title><link rel="alternate" type="application/rss+xml" title="${escape(show.title)}" href="${escape(publicUrl(base, show.slug, "feed.xml"))}"><style>
-*{box-sizing:border-box}body{margin:0;background:#f8f7f3;color:#24342c;font:17px/1.65 system-ui,sans-serif}main{max-width:820px;margin:auto;padding:72px 24px}header{display:flex;gap:32px;align-items:center;margin-bottom:56px}img{width:180px;height:180px;object-fit:cover;border-radius:18px}h1{font-size:clamp(32px,5vw,48px);line-height:1.1;letter-spacing:-.04em;margin:10px 0}h2{line-height:1.25}a{color:#26734e}header a{display:inline-block;background:#256e4b;color:white;padding:10px 18px;border-radius:8px;text-decoration:none}article{padding:28px 0;border-top:1px solid #d7dfd7}p{white-space:pre-wrap}small,footer{color:#65726a}audio{width:100%;margin:12px 0}footer{margin-top:48px;font-size:13px}@media(max-width:550px){header{display:block}img{width:140px;height:140px}main{padding-top:32px}}</style></head><body><main><header>${show.cover ? `<img src="${escape(assetUrl(base, show.cover))}" alt="${escape(show.title)} artwork">` : ""}<div><small>${escape(show.author)}</small><h1>${escape(show.title)}</h1><p>${escape(show.description)}</p><a href="${escape(publicUrl(base, show.slug, "feed.xml"))}">Subscribe via RSS ↗</a></div></header>
+:root{color-scheme:light dark;--bg:#f8f7f3;--fg:#24342c;--muted:#65726a;--border:#d7dfd7;--accent:#26734e;--accent-bg:#256e4b;--accent-fg:#ffffff;--surface:#ffffff}
+@media(prefers-color-scheme:dark){:root{--bg:#131715;--fg:#e8efe9;--muted:#9aa9a0;--border:#2b352f;--accent:#6bd49c;--accent-bg:#1e6b45;--accent-fg:#ffffff;--surface:#1b211e}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.65 system-ui,sans-serif}main{max-width:820px;margin:auto;padding:72px 24px}header{display:flex;gap:32px;align-items:center;margin-bottom:56px}img{width:180px;height:180px;object-fit:cover;border-radius:18px}h1{font-size:clamp(32px,5vw,48px);line-height:1.1;letter-spacing:-.04em;margin:10px 0}h2{line-height:1.25}a{color:var(--accent)}header a{display:inline-block;background:var(--accent-bg);color:var(--accent-fg);padding:10px 18px;border-radius:8px;text-decoration:none}a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}article{padding:28px 0;border-top:1px solid var(--border)}p{white-space:pre-wrap}small,footer{color:var(--muted)}audio{width:100%;margin:12px 0}.chapters{margin:12px 0}.chapters summary{cursor:pointer;font-weight:500;color:var(--fg)}.chapters ol{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:4px}.chapter-btn{display:flex;gap:12px;align-items:baseline;width:100%;text-align:left;background:transparent;border:0;padding:8px;border-radius:6px;color:var(--fg);font:inherit;cursor:pointer}.chapter-btn:hover{background:var(--surface)}.chapter-time{font-variant-numeric:tabular-nums;color:var(--muted);min-width:48px}footer{margin-top:48px;font-size:13px}@media(max-width:550px){header{display:block}img{width:140px;height:140px}main{padding-top:32px}}</style></head><body><main><header>${show.cover ? `<img src="${escape(assetUrl(base, show.cover))}" alt="${escape(show.title)} artwork">` : ""}<div><small>${escape(show.author)}</small><h1>${escape(show.title)}</h1><p>${escape(show.description)}</p><a href="${escape(publicUrl(base, show.slug, "feed.xml"))}">Subscribe via RSS ↗</a></div></header>
 ${
   episodes.length
     ? episodes
         .map(publishedEpisode)
         .map(
           (e) =>
-            `<article id="${e.id}"><small>${escape(new Date(e.publishAt).toLocaleDateString("en-US", { timeZone: "UTC", year: "numeric", month: "long", day: "numeric" }))}${e.number ? ` · Episode ${e.number}` : ""}</small><h2>${escape(e.title)}</h2><p>${escape(e.description)}</p><audio controls preload="none" src="${escape(assetUrl(base, e.audio))}"></audio><a href="${escape(assetUrl(base, e.audio))}">Download episode</a></article>`,
+            `<article id="${escape(e.id)}"><small>${escape(new Date(e.publishAt).toLocaleDateString("en-US", { timeZone: "UTC", year: "numeric", month: "long", day: "numeric" }))}${e.number ? ` · Episode ${e.number}` : ""}</small><h2>${escape(e.title)}</h2><p>${escape(e.description)}</p><audio id="audio-${escape(e.id)}" controls preload="none" src="${escape(assetUrl(base, e.audio))}"></audio>${renderChapters(e)}<a href="${escape(assetUrl(base, e.audio))}">Download episode</a></article>`,
         )
         .join("")
     : "<p>The first episode is on its way.</p>"
 }
-<footer>Published with Podstead · Independent podcast hosting</footer></main></body></html>`;
+<footer>Published with Podstead · Independent podcast hosting</footer></main>${hasChapters ? `<script>document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest(".chapter-btn");if(!b)return;var a=document.getElementById(b.dataset.audio);if(!a)return;a.currentTime=Number(b.dataset.offset)||0;a.play().catch(function(){});});</script>` : ""}</body></html>`;
 }

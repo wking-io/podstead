@@ -1,6 +1,6 @@
 import React, { useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { Button, LinkButton } from "@cloudflare/kumo/components/button";
+import { Button } from "@cloudflare/kumo/components/button";
 import { Input, Textarea } from "@cloudflare/kumo/components/input";
 import { Text } from "@cloudflare/kumo/components/text";
 import { Collapsible } from "@cloudflare/kumo/components/collapsible";
@@ -11,7 +11,6 @@ import {
   AmazonLogoIcon,
   RssIcon,
   CopyIcon,
-  ArrowUpRightIcon,
   CheckCircleIcon,
   WarningCircleIcon,
   CaretDownIcon,
@@ -19,7 +18,7 @@ import {
 import { Schema } from "effect";
 import { DistributionInput } from "@podstead/contracts";
 import type { Output, EncodedInput } from "@podstead/contracts";
-import { ActionBar, DisclosureRow, StatusBadge, TaskActions } from "./composition";
+import { ActionBar, DisclosureRow, ExternalLink, StatusBadge, TaskActions } from "./composition";
 import type { TaskFeedback } from "./task-action";
 
 export type DistributionReport = Output<"get_distribution">;
@@ -48,37 +47,6 @@ const providerIcons = {
   amazon: AmazonLogoIcon,
   podcast_index: RssIcon,
 };
-
-function ExternalLink({
-  url,
-  onOpen,
-  children,
-  variant = "ghost",
-}: {
-  url: string;
-  onOpen?: (url: string) => void;
-  children: ReactNode;
-  variant?: "secondary" | "ghost";
-}) {
-  return (
-    <LinkButton
-      href={url}
-      external
-      variant={variant}
-      onClick={
-        onOpen
-          ? (event) => {
-              event.preventDefault();
-              onOpen(url);
-            }
-          : undefined
-      }
-    >
-      {children}
-      <ArrowUpRightIcon size={16} aria-hidden="true" />
-    </LinkButton>
-  );
-}
 
 export function FeedAddress({
   feedUrl,
