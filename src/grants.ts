@@ -43,7 +43,15 @@ export function transitionGrant(
 export class GrantStore {
   readonly collaborators;
   constructor(readonly sql: SqlStorage) {
-    sql.exec(`CREATE TABLE IF NOT EXISTS agent_grants (id TEXT PRIMARY KEY, token_hash TEXT UNIQUE NOT NULL, document TEXT NOT NULL);
+    sql.exec(`CREATE TABLE IF NOT EXISTS agent_grants (
+        id TEXT PRIMARY KEY,
+        principal TEXT NOT NULL,
+        token_hash TEXT UNIQUE,
+        oauth_user TEXT,
+        document TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS agent_grants_principal ON agent_grants(principal);
+      CREATE INDEX IF NOT EXISTS agent_grants_oauth_user ON agent_grants(oauth_user) WHERE oauth_user IS NOT NULL;
       CREATE TABLE IF NOT EXISTS installation_secrets (id INTEGER PRIMARY KEY, value TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS installation_receipts (key TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, document TEXT NOT NULL);`);
     this.collaborators = new CollaboratorStore(sql);
@@ -61,11 +69,36 @@ export class GrantStore {
   private token(id: string) {
     return `podstead_${id}.${createHmac("sha256", this.secret()).update(id).digest("base64url")}`;
   }
+  private decode(document: string) {
+    return Schema.decodeUnknownSync(Grant)(JSON.parse(document));
+  }
+  get(id: string): Grant | null {
+    const row = this.sql
+      .exec<{ document: string }>("SELECT document FROM agent_grants WHERE id=?", id)
+      .toArray()[0];
+
+    return row ? this.decode(row.document) : null;
+  }
+  oauthUser(id: string): string | null {
+    return (
+      this.sql
+        .exec<{ oauth_user: string | null }>("SELECT oauth_user FROM agent_grants WHERE id=?", id)
+        .toArray()[0]?.oauth_user ?? null
+    );
+  }
+  oauthGrantsForCollaborator(collaboratorId: string) {
+    return this.sql
+      .exec<{ id: string; oauth_user: string }>(
+        "SELECT id, oauth_user FROM agent_grants WHERE oauth_user IS NOT NULL AND json_extract(document, '$.collaboratorId')=?",
+        collaboratorId,
+      )
+      .toArray();
+  }
   list() {
     return this.sql
       .exec<{ document: string }>("SELECT document FROM agent_grants ORDER BY id")
       .toArray()
-      .map((r) => Schema.decodeUnknownSync(Grant)(JSON.parse(r.document)));
+      .map((r) => this.decode(r.document));
   }
   actor(token: string): Actor | null {
     const row = this.sql
@@ -79,7 +112,7 @@ export class GrantStore {
       return null;
     }
 
-    const grant = Schema.decodeUnknownSync(Grant)(JSON.parse(row.document));
+    const grant = this.decode(row.document);
 
     if (grantLifecycle(grant).status !== "active") {
       return null;
@@ -94,8 +127,15 @@ export class GrantStore {
       return member;
     }
 
-    const grants = this.list();
-    const root = grants.find((g) => g.id === id && g.principal === id);
+    const grants = this.sql
+      .exec<{ document: string }>(
+        "SELECT document FROM agent_grants WHERE principal=? ORDER BY id",
+        id,
+      )
+      .toArray()
+      .map((r) => this.decode(r.document));
+
+    const root = grants.find((g) => g.id === id);
 
     if (!root || grantLifecycle(root).status !== "active") {
       return null;
@@ -107,18 +147,23 @@ export class GrantStore {
       return null;
     }
 
-    const active = grants.filter(
-      (g) => g.principal === id && grantLifecycle(g).status === "active",
-    );
+    const now = Date.now();
+    const active = grants.filter((g) => grantLifecycle(g, now).status === "active");
 
     const delegated = parent
-      ? active.map((g) => ({
-          ...g,
-          shows: g.shows.filter((slug) => allowed(parent, "podcasts:read", slug, Date.now())),
-          capabilities: g.capabilities.filter((capability) =>
-            g.shows.every((slug) => allowed(parent, capability, slug, Date.now())),
-          ),
-        }))
+      ? active.map((g) => {
+          const shows = g.shows.filter((slug) => allowed(parent, "podcasts:read", slug, now));
+
+          return {
+            ...g,
+            shows,
+            capabilities: g.capabilities.filter((capability) =>
+              shows.length > 0
+                ? shows.every((slug) => allowed(parent, capability, slug, now))
+                : allowed(parent, capability, undefined, now),
+            ),
+          };
+        })
       : active;
 
     return {
@@ -149,9 +194,9 @@ export class GrantStore {
     };
 
     this.sql.exec(
-      "INSERT INTO agent_grants VALUES (?, ?, ?)",
+      "INSERT INTO agent_grants (id, principal, token_hash, oauth_user, document) VALUES (?, ?, NULL, NULL, ?)",
       id,
-      tokenHash(randomBytes(32).toString("hex")),
+      principal,
       JSON.stringify(grant),
     );
   }
@@ -177,7 +222,7 @@ export class GrantStore {
         throw fail("Conflict", "Idempotency key reused with different input.");
       }
 
-      return Schema.decodeUnknownSync(Grant)(JSON.parse(previous.document));
+      return this.decode(previous.document);
     }
 
     const value = apply();
@@ -190,43 +235,65 @@ export class GrantStore {
 
     return value;
   }
-  create(input: Input<"create_grant">, actor: string, collaboratorId?: string) {
-    const grant = this.receipt(actor, "create_grant", input.idempotencyKey, input, () => {
-      if (!input.shows.length && !input.capabilities.includes("podcasts:create")) {
-        throw fail("Validation", "Choose at least one show or explicitly grant podcast creation.");
-      }
+  private validateCreate(input: Input<"create_grant">) {
+    if (!input.capabilities.length) {
+      throw fail("Validation", "Choose at least one capability.");
+    }
 
-      if (input.capabilities.includes("grants:manage")) {
-        throw fail("Forbidden", "Agents cannot manage their own grants.");
-      }
+    if (!input.shows.length && !input.capabilities.includes("podcasts:create")) {
+      throw fail("Validation", "Choose at least one show or explicitly grant podcast creation.");
+    }
 
-      if (input.expiresAt && Date.parse(input.expiresAt) <= Date.now()) {
-        throw fail("Validation", "Grant expiry must be in the future.");
-      }
+    if (input.capabilities.includes("grants:manage")) {
+      throw fail("Forbidden", "Agents cannot manage their own grants.");
+    }
 
+    if (input.expiresAt && Date.parse(input.expiresAt) <= Date.now()) {
+      throw fail("Validation", "Grant expiry must be in the future.");
+    }
+  }
+  private persistGrant(
+    input: Input<"create_grant">,
+    actor: string,
+    options: { bearer: boolean; oauthUser: string | null; collaboratorId?: string },
+  ) {
+    return this.receipt(actor, "create_grant", input.idempotencyKey, input, () => {
+      this.validateCreate(input);
       const id = crypto.randomUUID();
 
-      const grant = {
+      let grant: Grant = {
         id,
         principal: id,
-        collaboratorId,
         shows: [...new Set(input.shows)],
         capabilities: [...new Set(input.capabilities)],
         expiresAt: input.expiresAt,
         revokedAt: null,
       };
 
+      if (options.collaboratorId) {
+        grant = { ...grant, collaboratorId: options.collaboratorId };
+      }
+
       this.sql.exec(
-        "INSERT INTO agent_grants VALUES (?, ?, ?)",
+        "INSERT INTO agent_grants (id, principal, token_hash, oauth_user, document) VALUES (?, ?, ?, ?, ?)",
         id,
-        tokenHash(this.token(id)),
+        id,
+        options.bearer ? tokenHash(this.token(id)) : null,
+        options.oauthUser,
         JSON.stringify(grant),
       );
 
       return grant;
     });
+  }
+  create(input: Input<"create_grant">, actor: string, collaboratorId?: string) {
+    const grant = this.persistGrant(input, actor, {
+      bearer: true,
+      oauthUser: null,
+      collaboratorId,
+    });
 
-    const current = this.list().find((g) => g.id === grant.id);
+    const current = this.get(grant.id);
 
     if (!current) {
       throw fail("Forbidden", "This credential was revoked.");
@@ -236,9 +303,31 @@ export class GrantStore {
 
     return { grant: issued.grant, token: this.token(grant.id) };
   }
+  createConnection(
+    input: Input<"create_grant">,
+    actor: string,
+    oauthUser: string,
+    collaboratorId?: string,
+  ) {
+    const grant = this.persistGrant(input, actor, {
+      bearer: false,
+      oauthUser,
+      collaboratorId,
+    });
+
+    const current = this.get(grant.id);
+
+    if (!current) {
+      throw fail("Forbidden", "This credential was revoked.");
+    }
+
+    const issued = transitionGrant(grantLifecycle(current), { type: "issue" });
+
+    return { grant: issued.grant };
+  }
   revoke(input: Input<"revoke_grant">, actor: string) {
     return this.receipt(actor, "revoke_grant", input.idempotencyKey, input, () => {
-      const grant = this.list().find((g) => g.id === input.id);
+      const grant = this.get(input.id);
 
       if (!grant) {
         throw fail("NotFound", "Grant not found.");

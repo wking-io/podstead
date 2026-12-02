@@ -1,4 +1,4 @@
-import { Effect, Schema as S, Struct } from "effect";
+import { Effect, Schema as S, SchemaGetter, Struct } from "effect";
 
 export const validTextCharacters = (value: string) =>
   Array.from(value).every(
@@ -33,6 +33,62 @@ export const standardSchema = <T extends S.ConstraintDecoder<unknown>>(schema: T
   });
 
 export const MediaType = S.Literals(["audio/mpeg", "audio/mp4", "image/jpeg", "image/png"]);
+
+export type MediaType = typeof MediaType.Type;
+
+export const MediaTypeInput = S.Literals([
+  "audio/mpeg",
+  "audio/mp4",
+  "audio/x-m4a",
+  "audio/m4a",
+  "image/jpeg",
+  "image/png",
+]).pipe(
+  S.decodeTo(MediaType, {
+    decode: SchemaGetter.transform((value) =>
+      value === "audio/x-m4a" || value === "audio/m4a" ? "audio/mp4" : value,
+    ),
+    encode: SchemaGetter.passthrough(),
+  }),
+);
+
+const mediaTypeAliases = new Map<string, MediaType>([
+  ["audio/mpeg", "audio/mpeg"],
+  ["audio/mp3", "audio/mpeg"],
+  ["audio/mp4", "audio/mp4"],
+  ["audio/x-m4a", "audio/mp4"],
+  ["audio/m4a", "audio/mp4"],
+  ["image/jpeg", "image/jpeg"],
+  ["image/jpg", "image/jpeg"],
+  ["image/png", "image/png"],
+]);
+
+const mediaTypeExtensions = new Map<string, MediaType>([
+  [".mp3", "audio/mpeg"],
+  [".m4a", "audio/mp4"],
+  [".jpg", "image/jpeg"],
+  [".jpeg", "image/jpeg"],
+  [".png", "image/png"],
+]);
+
+export function normalizeMediaType(type: string, filename?: string): MediaType | null {
+  const normalized = type.trim().toLowerCase().split(";")[0]?.trim() ?? "";
+  const direct = mediaTypeAliases.get(normalized);
+
+  if (direct) {
+    return direct;
+  }
+
+  if ((!normalized || normalized === "application/octet-stream") && filename) {
+    const match = /\.[a-z0-9]+$/i.exec(filename.trim());
+
+    if (match) {
+      return mediaTypeExtensions.get(match[0].toLowerCase()) ?? null;
+    }
+  }
+
+  return null;
+}
 
 export const Asset = S.Struct({ key: Key, bytes: integer(1, 2 * 1024 ** 3), type: MediaType });
 
@@ -102,50 +158,110 @@ export const Marker = S.Struct({
 
 export type Marker = typeof Marker.Type;
 
-export const ShowInput = S.Struct({
+const showFields = {
   title: text(200, 1),
-  description: defaulted(text(10_000), ""),
-  author: defaulted(text(200), ""),
-  email: defaulted(text(320).check(S.isPattern(/^(?:[^\s@]+@[^\s@]+\.[^\s@]+)?$/)), ""),
-  language: defaulted(text(16).check(S.isPattern(/^[a-z]{2,3}(?:-[A-Za-z]{2,4})?$/)), "en"),
-  category: defaulted(S.Literals(categories), "Society & Culture"),
-  explicit: defaulted(S.Boolean, false),
-  type: defaulted(S.Literals(["episodic", "serial"]), "episodic"),
-  cover: defaulted(S.NullOr(Asset), null),
-  feedLimit: defaulted(integer(1, 1000), 200),
-  publicPages: defaulted(S.Boolean, false),
-  website: defaulted(S.NullOr(text(2000).check(S.isPattern(/^https:\/\/[^\s]+$/))), null),
-  migrationSourceUrl: S.optionalKey(FeedUrl),
-  podcastGuid: S.optionalKey(text(500, 1)),
+  description: text(10_000),
+  author: text(200),
+  email: text(320).check(S.isPattern(/^(?:[^\s@]+@[^\s@]+\.[^\s@]+)?$/)),
+  language: text(16).check(S.isPattern(/^[a-z]{2,3}(?:-[A-Za-z]{2,4})?$/)),
+  category: S.Literals(categories),
+  explicit: S.Boolean,
+  type: S.Literals(["episodic", "serial"]),
+  cover: S.NullOr(Asset),
+  feedLimit: integer(1, 1000),
+  publicPages: S.Boolean,
+  website: S.NullOr(text(2000).check(S.isPattern(/^https:\/\/[^\s]+$/))),
+  migrationSourceUrl: FeedUrl,
+  podcastGuid: text(500, 1),
+};
+
+export const ShowInput = S.Struct({
+  title: showFields.title,
+  description: defaulted(showFields.description, ""),
+  author: defaulted(showFields.author, ""),
+  email: defaulted(showFields.email, ""),
+  language: defaulted(showFields.language, "en"),
+  category: defaulted(showFields.category, "Society & Culture"),
+  explicit: defaulted(showFields.explicit, false),
+  type: defaulted(showFields.type, "episodic"),
+  cover: defaulted(showFields.cover, null),
+  feedLimit: defaulted(showFields.feedLimit, 200),
+  publicPages: defaulted(showFields.publicPages, false),
+  website: defaulted(showFields.website, null),
+  migrationSourceUrl: S.optionalKey(showFields.migrationSourceUrl),
+  podcastGuid: S.optionalKey(showFields.podcastGuid),
 });
 
 export type ShowInput = typeof ShowInput.Type;
+
+export const ShowPatch = S.Struct({
+  title: S.optionalKey(showFields.title),
+  description: S.optionalKey(showFields.description),
+  author: S.optionalKey(showFields.author),
+  email: S.optionalKey(showFields.email),
+  language: S.optionalKey(showFields.language),
+  category: S.optionalKey(showFields.category),
+  explicit: S.optionalKey(showFields.explicit),
+  type: S.optionalKey(showFields.type),
+  cover: S.optionalKey(showFields.cover),
+  feedLimit: S.optionalKey(showFields.feedLimit),
+  publicPages: S.optionalKey(showFields.publicPages),
+  website: S.optionalKey(showFields.website),
+  migrationSourceUrl: S.optionalKey(showFields.migrationSourceUrl),
+  podcastGuid: S.optionalKey(showFields.podcastGuid),
+});
+
+export type ShowPatch = typeof ShowPatch.Type;
 
 export const Show = S.Struct({ ...ShowInput.fields, slug: Slug, revision: integer(1) });
 
 export type Show = typeof Show.Type;
 
-export const EpisodeInput = S.Struct({
+const episodeFields = {
   title: text(200, 1),
-  description: defaulted(text(20_000), ""),
-  contentEncoded: S.optionalKey(text(100_000)),
-  audio: defaulted(S.NullOr(Asset), null),
-  duration: defaulted(
-    S.Number.check(S.isFinite(), S.isBetween({ minimum: 0, maximum: 604_800 })),
-    0,
-  ),
-  durationProvenance: defaulted(
-    S.Literals(["supplied", "locally_inspected", "verified"]),
-    "supplied",
-  ),
-  explicit: defaulted(S.Boolean, false),
-  type: defaulted(S.Literals(["full", "trailer", "bonus"]), "full"),
-  season: defaulted(S.NullOr(integer(1)), null),
-  number: defaulted(S.NullOr(integer(1)), null),
-  markers: defaulted(S.Array(Marker).check(S.isMaxLength(1000)), []),
+  description: text(20_000),
+  contentEncoded: text(100_000),
+  audio: S.NullOr(Asset),
+  duration: S.Number.check(S.isFinite(), S.isBetween({ minimum: 0, maximum: 604_800 })),
+  durationProvenance: S.Literals(["supplied", "locally_inspected", "verified"]),
+  explicit: S.Boolean,
+  type: S.Literals(["full", "trailer", "bonus"]),
+  season: S.NullOr(integer(1)),
+  number: S.NullOr(integer(1)),
+  markers: S.Array(Marker).check(S.isMaxLength(1000)),
+};
+
+export const EpisodeInput = S.Struct({
+  title: episodeFields.title,
+  description: defaulted(episodeFields.description, ""),
+  contentEncoded: S.optionalKey(episodeFields.contentEncoded),
+  audio: defaulted(episodeFields.audio, null),
+  duration: defaulted(episodeFields.duration, 0),
+  durationProvenance: defaulted(episodeFields.durationProvenance, "supplied"),
+  explicit: defaulted(episodeFields.explicit, false),
+  type: defaulted(episodeFields.type, "full"),
+  season: defaulted(episodeFields.season, null),
+  number: defaulted(episodeFields.number, null),
+  markers: defaulted(episodeFields.markers, []),
 });
 
 export type EpisodeInput = typeof EpisodeInput.Type;
+
+export const EpisodePatch = S.Struct({
+  title: S.optionalKey(episodeFields.title),
+  description: S.optionalKey(episodeFields.description),
+  contentEncoded: S.optionalKey(episodeFields.contentEncoded),
+  audio: S.optionalKey(episodeFields.audio),
+  duration: S.optionalKey(episodeFields.duration),
+  durationProvenance: S.optionalKey(episodeFields.durationProvenance),
+  explicit: S.optionalKey(episodeFields.explicit),
+  type: S.optionalKey(episodeFields.type),
+  season: S.optionalKey(episodeFields.season),
+  number: S.optionalKey(episodeFields.number),
+  markers: S.optionalKey(episodeFields.markers),
+});
+
+export type EpisodePatch = typeof EpisodePatch.Type;
 
 export const Episode = S.Struct({
   ...EpisodeInput.fields,
@@ -487,7 +603,7 @@ export const operations = {
   get_podcast: op(
     S.Struct({ ...scope, after: defaulted(S.String, "") }),
     "podcasts:read",
-    "Read working, released and scheduled content.",
+    "Read working and released show details, manifest revisions (used as expectedShow/expectedEpisode in prepare_release), pending releases, and paginated episodes (pass next as after to list more episodes).",
   ),
   export_metadata: op(
     S.Struct({ ...scope, after: defaulted(integer(), 0), version: S.optionalKey(S.String) }),
@@ -495,9 +611,9 @@ export const operations = {
     "Export consistent paginated metadata, immutable revisions and recovery mappings. R2 media requires a separate backup.",
   ),
   save_podcast: op(
-    S.Struct({ ...mutation, revision: integer(1), show: ShowInput }),
+    S.Struct({ ...mutation, revision: integer(1), show: ShowPatch }),
     "drafts:write",
-    "Save a private working show revision.",
+    "Save a private working show revision. Supports partial updates: omitted fields keep their current values; pass null or empty string explicitly to clear a field.",
     true,
   ),
   get_episode: op(
@@ -510,11 +626,11 @@ export const operations = {
       ...mutation,
       id: Id,
       revision: integer(),
-      episode: EpisodeInput,
+      episode: EpisodePatch,
       carryMarkers: defaulted(S.Boolean, false),
     }),
     "drafts:write",
-    "Create or update a private draft; audio replacement clears markers unless explicitly revalidated.",
+    "Create or update a private episode draft. Use revision: 0 with a new caller-generated id and a title to create; use revision: working.revision to update. Updates are partial: omitted fields keep their current values. Replacing audio clears markers unless carryMarkers is true.",
     true,
   ),
   import_episode: op(
@@ -544,13 +660,13 @@ export const operations = {
       withdraw: defaulted(S.Boolean, false),
     }),
     "releases:prepare",
-    "Freeze exact revision references and expected released state; no public effect.",
+    "Freeze exact revision references and expected released state; no public effect. Pass expectedShow and expectedEpisode from get_podcast's manifest (null if never released).",
     true,
   ),
   publish_release: op(
     S.Struct(releaseRef),
     "releases:publish",
-    "Authorize a frozen release for durable publication.",
+    "Authorize a frozen release for asynchronous durable publication. Returns a queued release; poll get_release until status is completed or conflicted.",
     true,
   ),
   schedule_release: op(
@@ -582,9 +698,9 @@ export const operations = {
     true,
   ),
   prepare_upload: op(
-    S.Struct({ ...mutation, type: MediaType, bytes: integer(1, 2 * 1024 ** 3) }),
+    S.Struct({ ...mutation, type: MediaTypeInput, bytes: integer(1, 2 * 1024 ** 3) }),
     "assets:upload",
-    "Prepare bounded binary upload outside model context.",
+    "Prepare bounded binary upload outside model context. Returns signed HTTP PUT/POST/DELETE URLs for external upload. Remote agents without direct HTTP upload can call open_view (episode-create or show-setup) for browser file upload, or use the local CLI/stdio upload_file tool.",
     true,
   ),
   get_upload: op(

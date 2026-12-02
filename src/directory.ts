@@ -1,0 +1,312 @@
+import { DurableObject } from "cloudflare:workers";
+import { Effect, Schema } from "effect";
+import { fail, operations } from "@podstead/contracts";
+import type { Actor, Input } from "@podstead/contracts";
+import { authorize, fingerprint } from "@podstead/core";
+import { integrationError } from "./errors";
+import { FeedbackStore } from "./feedback";
+import { GrantStore } from "./grants";
+import { revokeOAuthGrants } from "./oauth";
+import { rpcAsync, rpcSync } from "./rpc";
+
+const createReceipt = Schema.Struct({ result: Schema.NullOr(Schema.String) });
+
+function creationState(document: string) {
+  const { result } = Schema.decodeUnknownSync(createReceipt)(JSON.parse(document));
+
+  return result === null ? { kind: "initializing" as const } : { kind: "ready" as const, result };
+}
+
+export class Directory extends DurableObject<Env> {
+  private grants: GrantStore;
+  private feedback: FeedbackStore;
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    ctx.storage.sql.exec(
+      "CREATE TABLE IF NOT EXISTS shows (slug TEXT PRIMARY KEY, createdAt TEXT NOT NULL)",
+    );
+    this.grants = new GrantStore(ctx.storage.sql);
+    this.feedback = new FeedbackStore(ctx.storage);
+  }
+  feedbackContext(input: Input<"open_view">, actor: Actor) {
+    return rpcAsync(
+      Effect.gen({ self: this }, function* () {
+        const result = yield* Effect.try({
+          try: () =>
+            this.ctx.storage.transactionSync(() => this.feedback.context(input, actor, this.env)),
+          catch: integrationError,
+        });
+
+        if (result.contextId) {
+          yield* this.feedback.scheduleCleanup();
+        }
+
+        return result;
+      }),
+    );
+  }
+  prepareFeedback(input: Input<"prepare_ui_feedback">, actor: Actor) {
+    return rpcAsync(
+      Effect.gen({ self: this }, function* () {
+        const result = yield* Effect.try({
+          try: () =>
+            this.ctx.storage.transactionSync(() => this.feedback.prepare(input, actor, this.env)),
+          catch: integrationError,
+        });
+
+        yield* this.feedback.scheduleCleanup();
+
+        return result;
+      }),
+    );
+  }
+  reviewFeedback(
+    operation: "list_ui_feedback" | "delete_ui_feedback",
+    input: Input<typeof operation>,
+    actor: Actor,
+  ) {
+    return rpcSync(() => {
+      if (actor.kind !== "owner") {
+        throw fail("Forbidden", "Only the owner can manage local feedback drafts.");
+      }
+
+      if (operation === "list_ui_feedback") {
+        return this.feedback.list(
+          Schema.decodeUnknownSync(operations.list_ui_feedback.input)(input).after,
+          this.env,
+        );
+      }
+
+      return this.feedback.remove(
+        Schema.decodeUnknownSync(operations.delete_ui_feedback.input)(input).id,
+      );
+    });
+  }
+  alarm() {
+    return Effect.runPromise(
+      Effect.gen({ self: this }, function* () {
+        yield* this.feedback.alarm();
+      }),
+    );
+  }
+  actor(token: string) {
+    return this.grants.actor(token);
+  }
+  principal(id: string) {
+    return this.grants.principal(id);
+  }
+  session(email: string): Actor | null {
+    if (email.toLowerCase() === this.env.OWNER_EMAIL.toLowerCase()) {
+      return { id: email.toLowerCase(), kind: "owner", source: "api", grants: [] };
+    }
+
+    return this.grants.collaborators.session(email);
+  }
+  listCollaborators() {
+    return this.grants.collaborators.list();
+  }
+  addCollaborator(input: Input<"add_collaborator">, actor: string) {
+    return rpcSync(() =>
+      this.ctx.storage.transactionSync(() => {
+        for (const slug of input.shows) {
+          if (!this.exists(slug)) {
+            throw fail("NotFound", "Podcast not found.");
+          }
+        }
+
+        return this.grants.collaborators.add(input, actor, this.env.OWNER_EMAIL);
+      }),
+    );
+  }
+  revokeCollaborator(input: Input<"revoke_collaborator">, actor: string) {
+    return rpcAsync(
+      Effect.gen({ self: this }, function* () {
+        const { revoked, oauthGrants } = yield* Effect.try({
+          try: () =>
+            this.ctx.storage.transactionSync(() => {
+              const revoked = this.grants.collaborators.revoke(input, actor);
+              const oauthGrants = this.grants.oauthGrantsForCollaborator(revoked.id);
+
+              return { revoked, oauthGrants };
+            }),
+          catch: integrationError,
+        });
+
+        const byUser = new Map<string, Set<string>>();
+
+        for (const item of oauthGrants) {
+          const existing = byUser.get(item.oauth_user) ?? new Set<string>();
+          existing.add(item.id);
+          byUser.set(item.oauth_user, existing);
+        }
+
+        for (const [userId, grantIds] of byUser) {
+          yield* revokeOAuthGrants(this.env, userId, grantIds).pipe(Effect.ignore);
+        }
+
+        return revoked;
+      }),
+    );
+  }
+  connectionGrant(input: Input<"create_grant">, email: string) {
+    return rpcSync(() =>
+      this.ctx.storage.transactionSync(() => {
+        const actor = this.session(email);
+
+        if (!actor) {
+          throw fail("Forbidden", "This account has no podcast access.");
+        }
+
+        for (const slug of input.shows) {
+          authorize(actor, "podcasts:read", slug, Date.now());
+        }
+
+        for (const capability of input.capabilities) {
+          if (!input.shows.length) {
+            authorize(actor, capability, undefined, Date.now());
+          }
+
+          for (const slug of input.shows) {
+            authorize(actor, capability, slug, Date.now());
+          }
+        }
+
+        return this.grants.createConnection(
+          input,
+          actor.id,
+          email,
+          actor.kind === "collaborator" ? actor.id : undefined,
+        );
+      }),
+    );
+  }
+  listGrants() {
+    return this.grants.list();
+  }
+  createGrant(input: Input<"create_grant">, actor: string) {
+    return rpcSync(() => this.ctx.storage.transactionSync(() => this.grants.create(input, actor)));
+  }
+  revokeGrant(input: Input<"revoke_grant">, actor: string) {
+    return rpcAsync(
+      Effect.gen({ self: this }, function* () {
+        const { revoked, oauthUser } = yield* Effect.try({
+          try: () =>
+            this.ctx.storage.transactionSync(() => {
+              const revoked = this.grants.revoke(input, actor);
+              const oauthUser = this.grants.oauthUser(revoked.id);
+
+              return { revoked, oauthUser };
+            }),
+          catch: integrationError,
+        });
+
+        if (oauthUser) {
+          yield* revokeOAuthGrants(this.env, oauthUser, new Set([revoked.id])).pipe(Effect.ignore);
+        }
+
+        return revoked;
+      }),
+    );
+  }
+  claimCreate(input: Input<"create_podcast">, actor: Actor) {
+    return this.ctx.storage.transactionSync(() => {
+      authorize(actor, "podcasts:create", input.slug, Date.now());
+      const key = fingerprint([actor.id, "create_podcast", input.slug, input.idempotencyKey]);
+
+      const previous = this.ctx.storage.sql
+        .exec<{
+          fingerprint: string;
+          document: string;
+        }>("SELECT fingerprint,document FROM installation_receipts WHERE key=?", key)
+        .toArray()[0];
+
+      if (previous) {
+        if (previous.fingerprint !== fingerprint(input)) {
+          return {
+            kind: "conflict" as const,
+            message: "Idempotency key reused with different input.",
+          };
+        }
+
+        return creationState(previous.document);
+      }
+
+      if (this.exists(input.slug)) {
+        return {
+          kind: "conflict" as const,
+          message: "A podcast with this address already exists.",
+        };
+      }
+
+      this.ctx.storage.sql.exec(
+        "INSERT INTO shows VALUES (?, ?)",
+        input.slug,
+        new Date().toISOString(),
+      );
+
+      if (actor.kind === "agent") {
+        this.grants.grantCreatedShow(actor.id, input.slug);
+      }
+
+      this.ctx.storage.sql.exec(
+        "INSERT INTO installation_receipts VALUES (?, ?, ?)",
+        key,
+        fingerprint(input),
+        JSON.stringify({ result: null }),
+      );
+
+      return { kind: "initializing" as const };
+    });
+  }
+  completeCreate(input: Input<"create_podcast">, actor: Actor, result: string): string {
+    return this.ctx.storage.transactionSync(() => {
+      authorize(actor, "podcasts:create", input.slug, Date.now());
+      const key = fingerprint([actor.id, "create_podcast", input.slug, input.idempotencyKey]);
+
+      const prior = this.ctx.storage.sql
+        .exec<{
+          document: string;
+        }>("SELECT document FROM installation_receipts WHERE key=?", key)
+        .one();
+
+      const saved = creationState(prior.document);
+
+      if (saved.kind === "ready") {
+        return saved.result;
+      }
+
+      this.ctx.storage.sql.exec(
+        "UPDATE installation_receipts SET document=? WHERE key=?",
+        JSON.stringify({ result }),
+        key,
+      );
+
+      return result;
+    });
+  }
+  exists(slug: string) {
+    return (
+      this.ctx.storage.sql.exec("SELECT slug FROM shows WHERE slug = ?", slug).toArray().length > 0
+    );
+  }
+  list(after = "") {
+    const rows = this.ctx.storage.sql
+      .exec<{
+        slug: string;
+        createdAt: string;
+      }>("SELECT * FROM shows WHERE slug > ? ORDER BY slug LIMIT 51", after)
+      .toArray();
+
+    const items = rows.slice(0, 50);
+
+    return {
+      items,
+      next: rows.length > 50 ? (items.at(-1)?.slug ?? null) : null,
+      total: this.ctx.storage.sql
+        .exec<{
+          n: number;
+        }>("SELECT COUNT(*) AS n FROM shows")
+        .one().n,
+    };
+  }
+}

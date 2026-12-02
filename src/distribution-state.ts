@@ -1,3 +1,4 @@
+import { fail } from "@podstead/contracts";
 import type { DistributionRecord } from "./distribution";
 
 export type DistributionState =
@@ -76,7 +77,7 @@ export function transitionDistribution(
       }
 
       if (state.kind === "idle") {
-        throw new Error("409:There is no directory request to complete.");
+        throw fail("Conflict", "There is no directory request to complete.");
       }
 
       return finishRequest(record, event, updatedAt);
@@ -85,18 +86,19 @@ export function transitionDistribution(
 
 function requireRevision(record: DistributionRecord, revision: number) {
   if (record.revision !== revision) {
-    throw new Error("409:Distribution changed in another tab. Refresh before trying again.");
+    throw fail("Conflict", "Distribution changed in another tab. Refresh before trying again.");
   }
 }
 
 function requireRequest(state: DistributionState, feedUrl: string) {
   if (state.kind === "requesting") {
-    throw new Error("409:A directory request is already in progress. Refresh in a moment.");
+    throw fail("Conflict", "A directory request is already in progress. Refresh in a moment.");
   }
 
   if (state.record.feedUrl && state.record.feedUrl !== feedUrl) {
-    throw new Error(
-      "409:The RSS address changed. Update the existing directory listing, then save its status before continuing.",
+    throw fail(
+      "Conflict",
+      "The RSS address changed. Update the existing directory listing, then save its status before continuing.",
     );
   }
 }

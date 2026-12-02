@@ -6,7 +6,9 @@ import { DomainError, remoteError } from "@podstead/contracts";
 import { oauthRoute } from "./oauth";
 import { json, serveObject, RequestBodyError } from "./http";
 
-export { Directory, Podcast } from "./podcast";
+export { Directory } from "./directory";
+
+export { Podcast } from "./podcast";
 
 function route(request: Request, env: Env, ctx: ExecutionContext): Effect.Effect<Response, Error> {
   return Effect.gen(function* () {
@@ -157,12 +159,6 @@ function errorResponse(request: Request, cause: unknown) {
 
   if (error instanceof RequestBodyError) {
     return json({ error: error.message }, error.status);
-  }
-
-  const known = error instanceof Error && /^(4\d\d):([\s\S]*)$/.exec(error.message);
-
-  if (known) {
-    return json({ error: known[2] }, Number(known[1]));
   }
 
   console.error(
