@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Schema } from "effect";
 import { remoteError } from "@podstead/contracts";
 import { taskActionFeedback, taskActionTransition } from "./task-action-state";
 import type { TaskActionState, TaskActionEvent, TaskOutcome } from "./task-action-state";
@@ -21,6 +22,10 @@ export type TaskFeedback =
 export function actionFailure(
   cause: unknown,
 ): Extract<TaskFeedback, { kind: "error" | "conflict" }> {
+  if (Schema.isSchemaError(cause)) {
+    return { kind: "error", message: "Check the form fields and try again." };
+  }
+
   const domain = remoteError(cause);
   const message = domain?.message ?? (cause instanceof Error ? cause.message : "Request failed.");
 

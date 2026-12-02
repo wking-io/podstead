@@ -48,7 +48,7 @@ import type {
   Output,
   Operation,
 } from "@podstead/contracts";
-import { Schema } from "effect";
+import { Result, Schema } from "effect";
 import { remoteError, EpisodeInput as EpisodeInputSchema } from "@podstead/contracts";
 import type { ViewId } from "./registry";
 import type { DistributionReport, DistributionDraft, Destination } from "./distribution";
@@ -66,8 +66,8 @@ import type {
   DistributionLoadState,
   DistributionLoadEvent,
 } from "./task-load-state";
-import { uploadAttemptTransition } from "./upload-attempt";
-import type { UploadAttempt } from "./upload-attempt";
+import { formatUploadProgress, uploadAttemptTransition } from "./upload-attempt";
+import type { UploadAttempt, UploadOptions, UploadProgressEvent } from "./upload-attempt";
 import { validateEpisodeFields, validateShowFields } from "./content-validation";
 import type { EpisodeFieldErrors, ShowFieldErrors } from "./content-validation";
 import { resolveScheduledTimestamp } from "./schedule";
@@ -130,9 +130,11 @@ export { DistributionRecipe, type DistributionRecipeProps } from "./recipes";
 
 export { useTaskAction, type TaskFeedback, type TaskNotice } from "./task-action";
 
+export type { UploadOptions, UploadProgressEvent } from "./upload-attempt";
+
 export type OperationClient = {
   call: <K extends Operation>(name: K, input: EncodedInput<K>) => Promise<Output<K>>;
-  upload?: (slug: string, file: File, key: string) => Promise<Asset>;
+  upload?: (slug: string, file: File, key: string, options?: UploadOptions) => Promise<Asset>;
   result?: <T>(value: T) => Promise<void>;
   openLink?: (url: string) => Promise<void>;
 };
@@ -532,26 +534,26 @@ function focusFirstShowError(
   errors: ShowFieldErrors,
   refs: {
     title: React.RefObject<HTMLInputElement | null>;
+    description: React.RefObject<HTMLInputElement | null>;
+    author: React.RefObject<HTMLInputElement | null>;
     email: React.RefObject<HTMLInputElement | null>;
     language: React.RefObject<HTMLInputElement | null>;
   },
 ) {
-  if (errors.title) {
-    refs.title.current?.focus();
+  const ordered = [
+    [errors.title, refs.title],
+    [errors.description, refs.description],
+    [errors.author, refs.author],
+    [errors.email, refs.email],
+    [errors.language, refs.language],
+  ] as const;
 
-    return false;
-  }
+  for (const [message, ref] of ordered) {
+    if (message) {
+      ref.current?.focus();
 
-  if (errors.email) {
-    refs.email.current?.focus();
-
-    return false;
-  }
-
-  if (errors.language) {
-    refs.language.current?.focus();
-
-    return false;
+      return false;
+    }
   }
 
   return true;
@@ -561,11 +563,18 @@ function focusFirstEpisodeError(
   errors: EpisodeFieldErrors,
   refs: {
     title: React.RefObject<HTMLInputElement | null>;
+    description: React.RefObject<HTMLTextAreaElement | null>;
     duration: React.RefObject<HTMLInputElement | null>;
   },
 ) {
   if (errors.title) {
     refs.title.current?.focus();
+
+    return false;
+  }
+
+  if (errors.description) {
+    refs.description.current?.focus();
 
     return false;
   }
@@ -731,6 +740,7 @@ function ContentFooter({
   showSaveBeforePrepare,
   primaryActions,
   preparedLinks,
+  onCancelUpload,
   showRetryExtras,
   onRetryExtras,
   retryFollowUp,
@@ -741,6 +751,7 @@ function ContentFooter({
   showSaveBeforePrepare: boolean;
   primaryActions: React.ReactNode;
   preparedLinks: React.ReactNode;
+  onCancelUpload?: () => void;
   showRetryExtras: boolean;
   onRetryExtras: () => void;
   retryFollowUp?: () => Promise<void>;
@@ -755,6 +766,11 @@ function ContentFooter({
       )}
       <ActionBar>
         {primaryActions}
+        {onCancelUpload && (
+          <Button variant="secondary" onClick={onCancelUpload}>
+            Cancel upload
+          </Button>
+        )}
         {preparedLinks}
         {showRetryExtras && (
           <Button variant="ghost" disabled={busy} onClick={onRetryExtras}>
@@ -875,25 +891,56 @@ function ContentTaskView({
 
   const audioRef = useRef<HTMLAudioElement>(null);
   const showTitleRef = useRef<HTMLInputElement>(null);
+  const showDescriptionRef = useRef<HTMLInputElement>(null);
+  const showAuthorRef = useRef<HTMLInputElement>(null);
   const showEmailRef = useRef<HTMLInputElement>(null);
   const showLanguageRef = useRef<HTMLInputElement>(null);
   const episodeTitleRef = useRef<HTMLInputElement>(null);
+  const episodeDescriptionRef = useRef<HTMLTextAreaElement>(null);
   const episodeDurationRef = useRef<HTMLInputElement>(null);
+  const episodeMarkersErrorRef = useRef<HTMLDivElement>(null);
+
+  const [activeUpload, setActiveUpload] = useState<{
+    controller: AbortController;
+    progress: UploadProgressEvent | null;
+  } | null>(null);
+
+  const activeUploadController = useRef<AbortController | null>(null);
 
   const uploadAttempts = useRef<Record<"audio" | "art", UploadAttempt>>({
     audio: { kind: "idle" },
     art: { kind: "idle" },
   });
 
+  useEffect(
+    () => () => {
+      activeUploadController.current?.abort();
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (
+      episodeErrors.markers &&
+      !episodeErrors.title &&
+      !episodeErrors.description &&
+      !episodeErrors.duration
+    ) {
+      episodeMarkersErrorRef.current?.focus();
+    }
+  }, [episodeErrors]);
+
   const { busy, run, feedbackFor, retryFor } = useTaskAction();
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [at, setAt] = useState("");
   const [zone, setZone] = useState(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  const [scheduleNow, setScheduleNow] = useState(() => Date.now());
   const key = useRef(crypto.randomUUID());
   const episodeId = useRef(id ?? crypto.randomUUID());
   const deliverResult = client.result;
 
   const resolvedSchedule = scheduleForView(view, at, zone);
+  const scheduleInPast = !!resolvedSchedule && resolvedSchedule.epochMs <= scheduleNow;
 
   const isDirty = (currentShow: Show | null) =>
     view === "show-setup"
@@ -1007,78 +1054,10 @@ function ContentTaskView({
       return { tone: "success", message: successMessage, followUp: steps };
     });
 
-  const upload = async (file: File, kind: "audio" | "art") => {
-    const replacingWithMarkers = kind === "audio" && !!draft.audio && draft.markers.length > 0;
-
-    const uploadNotice = replacingWithMarkers
-      ? "Upload ready. Existing markers were kept; review their timestamps and save a private revision."
-      : "Upload ready. Save a private revision to keep these changes.";
-
-    return work(
-      async () => {
-        if (!client.upload) {
-          throw new Error(
-            "This host cannot transfer local files. Use the CLI upload command, then attach the returned asset via your agent or CLI.",
-          );
-        }
-
-        if (kind === "art") {
-          await validateArtwork(file);
-        }
-
-        const source = JSON.stringify([file.name, file.size, file.type, file.lastModified]);
-
-        const attempt = uploadAttemptTransition(uploadAttempts.current[kind], {
-          type: "select",
-          source,
-          key: crypto.randomUUID(),
-        });
-
-        if (attempt.kind !== "uploading") {
-          throw new Error("Upload is not ready.");
-        }
-
-        uploadAttempts.current[kind] = attempt;
-        const uploadKey = attempt.key;
-        let asset;
-
-        try {
-          asset = await client.upload(slug, file, uploadKey);
-        } catch (error) {
-          const failure = remoteError(error);
-          const conflicted = failure?.code === "Conflict" && !failure.retryable;
-          uploadAttempts.current[kind] = uploadAttemptTransition(uploadAttempts.current[kind], {
-            type: conflicted ? "conflicted" : "interrupted",
-            key: uploadKey,
-          });
-
-          if (conflicted) {
-            throw new Error("Upload stopped. Select the file again to start a new upload.", {
-              cause: error,
-            });
-          }
-
-          throw error;
-        }
-
-        uploadAttempts.current[kind] = uploadAttemptTransition(uploadAttempts.current[kind], {
-          type: "completed",
-          key: uploadKey,
-        });
-
-        if (kind === "art") {
-          sendLoad({ type: "cover-attached", request: state.request, asset });
-          setArt(undefined);
-        } else {
-          setDraft((d) => ({ ...d, audio: asset }));
-          setPreview(undefined);
-        }
-
-        return { asset };
-      },
-      uploadNotice,
+  const uploadFollowUp = (kind: "audio" | "art", asset: Asset) => {
+    const steps: Array<TaskFollowUp> = [
       {
-        run: async ({ asset }) => {
+        run: async () => {
           const { url } = await client.call("preview_asset", { slug, key: asset.key });
 
           if (kind === "art") {
@@ -1091,8 +1070,119 @@ function ContentTaskView({
         },
         failure: "Preview is unavailable.",
       },
-      "Uploading… Keep this view open.",
-    );
+    ];
+
+    const deliver = client.result;
+
+    if (deliver) {
+      steps.push({
+        run: () => deliver({ asset }),
+        failure: "Return to the agent to share it.",
+      });
+    }
+
+    return steps;
+  };
+
+  const recordUploadFailure = (
+    kind: "audio" | "art",
+    uploadKey: string,
+    aborted: boolean,
+    conflicted: boolean,
+  ) => {
+    uploadAttempts.current[kind] = uploadAttemptTransition(uploadAttempts.current[kind], {
+      type: !aborted && conflicted ? "conflicted" : "interrupted",
+      key: uploadKey,
+    });
+  };
+
+  const upload = async (file: File, kind: "audio" | "art") => {
+    const replacingWithMarkers = kind === "audio" && !!draft.audio && draft.markers.length > 0;
+
+    const uploadNotice = replacingWithMarkers
+      ? "Upload ready. Existing markers were kept; review their timestamps and save a private revision."
+      : "Upload ready. Save a private revision to keep these changes.";
+
+    return run("task", "Uploading… Keep this view open.", async () => {
+      if (!client.upload) {
+        throw new Error(
+          "This host cannot transfer local files. Use the CLI upload command, then attach the returned asset via your agent or CLI.",
+        );
+      }
+
+      if (kind === "art") {
+        await validateArtwork(file);
+      }
+
+      const source = JSON.stringify([file.name, file.size, file.type, file.lastModified]);
+
+      const attempt = uploadAttemptTransition(uploadAttempts.current[kind], {
+        type: "select",
+        source,
+        key: crypto.randomUUID(),
+      });
+
+      if (attempt.kind !== "uploading") {
+        throw new Error("Upload is not ready.");
+      }
+
+      uploadAttempts.current[kind] = attempt;
+      const uploadKey = attempt.key;
+      const controller = new AbortController();
+      activeUploadController.current = controller;
+      setActiveUpload({ controller, progress: null });
+      let asset;
+
+      try {
+        asset = await client.upload(slug, file, uploadKey, {
+          signal: controller.signal,
+          onProgress: (progress) => {
+            setActiveUpload((current) =>
+              current?.controller === controller ? { controller, progress } : current,
+            );
+          },
+        });
+      } catch (error) {
+        const failure = remoteError(error);
+        const conflicted = failure?.code === "Conflict" && !failure.retryable;
+        recordUploadFailure(kind, uploadKey, controller.signal.aborted, conflicted);
+
+        if (controller.signal.aborted) {
+          return { tone: "info", message: "Upload cancelled." };
+        }
+
+        if (conflicted) {
+          throw new Error("Upload stopped. Select the file again to start a new upload.", {
+            cause: error,
+          });
+        }
+
+        throw error;
+      } finally {
+        if (activeUploadController.current === controller) {
+          activeUploadController.current = null;
+        }
+
+        setActiveUpload((current) => (current?.controller === controller ? null : current));
+      }
+
+      uploadAttempts.current[kind] = uploadAttemptTransition(uploadAttempts.current[kind], {
+        type: "completed",
+        key: uploadKey,
+      });
+
+      if (kind === "art") {
+        sendLoad({ type: "cover-attached", request: state.request, asset });
+        setArt(undefined);
+      } else {
+        setDraft((d) => ({ ...d, audio: asset }));
+        setPreview(undefined);
+      }
+
+      key.current = crypto.randomUUID();
+
+      return { tone: "success", message: uploadNotice, followUp: uploadFollowUp(kind, asset) };
+    });
   };
 
   const retryExtras = () =>
@@ -1123,6 +1213,8 @@ function ContentTaskView({
 
       return focusFirstShowError(errors, {
         title: showTitleRef,
+        description: showDescriptionRef,
+        author: showAuthorRef,
         email: showEmailRef,
         language: showLanguageRef,
       });
@@ -1133,6 +1225,7 @@ function ContentTaskView({
 
     return focusFirstEpisodeError(errors, {
       title: episodeTitleRef,
+      description: episodeDescriptionRef,
       duration: episodeDurationRef,
     });
   };
@@ -1149,7 +1242,12 @@ function ContentTaskView({
 
           const result = await client.call("save_podcast", {
             slug,
-            show: content,
+            show: {
+              ...content,
+              title: content.title.trim(),
+              email: content.email.trim(),
+              language: content.language.trim(),
+            },
             revision,
             idempotencyKey: key.current,
           });
@@ -1161,13 +1259,20 @@ function ContentTaskView({
           return result;
         }
 
-        const content = Schema.decodeUnknownSync(EpisodeInputSchema)(draft);
+        const decoded = Schema.decodeUnknownResult(EpisodeInputSchema)({
+          ...draft,
+          title: draft.title.trim(),
+        });
+
+        if (Result.isFailure(decoded)) {
+          throw new Error("Check the episode fields and try again.");
+        }
 
         const result = await client.call("save_episode", {
           slug,
           id: episodeId.current,
           revision: episode?.revision ?? 0,
-          episode: content,
+          episode: decoded.success,
           carryMarkers: true,
           idempotencyKey: key.current,
         });
@@ -1257,6 +1362,7 @@ function ContentTaskView({
         readOnly={!canSave}
         errors={episodeErrors}
         titleRef={episodeTitleRef}
+        descriptionRef={episodeDescriptionRef}
         durationRef={episodeDurationRef}
         onChange={(next) => {
           setEpisodeErrors({});
@@ -1273,6 +1379,7 @@ function ContentTaskView({
           markers={draft.markers}
           readOnly={!canSave}
           error={episodeErrors.markers}
+          errorRef={episodeMarkersErrorRef}
           getCurrentTime={getCurrentTime}
           onChange={(markers) => {
             setEpisodeErrors((current) => ({ ...current, markers: undefined }));
@@ -1352,6 +1459,8 @@ function ContentTaskView({
             readOnly={!canSave}
             errors={showErrors}
             titleRef={showTitleRef}
+            descriptionRef={showDescriptionRef}
+            authorRef={showAuthorRef}
             emailRef={showEmailRef}
             languageRef={showLanguageRef}
             onChange={(v) => {
@@ -1377,12 +1486,19 @@ function ContentTaskView({
                   <ScheduleField
                     value={at}
                     disabled={busy || release.status !== "prepared"}
-                    onChange={setAt}
+                    error={scheduleInPast ? "Choose a future date and time." : undefined}
+                    onChange={(next) => {
+                      setScheduleNow(Date.now());
+                      setAt(next);
+                    }}
                   />
                   <TimezoneSelect
                     value={zone}
                     disabled={busy || release.status !== "prepared"}
-                    onChange={setZone}
+                    onChange={(next) => {
+                      setScheduleNow(Date.now());
+                      setZone(next);
+                    }}
                   />
                   <SchedulePreview schedule={resolvedSchedule} />
                 </div>
@@ -1410,7 +1526,7 @@ function ContentTaskView({
       !busy &&
       release.status === "prepared" &&
       permissions.includes(requiredPermission) &&
-      (!isSchedule || !!resolvedSchedule);
+      (!isSchedule || (!!resolvedSchedule && !scheduleInPast));
 
     const canCancel =
       !busy &&
@@ -1497,18 +1613,28 @@ function ContentTaskView({
     }
 
     return (
-      <Button variant="primary" disabled={busy} onClick={save}>
+      <Button
+        variant="primary"
+        disabled={busy || ((view === "show-setup" || !!episode) && !dirty)}
+        onClick={save}
+      >
         Save private revision
       </Button>
     );
   }
 
   function renderActionFeedback() {
-    return feedbackFor("task") ? (
-      <TaskFeedbackRegion feedback={feedbackFor("task")} />
-    ) : (
-      <TaskStatus message="" />
-    );
+    const feedback = feedbackFor("task");
+
+    if (activeUpload && feedback?.kind === "pending") {
+      return (
+        <TaskFeedbackRegion
+          feedback={{ kind: "pending", message: formatUploadProgress(activeUpload.progress) }}
+        />
+      );
+    }
+
+    return feedback ? <TaskFeedbackRegion feedback={feedback} /> : <TaskStatus message="" />;
   }
 
   function renderCreation() {
@@ -1631,6 +1757,7 @@ function ContentTaskView({
         showSaveBeforePrepare={showNeedsSaveBeforePrepare(view, dirty, episode)}
         primaryActions={renderSaveOrRelease()}
         preparedLinks={renderPreparedLinks()}
+        onCancelUpload={activeUpload ? () => activeUpload.controller.abort() : undefined}
         showRetryExtras={!!extrasWarning}
         onRetryExtras={() => void retryExtras()}
         retryFollowUp={retryFor("task")}

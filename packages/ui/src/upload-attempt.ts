@@ -1,3 +1,29 @@
+export type UploadProgressEvent = {
+  readonly completedParts: number;
+  readonly totalParts: number;
+  readonly uploadedBytes: number;
+  readonly totalBytes: number;
+  readonly partNumber: number;
+};
+
+export type UploadOptions = {
+  readonly onProgress?: (progress: UploadProgressEvent) => void;
+  readonly signal?: AbortSignal;
+};
+
+export function formatUploadProgress(progress: UploadProgressEvent | null | undefined) {
+  if (!progress || progress.totalParts <= 0) {
+    return "Uploading… Keep this view open.";
+  }
+
+  const percent =
+    progress.totalBytes > 0
+      ? Math.min(100, Math.round((progress.uploadedBytes / progress.totalBytes) * 100))
+      : 0;
+
+  return `Uploading part ${progress.completedParts} of ${progress.totalParts} (${percent}%)… Keep this view open.`;
+}
+
 export type UploadAttempt =
   | { kind: "idle" }
   | { kind: "uploading"; source: string; key: string }

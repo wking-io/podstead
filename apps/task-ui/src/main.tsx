@@ -55,8 +55,8 @@ if (window.parent === window) {
   const sdk = createClient({ url: location.origin });
   render(decodeContext(Object.fromEntries(new URL(location.href).searchParams)), {
     call: (name, input) => Effect.runPromise(sdk.call(name, input)),
-    upload: (slug, file, key) =>
-      Effect.runPromise(sdk.upload(slug, file, resolveMediaType(file), key)),
+    upload: (slug, file, key, options) =>
+      Effect.runPromise(sdk.upload(slug, file, resolveMediaType(file), key, options)),
   });
 } else {
   root.render(
@@ -91,9 +91,9 @@ if (window.parent === window) {
     result: async (value) => {
       await app.updateModelContext({ content: [{ type: "text", text: JSON.stringify(value) }] });
     },
-    upload: (slug, file, key) =>
+    upload: (slug, file, key, options) =>
       Effect.runPromise(
-        upload(slug, file, resolveMediaType(file), key).pipe(Effect.provide(transport)),
+        upload(slug, file, resolveMediaType(file), key, options).pipe(Effect.provide(transport)),
       ),
   };
 

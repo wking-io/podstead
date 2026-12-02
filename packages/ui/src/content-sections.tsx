@@ -19,6 +19,42 @@ import { formatDuration, formatRevisionDiff } from "./content-validation";
 import type { EpisodeFieldErrors, ShowFieldErrors } from "./content-validation";
 import { availableTimeZones } from "./schedule";
 import type { ResolvedSchedule } from "./schedule";
+import { formatUploadProgress } from "./upload-attempt";
+import type { UploadProgressEvent } from "./upload-attempt";
+
+const capabilityLabels = new Map<string, string>([
+  ["podcasts:read", "view access"],
+  ["podcasts:create", "podcast creation access"],
+  ["drafts:write", "edit access"],
+  ["assets:upload", "upload access"],
+  ["assets:preview", "preview access"],
+  ["releases:prepare", "release preparation access"],
+  ["releases:publish", "publishing access"],
+  ["releases:schedule", "scheduling access"],
+  ["releases:cancel", "release cancellation access"],
+  ["distribution:write", "distribution tracking access"],
+  ["grants:manage", "access management"],
+]);
+
+const releaseStatusLabels: Record<Release["status"], string> = {
+  prepared: "Prepared",
+  queued: "Queued",
+  scheduled: "Scheduled",
+  publishing: "Publishing",
+  completed: "Published",
+  cancelled: "Cancelled",
+  conflicted: "Conflicted",
+};
+
+const releaseStatusTones: Record<Release["status"], "neutral" | "success" | "warning" | "error"> = {
+  prepared: "neutral",
+  queued: "neutral",
+  scheduled: "neutral",
+  publishing: "neutral",
+  completed: "success",
+  cancelled: "warning",
+  conflicted: "error",
+};
 
 export const ConflictNotice = () => (
   <ErrorState message="This resource changed. Reload the current revision and merge your edits before saving." />
@@ -26,7 +62,7 @@ export const ConflictNotice = () => (
 
 export const PermissionRequired = ({ capability }: { capability: string }) => (
   <Text as="p" role="status">
-    Ask the owner to grant {capability} for this podcast.
+    Ask the owner to grant {capabilityLabels.get(capability) ?? capability} for this podcast.
   </Text>
 );
 
@@ -76,17 +112,24 @@ export const ShowNotesEditor = ({
   onChange,
   readOnly = false,
   disabled = false,
+  error,
+  textareaRef,
 }: {
   value: string;
   onChange: (v: string) => void;
   readOnly?: boolean;
   disabled?: boolean;
+  error?: string;
+  textareaRef?: RefObject<HTMLTextAreaElement | null>;
 }) => (
   <Textarea
+    ref={textareaRef}
     label="Show notes (plain text)"
     value={value}
     readOnly={readOnly}
     disabled={disabled}
+    error={error}
+    aria-invalid={!!error}
     onChange={(e) => onChange(e.target.value)}
   />
 );
@@ -102,10 +145,25 @@ export const ArtworkPreview = ({ url }: { url?: string }) =>
     <EmptyState message="No artwork selected." />
   );
 
-export const UploadProgress = ({ busy }: { busy: boolean }) => (
-  <Text as="p" role="status">
-    {busy ? "Uploading… Keep this view open." : "Upload complete"}
-  </Text>
+export const UploadProgress = ({
+  busy,
+  progress,
+  onCancel,
+}: {
+  busy: boolean;
+  progress?: UploadProgressEvent | null;
+  onCancel?: () => void;
+}) => (
+  <div className="podstead-actions">
+    <Text as="p" role="status">
+      {busy ? formatUploadProgress(progress) : "Upload complete"}
+    </Text>
+    {busy && onCancel && (
+      <Button variant="secondary" onClick={onCancel}>
+        Cancel upload
+      </Button>
+    )}
+  </div>
 );
 
 export function UploadControl({
@@ -221,6 +279,7 @@ export function MarkerEditor({
   readOnly = false,
   disabled = false,
   error,
+  errorRef,
   getCurrentTime,
 }: {
   markers: ReadonlyArray<Marker>;
@@ -228,6 +287,7 @@ export function MarkerEditor({
   readOnly?: boolean;
   disabled?: boolean;
   error?: string;
+  errorRef?: RefObject<HTMLDivElement | null>;
   getCurrentTime?: () => number | undefined;
 }) {
   const nextOffset = () => {
@@ -242,7 +302,11 @@ export function MarkerEditor({
 
   return (
     <div className="podstead-fields">
-      {error && <ErrorState message={error} />}
+      {error && (
+        <div ref={errorRef} tabIndex={-1} className="podstead-feedback-error">
+          <ErrorState message={error} />
+        </div>
+      )}
       {markers.map((m, i) => (
         <div className="podstead-marker" key={m.id}>
           <TimecodeField
@@ -432,17 +496,26 @@ export const ReleaseSummary = ({ release }: { release: Release }) => (
     <dd>{release.showRevision ?? "Keep current released show"}</dd>
     <dt>Episode revision</dt>
     <dd>{release.episodeRevision ?? "No episode change"}</dd>
-    <dt>Status</dt>
-    <dd>{release.status}</dd>
   </dl>
 );
 
 export const PublicationStatus = ({ release }: { release: Release }) => (
-  <Text as="p" role="status">
-    {release.status}
-    {release.at ? ` · ${release.at}` : ""}
-    {release.error ? ` · ${release.error}` : ""}
-  </Text>
+  <div className="podstead-row-status" role="status">
+    <StatusBadge
+      status={releaseStatusLabels[release.status]}
+      tone={releaseStatusTones[release.status]}
+    />
+    {release.at && (
+      <Text variant="secondary" as="span">
+        {release.at}
+      </Text>
+    )}
+    {release.error && (
+      <Text variant="secondary" as="span">
+        {release.error}
+      </Text>
+    )}
+  </div>
 );
 
 export const ScheduleField = ({
@@ -508,6 +581,11 @@ export function SchedulePreview({ schedule }: { schedule: ResolvedSchedule | nul
       <Text variant="secondary" as="span">
         {schedule.iso} · {schedule.utcPreview}
       </Text>
+      {schedule.dstAdjusted && (
+        <Text variant="secondary" as="span">
+          Adjusted forward for daylight saving time.
+        </Text>
+      )}
     </div>
   );
 }
@@ -518,77 +596,22 @@ export const ReturnToAgent = ({ onReturn }: { onReturn: () => void }) => (
   </Button>
 );
 
-export function ShowFields({
+function ShowSettingsFields({
   value,
   onChange,
-  readOnly = false,
-  disabled = false,
-  errors,
-  titleRef,
-  emailRef,
-  languageRef,
+  disabled,
 }: {
   value: ShowInput;
   onChange: (v: ShowInput) => void;
-  readOnly?: boolean;
-  disabled?: boolean;
-  errors?: ShowFieldErrors;
-  titleRef?: RefObject<HTMLInputElement | null>;
-  emailRef?: RefObject<HTMLInputElement | null>;
-  languageRef?: RefObject<HTMLInputElement | null>;
+  disabled: boolean;
 }) {
   return (
-    <div className="podstead-fields">
-      <Input
-        ref={titleRef}
-        label="Show title"
-        value={value.title}
-        readOnly={readOnly}
-        disabled={disabled}
-        error={errors?.title}
-        aria-invalid={!!errors?.title}
-        onChange={(e) => onChange({ ...value, title: e.target.value })}
-      />
-      <Input
-        label="Description"
-        value={value.description}
-        readOnly={readOnly}
-        disabled={disabled}
-        onChange={(e) => onChange({ ...value, description: e.target.value })}
-      />
-      <Input
-        label="Author"
-        value={value.author}
-        readOnly={readOnly}
-        disabled={disabled}
-        onChange={(e) => onChange({ ...value, author: e.target.value })}
-      />
-      <Input
-        ref={emailRef}
-        label="Owner email"
-        type="email"
-        value={value.email}
-        readOnly={readOnly}
-        disabled={disabled}
-        error={errors?.email}
-        aria-invalid={!!errors?.email}
-        onChange={(e) => onChange({ ...value, email: e.target.value })}
-      />
-      <Input
-        ref={languageRef}
-        label="Language"
-        value={value.language}
-        readOnly={readOnly}
-        disabled={disabled}
-        error={errors?.language}
-        aria-invalid={!!errors?.language}
-        onChange={(e) => onChange({ ...value, language: e.target.value })}
-      />
+    <>
       <label>
         Category
         <select
           value={value.category}
-          disabled={disabled || readOnly}
+          disabled={disabled}
           onChange={(e) =>
             onChange({
               ...value,
@@ -605,7 +628,7 @@ export function ShowFields({
         <input
           type="checkbox"
           checked={value.explicit}
-          disabled={disabled || readOnly}
+          disabled={disabled}
           onChange={(e) => onChange({ ...value, explicit: e.target.checked })}
         />{" "}
         Explicit content
@@ -614,11 +637,94 @@ export function ShowFields({
         <input
           type="checkbox"
           checked={value.publicPages}
-          disabled={disabled || readOnly}
+          disabled={disabled}
           onChange={(e) => onChange({ ...value, publicPages: e.target.checked })}
         />{" "}
         Generate public listening page
       </label>
+    </>
+  );
+}
+
+export function ShowFields({
+  value,
+  onChange,
+  readOnly = false,
+  disabled = false,
+  errors,
+  titleRef,
+  descriptionRef,
+  authorRef,
+  emailRef,
+  languageRef,
+}: {
+  value: ShowInput;
+  onChange: (v: ShowInput) => void;
+  readOnly?: boolean;
+  disabled?: boolean;
+  errors?: ShowFieldErrors;
+  titleRef?: RefObject<HTMLInputElement | null>;
+  descriptionRef?: RefObject<HTMLInputElement | null>;
+  authorRef?: RefObject<HTMLInputElement | null>;
+  emailRef?: RefObject<HTMLInputElement | null>;
+  languageRef?: RefObject<HTMLInputElement | null>;
+}) {
+  const fieldErrors = errors ?? {};
+
+  return (
+    <div className="podstead-fields">
+      <Input
+        ref={titleRef}
+        label="Show title"
+        value={value.title}
+        readOnly={readOnly}
+        disabled={disabled}
+        error={fieldErrors.title}
+        aria-invalid={!!fieldErrors.title}
+        onChange={(e) => onChange({ ...value, title: e.target.value })}
+      />
+      <Input
+        ref={descriptionRef}
+        label="Description"
+        value={value.description}
+        readOnly={readOnly}
+        disabled={disabled}
+        error={fieldErrors.description}
+        aria-invalid={!!fieldErrors.description}
+        onChange={(e) => onChange({ ...value, description: e.target.value })}
+      />
+      <Input
+        ref={authorRef}
+        label="Author"
+        value={value.author}
+        readOnly={readOnly}
+        disabled={disabled}
+        error={fieldErrors.author}
+        aria-invalid={!!fieldErrors.author}
+        onChange={(e) => onChange({ ...value, author: e.target.value })}
+      />
+      <Input
+        ref={emailRef}
+        label="Owner email"
+        type="email"
+        value={value.email}
+        readOnly={readOnly}
+        disabled={disabled}
+        error={fieldErrors.email}
+        aria-invalid={!!fieldErrors.email}
+        onChange={(e) => onChange({ ...value, email: e.target.value })}
+      />
+      <Input
+        ref={languageRef}
+        label="Language"
+        value={value.language}
+        readOnly={readOnly}
+        disabled={disabled}
+        error={fieldErrors.language}
+        aria-invalid={!!fieldErrors.language}
+        onChange={(e) => onChange({ ...value, language: e.target.value })}
+      />
+      <ShowSettingsFields value={value} onChange={onChange} disabled={disabled || readOnly} />
     </div>
   );
 }
@@ -630,6 +736,7 @@ export function EpisodeFields({
   disabled = false,
   errors,
   titleRef,
+  descriptionRef,
   durationRef,
 }: {
   value: EpisodeInput;
@@ -638,6 +745,7 @@ export function EpisodeFields({
   disabled?: boolean;
   errors?: EpisodeFieldErrors;
   titleRef?: RefObject<HTMLInputElement | null>;
+  descriptionRef?: RefObject<HTMLTextAreaElement | null>;
   durationRef?: RefObject<HTMLInputElement | null>;
 }) {
   return (
@@ -653,9 +761,11 @@ export function EpisodeFields({
         onChange={(e) => onChange({ ...value, title: e.target.value })}
       />
       <ShowNotesEditor
+        textareaRef={descriptionRef}
         value={value.description}
         readOnly={readOnly}
         disabled={disabled}
+        error={errors?.description}
         onChange={(description) => onChange({ ...value, description })}
       />
       <Input
