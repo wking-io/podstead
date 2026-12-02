@@ -7,7 +7,7 @@ import { mountDistribution } from "../ui/fixtures";
 const spotify = (page: Page) => page.getByRole("region", { name: "Spotify", exact: true });
 
 const openSpotify = async (page: Page) => {
-  await page.getByRole("button", { name: "Spotify details", exact: true }).click();
+  await page.getByRole("button", { name: /^Spotify\b/ }).click();
 
   return spotify(page);
 };
@@ -18,7 +18,7 @@ test("a failed save reopens its row, focuses local recovery and preserves both d
   const control = await mountDistribution(page);
   const row = await openSpotify(page);
   await row.getByLabel("Notes").fill("Keep my Spotify draft");
-  await page.getByRole("button", { name: "Apple Podcasts details", exact: true }).click();
+  await page.getByRole("button", { name: /^Apple Podcasts\b/ }).click();
   const apple = page.getByRole("region", { name: "Apple Podcasts", exact: true });
   await apple.getByLabel("Notes").fill("Keep my Apple draft");
   await openSpotify(page);
@@ -34,13 +34,13 @@ test("a failed save reopens its row, focuses local recovery and preserves both d
   await expect
     .poll(() => control.calls.filter((c) => c.operation === "save_distribution").length)
     .toBe(1);
-  await page.getByRole("button", { name: "Apple Podcasts details", exact: true }).click();
+  await page.getByRole("button", { name: /^Apple Podcasts\b/ }).click();
   control.releaseSave();
   await expect(row.getByRole("alert")).toContainText("Your edits are still here");
   await expect(row.locator(".podstead-feedback-error")).toBeFocused();
   await expect(row.getByLabel("Notes")).toHaveValue("Keep my Spotify draft");
   await expect(apple.getByLabel("Notes")).toHaveValue("Keep my Apple draft");
-  await expect(page.getByRole("button", { name: "Spotify details", exact: true })).toHaveAttribute(
+  await expect(page.getByRole("button", { name: /^Spotify\b/ })).toHaveAttribute(
     "aria-expanded",
     "true",
   );
@@ -190,7 +190,7 @@ test("200 percent text sizing keeps controls reachable without horizontal overfl
     "40px",
   );
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  const trigger = page.getByRole("button", { name: "Spotify details", exact: true });
+  const trigger = page.getByRole("button", { name: /^Spotify\b/ });
   await trigger.focus();
   await expect(trigger).toBeFocused();
   await page.keyboard.press("Enter");

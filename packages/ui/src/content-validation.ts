@@ -1,0 +1,192 @@
+import { Option, Schema } from "effect";
+import { Asset, Marker } from "@podstead/contracts";
+import type { EpisodeInput, ShowInput } from "@podstead/contracts";
+
+export type ShowFieldErrors = {
+  title?: string;
+  email?: string;
+  language?: string;
+};
+
+export type EpisodeFieldErrors = {
+  title?: string;
+  duration?: string;
+  markers?: string;
+};
+
+export type DiffEntry = {
+  key: string;
+  label: string;
+  released: string;
+  working: string;
+};
+
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const languagePattern = /^[a-z]{2,3}(?:-[A-Za-z]{2,4})?$/;
+
+export function validateShowFields(show: ShowInput): ShowFieldErrors {
+  const errors: ShowFieldErrors = {};
+
+  if (!show.title.trim()) {
+    errors.title = "Enter a show title.";
+  } else if (show.title.length > 200) {
+    errors.title = "Show title must be 200 characters or fewer.";
+  }
+
+  const email = show.email.trim();
+
+  if (email && (!emailPattern.test(email) || email.length > 320)) {
+    errors.email = "Enter a valid owner email address, or leave it empty.";
+  }
+
+  if (!languagePattern.test(show.language.trim())) {
+    errors.language = "Use a language tag such as en or en-US.";
+  }
+
+  return errors;
+}
+
+export function validateEpisodeFields(episode: EpisodeInput): EpisodeFieldErrors {
+  const errors: EpisodeFieldErrors = {};
+
+  if (!episode.title.trim()) {
+    errors.title = "Enter an episode title.";
+  } else if (episode.title.length > 200) {
+    errors.title = "Episode title must be 200 characters or fewer.";
+  }
+
+  if (!Number.isFinite(episode.duration) || episode.duration < 0 || episode.duration > 604_800) {
+    errors.duration = "Duration must be between 0 and 604800 seconds.";
+  }
+
+  for (const marker of episode.markers) {
+    if (!marker.title.trim() || marker.title.length > 200) {
+      errors.markers = "Every marker needs a title (200 characters or fewer).";
+      break;
+    }
+
+    if (!Number.isFinite(marker.offset) || marker.offset < 0) {
+      errors.markers = "Marker timestamps must be 0 seconds or later.";
+      break;
+    }
+  }
+
+  return errors;
+}
+
+const hiddenDiffKeys = new Set([
+  "id",
+  "guid",
+  "revision",
+  "createdAt",
+  "durationProvenance",
+  "importedSource",
+  "slug",
+]);
+
+const diffLabels = new Map<string, string>([
+  ["title", "Title"],
+  ["description", "Show notes"],
+  ["audio", "Audio"],
+  ["duration", "Duration"],
+  ["explicit", "Explicit content"],
+  ["type", "Type"],
+  ["season", "Season"],
+  ["number", "Episode number"],
+  ["markers", "Chapters"],
+  ["author", "Author"],
+  ["email", "Owner email"],
+  ["language", "Language"],
+  ["category", "Category"],
+  ["publicPages", "Public listening page"],
+  ["cover", "Artwork"],
+  ["website", "Website"],
+]);
+
+const decodeAsset = Schema.decodeUnknownOption(Asset);
+
+const decodeMarkers = Schema.decodeUnknownOption(Schema.Array(Marker));
+
+export function formatDuration(seconds: number): string {
+  const total = Math.max(0, Math.floor(seconds));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+
+  if (hours > 0) {
+    return `${hours}:${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  }
+
+  return `${minutes}:${String(secs).padStart(2, "0")}`;
+}
+
+function formatMarkersValue(markers: ReadonlyArray<Marker>): string {
+  if (!markers.length) {
+    return "None";
+  }
+
+  const preview = markers.slice(0, 3).map((item) => `${formatDuration(item.offset)} ${item.title}`);
+  const suffix = markers.length > 3 ? ` (+${markers.length - 3} more)` : "";
+
+  return `${markers.length} ${markers.length === 1 ? "chapter" : "chapters"}: ${preview.join(", ")}${suffix}`;
+}
+
+function formatStructuredDiff(key: string, value: Schema.Json): string {
+  if (key === "markers") {
+    const parsedMarkers = decodeMarkers(value);
+
+    if (Option.isSome(parsedMarkers)) {
+      return formatMarkersValue(parsedMarkers.value);
+    }
+  }
+
+  const parsedAsset = decodeAsset(value);
+
+  if (Option.isSome(parsedAsset)) {
+    return `${parsedAsset.value.type} · ${(parsedAsset.value.bytes / 1024 / 1024).toFixed(2)} MiB`;
+  }
+
+  if (Array.isArray(value)) {
+    return `${value.length} items`;
+  }
+
+  return JSON.stringify(value);
+}
+
+function formatDiffValue(key: string, value: Schema.Json | undefined): string {
+  if (value === null || value === undefined || value === "") {
+    return "None";
+  }
+
+  if (Schema.is(Schema.Boolean)(value)) {
+    return value ? "Yes" : "No";
+  }
+
+  if (Schema.is(Schema.Number)(value)) {
+    return key === "duration" ? formatDuration(value) : String(value);
+  }
+
+  if (Schema.is(Schema.String)(value)) {
+    return value;
+  }
+
+  return formatStructuredDiff(key, value);
+}
+
+export function formatRevisionDiff(
+  working: Schema.JsonObject,
+  released: Schema.JsonObject | null,
+): Array<DiffEntry> {
+  const keys = Object.keys(working).filter(
+    (key) =>
+      !hiddenDiffKeys.has(key) && JSON.stringify(working[key]) !== JSON.stringify(released?.[key]),
+  );
+
+  return keys.map((key) => ({
+    key,
+    label: diffLabels.get(key) ?? key,
+    released: formatDiffValue(key, released?.[key] ?? null),
+    working: formatDiffValue(key, working[key]),
+  }));
+}

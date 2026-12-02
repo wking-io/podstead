@@ -4,13 +4,16 @@ import { Effect, Option, Schema } from "effect";
 import { App } from "@modelcontextprotocol/ext-apps";
 import { TaskView, TaskFrame, ErrorState, LoadingState } from "../../../packages/ui/src/index";
 import type { OperationClient } from "../../../packages/ui/src/index";
-import { MediaType, operations } from "../../../packages/contracts/src/index";
+import { operations } from "../../../packages/contracts/src/index";
 import type { Input } from "../../../packages/contracts/src/index";
 import { createClient, call, upload } from "../../../packages/sdk/src/index";
 import { mcpTransport } from "./mcp-transport";
 import { hostTransition } from "./host-state";
 import type { HostState, HostEvent } from "./host-state";
+import { resolveMediaType } from "./media-type";
 import "../../../packages/ui/src/style.css";
+
+document.documentElement.dataset.delivery = window.parent === window ? "standalone" : "embedded";
 
 const systemTheme = window.matchMedia("(prefers-color-scheme: dark)");
 
@@ -53,9 +56,7 @@ if (window.parent === window) {
   render(decodeContext(Object.fromEntries(new URL(location.href).searchParams)), {
     call: (name, input) => Effect.runPromise(sdk.call(name, input)),
     upload: (slug, file, key) =>
-      Effect.runPromise(
-        sdk.upload(slug, file, Schema.decodeUnknownSync(MediaType)(file.type), key),
-      ),
+      Effect.runPromise(sdk.upload(slug, file, resolveMediaType(file), key)),
   });
 } else {
   root.render(
@@ -92,9 +93,7 @@ if (window.parent === window) {
     },
     upload: (slug, file, key) =>
       Effect.runPromise(
-        upload(slug, file, Schema.decodeUnknownSync(MediaType)(file.type), key).pipe(
-          Effect.provide(transport),
-        ),
+        upload(slug, file, resolveMediaType(file), key).pipe(Effect.provide(transport)),
       ),
   };
 

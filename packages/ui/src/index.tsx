@@ -1,42 +1,47 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-
 import { Banner } from "@cloudflare/kumo/components/banner";
+import { Button } from "@cloudflare/kumo/components/button";
+import { Input } from "@cloudflare/kumo/components/input";
+import { LayerCard } from "@cloudflare/kumo/components/layer-card";
+import { Text } from "@cloudflare/kumo/components/text";
 import {
   TaskFrame,
   ResourceHeader,
   Section,
   ActionBar,
-  StatusBadge,
   LoadingState,
   EmptyState,
-  ErrorState,
   TaskStatus,
   TaskFeedbackRegion,
   TaskActions,
-} from "./composition";
-
-export {
-  TaskFrame,
-  ResourceHeader,
-  Section,
-  ActionBar,
-  StatusBadge,
-  LoadingState,
-  EmptyState,
-  ErrorState,
-  TaskStatus,
   DisclosureRow,
+  ExternalLink,
 } from "./composition";
-
-import { Button } from "@cloudflare/kumo/components/button";
-import { Input, Textarea } from "@cloudflare/kumo/components/input";
+import {
+  PermissionRequired,
+  ArtworkPreview,
+  ArtworkPicker,
+  UploadControl,
+  MediaDetails,
+  MarkerEditor,
+  AudioPlayer,
+  WorkingLiveIndicator,
+  RevisionDiff,
+  ReadinessReport,
+  ReleaseSummary,
+  PublicationStatus,
+  ScheduleField,
+  TimezoneSelect,
+  SchedulePreview,
+  ReturnToAgent,
+  ShowFields,
+  EpisodeFields,
+} from "./content-sections";
 import type {
   Asset,
   Episode,
   EpisodeInput,
-  ShowInput,
   Show,
-  Marker,
   Release,
   ValidationReport,
   EncodedInput,
@@ -44,25 +49,9 @@ import type {
   Operation,
 } from "@podstead/contracts";
 import { Schema } from "effect";
-import {
-  categories,
-  remoteError,
-  ShowInput as ShowInputSchema,
-  EpisodeInput as EpisodeInputSchema,
-} from "@podstead/contracts";
+import { remoteError, EpisodeInput as EpisodeInputSchema } from "@podstead/contracts";
 import type { ViewId } from "./registry";
 import type { DistributionReport, DistributionDraft, Destination } from "./distribution";
-
-export { FeedAddress, DistributionReadiness, DistributionDestination } from "./distribution";
-
-export { registry } from "./registry";
-
-export { DistributionRecipe, type DistributionRecipeProps } from "./recipes";
-
-export { TaskActions, TaskFeedbackRegion, RangeField, type TaskAction } from "./composition";
-
-export { useTaskAction, type TaskFeedback, type TaskNotice } from "./task-action";
-
 import { DistributionRecipe } from "./recipes";
 import { useTaskAction } from "./task-action";
 import type { TaskFollowUp } from "./task-action";
@@ -79,6 +68,67 @@ import type {
 } from "./task-load-state";
 import { uploadAttemptTransition } from "./upload-attempt";
 import type { UploadAttempt } from "./upload-attempt";
+import { validateEpisodeFields, validateShowFields } from "./content-validation";
+import type { EpisodeFieldErrors, ShowFieldErrors } from "./content-validation";
+import { resolveScheduledTimestamp } from "./schedule";
+
+export {
+  TaskFrame,
+  ResourceHeader,
+  Section,
+  ActionBar,
+  StatusBadge,
+  LoadingState,
+  EmptyState,
+  ErrorState,
+  TaskStatus,
+  DisclosureRow,
+  ExternalLink,
+  TaskActions,
+  TaskFeedbackRegion,
+  RangeField,
+  type TaskAction,
+} from "./composition";
+
+export {
+  ConflictNotice,
+  PermissionRequired,
+  EffectivePermissionSummary,
+  PodcastPicker,
+  EpisodePicker,
+  AssetPicker,
+  ShowNotesEditor,
+  ShowNotesPreview,
+  ArtworkPreview,
+  UploadProgress,
+  UploadControl,
+  ArtworkPicker,
+  MediaDetails,
+  TimecodeField,
+  MarkerList,
+  MarkerEditor,
+  AudioPlayer,
+  WorkingLiveIndicator,
+  RevisionSummary,
+  RevisionDiff,
+  ReadinessReport,
+  ReleaseSummary,
+  PublicationStatus,
+  ScheduleField,
+  TimezoneSelect,
+  SchedulePreview,
+  ReturnToAgent,
+  ShowFields,
+  EpisodeFields,
+} from "./content-sections";
+
+export { FeedAddress, DistributionReadiness, DistributionDestination } from "./distribution";
+
+export { registry } from "./registry";
+
+export { DistributionRecipe, type DistributionRecipeProps } from "./recipes";
+
+export { useTaskAction, type TaskFeedback, type TaskNotice } from "./task-action";
 
 export type OperationClient = {
   call: <K extends Operation>(name: K, input: EncodedInput<K>) => Promise<Output<K>>;
@@ -86,477 +136,6 @@ export type OperationClient = {
   result?: <T>(value: T) => Promise<void>;
   openLink?: (url: string) => Promise<void>;
 };
-
-export const ConflictNotice = () => (
-  <ErrorState message="This resource changed. Reload the current revision and merge your edits before saving." />
-);
-
-export const PermissionRequired = ({ capability }: { capability: string }) => (
-  <p role="status">Ask the owner to grant {capability} for this podcast.</p>
-);
-
-export const EffectivePermissionSummary = ({
-  permissions,
-}: {
-  permissions: ReadonlyArray<string>;
-}) => <p className="podstead-muted">Available actions: {permissions.join(", ") || "read only"}</p>;
-
-export function PodcastPicker({
-  items,
-  value,
-  onChange,
-  label = "Podcast",
-}: {
-  items: ReadonlyArray<{ id: string; title: string }>;
-  value: string;
-  onChange: (id: string) => void;
-  label?: string;
-}) {
-  return (
-    <label>
-      {label}
-      <select value={value} onChange={(e) => onChange(e.target.value)}>
-        {items.map((i) => (
-          <option key={i.id} value={i.id}>
-            {i.title}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-}
-
-export const EpisodePicker = PodcastPicker;
-
-export const AssetPicker = PodcastPicker;
-
-export const ShowNotesEditor = ({
-  value,
-  onChange,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-}) => (
-  <label>
-    Show notes (plain text)
-    <Textarea value={value} onChange={(e) => onChange(e.target.value)} />
-  </label>
-);
-
-export const ShowNotesPreview = ({ value }: { value: string }) => (
-  <div className="podstead-notes">{value}</div>
-);
-
-export const ArtworkPreview = ({ url }: { url?: string }) =>
-  url ? (
-    <img className="podstead-art" src={url} alt="Podcast artwork" />
-  ) : (
-    <EmptyState message="No artwork selected." />
-  );
-
-export const UploadProgress = ({ busy }: { busy: boolean }) => (
-  <p role="status">{busy ? "Uploading… Keep this view open." : "Upload complete"}</p>
-);
-
-export function UploadControl({
-  accept,
-  onFile,
-  disabled = false,
-  label = "Finished audio",
-}: {
-  accept: string;
-  onFile: (f: File) => void;
-  disabled?: boolean;
-  label?: string;
-}) {
-  return (
-    <label>
-      {label}
-      <input
-        type="file"
-        accept={accept}
-        disabled={disabled}
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-
-          if (file) {
-            e.target.value = "";
-            onFile(file);
-          }
-        }}
-      />
-    </label>
-  );
-}
-
-export const ArtworkPicker = ({
-  onFile,
-  disabled,
-}: {
-  onFile: (f: File) => void;
-  disabled?: boolean;
-}) => (
-  <UploadControl
-    label="Square artwork"
-    accept="image/png,image/jpeg"
-    onFile={onFile}
-    disabled={disabled}
-  />
-);
-
-export const MediaDetails = ({ asset }: { asset: Asset | null }) => (
-  <p className="podstead-muted">
-    {asset ? `${asset.type} · ${(asset.bytes / 1024 / 1024).toFixed(2)} MiB` : "No media attached"}
-  </p>
-);
-
-export function TimecodeField({
-  value,
-  onChange,
-}: {
-  value: number;
-  onChange: (value: number) => void;
-}) {
-  return (
-    <Input
-      type="number"
-      label="Time (seconds)"
-      min={0}
-      step={0.1}
-      value={value}
-      onChange={(e) => onChange(Number(e.target.value))}
-    />
-  );
-}
-
-export const MarkerList = ({
-  markers,
-  onSeek,
-}: {
-  markers: ReadonlyArray<Marker>;
-  onSeek: (seconds: number) => void;
-}) => (
-  <ol className="podstead-markers">
-    {markers.map((m) => (
-      <li key={m.id}>
-        <Button variant="ghost" onClick={() => onSeek(m.offset)}>
-          {m.offset.toFixed(1)}s · {m.title}
-        </Button>
-      </li>
-    ))}
-  </ol>
-);
-
-export function MarkerEditor({
-  markers,
-  onChange,
-}: {
-  markers: ReadonlyArray<Marker>;
-  onChange: (v: Array<Marker>) => void;
-}) {
-  return (
-    <div>
-      {markers.map((m, i) => (
-        <div className="podstead-marker" key={m.id}>
-          <TimecodeField
-            value={m.offset}
-            onChange={(offset) => onChange(markers.map((x, j) => (i === j ? { ...x, offset } : x)))}
-          />
-          <Input
-            label="Marker title"
-            value={m.title}
-            onChange={(e) =>
-              onChange(markers.map((x, j) => (i === j ? { ...x, title: e.target.value } : x)))
-            }
-          />
-          <Button
-            variant="ghost"
-            aria-label={`Remove marker ${m.title}`}
-            onClick={() => onChange(markers.filter((_, j) => i !== j))}
-          >
-            Remove
-          </Button>
-        </div>
-      ))}
-      <Button
-        variant="secondary"
-        onClick={() =>
-          onChange([
-            ...markers,
-            {
-              id: crypto.randomUUID(),
-              offset: (markers.at(-1)?.offset ?? -1) + 1,
-              title: "New marker",
-              url: null,
-            },
-          ])
-        }
-      >
-        Add marker
-      </Button>
-    </div>
-  );
-}
-
-export function AudioPlayer({
-  url,
-  markers = [],
-}: {
-  url?: string;
-  markers?: ReadonlyArray<Marker>;
-}) {
-  const audio = useRef<HTMLAudioElement>(null);
-
-  return (
-    <div>
-      {url ? (
-        <audio ref={audio} controls preload="metadata" src={url} />
-      ) : (
-        <EmptyState message="Audio preview unavailable." />
-      )}
-      <MarkerList
-        markers={markers}
-        onSeek={(time) => {
-          if (audio.current) {
-            audio.current.currentTime = time;
-          }
-        }}
-      />
-    </div>
-  );
-}
-
-export const WorkingLiveIndicator = ({
-  working,
-  released,
-}: {
-  working: number;
-  released: number | null;
-}) => (
-  <p>
-    <StatusBadge status={released === working ? "Released" : "Private changes"} /> Working {working}{" "}
-    · Released {released ?? "none"}
-  </p>
-);
-
-export const RevisionSummary = ({
-  revision,
-}: {
-  revision: { title: string; revision: number };
-}) => (
-  <p>
-    {revision.title} · revision {revision.revision}
-  </p>
-);
-
-export function RevisionDiff({
-  working,
-  released,
-}: {
-  working: Schema.JsonObject;
-  released: Schema.JsonObject | null;
-}) {
-  const keys = Object.keys(working).filter(
-    (k) => JSON.stringify(working[k]) !== JSON.stringify(released?.[k]),
-  );
-
-  return (
-    <table>
-      <caption>Changes from released content</caption>
-      <thead>
-        <tr>
-          <th>Field</th>
-          <th>Released</th>
-          <th>Working</th>
-        </tr>
-      </thead>
-      <tbody>
-        {keys.map((k) => (
-          <tr key={k}>
-            <th>{k}</th>
-            <td>{JSON.stringify(released?.[k] ?? null)}</td>
-            <td>{JSON.stringify(working[k])}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
-
-export const ReadinessReport = ({ report }: { report: ValidationReport }) => (
-  <div role="status">
-    {report.valid ? (
-      <StatusBadge status="Ready for release" tone="success" />
-    ) : (
-      <Banner
-        variant="alert"
-        title="Complete before publishing"
-        description={
-          <ul className="podstead-validation-checks">
-            {report.checks.map((c) => (
-              <li key={c.id}>{c.message}</li>
-            ))}
-          </ul>
-        }
-      />
-    )}
-  </div>
-);
-
-export const ReleaseSummary = ({ release }: { release: Release }) => (
-  <dl>
-    <dt>Release</dt>
-    <dd>{release.id}</dd>
-    <dt>Show revision</dt>
-    <dd>{release.showRevision ?? "Keep current released show"}</dd>
-    <dt>Episode revision</dt>
-    <dd>{release.episodeRevision ?? "No episode change"}</dd>
-    <dt>Status</dt>
-    <dd>{release.status}</dd>
-  </dl>
-);
-
-export const PublicationStatus = ({ release }: { release: Release }) => (
-  <p role="status">
-    {release.status}
-    {release.at ? ` · ${release.at}` : ""}
-    {release.error ? ` · ${release.error}` : ""}
-  </p>
-);
-
-export const ScheduleField = ({
-  value,
-  onChange,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-}) => (
-  <Input
-    label="Publication time (ISO 8601 with timezone offset)"
-    placeholder="2026-12-04T09:00:00-06:00"
-    value={value}
-    onChange={(e) => onChange(e.target.value)}
-  />
-);
-
-export const TimezoneSelect = ({
-  value,
-  onChange,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-}) => (
-  <Input
-    label="Timezone reference"
-    value={value}
-    onChange={(e) => onChange(e.target.value)}
-    description="The publication timestamp must include its explicit UTC offset."
-  />
-);
-
-export const ReturnToAgent = ({ onReturn }: { onReturn: () => void }) => (
-  <Button variant="ghost" onClick={onReturn}>
-    Return to agent
-  </Button>
-);
-
-export function ShowFields({
-  value,
-  onChange,
-}: {
-  value: ShowInput;
-  onChange: (v: ShowInput) => void;
-}) {
-  const field = (key: "title" | "description" | "author" | "email" | "language", label: string) => (
-    <Input
-      key={key}
-      label={label}
-      value={value[key]}
-      onChange={(e) => onChange({ ...value, [key]: e.target.value })}
-    />
-  );
-
-  return (
-    <div className="podstead-fields">
-      {field("title", "Show title")}
-      {field("description", "Description")}
-      {field("author", "Author")}
-      {field("email", "Owner email")}
-      {field("language", "Language")}
-      <label>
-        Category
-        <select
-          value={value.category}
-          onChange={(e) =>
-            onChange({
-              ...value,
-              category: Schema.decodeUnknownSync(ShowInputSchema.fields.category)(e.target.value),
-            })
-          }
-        >
-          {categories.map((c) => (
-            <option key={c}>{c}</option>
-          ))}
-        </select>
-      </label>
-      <label>
-        <input
-          type="checkbox"
-          checked={value.explicit}
-          onChange={(e) => onChange({ ...value, explicit: e.target.checked })}
-        />{" "}
-        Explicit content
-      </label>
-      <label>
-        <input
-          type="checkbox"
-          checked={value.publicPages}
-          onChange={(e) => onChange({ ...value, publicPages: e.target.checked })}
-        />{" "}
-        Generate public listening page
-      </label>
-    </div>
-  );
-}
-
-export function EpisodeFields({
-  value,
-  onChange,
-}: {
-  value: EpisodeInput;
-  onChange: (v: EpisodeInput) => void;
-}) {
-  return (
-    <div className="podstead-fields">
-      <Input
-        label="Episode title"
-        value={value.title}
-        onChange={(e) => onChange({ ...value, title: e.target.value })}
-      />
-      <ShowNotesEditor
-        value={value.description}
-        onChange={(description) => onChange({ ...value, description })}
-      />
-      <Input
-        label="Duration in seconds (supplied)"
-        type="number"
-        min={0}
-        value={value.duration}
-        onChange={(e) =>
-          onChange({ ...value, duration: Number(e.target.value), durationProvenance: "supplied" })
-        }
-      />
-      <label>
-        <input
-          type="checkbox"
-          checked={value.explicit}
-          onChange={(e) => onChange({ ...value, explicit: e.target.checked })}
-        />{" "}
-        Explicit content
-      </label>
-    </div>
-  );
-}
 
 const blankEpisode: EpisodeInput = {
   title: "",
@@ -938,6 +517,313 @@ async function loadContentTask({ view, slug, id, releaseId, client }: TaskViewPr
   };
 }
 
+type ContentViewId = Exclude<ViewId, "distribution">;
+
+const viewTitles: Record<ContentViewId, string> = {
+  "show-setup": "Set up podcast",
+  "episode-create": "Create episode",
+  "episode-review": "Review episode",
+  "release-publish": "Publish release",
+  "release-schedule": "Schedule release",
+  "episode-correct": "Correct episode",
+};
+
+function focusFirstShowError(
+  errors: ShowFieldErrors,
+  refs: {
+    title: React.RefObject<HTMLInputElement | null>;
+    email: React.RefObject<HTMLInputElement | null>;
+    language: React.RefObject<HTMLInputElement | null>;
+  },
+) {
+  if (errors.title) {
+    refs.title.current?.focus();
+
+    return false;
+  }
+
+  if (errors.email) {
+    refs.email.current?.focus();
+
+    return false;
+  }
+
+  if (errors.language) {
+    refs.language.current?.focus();
+
+    return false;
+  }
+
+  return true;
+}
+
+function focusFirstEpisodeError(
+  errors: EpisodeFieldErrors,
+  refs: {
+    title: React.RefObject<HTMLInputElement | null>;
+    duration: React.RefObject<HTMLInputElement | null>;
+  },
+) {
+  if (errors.title) {
+    refs.title.current?.focus();
+
+    return false;
+  }
+
+  if (errors.duration) {
+    refs.duration.current?.focus();
+
+    return false;
+  }
+
+  return !errors.markers;
+}
+
+function EpisodeCreateSections({
+  draft,
+  preview,
+  busy,
+  canSave,
+  audioRef,
+  onUpload,
+  fields,
+  markers,
+}: {
+  draft: EpisodeInput;
+  preview?: string;
+  busy: boolean;
+  canSave: boolean;
+  audioRef: React.RefObject<HTMLAudioElement | null>;
+  onUpload: (file: File) => void;
+  fields: React.ReactNode;
+  markers: React.ReactNode;
+}) {
+  return (
+    <>
+      <Section title="Audio">
+        <UploadControl
+          disabled={busy || !canSave}
+          accept="audio/mpeg,audio/mp4,.mp3,.m4a"
+          onFile={onUpload}
+        />
+        <MediaDetails asset={draft.audio} />
+        {draft.audio && <AudioPlayer url={preview} markers={draft.markers} audioRef={audioRef} />}
+      </Section>
+      <Section title="Episode">{fields}</Section>
+      {(draft.audio || draft.markers.length > 0) && markers}
+    </>
+  );
+}
+
+function EpisodeCorrectSections({
+  episode,
+  live,
+  draft,
+  preview,
+  busy,
+  canSave,
+  audioRef,
+  onUpload,
+  fields,
+  markers,
+}: {
+  episode: Episode | null;
+  live: Episode | null;
+  draft: EpisodeInput;
+  preview?: string;
+  busy: boolean;
+  canSave: boolean;
+  audioRef: React.RefObject<HTMLAudioElement | null>;
+  onUpload: (file: File) => void;
+  fields: React.ReactNode;
+  markers: React.ReactNode;
+}) {
+  return (
+    <>
+      {episode && (
+        <Section title="Changes from published">
+          <WorkingLiveIndicator working={episode.revision} released={live?.revision ?? null} />
+          <RevisionDiff working={episode} released={live} />
+        </Section>
+      )}
+      <Section title="Episode">
+        {fields}
+        <UploadControl
+          disabled={busy || !canSave}
+          accept="audio/mpeg,audio/mp4,.mp3,.m4a"
+          onFile={onUpload}
+        />
+        <MediaDetails asset={draft.audio} />
+        {draft.audio && <AudioPlayer url={preview} markers={draft.markers} audioRef={audioRef} />}
+      </Section>
+      {markers}
+    </>
+  );
+}
+
+function EpisodeReviewSections({
+  episode,
+  live,
+  draft,
+  preview,
+  busy,
+  canSave,
+  diffOpen,
+  onDiffOpenChange,
+  audioRef,
+  onUpload,
+  fields,
+  markers,
+}: {
+  episode: Episode | null;
+  live: Episode | null;
+  draft: EpisodeInput;
+  preview?: string;
+  busy: boolean;
+  canSave: boolean;
+  diffOpen: boolean;
+  onDiffOpenChange: (open: boolean) => void;
+  audioRef: React.RefObject<HTMLAudioElement | null>;
+  onUpload: (file: File) => void;
+  fields: React.ReactNode;
+  markers: React.ReactNode;
+}) {
+  return (
+    <>
+      <Section title="Playback">
+        {episode && (
+          <WorkingLiveIndicator working={episode.revision} released={live?.revision ?? null} />
+        )}
+        <AudioPlayer url={preview} markers={draft.markers} audioRef={audioRef} />
+        <MediaDetails asset={draft.audio} />
+      </Section>
+      <Section title="Episode">
+        {fields}
+        <UploadControl
+          disabled={busy || !canSave}
+          accept="audio/mpeg,audio/mp4,.mp3,.m4a"
+          onFile={onUpload}
+        />
+      </Section>
+      {markers}
+      {episode && (
+        <LayerCard>
+          <DisclosureRow
+            title="Revision changes"
+            open={diffOpen}
+            onOpenChange={onDiffOpenChange}
+            summary={
+              <Text variant="secondary" as="span">
+                Working {episode.revision} · Released {live?.revision ?? "none"}
+              </Text>
+            }
+          >
+            <RevisionDiff working={episode} released={live} />
+          </DisclosureRow>
+        </LayerCard>
+      )}
+    </>
+  );
+}
+
+function ContentFooter({
+  feedback,
+  showSaveBeforePrepare,
+  primaryActions,
+  preparedLinks,
+  showRetryExtras,
+  onRetryExtras,
+  retryFollowUp,
+  busy,
+  onReturn,
+}: {
+  feedback: React.ReactNode;
+  showSaveBeforePrepare: boolean;
+  primaryActions: React.ReactNode;
+  preparedLinks: React.ReactNode;
+  showRetryExtras: boolean;
+  onRetryExtras: () => void;
+  retryFollowUp?: () => Promise<void>;
+  busy: boolean;
+  onReturn?: () => void;
+}) {
+  return (
+    <div className="podstead-fields">
+      {feedback}
+      {showSaveBeforePrepare && (
+        <Text variant="secondary">Save your changes before preparing a release.</Text>
+      )}
+      <ActionBar>
+        {primaryActions}
+        {preparedLinks}
+        {showRetryExtras && (
+          <Button variant="ghost" disabled={busy} onClick={onRetryExtras}>
+            Retry media and checks
+          </Button>
+        )}
+        {retryFollowUp && (
+          <Button variant="ghost" disabled={busy} onClick={() => void retryFollowUp()}>
+            Retry follow-up
+          </Button>
+        )}
+        {onReturn && <ReturnToAgent onReturn={onReturn} />}
+      </ActionBar>
+    </div>
+  );
+}
+
+function ContentLoadingOrFailed({
+  state,
+  onRetry,
+}: {
+  state: ContentLoadState;
+  onRetry: () => void;
+}) {
+  return (
+    <TaskFrame>
+      {state.kind === "failed" ? (
+        <TaskActions
+          feedback={{ kind: "error", message: state.message }}
+          primary={{ label: "Try again", onAction: onRetry }}
+        />
+      ) : (
+        <LoadingState />
+      )}
+    </TaskFrame>
+  );
+}
+
+function ContentHeaderNotices({
+  extrasWarning,
+  readOnly,
+}: {
+  extrasWarning: string;
+  readOnly: boolean;
+}) {
+  return (
+    <>
+      {extrasWarning && <Banner variant="alert" role="note" description={extrasWarning} />}
+      {readOnly && (
+        <Text as="p" role="status">
+          Read-only. Ask the owner for edit access.
+        </Text>
+      )}
+    </>
+  );
+}
+
+function canSaveView(view: ContentViewId, permissions: ReadonlyArray<string>) {
+  return permissions.includes(view === "show-setup" ? "save_podcast" : "save_episode");
+}
+
+function scheduleForView(view: ContentViewId, at: string, zone: string) {
+  return view === "release-schedule" ? resolveScheduledTimestamp(at, zone) : null;
+}
+
+function showNeedsSaveBeforePrepare(view: ContentViewId, dirty: boolean, episode: Episode | null) {
+  return dirty && !view.startsWith("release") && (!!episode || view === "show-setup");
+}
+
 function ContentTaskView({
   view,
   slug,
@@ -945,7 +831,7 @@ function ContentTaskView({
   releaseId,
   client,
 }: {
-  view: Exclude<ViewId, "distribution">;
+  view: ContentViewId;
   slug: string;
   id?: string;
   releaseId?: string;
@@ -966,8 +852,12 @@ function ContentTaskView({
 
   const show = state.kind === "ready" ? state.show : null;
   const permissions = contentPermissions(state);
+  const canSave = canSaveView(view, permissions);
   const [savedShow, setSavedShow] = useState<Show | null>(null);
   const [newTitle, setNewTitle] = useState("");
+  const [showErrors, setShowErrors] = useState<ShowFieldErrors>({});
+  const [episodeErrors, setEpisodeErrors] = useState<EpisodeFieldErrors>({});
+  const [diffOpen, setDiffOpen] = useState(false);
 
   const [releaseLinks, setReleaseLinks] = useState<{ publish: string; schedule?: string } | null>(
     null,
@@ -983,6 +873,13 @@ function ContentTaskView({
   const [unavailable, setUnavailable] = useState<Array<keyof typeof extraUnavailable>>([]);
   const extrasWarning = unavailable.map((extra) => extraUnavailable[extra]).join(" ");
 
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const showTitleRef = useRef<HTMLInputElement>(null);
+  const showEmailRef = useRef<HTMLInputElement>(null);
+  const showLanguageRef = useRef<HTMLInputElement>(null);
+  const episodeTitleRef = useRef<HTMLInputElement>(null);
+  const episodeDurationRef = useRef<HTMLInputElement>(null);
+
   const uploadAttempts = useRef<Record<"audio" | "art", UploadAttempt>>({
     audio: { kind: "idle" },
     art: { kind: "idle" },
@@ -996,14 +893,18 @@ function ContentTaskView({
   const episodeId = useRef(id ?? crypto.randomUUID());
   const deliverResult = client.result;
 
-  const dirty =
+  const resolvedSchedule = scheduleForView(view, at, zone);
+
+  const isDirty = (currentShow: Show | null) =>
     view === "show-setup"
-      ? JSON.stringify(show) !== JSON.stringify(savedShow)
+      ? JSON.stringify(currentShow) !== JSON.stringify(savedShow)
       : !!episode && JSON.stringify(draft) !== JSON.stringify(episode);
+
+  const dirty = isDirty(show);
 
   useEffect(() => {
     key.current = crypto.randomUUID();
-  }, [show, draft, at]);
+  }, [show, draft, at, zone]);
 
   const applyLoaded = useCallback(
     (request: number, data: Awaited<ReturnType<typeof loadContentTask>>) => {
@@ -1083,8 +984,9 @@ function ContentTaskView({
     command: () => Promise<T>,
     successMessage = "Saved.",
     followUp?: { run: (value: T) => Promise<void>; failure: string },
+    pendingMessage = "Working…",
   ) =>
-    run("task", "Working…", async () => {
+    run("task", pendingMessage, async () => {
       const value = await command();
       key.current = crypto.randomUUID();
       const steps: Array<TaskFollowUp> = [];
@@ -1105,12 +1007,18 @@ function ContentTaskView({
       return { tone: "success", message: successMessage, followUp: steps };
     });
 
-  const upload = async (file: File, kind: "audio" | "art") =>
-    work(
+  const upload = async (file: File, kind: "audio" | "art") => {
+    const replacingWithMarkers = kind === "audio" && !!draft.audio && draft.markers.length > 0;
+
+    const uploadNotice = replacingWithMarkers
+      ? "Upload ready. Existing markers were kept; review their timestamps and save a private revision."
+      : "Upload ready. Save a private revision to keep these changes.";
+
+    return work(
       async () => {
         if (!client.upload) {
           throw new Error(
-            "This host cannot transfer local files. Use the CLI upload command, then choose the returned asset.",
+            "This host cannot transfer local files. Use the CLI upload command, then attach the returned asset via your agent or CLI.",
           );
         }
 
@@ -1162,13 +1070,13 @@ function ContentTaskView({
           sendLoad({ type: "cover-attached", request: state.request, asset });
           setArt(undefined);
         } else {
-          setDraft((d) => ({ ...d, audio: asset, markers: [], duration: 0 }));
+          setDraft((d) => ({ ...d, audio: asset }));
           setPreview(undefined);
         }
 
         return { asset };
       },
-      "Upload ready. Save a private revision to keep these changes.",
+      uploadNotice,
       {
         run: async ({ asset }) => {
           const { url } = await client.call("preview_asset", { slug, key: asset.key });
@@ -1183,7 +1091,9 @@ function ContentTaskView({
         },
         failure: "Preview is unavailable.",
       },
+      "Uploading… Keep this view open.",
     );
+  };
 
   const retryExtras = () =>
     run("task", "Retrying…", async () => {
@@ -1206,8 +1116,33 @@ function ContentTaskView({
       }
     });
 
-  const save = () =>
-    work(
+  const validateBeforeSave = () => {
+    if (view === "show-setup" && show) {
+      const errors = validateShowFields(show);
+      setShowErrors(errors);
+
+      return focusFirstShowError(errors, {
+        title: showTitleRef,
+        email: showEmailRef,
+        language: showLanguageRef,
+      });
+    }
+
+    const errors = validateEpisodeFields(draft);
+    setEpisodeErrors(errors);
+
+    return focusFirstEpisodeError(errors, {
+      title: episodeTitleRef,
+      duration: episodeDurationRef,
+    });
+  };
+
+  const save = () => {
+    if (!validateBeforeSave()) {
+      return;
+    }
+
+    void work(
       async () => {
         if (view === "show-setup" && show) {
           const { slug: _slug, revision, ...content } = show;
@@ -1253,6 +1188,7 @@ function ContentTaskView({
         failure: "Readiness checks are unavailable.",
       },
     );
+  };
 
   const prepare = () =>
     work(
@@ -1305,165 +1241,273 @@ function ContentTaskView({
       },
     );
 
+  const openExternal = client.openLink
+    ? (url: string) =>
+        void run("task", "Opening link…", async () => {
+          await client.openLink?.(url);
+        })
+    : undefined;
+
+  const getCurrentTime = () => audioRef.current?.currentTime;
+
+  function renderEpisodeEditFields() {
+    return (
+      <EpisodeFields
+        value={draft}
+        readOnly={!canSave}
+        errors={episodeErrors}
+        titleRef={episodeTitleRef}
+        durationRef={episodeDurationRef}
+        onChange={(next) => {
+          setEpisodeErrors({});
+          setDraft(next);
+        }}
+      />
+    );
+  }
+
+  function renderEpisodeMarkers() {
+    return (
+      <Section title="Timestamp markers">
+        <MarkerEditor
+          markers={draft.markers}
+          readOnly={!canSave}
+          error={episodeErrors.markers}
+          getCurrentTime={getCurrentTime}
+          onChange={(markers) => {
+            setEpisodeErrors((current) => ({ ...current, markers: undefined }));
+            setDraft({ ...draft, markers });
+          }}
+        />
+      </Section>
+    );
+  }
+
+  const uploadAudio = (file: File) => void upload(file, "audio");
+
+  function renderEpisodeView() {
+    const fields = renderEpisodeEditFields();
+    const markers = renderEpisodeMarkers();
+
+    if (view === "episode-create") {
+      return (
+        <EpisodeCreateSections
+          draft={draft}
+          preview={preview}
+          busy={busy}
+          canSave={canSave}
+          audioRef={audioRef}
+          onUpload={uploadAudio}
+          fields={fields}
+          markers={markers}
+        />
+      );
+    }
+
+    if (view === "episode-correct") {
+      return (
+        <EpisodeCorrectSections
+          episode={episode}
+          live={live}
+          draft={draft}
+          preview={preview}
+          busy={busy}
+          canSave={canSave}
+          audioRef={audioRef}
+          onUpload={uploadAudio}
+          fields={fields}
+          markers={markers}
+        />
+      );
+    }
+
+    return (
+      <EpisodeReviewSections
+        episode={episode}
+        live={live}
+        draft={draft}
+        preview={preview}
+        busy={busy}
+        canSave={canSave}
+        diffOpen={diffOpen}
+        onDiffOpenChange={setDiffOpen}
+        audioRef={audioRef}
+        onUpload={uploadAudio}
+        fields={fields}
+        markers={markers}
+      />
+    );
+  }
+
   function renderDetails() {
     if (!show) {
       return null;
     }
 
-    return view === "show-setup" ? (
-      <Section title="Show details">
-        <ShowFields
-          value={show}
-          onChange={(v) =>
-            sendLoad({ type: "edited", request: state.request, show: { ...show, ...v } })
-          }
-        />
-        <ArtworkPreview url={art} />
-        <ArtworkPicker disabled={busy} onFile={(f) => void upload(f, "art")} />
-      </Section>
-    ) : view.startsWith("release") ? (
-      <Section title="Frozen release">
-        {release ? (
-          <>
-            <ReleaseSummary release={release} />
-            <PublicationStatus release={release} />
-            {view === "release-schedule" && (
-              <>
-                <ScheduleField value={at} onChange={setAt} />
-                <TimezoneSelect value={zone} onChange={setZone} />
-              </>
-            )}
-          </>
-        ) : (
-          <EmptyState message="Supply a prepared release ID to review." />
-        )}
-      </Section>
-    ) : (
+    if (view === "show-setup") {
+      return (
+        <Section title="Show details">
+          <ShowFields
+            value={show}
+            readOnly={!canSave}
+            errors={showErrors}
+            titleRef={showTitleRef}
+            emailRef={showEmailRef}
+            languageRef={showLanguageRef}
+            onChange={(v) => {
+              setShowErrors({});
+              sendLoad({ type: "edited", request: state.request, show: { ...show, ...v } });
+            }}
+          />
+          <ArtworkPreview url={art} />
+          <ArtworkPicker disabled={busy || !canSave} onFile={(f) => void upload(f, "art")} />
+        </Section>
+      );
+    }
+
+    if (view.startsWith("release")) {
+      return (
+        <Section title="Frozen release">
+          {release ? (
+            <>
+              <ReleaseSummary release={release} />
+              <PublicationStatus release={release} />
+              {view === "release-schedule" && (
+                <div className="podstead-fields">
+                  <ScheduleField
+                    value={at}
+                    disabled={busy || release.status !== "prepared"}
+                    onChange={setAt}
+                  />
+                  <TimezoneSelect
+                    value={zone}
+                    disabled={busy || release.status !== "prepared"}
+                    onChange={setZone}
+                  />
+                  <SchedulePreview schedule={resolvedSchedule} />
+                </div>
+              )}
+            </>
+          ) : (
+            <EmptyState message="Supply a prepared release ID to review." />
+          )}
+        </Section>
+      );
+    }
+
+    return renderEpisodeView();
+  }
+
+  function renderReleaseActions() {
+    if (!release) {
+      return null;
+    }
+
+    const isSchedule = view === "release-schedule";
+    const requiredPermission = isSchedule ? "schedule_release" : "publish_release";
+
+    const canAuthorize =
+      !busy &&
+      release.status === "prepared" &&
+      permissions.includes(requiredPermission) &&
+      (!isSchedule || !!resolvedSchedule);
+
+    const canCancel =
+      !busy &&
+      permissions.includes("cancel_release") &&
+      (release.status === "prepared" || release.status === "scheduled");
+
+    return (
       <>
-        <Section title="Episode">
-          <EpisodeFields value={draft} onChange={setDraft} />
-          <UploadControl
-            disabled={busy}
-            accept="audio/mpeg,audio/mp4"
-            onFile={(f) => void upload(f, "audio")}
-          />
-          <MediaDetails asset={draft.audio} />
-          <AudioPlayer url={preview} markers={draft.markers} />
-        </Section>
-        <Section title="Timestamp markers">
-          <MarkerEditor
-            markers={draft.markers}
-            onChange={(markers) => setDraft({ ...draft, markers })}
-          />
-        </Section>
-        {episode && (
-          <Section title="Working and released">
-            <WorkingLiveIndicator working={episode.revision} released={live?.revision ?? null} />
-            <RevisionDiff working={episode} released={live} />
-          </Section>
-        )}
+        <Button
+          variant="primary"
+          disabled={!canAuthorize}
+          onClick={() =>
+            void work(async () => {
+              const result =
+                isSchedule && resolvedSchedule
+                  ? await client.call("schedule_release", {
+                      slug,
+                      releaseId: release.id,
+                      at: resolvedSchedule.iso,
+                      idempotencyKey: key.current,
+                    })
+                  : await client.call("publish_release", {
+                      slug,
+                      releaseId: release.id,
+                      idempotencyKey: key.current,
+                    });
+
+              setRelease(result);
+
+              return result;
+            })
+          }
+        >
+          {isSchedule ? "Authorize schedule" : "Publish this release"}
+        </Button>
+        <Button
+          variant="secondary-destructive"
+          disabled={!canCancel}
+          onClick={() =>
+            void work(async () => {
+              const result = await client.call("cancel_release", {
+                slug,
+                releaseId: release.id,
+                idempotencyKey: key.current,
+              });
+
+              setRelease(result);
+
+              return result;
+            })
+          }
+        >
+          Cancel pending release
+        </Button>
+        <Button
+          variant="ghost"
+          disabled={busy}
+          onClick={() =>
+            void work(async () => {
+              const result = await client.call("get_release", {
+                slug,
+                releaseId: release.id,
+              });
+
+              setRelease(result);
+
+              return result;
+            }, "Release status refreshed.")
+          }
+        >
+          Refresh status
+        </Button>
       </>
     );
   }
 
   function renderSaveOrRelease() {
-    return view.startsWith("release") ? (
-      release && (
-        <>
-          <Button
-            variant="primary"
-            disabled={
-              busy ||
-              release.status !== "prepared" ||
-              !permissions.includes(
-                view === "release-schedule" ? "schedule_release" : "publish_release",
-              )
-            }
-            onClick={() =>
-              void work(async () => {
-                const result =
-                  view === "release-schedule"
-                    ? await client.call("schedule_release", {
-                        slug,
-                        releaseId: release.id,
-                        at,
-                        idempotencyKey: key.current,
-                      })
-                    : await client.call("publish_release", {
-                        slug,
-                        releaseId: release.id,
-                        idempotencyKey: key.current,
-                      });
+    if (view.startsWith("release")) {
+      return renderReleaseActions();
+    }
 
-                setRelease(result);
+    if (!canSave) {
+      return null;
+    }
 
-                return result;
-              })
-            }
-          >
-            {view === "release-schedule" ? "Authorize schedule" : "Publish this release"}
-          </Button>
-          <Button
-            variant="secondary-destructive"
-            disabled={busy || !permissions.includes("cancel_release")}
-            onClick={() =>
-              void work(async () => {
-                const result = await client.call("cancel_release", {
-                  slug,
-                  releaseId: release.id,
-                  idempotencyKey: key.current,
-                });
-
-                setRelease(result);
-
-                return result;
-              })
-            }
-          >
-            Cancel pending release
-          </Button>
-          <Button
-            variant="ghost"
-            onClick={() =>
-              void work(async () => {
-                const result = await client.call("get_release", {
-                  slug,
-                  releaseId: release.id,
-                });
-
-                setRelease(result);
-
-                return result;
-              }, "Release status refreshed.")
-            }
-          >
-            Refresh status
-          </Button>
-        </>
-      )
-    ) : (
-      <Button
-        variant="primary"
-        disabled={
-          busy || !permissions.includes(view === "show-setup" ? "save_podcast" : "save_episode")
-        }
-        onClick={() => void save()}
-      >
+    return (
+      <Button variant="primary" disabled={busy} onClick={save}>
         Save private revision
       </Button>
     );
   }
 
-  function renderFeedback() {
-    return (
-      <>
-        {extrasWarning && <Banner variant="alert" role="note" description={extrasWarning} />}
-        {feedbackFor("task") ? (
-          <TaskFeedbackRegion feedback={feedbackFor("task")} />
-        ) : (
-          <TaskStatus message="" />
-        )}
-      </>
+  function renderActionFeedback() {
+    return feedbackFor("task") ? (
+      <TaskFeedbackRegion feedback={feedbackFor("task")} />
+    ) : (
+      <TaskStatus message="" />
     );
   }
 
@@ -1471,33 +1515,35 @@ function ContentTaskView({
     return (
       <TaskFrame>
         <ResourceHeader title="Create podcast" subtitle={slug} />
-        {renderFeedback()}
         <Input label="Show title" value={newTitle} onChange={(e) => setNewTitle(e.target.value)} />
+        {renderActionFeedback()}
         {permissions.includes("create_podcast") ? (
-          <Button
-            variant="primary"
-            disabled={busy || !newTitle}
-            onClick={() =>
-              void work(
-                async () => {
-                  const result = await client.call("create_podcast", {
-                    slug,
-                    title: newTitle,
-                    idempotencyKey: key.current,
-                  });
+          <ActionBar>
+            <Button
+              variant="primary"
+              disabled={busy || !newTitle.trim()}
+              onClick={() =>
+                void work(
+                  async () => {
+                    const result = await client.call("create_podcast", {
+                      slug,
+                      title: newTitle,
+                      idempotencyKey: key.current,
+                    });
 
-                  sendLoad({ type: "created", request: state.request, show: result.show });
-                  setSavedShow(result.show);
+                    sendLoad({ type: "created", request: state.request, show: result.show });
+                    setSavedShow(result.show);
 
-                  return result;
-                },
-                "Podcast created.",
-                { run: refreshCreated, failure: "Could not refresh podcast details." },
-              )
-            }
-          >
-            Create podcast
-          </Button>
+                    return result;
+                  },
+                  "Podcast created.",
+                  { run: refreshCreated, failure: "Could not refresh podcast details." },
+                )
+              }
+            >
+              Create podcast
+            </Button>
+          </ActionBar>
         ) : (
           <PermissionRequired capability="podcasts:create" />
         )}
@@ -1519,13 +1565,13 @@ function ContentTaskView({
         )}
         {releaseLinks && (
           <>
-            <a href={releaseLinks.publish} target="_blank" rel="noopener noreferrer">
+            <ExternalLink url={releaseLinks.publish} onOpen={openExternal} variant="secondary">
               Review publication
-            </a>
+            </ExternalLink>
             {releaseLinks.schedule && (
-              <a href={releaseLinks.schedule} target="_blank" rel="noopener noreferrer">
+              <ExternalLink url={releaseLinks.schedule} onOpen={openExternal}>
                 Review schedule
-              </a>
+              </ExternalLink>
             )}
           </>
         )}
@@ -1552,67 +1598,45 @@ function ContentTaskView({
 
   if (!show) {
     return (
-      <TaskFrame>
-        {state.kind === "failed" ? (
-          <TaskActions
-            feedback={{ kind: "error", message: state.message }}
-            primary={{
-              label: "Try again",
-              onAction: () => {
-                setLoadAttempt((attempt) => attempt + 1);
-              },
-            }}
-          />
-        ) : (
-          <LoadingState />
-        )}
-      </TaskFrame>
+      <ContentLoadingOrFailed
+        state={state}
+        onRetry={() => {
+          setLoadAttempt((attempt) => attempt + 1);
+        }}
+      />
     );
   }
 
+  const returnToAgent = deliverResult
+    ? () =>
+        void run("task", "Returning result…", async () => {
+          await deliverResult({ slug, id: episode?.id, releaseId: release?.id });
+
+          return { tone: "success", message: "Sent to agent." };
+        })
+    : undefined;
+
   return (
     <TaskFrame>
-      <ResourceHeader
-        title={
-          {
-            "show-setup": "Set up podcast",
-            "episode-create": "Create episode",
-            "episode-review": "Review episode",
-            "release-publish": "Publish release",
-            "release-schedule": "Schedule release",
-            "episode-correct": "Correct episode",
-          }[view]
-        }
-        subtitle={show.title}
+      <ResourceHeader title={viewTitles[view]} subtitle={show.title} />
+      <ContentHeaderNotices
+        extrasWarning={extrasWarning}
+        readOnly={!view.startsWith("release") && !canSave}
       />
-      {renderFeedback()}
       {renderDetails()}
-      {report && <ReadinessReport report={report} />} {renderReleasePermission()}
-      <ActionBar>
-        {renderSaveOrRelease()}
-        {renderPreparedLinks()}
-        {extrasWarning && (
-          <Button variant="ghost" disabled={busy} onClick={() => void retryExtras()}>
-            Retry media and checks
-          </Button>
-        )}
-        {retryFor("task") && (
-          <Button variant="ghost" disabled={busy} onClick={() => void retryFor("task")?.()}>
-            Retry follow-up
-          </Button>
-        )}
-        {deliverResult && (
-          <ReturnToAgent
-            onReturn={() =>
-              void run("task", "Returning result…", async () => {
-                await deliverResult({ slug, id: episode?.id, releaseId: release?.id });
-
-                return { tone: "success", message: "Sent to agent." };
-              })
-            }
-          />
-        )}
-      </ActionBar>
+      {report && <ReadinessReport report={report} />}
+      {renderReleasePermission()}
+      <ContentFooter
+        feedback={renderActionFeedback()}
+        showSaveBeforePrepare={showNeedsSaveBeforePrepare(view, dirty, episode)}
+        primaryActions={renderSaveOrRelease()}
+        preparedLinks={renderPreparedLinks()}
+        showRetryExtras={!!extrasWarning}
+        onRetryExtras={() => void retryExtras()}
+        retryFollowUp={retryFor("task")}
+        busy={busy}
+        onReturn={returnToAgent}
+      />
     </TaskFrame>
   );
 }

@@ -1,11 +1,12 @@
 import React, { useEffect, useId, useRef } from "react";
 import type { ReactNode } from "react";
-import { Button } from "@cloudflare/kumo/components/button";
+import { Button, LinkButton } from "@cloudflare/kumo/components/button";
 import { Text } from "@cloudflare/kumo/components/text";
 import { Badge } from "@cloudflare/kumo/components/badge";
 import { Banner } from "@cloudflare/kumo/components/banner";
 import { Collapsible } from "@cloudflare/kumo/components/collapsible";
 import {
+  ArrowUpRightIcon,
   CaretDownIcon,
   CheckCircleIcon,
   CircleNotchIcon,
@@ -248,6 +249,37 @@ export function TaskActions({
   );
 }
 
+export function ExternalLink({
+  url,
+  onOpen,
+  children,
+  variant = "ghost",
+}: {
+  url: string;
+  onOpen?: (url: string) => void;
+  children: ReactNode;
+  variant?: "secondary" | "ghost";
+}) {
+  return (
+    <LinkButton
+      href={url}
+      external
+      variant={variant}
+      onClick={
+        onOpen
+          ? (event) => {
+              event.preventDefault();
+              onOpen(url);
+            }
+          : undefined
+      }
+    >
+      {children}
+      <ArrowUpRightIcon size={16} aria-hidden="true" />
+    </LinkButton>
+  );
+}
+
 export function DisclosureRow({
   title,
   leading,
@@ -269,10 +301,7 @@ export function DisclosureRow({
     <section className="podstead-disclosure" aria-labelledby={id}>
       <Collapsible.Root open={open} onOpenChange={onOpenChange}>
         <h3>
-          <Collapsible.Trigger
-            className="podstead-disclosure-trigger"
-            aria-label={`${title} details`}
-          >
+          <Collapsible.Trigger className="podstead-disclosure-trigger">
             {leading && (
               <span className="podstead-row-icon" aria-hidden="true">
                 {leading}

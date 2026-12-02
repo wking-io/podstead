@@ -55,7 +55,7 @@ for (const state of ["blocked", "read-only", "conflict", "unavailable"] as const
     if (state === "unavailable") {
       await expect(page.getByRole("alert")).toBeVisible();
     } else {
-      await page.getByRole("button", { name: "Spotify details", exact: true }).click();
+      await page.getByRole("button", { name: /^Spotify\b/ }).click();
 
       if (state === "conflict") {
         control.failure = "Conflict";
