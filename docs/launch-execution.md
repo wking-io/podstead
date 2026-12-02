@@ -99,10 +99,18 @@ The production loader completes in 1,849.1 ms in the same local throttled reprod
 
 Local qualification passes the production artwork benchmark at 541.9 ms median / 567.5 ms p95; cache suspension/resumption is 0.05 ms p95. The complete landing suite passes 102 tests, with the existing WebKit native-clipboard skip and a Chromium-only source-pixel comparison. Website build/check and landing/benchmark type checks pass. Reviewed built-site renders at 320, 390, and 1512 pixels have no overflow or browser errors; light/dark system settings render identically under the approved permanent palette. Stale-completion tests pass in Chromium and WebKit: a superseded image preparation cannot replace the current slash cache.
 
-Fresh Linux verification is still required before closing G3.
+Fresh Linux verification at `9a3ad48` passes the entire [Check workflow](https://github.com/wking-io/podstead/actions/runs/46912525711): Node 24/26, lint, macOS visual comparisons, and benchmarks. Linux artwork preparation measures 878.8 ms median / 1,279.1 ms p95 against the unchanged 2,500 ms limit; cached resumption is 0.06 ms p95. These results establish a passing gate on that runner, not a controlled percentage improvement over a different CPU.
+
+The [Website workflow](https://github.com/wking-io/podstead/actions/runs/46912525824) still fails: 92 landing cases pass, 10 fail, and two are skipped. Every Chromium case passes; all remaining failures are WebKit cases involving animation readiness, reduced-motion resumption, blink observation, early hover, or page suspension. G3 remains open while those failures are isolated. No assertion, browser coverage, or timing budget was relaxed.
+
+## Windows qualification in progress
+
+The hosted application is not tied to a desktop operating system. Local qualification now includes Windows jobs on both supported Node versions. They build and install the actual packages, exercise workspace recovery and preview protections, and test a packaged MCP process with a real protocol client: initialize, discover tools, perform an authenticated operation against a local fixture server, close, and verify the process exited. This does not replace the real agent-host or hosted-installation rehearsals.
+
+Workspace creation previously passed `npm.cmd` to Node's shell-free `execFile`, which cannot launch a Windows command script. The CLI and package scripts now use the patched `cross-spawn@7.1.0` dependency for npm invocation and argument escaping. Installer source paths use `fileURLToPath`. Upload containment rejects absolute relative-path results, including a different Windows drive. Local package, workspace, and stdio checks pass; Windows runner results remain pending. Windows credential ACL behavior and real agent-host setup remain qualification items, not verified support claims.
 
 ## Decisions still needed
 
 Final campaign video selection remains with design review. The primary checkout contains a new geometric launch cut and wordmark loop; those uncommitted compositions require reconciliation and renewed checks before the release source is frozen.
 
-After qualifying the workspace, publish the selected packages, deploy matching docs/application, and complete real-client, migration, backup/restore, and support rehearsals. Those live gates remain open. The Linux artwork performance and animation failures recorded above also remain unresolved.
+After qualifying the workspace, publish the selected packages, deploy matching docs/application, and complete real-client, migration, backup/restore, and support rehearsals. Those live gates remain open. The remaining Linux WebKit animation failures recorded above also remain unresolved.

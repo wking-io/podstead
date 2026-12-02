@@ -2,8 +2,7 @@ import { build } from "tsup";
 import { build as bundle } from "esbuild";
 import { build as viteBuild } from "vite";
 import { readFile, writeFile, mkdir, cp, rm } from "node:fs/promises";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
+import { runNpm } from "../packages/cli/src/npm.ts";
 import { resolve } from "node:path";
 
 await build({
@@ -76,7 +75,7 @@ await build({
   format: ["esm"],
   target: "node24",
   noExternal: ["@podstead/contracts", "fast-xml-parser"],
-  external: ["effect", "@modelcontextprotocol/server", "zod", "vite"],
+  external: ["effect", "@modelcontextprotocol/server", "zod", "vite", "cross-spawn"],
   clean: true,
   tsconfig: "tsconfig.json",
 });
@@ -149,13 +148,12 @@ await cp("packages/cli/workspace", "packages/cli/dist/workspace", { recursive: t
 await mkdir("packages/cli/dist/packages", { recursive: true });
 
 for (const name of ["sdk", "ui"]) {
-  await promisify(execFile)(
-    "npm",
-    ["pack", "--ignore-scripts", "--pack-destination", resolve("packages/cli/dist/packages")],
-    {
-      cwd: `packages/${name}`,
-    },
-  );
+  await runNpm(`packages/${name}`, [
+    "pack",
+    "--ignore-scripts",
+    "--pack-destination",
+    resolve("packages/cli/dist/packages"),
+  ]);
 }
 
 console.log("Built SDK, CLI, UI, inline task resources, and deployment artifacts.");

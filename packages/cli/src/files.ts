@@ -1,13 +1,13 @@
 import { realpath, open } from "node:fs/promises";
 import { constants } from "node:fs";
-import { resolve, relative, sep } from "node:path";
+import { resolve, relative, sep, isAbsolute } from "node:path";
 
 export async function checkedFile(root: string, file: string) {
   const boundary = await realpath(root);
   const path = await realpath(resolve(boundary, file));
   const rel = relative(boundary, path);
 
-  if (!rel || rel === ".." || rel.startsWith(`..${sep}`) || rel.startsWith(sep)) {
+  if (!rel || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
     throw new Error("File must be within the configured upload root.");
   }
 

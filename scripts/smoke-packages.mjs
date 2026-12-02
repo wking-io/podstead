@@ -6,6 +6,8 @@ import { promisify } from "node:util";
 import { build } from "esbuild";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
+import { runNpm } from "../packages/cli/src/npm.ts";
+import { verifyStdio } from "../test/helpers/stdio.mjs";
 
 const exec = promisify(execFile);
 
@@ -17,9 +19,12 @@ try {
   const tarballs = [];
 
   for (const name of ["sdk", "ui", "cli"]) {
-    const { stdout } = await exec("npm", ["pack", "--json", "--pack-destination", directory], {
-      cwd: resolve("packages", name),
-    });
+    const { stdout } = await runNpm(resolve("packages", name), [
+      "pack",
+      "--json",
+      "--pack-destination",
+      directory,
+    ]);
 
     const packed = JSON.parse(stdout)[0];
 
@@ -36,24 +41,17 @@ try {
     join(directory, "package.json"),
     JSON.stringify({ type: "module", private: true }),
   );
-  await exec(
-    "npm",
-    [
-      "install",
-      "--ignore-scripts",
-      "--no-audit",
-      "--no-fund",
-      ...tarballs,
-      "@types/react@19.3.3",
-      "@types/react-dom@19.3.0",
-    ],
-    { cwd: directory, maxBuffer: 1024 * 1024 },
-  );
+  await runNpm(directory, [
+    "install",
+    "--ignore-scripts",
+    "--no-audit",
+    "--no-fund",
+    ...tarballs,
+    "@types/react@19.3.3",
+    "@types/react-dom@19.3.0",
+  ]);
 
-  const audit = await exec("npm", ["audit", "--omit=dev", "--audit-level=high"], {
-    cwd: directory,
-    maxBuffer: 1024 * 1024,
-  });
+  const audit = await runNpm(directory, ["audit", "--omit=dev", "--audit-level=high"]);
 
   console.log(audit.stdout.trim());
   await writeFile(
@@ -106,6 +104,7 @@ try {
   );
   const cli = join(directory, "node_modules/@podstead/cli/dist/main.js");
   await exec(process.execPath, [cli, "--help"], { cwd: directory });
+  await verifyStdio(cli, directory);
   const workspace = join(directory, "workspace");
 
   const workspaceRun = (...args) =>
@@ -134,10 +133,10 @@ try {
     "ready",
   );
   assert.equal(await readFile(entry, "utf8"), starter);
-  await exec("npm", ["run", "build"], { cwd: workspace, maxBuffer: 4 * 1024 * 1024 });
+  await runNpm(workspace, ["run", "build"]);
   await readFile(join(workspace, "node_modules/@podstead/ui/dist/guidance/ui-design.md"), "utf8");
-  await exec(join(workspace, "node_modules/.bin/podstead"), ["--version"], { cwd: workspace });
-  const workspaceAudit = await exec("npm", ["audit", "--audit-level=high"], { cwd: workspace });
+  await runNpm(workspace, ["exec", "--offline", "--", "podstead", "--version"]);
+  const workspaceAudit = await runNpm(workspace, ["audit", "--audit-level=high"]);
   console.log(workspaceAudit.stdout.trim());
   const migrationXml = await readFile("test/fixtures/migration.xml", "utf8");
 

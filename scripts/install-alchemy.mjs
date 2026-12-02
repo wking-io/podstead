@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { tsImport } from "tsx/esm/api";
 
 const { install } = await tsImport("../packages/cli/src/install.ts", import.meta.url);
@@ -18,7 +19,7 @@ try {
       yes: args.includes("--yes"),
       noInput: args.includes("--no-input"),
       validateOnly: args.includes("--validate"),
-      stack: new URL("../alchemy.run.ts", import.meta.url).pathname,
+      stack: fileURLToPath(new URL("../alchemy.run.ts", import.meta.url)),
     }),
   );
 } catch (error) {

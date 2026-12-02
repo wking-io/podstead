@@ -1,11 +1,8 @@
 import { cp, mkdir, readFile, readdir, rename, writeFile, open, unlink } from "node:fs/promises";
 import { resolve, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
+import { runNpm } from "./npm";
 import { z } from "zod";
-
-const exec = promisify(execFile);
 
 const packageRoot = fileURLToPath(new URL("../", import.meta.url).href);
 
@@ -53,14 +50,6 @@ async function saveWorkspace(directory: string, state: Workspace) {
   await rename(temporary, file);
 }
 
-async function npm(directory: string, args: Array<string>) {
-  return exec(process.platform === "win32" ? "npm.cmd" : "npm", args, {
-    cwd: directory,
-    maxBuffer: 4 * 1024 * 1024,
-    env: { ...process.env, npm_config_fund: "false" },
-  });
-}
-
 async function preparePackages(directory: string, version: string) {
   const destination = join(directory, ".podstead/packages");
   await mkdir(destination, { recursive: true });
@@ -73,7 +62,7 @@ async function preparePackages(directory: string, version: string) {
     );
   }
 
-  await npm(packageRoot, ["pack", "--ignore-scripts", "--pack-destination", destination]);
+  await runNpm(packageRoot, ["pack", "--ignore-scripts", "--pack-destination", destination]);
   const packageFile = join(directory, "package.json");
 
   const template = z
@@ -186,8 +175,8 @@ async function installDependencies(directory: string) {
   await saveWorkspace(directory, installing);
 
   try {
-    await npm(directory, ["install"]);
-    await npm(directory, ["run", "check"]);
+    await runNpm(directory, ["install"]);
+    await runNpm(directory, ["run", "check"]);
     const ready = transitionWorkspace(installing, "ready");
     await saveWorkspace(directory, ready);
 

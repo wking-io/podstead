@@ -105,7 +105,7 @@ await test("upload boundary rejects traversal, directories and escaping symlinks
   await symlink(join(dir, "outside.mp3"), join(root, "escape.mp3"));
 
   try {
-    for (const path of ["../outside.mp3", "escape.mp3", "."]) {
+    for (const path of ["../outside.mp3", "escape.mp3", ".", process.execPath]) {
       await assert.rejects(checkedFile(root, path));
     }
 
