@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { Effect } from "effect";
 import { tsImport } from "tsx/esm/api";
 
-const { call, createClient, upload } = await tsImport(
+const { call, createClient, upload, resolveMediaType, toOperationClient } = await tsImport(
   "../packages/sdk/src/index.ts",
   import.meta.url,
 );
@@ -260,4 +260,105 @@ await test("MCP binary failures retain typed conflict errors", async () => {
     Effect.runPromise(program),
     (error) => error.code === "Conflict" && error.retryable === false,
   );
+});
+
+await test("SDK upload reports progress, retries retryable part failures, and supports AbortSignal cancellation", async () => {
+  const events = [];
+  let part1Attempts = 0;
+
+  const client = createClient({
+    url: origin,
+    headers: async () => ({ Authorization: "Bearer refreshed-token" }),
+    fetch: async (url, options) => {
+      assert.equal(new Headers(options.headers).get("Authorization"), "Bearer refreshed-token");
+
+      if (url.endsWith("/prepare_upload")) {
+        return Response.json({ value: session() });
+      }
+
+      if (options.method === "PUT") {
+        const partNumber = Number(new URL(url).searchParams.get("part"));
+
+        if (partNumber === 1 && part1Attempts === 0) {
+          part1Attempts++;
+          throw new Error("transient network blip");
+        }
+
+        return Response.json({ partNumber, etag: `etag-${partNumber}` });
+      }
+
+      return Response.json(asset);
+    },
+  });
+
+  const uploaded = await Effect.runPromise(
+    client.upload("test-show", source, asset.type, "retry-key", {
+      maxPartAttempts: 2,
+      retryDelayMs: 0,
+      onProgress: (event) => events.push(event),
+    }),
+  );
+
+  assert.deepEqual(uploaded, asset);
+  assert.equal(part1Attempts, 1);
+  assert.deepEqual(events, [
+    { completedParts: 1, totalParts: 2, uploadedBytes: 3, totalBytes: 6, partNumber: 1 },
+    { completedParts: 2, totalParts: 2, uploadedBytes: 6, totalBytes: 6, partNumber: 2 },
+  ]);
+
+  const controller = new AbortController();
+  controller.abort();
+
+  await assert.rejects(
+    Effect.runPromise(
+      client.upload("test-show", source, asset.type, "cancel-key", {
+        signal: controller.signal,
+      }),
+    ),
+    (error) => error.code === "Transport" && error.message.includes("cancelled"),
+  );
+});
+
+await test("SDK resolves .m4a media types, provides toOperationClient, and fails invalid URLs in Effect", async () => {
+  assert.equal(resolveMediaType({ name: "ep.m4a", type: "audio/x-m4a" }), "audio/mp4");
+  assert.equal(resolveMediaType({ name: "ep.m4a", type: "" }), "audio/mp4");
+  assert.equal(resolveMediaType({ name: "ep.mp3", type: "audio/mpeg" }), "audio/mpeg");
+  assert.equal(resolveMediaType({ name: "cover.JPG", type: "" }), "image/jpeg");
+  assert.equal(resolveMediaType({ name: "notes.txt", type: "text/plain" }), undefined);
+
+  const badClient = createClient({ url: "http://remote.example.com" });
+  await assert.rejects(
+    Effect.runPromise(badClient.call("list_podcasts", {})),
+    (error) => error.code === "Validation",
+  );
+
+  const sdk = createClient({
+    url: origin,
+    fetch: async (url, options) => {
+      if (url.endsWith("/list_podcasts")) {
+        return Response.json({ value: { items: [], next: null } });
+      }
+
+      if (url.endsWith("/prepare_upload")) {
+        return Response.json({ value: { ...session(), type: "audio/mp4" } });
+      }
+
+      if (options.method === "PUT") {
+        const partNumber = Number(new URL(url).searchParams.get("part"));
+
+        return Response.json({ partNumber, etag: `etag-${partNumber}` });
+      }
+
+      return Response.json({ ...asset, type: "audio/mp4" });
+    },
+  });
+
+  const opClient = toOperationClient(sdk);
+  assert.deepEqual(await opClient.call("list_podcasts", {}), { items: [], next: null });
+
+  const m4aFile = new File(["ID3abc"], "episode.m4a", { type: "audio/x-m4a" });
+  assert.deepEqual(await opClient.upload("test-show", m4aFile, "m4a-key"), {
+    ...asset,
+    type: "audio/mp4",
+  });
 });

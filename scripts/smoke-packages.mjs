@@ -34,6 +34,62 @@ const exec = Effect.fn(function* (command, args, options = {}) {
   return { stdout, stderr };
 }, Effect.scoped);
 
+const verifyInstallerArtifacts = Effect.fn(function* (directory, cli, installerBin) {
+  const fs = yield* FileSystem.FileSystem;
+
+  const cliManifest = JSON.parse(
+    yield* fs.readFileString(join(directory, "node_modules/@podstead/cli/package.json")),
+  );
+
+  if (cliManifest.dependencies?.alchemy || cliManifest.dependencies?.["@alchemy.run/cloudflare"]) {
+    throw new Error("@podstead/cli must not depend on Alchemy packages.");
+  }
+
+  yield* fs.copy("infra/installation.example.json", join(directory, "installation.json"));
+  yield* exec(process.execPath, [installerBin, "--validate", "--file", "installation.json"], {
+    cwd: directory,
+  });
+  yield* exec(process.execPath, [cli, "install", "--validate", "--file", "installation.json"], {
+    cwd: directory,
+  });
+  yield* exec(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      "const stack=await import('./node_modules/@podstead/installer/dist/deployment/alchemy.run.mjs');if(!stack.default)throw new Error('Missing stack');",
+    ],
+    {
+      cwd: directory,
+      env: { ...process.env, PODSTEAD_INSTALLATION: join(directory, "installation.json") },
+    },
+  );
+
+  const cliInline = yield* fs.readFileString(
+    join(directory, "node_modules/@podstead/cli/dist/task/inline.html"),
+  );
+
+  if (!cliInline.includes('<script type="module">')) {
+    throw new Error("Missing CLI inline task artifact");
+  }
+
+  const assets = yield* fs.readFileString(
+    join(directory, "node_modules/@podstead/installer/dist/deployment/public/task/inline.html"),
+  );
+
+  if (!assets.includes('<script type="module">')) {
+    throw new Error("Missing inline task artifact");
+  }
+
+  const shipped = yield* fs.readDirectory(
+    join(directory, "node_modules/@podstead/installer/dist/deployment/public"),
+  );
+
+  if (["index.html", "app.js", "style.css"].some((file) => shipped.includes(file))) {
+    throw new Error("Deployment must not include the permanent admin dashboard.");
+  }
+});
+
 NodeRuntime.runMain(
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -51,7 +107,7 @@ NodeRuntime.runMain(
       const manifest = yield* verifyArtifacts(artifactDirectory);
       tarballs.push(...manifest.packages.map((pkg) => join(artifactDirectory, pkg.filename)));
     } else {
-      for (const name of ["sdk", "ui", "cli"]) {
+      for (const name of ["sdk", "ui", "cli", "installer"]) {
         const { stdout } = yield* runNpm(resolve("packages", name), [
           "pack",
           "--json",
@@ -88,7 +144,7 @@ NodeRuntime.runMain(
     console.log(audit.stdout.trim());
     yield* fs.writeFileString(
       join(directory, "app.tsx"),
-      `import React from 'react';import {Effect} from 'effect';import {createClient,type ShowInput} from '@podstead/sdk';import {TaskView,type OperationClient} from '@podstead/ui';import '@podstead/ui/style.css';const sdk=createClient({url:'http://localhost:8787'});const client:OperationClient={call:(name,input)=>Effect.runPromise(sdk.call(name,input))};export const app=<TaskView view='show-setup' slug='consumer-show' client={client}/>;const show:ShowInput={title:'x',description:'',author:'',email:'',language:'en',category:'Technology',explicit:false,type:'episodic',cover:null,feedLimit:200,publicPages:false,website:null};export {show};`,
+      `import React from 'react';import {createClient,toOperationClient,type ShowInput} from '@podstead/sdk';import {TaskView,type OperationClient} from '@podstead/ui';import '@podstead/ui/style.css';const sdk=createClient({url:'http://localhost:8787'});const client:OperationClient=toOperationClient(sdk);export const app=<TaskView view='show-setup' slug='consumer-show' client={client}/>;const show:ShowInput={title:'x',description:'',author:'',email:'',language:'en',category:'Technology',explicit:false,type:'episodic',cover:null,feedLimit:200,publicPages:false,website:null};export {show};`,
     );
     yield* exec(
       process.execPath,
@@ -137,7 +193,10 @@ NodeRuntime.runMain(
       { cwd: directory },
     );
     const cli = join(directory, "node_modules/@podstead/cli/dist/main.js");
+    const installerBin = join(directory, "node_modules/@podstead/installer/dist/main.js");
+
     yield* exec(process.execPath, [cli, "--help"], { cwd: directory });
+    yield* exec(process.execPath, [installerBin, "--help"], { cwd: directory });
     yield* Effect.tryPromise(() => verifyStdio(cli, directory));
     const workspace = join(directory, "workspace");
 
@@ -208,41 +267,10 @@ NodeRuntime.runMain(
     yield* fs.readFileString(
       join(directory, "node_modules/@podstead/cli/dist/skills/podstead-migrate/SKILL.md"),
     );
-    yield* fs.copy("infra/installation.example.json", join(directory, "installation.json"));
-    yield* exec(process.execPath, [cli, "install", "--validate", "--file", "installation.json"], {
-      cwd: directory,
-    });
-    yield* exec(
-      process.execPath,
-      [
-        "--input-type=module",
-        "-e",
-        "const stack=await import('./node_modules/@podstead/cli/dist/deployment/alchemy.run.mjs');if(!stack.default)throw new Error('Missing stack');",
-      ],
-      {
-        cwd: directory,
-        env: { ...process.env, PODSTEAD_INSTALLATION: join(directory, "installation.json") },
-      },
-    );
-
-    const assets = yield* fs.readFileString(
-      join(directory, "node_modules/@podstead/cli/dist/deployment/public/task/inline.html"),
-    );
-
-    if (!assets.includes('<script type="module">')) {
-      throw new Error("Missing inline task artifact");
-    }
-
-    const shipped = yield* fs.readDirectory(
-      join(directory, "node_modules/@podstead/cli/dist/deployment/public"),
-    );
-
-    if (["index.html", "app.js", "style.css"].some((file) => shipped.includes(file))) {
-      throw new Error("Deployment must not include the permanent admin dashboard.");
-    }
+    yield* verifyInstallerArtifacts(directory, cli, installerBin);
 
     console.log(
-      "Packed CLI/SDK/UI passed outside-repository runtime, TypeScript, browser bundle, installer validation and resource checks.",
+      "Packed CLI/SDK/UI/installer passed outside-repository runtime, TypeScript, browser bundle, installer validation and resource checks.",
     );
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

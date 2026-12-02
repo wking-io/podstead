@@ -11,6 +11,38 @@ export async function verifyStdio(cli, directory) {
     requests.push({ path: request.url, authorization: request.headers.authorization });
     request.resume();
     response.writeHead(200, { "Content-Type": "application/json" });
+
+    if (request.url === "/api/v1/capabilities") {
+      response.end(
+        JSON.stringify({
+          value: {
+            version: "0.1.0",
+            actor: { id: "agent:rehearsal", kind: "agent" },
+            operations: [
+              {
+                name: "list_podcasts",
+                capability: "podcasts:read",
+                mutates: false,
+                available: true,
+                description: "List accessible podcasts.",
+              },
+              {
+                name: "publish_release",
+                capability: "releases:publish",
+                mutates: true,
+                available: false,
+                description: "Publish a prepared release.",
+              },
+            ],
+            features: {},
+            scheduleRevocationPolicy: "accepted",
+          },
+        }),
+      );
+
+      return;
+    }
+
     response.end(JSON.stringify({ value: { items: [], next: null } }));
   });
 
@@ -40,10 +72,20 @@ export async function verifyStdio(cli, directory) {
     await client.connect(transport);
     pid = transport.pid;
     assert.ok(pid);
-    assert.ok((await client.listTools()).tools.some((tool) => tool.name === "list_podcasts"));
+    const { tools } = await client.listTools();
+    assert.ok(tools.some((tool) => tool.name === "list_podcasts"));
+    assert.equal(
+      tools.some((tool) => tool.name === "publish_release"),
+      false,
+    );
+    const uploadTool = tools.find((tool) => tool.name === "upload_file");
+    assert.ok(uploadTool?.annotations);
+    assert.equal(uploadTool.annotations.readOnlyHint, false);
+    assert.equal(uploadTool.annotations.idempotentHint, true);
     const result = await client.callTool({ name: "list_podcasts", arguments: {} });
     assert.deepEqual(result.structuredContent, { result: { items: [], next: null } });
     assert.deepEqual(requests, [
+      { path: "/api/v1/capabilities", authorization: "Bearer stdio-rehearsal-credential" },
       { path: "/api/v1/list_podcasts", authorization: "Bearer stdio-rehearsal-credential" },
     ]);
     assert.equal(errors.join(""), "");

@@ -1,8 +1,8 @@
 # Podstead CLI
 
-`@podstead/cli` provides the `podstead` command, local MCP adapter, podcast migration tools, and Cloudflare installer for Podstead. It talks to your own Podstead installation; hosting and publishing use that installation's permissions.
+`@podstead/cli` provides the `podstead` command, local MCP adapter, podcast migration tools, and local workspace preview for Podstead. Cloudflare installation lives in `@podstead/installer` (`podstead-install`). It talks to your own Podstead installation; hosting and publishing use that installation's permissions.
 
-Requires Node.js 24.22+ (24.x) or 26.12+ (26.x). Run `podstead --help` for the command list. Package publication is pending; see the repository's launch checklist for availability.
+Requires Node.js 24.22+ (24.x) or 26.12+ (26.x). Run `podstead --help` or `podstead <command> --help` for usage details. Package publication is pending; see the repository's launch checklist for availability.
 
 ```sh
 podstead connect https://studio.example.com --token-file /private/agent.json
@@ -13,7 +13,7 @@ For terminal-capable agents, `podstead mcp --stdio` exposes the local MCP adapte
 
 Installation requires your own Cloudflare account, R2, a configured DNS zone, an existing Zero Trust organization, and provisioning authorization. Prepare and review the infrastructure plan before applying it. A successful configuration validation does not mean resources have been deployed.
 
-The package carries the `podstead-migrate` skill under `dist/skills/podstead-migrate`. Imported episodes remain private; publication and old-host cutover require separate authorization. The CLI includes deployment artifacts and shipped MCP Apps views; an authoring workspace also requires the SDK, UI kit, React, and build/preview tools.
+The package carries the `podstead-migrate` skill under `dist/skills/podstead-migrate` and the inline MCP Apps task view. Imported episodes remain private; publication and old-host cutover require separate authorization. An authoring workspace also requires the SDK, UI kit, React, and build/preview tools.
 
 - [Installation](https://podstead.wking.dev/docs/start/install/)
 - [Agent connection](https://podstead.wking.dev/docs/start/connect/)

@@ -3,11 +3,11 @@ import { test } from "node:test";
 import { tsImport } from "tsx/esm/api";
 
 const { transitionInstallation } = await tsImport(
-  "../packages/cli/src/install.ts",
+  "../packages/installer/src/install.ts",
   import.meta.url,
 );
 
-const { transitionHealth } = await tsImport("../packages/cli/src/health.ts", import.meta.url);
+const { transitionHealth } = await tsImport("../packages/installer/src/health.ts", import.meta.url);
 
 await test("planning cannot report an applied installation and apply requires owner health verification", () => {
   const planned = transitionInstallation({ status: "planning" }, { type: "exited", code: 0 });

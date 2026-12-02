@@ -14,13 +14,20 @@ const Digest = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/));
 
 const Integrity = Schema.String.check(Schema.isPattern(/^sha512-[A-Za-z0-9+/]{86}==$/));
 
-const PackageName = Schema.Literals(["@podstead/sdk", "@podstead/ui", "@podstead/cli"]);
+const PackageName = Schema.Literals([
+  "@podstead/sdk",
+  "@podstead/ui",
+  "@podstead/cli",
+  "@podstead/installer",
+]);
 
 const Filename = Schema.String.check(
-  Schema.isPattern(/^podstead-(sdk|ui|cli)-\d+\.\d+\.\d+\.tgz$/),
+  Schema.isPattern(/^podstead-(sdk|ui|cli|installer)-\d+\.\d+\.\d+\.tgz$/),
 );
 
-export const packageNames = ["sdk", "ui", "cli"] as const;
+export const packageNames = ["sdk", "ui", "cli", "installer"] as const;
+
+const workspacePackageNames = ["sdk", "ui", "cli"] as const;
 
 const Package = Schema.Struct({ name: Schema.String, version: Version });
 
@@ -118,7 +125,7 @@ export const validateSource = Effect.fn(function* (input: string, root: string =
     }
   }
 
-  for (const name of packageNames) {
+  for (const name of workspacePackageNames) {
     if (template.dependencies[`@podstead/${name}`] !== version) {
       return yield* Effect.fail(
         new Error(`Workspace template does not pin @podstead/${name}@${version}.`),
@@ -189,7 +196,7 @@ const packOne = Effect.fn(function* (
     return yield* Effect.fail(new Error(`npm integrity mismatch for ${name}.`));
   }
 
-  if (name !== "cli") {
+  if (name === "sdk" || name === "ui") {
     const embedded = yield* fs.readFile(join("packages/cli/dist/packages", pkg.filename));
 
     if (digest(bytes) !== digest(embedded)) {
@@ -232,7 +239,9 @@ export const verifyArtifacts = Effect.fn(function* (directory: string) {
   );
 
   if (manifest.packages.length !== packageNames.length) {
-    return yield* Effect.fail(new Error("Release must contain exactly three packages."));
+    return yield* Effect.fail(
+      new Error(`Release must contain exactly ${packageNames.length} packages.`),
+    );
   }
 
   for (const [index, name] of packageNames.entries()) {

@@ -1,4 +1,4 @@
-import { Context, Effect, Layer, Option, Schema } from "effect";
+import { Context, Effect, Layer, Option, Result, Schema } from "effect";
 import { DomainError, ErrorCode, fail, operations, outputs, Asset } from "@podstead/contracts";
 import type { EncodedInput, Input, Operation, Output } from "@podstead/contracts";
 
@@ -19,14 +19,36 @@ export class Transport extends Context.Service<
   }
 >()("podstead/Transport") {}
 
+export type ConnectionHeaders =
+  | Readonly<Record<string, string>>
+  | (() => Readonly<Record<string, string>> | Promise<Readonly<Record<string, string>>>);
+
 export type Connection = {
   url: string;
-  headers?: Readonly<Record<string, string>>;
+  headers?: ConnectionHeaders;
   fetch?: typeof globalThis.fetch;
 };
 
-export function httpTransport(connection: Connection) {
-  const base = new URL(connection.url);
+export type UploadProgressEvent = {
+  readonly completedParts: number;
+  readonly totalParts: number;
+  readonly uploadedBytes: number;
+  readonly totalBytes: number;
+  readonly partNumber: number;
+};
+
+export type UploadOptions = {
+  readonly onProgress?: (progress: UploadProgressEvent) => void;
+  readonly signal?: AbortSignal;
+  readonly maxPartAttempts?: number;
+  readonly retryDelayMs?: number;
+};
+
+const parseOrigin = Effect.fn(function* (raw: string) {
+  const base = yield* Effect.try({
+    try: () => new URL(raw),
+    catch: () => fail("Validation", "Use an HTTPS origin, or loopback HTTP for local development."),
+  });
 
   if (
     base.username ||
@@ -37,12 +59,38 @@ export function httpTransport(connection: Connection) {
     (base.protocol !== "https:" &&
       !(base.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(base.hostname)))
   ) {
-    throw fail("Validation", "Use an HTTPS origin, or loopback HTTP for local development.");
+    return yield* fail(
+      "Validation",
+      "Use an HTTPS origin, or loopback HTTP for local development.",
+    );
   }
 
+  return base;
+});
+
+const isHeaderRecord = Schema.is(Schema.Record(Schema.String, Schema.String));
+
+const resolveHeaders = Effect.fn(function* (headers?: ConnectionHeaders) {
+  if (!headers) {
+    return {};
+  }
+
+  if (isHeaderRecord(headers)) {
+    return headers;
+  }
+
+  return yield* Effect.tryPromise({
+    try: () => Promise.resolve(headers()),
+    catch: () => fail("Transport", "Could not resolve request headers."),
+  });
+});
+
+export function httpTransport(connection: Connection) {
   const fetcher = connection.fetch ?? globalThis.fetch;
 
   const send = Effect.fn(function* (url: string, method: string, body?: Blob | string) {
+    const base = yield* parseOrigin(connection.url);
+
     const target = yield* Effect.try({
       try: () => new URL(url),
       catch: () => fail("Transport", "Invalid API URL."),
@@ -52,7 +100,8 @@ export function httpTransport(connection: Connection) {
       return yield* fail("Transport", "Refusing to send credentials to another origin.");
     }
 
-    const headers = new Headers({ Origin: base.origin, ...connection.headers });
+    const extraHeaders = yield* resolveHeaders(connection.headers);
+    const headers = new Headers({ Origin: base.origin, ...extraHeaders });
 
     if (Schema.is(Schema.String)(body) && !headers.has("Content-Type")) {
       headers.set("Content-Type", "application/json");
@@ -107,7 +156,12 @@ export function httpTransport(connection: Connection) {
   }, Effect.scoped);
 
   return Layer.succeed(Transport, {
-    request: (op, input) => send(`${base.origin}/api/v1/${op}`, "POST", JSON.stringify(input)),
+    request: (op, input) =>
+      parseOrigin(connection.url).pipe(
+        Effect.flatMap((base) =>
+          send(`${base.origin}/api/v1/${op}`, "POST", JSON.stringify(input)),
+        ),
+      ),
     binary: send,
   });
 }
@@ -137,14 +191,75 @@ export type UploadSource = {
   slice(start: number, end: number): Blob | Effect.Effect<Blob, DomainError>;
 };
 
+const mimeAliases = new Map<string, Asset["type"]>([
+  ["audio/mpeg", "audio/mpeg"],
+  ["audio/mp3", "audio/mpeg"],
+  ["audio/mp4", "audio/mp4"],
+  ["audio/x-m4a", "audio/mp4"],
+  ["audio/m4a", "audio/mp4"],
+  ["image/jpeg", "image/jpeg"],
+  ["image/jpg", "image/jpeg"],
+  ["image/png", "image/png"],
+]);
+
+const extensionTypes = new Map<string, Asset["type"]>([
+  [".mp3", "audio/mpeg"],
+  [".m4a", "audio/mp4"],
+  [".jpg", "image/jpeg"],
+  [".jpeg", "image/jpeg"],
+  [".png", "image/png"],
+]);
+
+export function resolveMediaType(file: {
+  readonly name?: string;
+  readonly type?: string;
+}): Asset["type"] | undefined {
+  const normalized = file.type?.split(";")[0]?.trim().toLowerCase() ?? "";
+  const matched = mimeAliases.get(normalized);
+
+  if (matched) {
+    return matched;
+  }
+
+  if (normalized && normalized !== "application/octet-stream") {
+    return undefined;
+  }
+
+  const name = file.name?.toLowerCase() ?? "";
+  const dot = name.lastIndexOf(".");
+
+  return dot >= 0 ? extensionTypes.get(name.slice(dot)) : undefined;
+}
+
 export function createClient(connection: Connection) {
   const layer = httpTransport(connection);
 
   return {
     call: <K extends Operation>(name: K, input: EncodedInput<K>) =>
       call(name, input).pipe(Effect.provide(layer)),
-    upload: (slug: string, blob: UploadSource, type: Asset["type"], idempotencyKey: string) =>
-      upload(slug, blob, type, idempotencyKey).pipe(Effect.provide(layer)),
+    upload: (
+      slug: string,
+      blob: UploadSource,
+      type: Asset["type"],
+      idempotencyKey: string,
+      options?: UploadOptions,
+    ) => upload(slug, blob, type, idempotencyKey, options).pipe(Effect.provide(layer)),
+  };
+}
+
+export function toOperationClient(client: ReturnType<typeof createClient>) {
+  return {
+    call: <K extends Operation>(name: K, input: EncodedInput<K>) =>
+      Effect.runPromise(client.call(name, input)),
+    upload: (slug: string, file: File, key: string, options?: UploadOptions) => {
+      const type = resolveMediaType(file);
+
+      if (!type) {
+        return Promise.reject(fail("Validation", "Use MP3, M4A, PNG, or JPEG."));
+      }
+
+      return Effect.runPromise(client.upload(slug, file, type, key, options));
+    },
   };
 }
 
@@ -204,9 +319,47 @@ function sendUploadPart(state: Extract<UploadState, { kind: "sending" }>, blob: 
         partNumber: Schema.Literal(partNumber),
         etag: Schema.String.check(Schema.isMinLength(1)),
       }),
-    )(value).pipe(Effect.mapError(() => fail("Transport", "Invalid upload part receipt.")));
+    )(value).pipe(
+      Effect.mapError(
+        () =>
+          new DomainError({
+            code: "Transport",
+            message: "Invalid upload part receipt.",
+            retryable: false,
+          }),
+      ),
+    );
 
     return nextUpload({ session, parts: [...state.parts, part] });
+  });
+}
+
+function sendPartWithRetry(
+  state: Extract<UploadState, { kind: "sending" }>,
+  blob: UploadSource,
+  maxAttempts: number,
+  retryDelayMs: number,
+): Effect.Effect<UploadState, DomainError, Transport> {
+  return Effect.gen(function* () {
+    const attempts = Math.max(1, maxAttempts);
+
+    for (let attempt = 1; attempt <= attempts; attempt++) {
+      const outcome = yield* Effect.result(sendUploadPart(state, blob));
+
+      if (Result.isSuccess(outcome)) {
+        return outcome.success;
+      }
+
+      if (!outcome.failure.retryable || attempt >= attempts) {
+        return yield* Effect.fail(outcome.failure);
+      }
+
+      if (retryDelayMs > 0) {
+        yield* Effect.sleep(retryDelayMs * 2 ** (attempt - 1));
+      }
+    }
+
+    return yield* fail("Transport", "Upload part failed.");
   });
 }
 
@@ -236,13 +389,68 @@ function completeClientUpload(state: Extract<UploadState, { kind: "completing" }
   });
 }
 
+function withSignal<A, R>(
+  effect: Effect.Effect<A, DomainError, R>,
+  signal?: AbortSignal,
+): Effect.Effect<A, DomainError, R> {
+  if (!signal) {
+    return effect;
+  }
+
+  const cancelled = new DomainError({
+    code: "Transport",
+    message: "Upload was cancelled.",
+    retryable: false,
+  });
+
+  if (signal.aborted) {
+    return Effect.fail(cancelled);
+  }
+
+  const onAbort = Effect.callback<never, DomainError>((resume) => {
+    const abort = () => resume(Effect.fail(cancelled));
+    signal.addEventListener("abort", abort, { once: true });
+
+    return Effect.sync(() => {
+      signal.removeEventListener("abort", abort);
+    });
+  });
+
+  return Effect.raceFirst(effect, onAbort);
+}
+
+function reportProgress(
+  session: Output<"prepare_upload">,
+  completedParts: number,
+  partNumber: number,
+  onProgress?: (progress: UploadProgressEvent) => void,
+) {
+  if (!onProgress) {
+    return;
+  }
+
+  const totalParts = Math.ceil(session.bytes / session.partBytes);
+  const uploadedBytes = Math.min(session.bytes, completedParts * session.partBytes);
+  onProgress({
+    completedParts,
+    totalParts,
+    uploadedBytes,
+    totalBytes: session.bytes,
+    partNumber,
+  });
+}
+
 export function upload(
   slug: string,
   blob: UploadSource,
   type: Asset["type"],
   idempotencyKey: string,
+  options?: UploadOptions,
 ) {
-  return Effect.gen(function* () {
+  const maxPartAttempts = options?.maxPartAttempts ?? 3;
+  const retryDelayMs = options?.retryDelayMs ?? 250;
+
+  const program = Effect.gen(function* () {
     const session = yield* call("prepare_upload", { slug, type, bytes: blob.size, idempotencyKey });
 
     if (session.bytes !== blob.size || session.type !== type) {
@@ -265,9 +473,17 @@ export function upload(
 
     while (state.kind !== "completed") {
       switch (state.kind) {
-        case "sending":
-          state = yield* sendUploadPart(state, blob);
+        case "sending": {
+          const partNumber = state.partNumber;
+          const next = yield* sendPartWithRetry(state, blob, maxPartAttempts, retryDelayMs);
+          const completedParts = next.kind === "completed" ? 0 : next.parts.length;
+
+          reportProgress(session, completedParts, partNumber, options?.onProgress);
+
+          state = next;
           break;
+        }
+
         case "completing":
           state = yield* completeClientUpload(state);
           break;
@@ -276,4 +492,6 @@ export function upload(
 
     return state.asset;
   });
+
+  return withSignal(program, options?.signal);
 }
