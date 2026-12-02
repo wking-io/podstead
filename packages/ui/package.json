@@ -27,5 +27,19 @@
   "dependencies": {
     "@cloudflare/kumo": "2.19.1",
     "@phosphor-icons/react": "2.1.10"
+  },
+  "description": "Focused React task views and composition primitives for Podstead.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/wking-io/podstead.git",
+    "directory": "packages/ui"
+  },
+  "homepage": "https://podstead.wking.dev/docs/",
+  "bugs": {
+    "url": "https://github.com/wking-io/podstead/issues"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

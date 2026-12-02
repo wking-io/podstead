@@ -54,6 +54,41 @@ const config = {
 const save = (root, value = config) =>
   writeFile(join(root, "installation.local.json"), JSON.stringify(value));
 
+await test("installation accepts the declared Node lines and rejects unsupported runtimes before planning", () =>
+  fixture(async (root) => {
+    await save(root);
+    const runtime = join(root, "runtime.mjs");
+
+    for (const version of ["24.21.9", "25.8.0", "26.11.9", "27.0.0"]) {
+      await writeFile(
+        runtime,
+        `Object.defineProperty(process.versions, "node", { value: ${JSON.stringify(version)} });`,
+      );
+
+      const result = run(root, "install-alchemy.mjs", ["--validate"], {
+        NODE_OPTIONS: `--import ${runtime}`,
+      });
+
+      assert.notEqual(result.code, 0, version);
+      assert.match(result.output, /Installation requires Node.js 24.22/);
+    }
+
+    for (const version of ["24.22.0", "24.23.0", "26.12.0"]) {
+      await writeFile(
+        runtime,
+        `Object.defineProperty(process.versions, "node", { value: ${JSON.stringify(version)} });`,
+      );
+
+      const result = run(root, "install-alchemy.mjs", ["--validate"], {
+        NODE_OPTIONS: `--import ${runtime}`,
+      });
+
+      assert.equal(result.code, 0, result.output);
+      assert.match(result.output, /validated: true/);
+      assert.match(result.output, /livePlan: false/);
+    }
+  }));
+
 const legacy = {
   name: "r2cast",
   vars: {

@@ -70,10 +70,15 @@ await test("onboarding is linked for agents but excluded from human discovery", 
   assert.ok(discoveryFiles.length > 5);
 
   for (const path of ["llms.txt", "docs/llms.txt"]) {
-    assert.match(await readFile(new URL(path, output), "utf8"), /\[Set up Podstead\]\(https:\/\/podstead\.wking\.dev\/setup\.md\)/);
+    assert.match(
+      await readFile(new URL(path, output), "utf8"),
+      /\[Set up Podstead\]\(https:\/\/podstead\.wking\.dev\/setup\.md\)/,
+    );
   }
 
-  for (const file of discoveryFiles.filter((file) => !["llms.txt", "docs/llms.txt"].includes(file.href.slice(output.href.length)))) {
+  for (const file of discoveryFiles.filter(
+    (file) => !["llms.txt", "docs/llms.txt"].includes(file.href.slice(output.href.length)),
+  )) {
     assert.doesNotMatch(await readFile(file, "utf8"), /\/setup\.md/, file.pathname);
   }
 
@@ -91,10 +96,14 @@ await test("agent documentation and search ship alongside the human pages", asyn
   );
 
   assert.match(index, /https:\/\/podstead\.wking\.dev\/docs\/start\/llms\.txt/);
-  assert.match(taskViews, /choose a shipped view and supply its context/);
+  assert.match(taskViews, /choose one of seven built-in views and supply its context/);
+  assert.match(taskViews, /The local agent is the generator/);
   assert.ok(operationNames.includes("prepare_release"));
   assert.ok(operationNames.includes("open_view"));
   assert.ok(operationNames.includes("prepare_ui_feedback"));
+  assert.ok(operationNames.includes("import_episode"));
+  await access(new URL("docs/architecture/local-workspace/index.md", output));
+  await access(new URL("docs/guides/migration/index.md", output));
   await access(new URL("docs/pagefind/pagefind.js", output));
   assert.match(
     await readFile(new URL("docs/index.html", output), "utf8"),

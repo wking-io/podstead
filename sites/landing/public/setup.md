@@ -52,7 +52,9 @@ Read https://podstead.wking.dev/docs/start/first-episode/index.md. Use a small r
 
 A live publication exposes its feed, media, and owner email. A local trial does not. Keep drafts private until the user approves publication.
 
-Do not register with Apple Podcasts, Spotify, Amazon Music, or Podcast Index unless the user explicitly asks. Testing the RSS and audio does not require directory registration. Existing RSS feeds are useful references; Podstead has no built-in whole-feed import command.
+Do not register with Apple Podcasts, Spotify, Amazon Music, or Podcast Index unless the user explicitly asks. Testing the RSS and audio does not require directory registration.
+
+For an existing podcast, read https://podstead.wking.dev/docs/guides/migration/index.md and the packaged `podstead-migrate` skill. The local MCP and CLI can inspect, download, and verify a public RSS archive; `import_episode` preserves source episode identity in private drafts. Check that the installed server exposes that operation before starting. Migration is an agent-guided workflow, not one automatic whole-show command. Review the replacement before publishing, and obtain separate authorization before changing the old host, feed redirects, DNS, or directory listings.
 
 ## Finish with what they need
 

@@ -20,7 +20,15 @@ try {
       cwd: resolve("packages", name),
     });
 
-    tarballs.push(join(directory, JSON.parse(stdout)[0].filename));
+    const packed = JSON.parse(stdout)[0];
+
+    for (const required of ["README.md", "LICENSE"]) {
+      if (!packed.files.some((file) => file.path === required)) {
+        throw new Error(`${name} package is missing ${required}.`);
+      }
+    }
+
+    tarballs.push(join(directory, packed.filename));
   }
 
   await writeFile(
@@ -40,6 +48,13 @@ try {
     ],
     { cwd: directory, maxBuffer: 1024 * 1024 },
   );
+
+  const audit = await exec("npm", ["audit", "--omit=dev", "--audit-level=high"], {
+    cwd: directory,
+    maxBuffer: 1024 * 1024,
+  });
+
+  console.log(audit.stdout.trim());
   await writeFile(
     join(directory, "app.tsx"),
     `import React from 'react';import {Effect} from 'effect';import {createClient,type ShowInput} from '@r2cast/sdk';import {TaskView,type OperationClient} from '@r2cast/ui';import '@r2cast/ui/style.css';const sdk=createClient({url:'http://localhost:8787'});const client:OperationClient={call:(name,input)=>Effect.runPromise(sdk.call(name,input))};export const app=<TaskView view='show-setup' slug='consumer-show' client={client}/>;const show:ShowInput={title:'x',description:'',author:'',email:'',language:'en',category:'Technology',explicit:false,type:'episodic',cover:null,feedLimit:200,publicPages:false,website:null};export {show};`,

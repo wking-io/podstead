@@ -13,5 +13,19 @@
   ],
   "peerDependencies": {
     "effect": "4.1.6"
+  },
+  "description": "Typed Effect client and operation contracts for Podstead.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/wking-io/podstead.git",
+    "directory": "packages/sdk"
+  },
+  "homepage": "https://podstead.wking.dev/docs/",
+  "bugs": {
+    "url": "https://github.com/wking-io/podstead/issues"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

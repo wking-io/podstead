@@ -94,6 +94,13 @@
     "vite": "8.4.0",
     "vitest": "^4.1.12"
   },
+  "overrides": {
+    "cross-spawn": "7.1.0",
+    "ws": "8.23.1",
+    "tsup": {
+      "esbuild": "$esbuild"
+    }
+  },
   "workspaces": [
     "apps/*",
     "packages/*"

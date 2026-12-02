@@ -1,0 +1,24 @@
+# Podstead CLI
+
+`r2cast-cli` provides the `r2cast` command, local MCP adapter, podcast migration tools, and Cloudflare installer for Podstead. It talks to your own Podstead installation; hosting and publishing use that installation's permissions.
+
+Requires Node.js 24.22+ (24.x) or 26.12+ (26.x). Run `r2cast --help` for the command list. Package names and publication remain part of release preparation; see the repository's launch checklist for availability.
+
+```sh
+r2cast connect https://studio.example.com --token-file /private/agent.json
+r2cast podcast list
+```
+
+For terminal-capable agents, `r2cast mcp --stdio` exposes the local MCP adapter. Set `R2CAST_UPLOAD_ROOT` to the private folder containing files the agent may upload. Keep credentials in private files or the supported authentication flow, never in generated views or committed source.
+
+Installation requires your own Cloudflare account, R2, a configured DNS zone, an existing Zero Trust organization, and provisioning authorization. Prepare and review the infrastructure plan before applying it. A successful configuration validation does not mean resources have been deployed.
+
+The package carries the `podstead-migrate` skill under `dist/skills/podstead-migrate`. Imported episodes remain private; publication and old-host cutover require separate authorization. The CLI includes deployment artifacts and shipped MCP Apps views; an authoring workspace also requires the SDK, UI kit, React, and build/preview tools.
+
+- [Installation](https://podstead.wking.dev/docs/start/install/)
+- [Agent connection](https://podstead.wking.dev/docs/start/connect/)
+- [CLI reference](https://podstead.wking.dev/docs/reference/cli/)
+- [Migration reference](https://github.com/wking-io/podstead/blob/main/docs/migration.md)
+- [Source and issues](https://github.com/wking-io/podstead)
+
+MIT licensed. See LICENSE.

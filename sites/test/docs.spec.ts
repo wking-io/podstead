@@ -44,7 +44,9 @@ test("Markdown and onboarding have the right response headers", async ({ request
 
   expect(markdown.status()).toBe(200);
   expect(markdown.headers()["content-type"]).toContain("text/markdown");
-  expect(await markdown.text()).toContain("choose a shipped view and supply its context");
+  expect(await markdown.text()).toContain(
+    "choose one of seven built-in views and supply its context",
+  );
 
   const index = await request.get("/llms.txt");
 
@@ -54,7 +56,7 @@ test("Markdown and onboarding have the right response headers", async ({ request
 
   const alias = await request.get("/llm.txt");
 
-  expect(alias.url()).toBe("http://localhost:4173/llms.txt");
+  expect(alias.url()).toBe(new URL("/llms.txt", index.url()).href);
   expect(alias.status()).toBe(200);
 
   const setup = await request.get("/setup.md");

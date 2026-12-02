@@ -9,7 +9,7 @@
     "dist"
   ],
   "engines": {
-    "node": ">=24.11.1"
+    "node": "^24.22.0 || ^26.12.0"
   },
   "dependencies": {
     "effect": "4.1.6",
@@ -20,5 +20,19 @@
     "@effect/platform-node": "4.1.6",
     "jsonc-parser": "3.3.1",
     "@modelcontextprotocol/ext-apps": "2.0.4"
+  },
+  "description": "CLI, local MCP adapter, and Cloudflare installer for Podstead.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/wking-io/podstead.git",
+    "directory": "packages/cli"
+  },
+  "homepage": "https://podstead.wking.dev/docs/",
+  "bugs": {
+    "url": "https://github.com/wking-io/podstead/issues"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

@@ -141,10 +141,10 @@ async function verifyDeployment(state: Installation, origin: string) {
 }
 
 function assertSupportedNode() {
-  const [major, minor, patch] = process.versions.node.split(".").map(Number);
+  const [major, minor] = process.versions.node.split(".").map(Number);
 
-  if (major < 24 || (major === 24 && (minor < 11 || (minor === 11 && patch < 1)))) {
-    throw new Error("Installation requires Node.js 24.11.1 or newer.");
+  if (!((major === 24 && minor >= 22) || (major === 26 && minor >= 12))) {
+    throw new Error("Installation requires Node.js 24.22+ (24.x) or 26.12+ (26.x).");
   }
 }
 

@@ -6,6 +6,10 @@ Reviewed 1 December 2026, approximately 21:55 America/Chicago. This is a snapsho
 
 The launch target is the application repository at `/Users/wking/Developer/podstead`. The separate `/Users/wking/Developer/r2cast` directory contains the Inkfield design workbench. The existing website can serve as a preview while these gates are closed.
 
+## Execution progress
+
+The first remediation batch is on `codex/launch-readiness`, based on `b442b09`, in the isolated `podstead-launch-readiness` worktree. See [the execution record](launch-execution.md) for current results; the original review evidence below remains a historical snapshot. Dependency fixes, runtime alignment, package metadata, CI coverage, and onboarding corrections are implemented. Package naming, launch scope, workspace packaging, deployed verification, and recovery remain open. New launch-video compositions in the primary checkout are not included in this batch.
+
 ## How to use this checklist
 
 - **P0** must close before the intended public package launch.
@@ -57,7 +61,7 @@ The affected root instances include `cross-spawn@7.0.6`, brought in by `@modelco
 
 - [x] The application repository is public and [PR 1](https://github.com/wking-io/podstead/pull/1) exists as a draft. Its observed head was `8d859bb53ea4ff4a5380b5380cd2fc13b45e40ca`, behind the local favicon commit and uncommitted work.
 - [x] The PR's [Website run](https://github.com/wking-io/podstead/actions/runs/46791895547) passed. The [Check run](https://github.com/wking-io/podstead/actions/runs/46791895786) failed: application checks and visual tests passed, but lint and browser benchmarks failed.
-- [ ] Repair the CI benchmark dependency setup. `bench/landing-sketch.spec.ts` failed to bundle because `@podstead/inkfield` could not resolve from `agent-preview.ts`, `reaper-slash.ts`, and `sketch-controls.ts`. The benchmark job currently installs root dependencies only.
+- [ ] Repair the CI benchmark dependency setup. `bench/landing-sketch.spec.ts` failed to bundle because `@podstead/inkfield` could not resolve from `agent-preview.ts`, `reaper-slash.ts`, and `sketch-controls.ts`. The original benchmark job installed root dependencies only. The remediation installs/builds landing artwork; the local benchmark now passes. GitHub confirmation remains required.
 - [x] HTTP checks returned 200 for the [website](https://podstead.wking.dev/), [docs](https://podstead.wking.dev/docs/), [agent index](https://podstead.wking.dev/llms.txt), [MCP discovery](https://r2cast-test.wking.dev/.well-known/oauth-protected-resource), and [test RSS](https://r2cast-media-test.wking.dev/shows/no-one-asked-us-test/feed.xml). RSS parsed with two GUID-bearing episodes; the first audio URL returned 200 to HEAD with `audio/mpeg`.
 - [x] [Setup instructions](https://podstead.wking.dev/setup.md) returned Markdown with `noindex, nofollow` and `no-cache`. `/llm.txt` returned 301 to `/llms.txt`. The old trial-font URL returned 404.
 - [ ] Deploy the current workspace documentation. `/docs/architecture/local-workspace/index.md` returned **404**, although the local onboarding guide links to it.
@@ -94,8 +98,8 @@ Owner: Engineering and Maintainer. Supports G2, G3, G5.
 - [ ] **P0 — Reconcile every active workstream.** Include or deliberately defer the `cf` migration, external-feed migration, standard workspace guidance, Inkfield extraction, permanent landing layout, renderer lint refactor, favicon, social cards, and launch video. Review the large set of deletions and untracked replacements before staging.
 - [ ] **P0 — Select one release source.** Commit all required source, configs, lockfiles, tests, skills, docs, and build scripts. Verify no local-only dependency or ignored source is needed. Record source commit, package versions, and deployed versions together.
 - [ ] **P0 — Finalize public package names and CLI command.** Decide whether the first release retains `r2cast-cli`, `@r2cast/sdk`, `@r2cast/ui`, and `r2cast`, or adopts Podstead names. Verify namespace ownership before publication and update imports/docs consistently. Do not rename deployed storage identities merely for branding.
-- [ ] **P0 — Align Node support.** Root and website require `^24.22.0 || ^26.12.0`; CLI and installation docs still say `>=24.11.1`. Set an accurate policy and run clean installs on every supported release line. If Windows is supported, include a Windows install/stdio smoke test.
-- [ ] **P0 — Add package metadata and legal files.** README, LICENSE, description, repository/bugs links, public-access configuration where needed, and clear examples must survive packing for every public package.
+- [ ] **P0 — Align Node support.** Manifests, installer runtime validation, install docs, `.node-version`, and CI now agree on `^24.22.0 || ^26.12.0`. Local application/installer/migration tests pass on both lines. Finish clean CI qualification and decide supported operating systems; a Windows support promise requires a Windows install/stdio smoke test.
+- [x] **P0 — Add package metadata and legal files.** CLI, SDK, and UI now include README, MIT LICENSE, description, repository/bugs links, and public-access configuration. The clean-consumer check verifies README/LICENSE inclusion in each actual tarball. Final naming remains a separate decision.
 - [ ] **P0 — Inspect the final tarballs.** Include declarations, stylesheet, Worker, task assets, installer, migration skill, and workspace resources. Exclude credentials, source media, trial fonts, caches, private state, test output, and unnecessary dependencies. Check executable permissions and import paths.
 - [ ] **P0 — Test packed consumers.** Install into an empty directory without the repository or its `node_modules`; exercise CLI help/install planning/local MCP, SDK types and calls, UI CSS, registry, and generated-view preview.
 - [ ] **P0 — Add a versioned release workflow.** Build/test/pack once, publish matching versions through a protected release path, retain artifacts and provenance, and publish release notes. Existing workflows only check code and the website.
@@ -106,10 +110,10 @@ Owner: Engineering and Maintainer. Supports G2, G3, G5.
 
 Owner: Engineering. Supports G3 and G7.
 
-- [ ] **P0 — Resolve the feedback version regression.** Ensure reported design version and test expectations follow the intended registry version; retain privacy and sanitization assertions. Pass all Worker tests.
+- [x] **P0 — Resolve the feedback version regression.** Reconciled from `b442b09`; the test follows the registry version. All 100 Worker tests pass on Node 24.22.0 and 26.12.0, including feedback privacy and sanitization assertions.
 - [ ] **P0 — Finish whole-repository lint.** Reconcile the renderer refactor with launch-video/social scripts arriving in parallel. Preserve the existing lint policy and visually verify equivalent artwork after refactoring.
 - [ ] **P0 — Repair fresh-CI benchmark setup.** Install/build the landing runtime before browser benchmarks; prove it on GitHub rather than relying on local dependency links.
-- [ ] **P0 — Add missing CI execution.** Run `test:migration` explicitly; its `.node.mjs` file is outside the installer glob. Run the full landing Chromium/WebKit suite; the website workflow currently runs artwork unit tests and docs browser tests, not the complete landing suite. Add launch-media checks if those sources ship in this repository.
+- [x] **P0 — Add missing CI execution.** Workflows now run migration tests explicitly, the complete landing Chromium/WebKit suite, launch-video type checks, and dependency audits. Application checks run on both declared Node lines. GitHub execution is tracked separately from workflow implementation in the execution record.
 - [ ] **P0 — Pass the frozen-source command matrix.** Use the commands below, record results on the supported Node runtime, and require all applicable GitHub jobs to succeed before merging/releasing.
 - [ ] **P0 — Inspect current task views.** Cover 320 px, 390 px, desktop, light/dark, keyboard, focus, zoom, long content, loading, empty, read-only, invalid input, save failure, stale revision, expired session, and saved-with-warning. Preserve unsaved input through conflicts and follow-up failures.
 - [ ] **P1 — Exercise assistive technology and a real phone.** Include screen-reader names/announcements, mobile keyboard visibility, touch audio playback, and inline-host focus/scroll behavior. Automated axe and screenshots are useful evidence, not complete acceptance.
