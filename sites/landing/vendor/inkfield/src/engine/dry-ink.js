@@ -8,7 +8,7 @@ export function paintDryTexture(
   canvas,
   { scale, grain = 1.15, textureScale = 1, seed: paperSeed = SEED, pressure = 1 },
 ) {
-  const ctx = canvas.getContext("2d");
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
   const { width, height } = canvas;
   const pixels = ctx.createImageData(width, height);
 

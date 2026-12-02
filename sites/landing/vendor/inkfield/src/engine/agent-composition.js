@@ -46,7 +46,7 @@ export function createAgentComposition(
     const text = canvas();
     text.width = width;
     text.height = height;
-    const context = text.getContext("2d");
+    const context = text.getContext("2d", { willReadFrequently: true });
     const scene = boilScene({ marks }, { seed: drawingSettings.seed, frame, amount: boilAmount });
     context.setTransform(scale, 0, 0, scale, 0, 0);
     paintDryMarks(context, scene.marks, drawingSettings);
@@ -81,7 +81,7 @@ export function createAgentComposition(
     const tx = h.x - (40 / 3) * factor,
       ty = h.y - (410 / 3) * factor;
 
-    const mask = silhouette.getContext("2d");
+    const mask = silhouette.getContext("2d", { willReadFrequently: true });
     mask.resetTransform();
     mask.clearRect(0, 0, silhouette.width, silhouette.height);
     mask.setTransform(factor * scale, 0, 0, factor * scale, tx * scale, ty * scale);
@@ -108,10 +108,10 @@ export function createAgentComposition(
     }
 
     mask.resetTransform();
-    const front = foreground.getContext("2d");
+    const front = foreground.getContext("2d", { willReadFrequently: true });
     front.clearRect(0, 0, foreground.width, foreground.height);
     front.drawImage(head, tx * scale, ty * scale, 640 * factor * scale, 640 * factor * scale);
-    const ctx = target.getContext("2d");
+    const ctx = target.getContext("2d", { willReadFrequently: true });
     ctx.globalCompositeOperation = "source-over";
     ctx.clearRect(0, 0, target.width, target.height);
     ctx.drawImage(text, 0, 0);

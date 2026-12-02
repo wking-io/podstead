@@ -23,8 +23,8 @@ export function createHeadRenderer(
 ) {
   const artwork = canvas(resolution);
   const tooth = canvas(resolution);
-  const ctx = artwork.getContext("2d");
-  const out = target.getContext("2d");
+  const ctx = artwork.getContext("2d", { willReadFrequently: true });
+  const out = target.getContext("2d", { willReadFrequently: true });
   const scale = resolution / HEAD_SIZE;
   target.width = resolution;
   target.height = resolution;
