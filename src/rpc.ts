@@ -10,7 +10,7 @@ function rpcError(cause: Error) {
     : cause;
 }
 
-export function rpc<T>(call: () => PromiseLike<T> | T): Effect.Effect<T, Error> {
+export function rpc<T>(call: () => T): Effect.Effect<Awaited<T>, Error> {
   return Effect.tryPromise({ try: () => Promise.resolve(call()), catch: integrationError });
 }
 

@@ -313,18 +313,6 @@ export class ReleaseService {
 
     return { items: rows.slice(0, 50), next: rows.length > 50 ? rows[49].id : null };
   }
-  podcast() {
-    const tx = this.store.tx;
-    const show = tx.show();
-    const manifest = tx.manifest();
-
-    return {
-      show,
-      manifest,
-      releasedShow: manifest.show ? tx.revision("show", show.slug, manifest.show) : null,
-      releases: this.pending(),
-    };
-  }
   episode(id: string) {
     const tx = this.store.tx;
     const working = tx.episode(id);

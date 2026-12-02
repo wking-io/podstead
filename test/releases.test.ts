@@ -574,15 +574,88 @@ it("validates markers, clears them on replacement, and rejects stale edits", asy
     slug,
     id,
     revision,
-    episode: { ...content, audio },
+    episode: { audio },
     idempotencyKey: key(),
   });
 
   expect(changed.data.value.markers).toEqual([]);
+  const replacement = { ...content.audio, key: `uploads/${slug}/${key()}.mp3` };
+  await env.PRIVATE.put(replacement.key, "ID3xx", { httpMetadata: { contentType: audio.type } });
+
+  const withExplicitMarkers = await op("save_episode", {
+    slug,
+    id,
+    revision: changed.data.value.revision,
+    episode: {
+      audio: replacement,
+      markers: [{ id: "updated", title: "New chapter", offset: 1 }],
+    },
+    idempotencyKey: key(),
+  });
+
+  expect(withExplicitMarkers.status).toBe(200);
+  expect(withExplicitMarkers.data.value.markers).toEqual([
+    { id: "updated", title: "New chapter", offset: 1, url: null },
+  ]);
+
+  const audioCleared = await op("save_episode", {
+    slug,
+    id,
+    revision: withExplicitMarkers.data.value.revision,
+    episode: { audio: null },
+    carryMarkers: true,
+    idempotencyKey: key(),
+  });
+
+  expect(audioCleared.status).toBe(200);
+  expect(audioCleared.data.value.markers).toEqual([]);
   expect(
     (await op("save_episode", { slug, id, revision, episode: content, idempotencyKey: key() })).data
       .error?.code,
   ).toBe("Conflict");
+});
+
+it("allows clearing migrationSourceUrl via ShowPatch while keeping podcastGuid locked", async () => {
+  const { slug, show } = await setup();
+  const guid = crypto.randomUUID();
+
+  const setFields = await op("save_podcast", {
+    slug,
+    revision: show.revision,
+    show: {
+      migrationSourceUrl: "https://old.example.com/feed.xml",
+      podcastGuid: guid,
+    },
+    idempotencyKey: key(),
+  });
+
+  expect(setFields.status).toBe(200);
+  expect(setFields.data.value.migrationSourceUrl).toBe("https://old.example.com/feed.xml");
+  expect(setFields.data.value.podcastGuid).toBe(guid);
+
+  const cleared = await op("save_podcast", {
+    slug,
+    revision: setFields.data.value.revision,
+    show: { migrationSourceUrl: null },
+    idempotencyKey: key(),
+  });
+
+  expect(cleared.status).toBe(200);
+  expect(cleared.data.value.migrationSourceUrl).toBeUndefined();
+  expect(cleared.data.value.podcastGuid).toBe(guid);
+
+  const clearGuid = await exports.default.fetch("http://localhost:8787/api/v1/save_podcast", {
+    method: "POST",
+    headers: { Origin: "http://localhost:8787", "Content-Type": "application/json" },
+    body: JSON.stringify({
+      slug,
+      revision: cleared.data.value.revision,
+      show: { podcastGuid: null },
+      idempotencyKey: key(),
+    }),
+  });
+
+  expect(clearGuid.status).toBe(400);
 });
 
 it("resumes and aborts uploads, renews access, supports private ranges and revokes previews", async () => {

@@ -127,9 +127,6 @@ export class Podcast extends DurableObject<Env> {
       distribution: this.distribution.records(),
     };
   }
-  distributionSnapshot() {
-    return Effect.runPromise(this.distribution.snapshot());
-  }
   saveDistribution(providerInput: string, input: Schema.Json, expectedRevision: number) {
     return this.distribution.save(providerInput, input, expectedRevision);
   }
