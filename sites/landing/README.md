@@ -69,7 +69,9 @@ Colors match the finalized artwork layers in [Paper](https://app.paper.design/fi
 
 The approved tight C layout with the larger robot head sits at the top left. Phones keep it beside the sink above the wordmark. Its letter shapes are JavaScript geometry, with the head silhouette always clearing the lettering behind it. The head and lettering share a final dry-ink texture pass; the fixed sketch recipe and theme ink apply. Its grain uses the same paper texture as the reaper, applied once across the complete robot and lettering.
 
-`src/agent-preview.ts` adds the existing three-pass boil, pointer tracking, and occasional blinks/glances. Lettering is cached by boil frame; resting head frames are reused. The robot, intermediate layers, pixel texture, and resting-frame snapshots request `willReadFrequently` when their 2D contexts are first created. These canvases are copied repeatedly during compositing; the read-optimized backing avoids multi-second `drawImage` stalls observed in Linux WebKit. Keep the hint consistent across the source and destination contexts. Artwork geometry, resolution, grain, and animation timing are unchanged. Reduced motion pauses the boil, tracking, and eye motion. Hidden pages suspend drawing and timers.
+`src/agent-preview.ts` adds the existing three-pass boil, pointer tracking, and occasional blinks/glances. Lettering is cached by boil frame; resting head frames are reused. Reduced motion pauses the boil, tracking, and eye motion. Hidden pages suspend drawing and timers.
+
+The robot, intermediate layers, pixel texture, and resting-frame snapshots request `willReadFrequently` when their 2D contexts are first created. These canvases are copied repeatedly during compositing; the read-optimized backing avoids multi-second `drawImage` stalls observed in Linux WebKit. Keep the hint consistent across the source and destination contexts. Artwork geometry, resolution, grain, and animation timing are unchanged.
 
 ## Artwork placement
 
