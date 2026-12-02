@@ -69,7 +69,7 @@ for (const theme of themes) {
     );
     await expect(page.locator('link[rel="icon"]')).toHaveAttribute(
       "href",
-      `/themes/${theme.id}/p-fill.svg`,
+      `/themes/${theme.id}/favicon.svg`,
     );
 
     const colors = await page.evaluate(() => {

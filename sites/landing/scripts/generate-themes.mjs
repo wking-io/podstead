@@ -46,6 +46,25 @@ for (const theme of themes) {
       await writeFile(new URL(file, directory), recolored);
     }),
   );
+
+  const [fill, stroke] = await Promise.all(
+    ["p-fill.svg", "p-stroke.svg"].map(async (file) => {
+      const source = await readFile(new URL(file, directory), "utf8");
+
+      return source.slice(source.indexOf(">") + 1, source.lastIndexOf("</svg>")).trim();
+    }),
+  );
+
+  const favicon = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 320 320">
+<rect width="320" height="320" fill="${theme.colors.background}"/>
+<g transform="translate(75.55 25.796)">
+<g transform="translate(2.122 1.75)">${fill}</g>
+<g fill="none">${stroke}</g>
+</g>
+</svg>
+`;
+
+  await writeFile(new URL("favicon.svg", directory), favicon);
 }
 
 await writeFile(

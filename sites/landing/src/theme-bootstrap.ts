@@ -24,7 +24,7 @@ export function applyTheme(theme: Theme) {
     ?.setAttribute("content", theme.colors.background);
   document
     .querySelector('link[rel="icon"]')
-    ?.setAttribute("href", `/themes/${theme.id}/p-fill.svg`);
+    ?.setAttribute("href", `/themes/${theme.id}/favicon.svg`);
   root.dispatchEvent(new Event("themechange"));
 }
 
