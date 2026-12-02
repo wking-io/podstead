@@ -94,7 +94,7 @@ MP3/M4A signatures and bounded PNG/JPEG headers are checked on new transfer comp
 
 ## SDK and UI consumers
 
-Install `effect@4.1.6` alongside the SDK or UI package. Effect is a peer dependency so the application and public package types share the same runtime version.
+Install `effect@^4.1.6` alongside the SDK or UI package. Effect is a peer dependency so the application and public package types share the same runtime version.
 
 ```ts
 import { Effect } from "effect";

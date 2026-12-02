@@ -25,6 +25,6 @@ MIT licensed. See LICENSE.
 
 ## Local agent workspace
 
-Run `podstead workspace init DIRECTORY` to create a new workspace with the matching CLI, SDK, UI kit, React/Effect, TypeScript, Vite, and design guidance. Setup installs dependencies and runs checks. Use `--skip-install` to prepare it first, then `podstead workspace install DIRECTORY` to finish or retry without replacing authored source.
+Run `podstead workspace init DIRECTORY` to create a new workspace pinned to matching npm versions of the CLI, SDK, and UI kit alongside React/Effect, TypeScript, Vite, and design guidance. Pass `--local` for pre-publish or offline setups that pack local tarballs instead of installing from npm. Setup installs dependencies and runs checks. Use `--skip-install` to prepare it first, then `podstead workspace install DIRECTORY` to finish or retry without replacing authored source.
 
-Inside the workspace, connect to your installation and run `npm run dev`. The loopback preview forwards validated JSON operations with credentials held in its server process. Keep credential files outside the workspace; use CLI/MCP for uploads. `npm run check` and `npm run build` check types, source rules, and bundling. Newly authored views still need behavior and visual review.
+Inside the workspace, connect to your installation and run `npm run dev`. The loopback preview forwards validated JSON operations and proxies binary transfers while keeping credentials in its server process. Keep credential files outside the workspace. `npm run check` and `npm run build` check types, source rules, and bundling. Newly authored views still need behavior and visual review.

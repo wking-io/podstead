@@ -12,6 +12,21 @@ export async function verifyStdio(cli, directory) {
     request.resume();
     response.writeHead(200, { "Content-Type": "application/json" });
 
+    if (request.url === "/api/v1/feedback_policy") {
+      response.end(
+        JSON.stringify({
+          value: {
+            mode: "off",
+            repository: null,
+            configured: false,
+            delivery: "host-github",
+          },
+        }),
+      );
+
+      return;
+    }
+
     if (request.url === "/api/v1/capabilities") {
       response.end(
         JSON.stringify({
@@ -25,6 +40,13 @@ export async function verifyStdio(cli, directory) {
                 mutates: false,
                 available: true,
                 description: "List accessible podcasts.",
+              },
+              {
+                name: "prepare_upload",
+                capability: "assets:upload",
+                mutates: true,
+                available: true,
+                description: "Start or resume a binary upload.",
               },
               {
                 name: "publish_release",
@@ -72,6 +94,8 @@ export async function verifyStdio(cli, directory) {
     await client.connect(transport);
     pid = transport.pid;
     assert.ok(pid);
+    const instructions = client.getInstructions() ?? "";
+    assert.equal(instructions.includes("prepare_ui_feedback"), false);
     const { tools } = await client.listTools();
     assert.ok(tools.some((tool) => tool.name === "list_podcasts"));
     assert.equal(
@@ -84,10 +108,13 @@ export async function verifyStdio(cli, directory) {
     assert.equal(uploadTool.annotations.idempotentHint, true);
     const result = await client.callTool({ name: "list_podcasts", arguments: {} });
     assert.deepEqual(result.structuredContent, { result: { items: [], next: null } });
-    assert.deepEqual(requests, [
-      { path: "/api/v1/capabilities", authorization: "Bearer stdio-rehearsal-credential" },
-      { path: "/api/v1/list_podcasts", authorization: "Bearer stdio-rehearsal-credential" },
-    ]);
+    assert.deepEqual(
+      requests.map((entry) => entry.path).sort((a, b) => a.localeCompare(b)),
+      ["/api/v1/capabilities", "/api/v1/feedback_policy", "/api/v1/list_podcasts"],
+    );
+    assert.ok(
+      requests.every((entry) => entry.authorization === "Bearer stdio-rehearsal-credential"),
+    );
     assert.equal(errors.join(""), "");
   } finally {
     await client.close();

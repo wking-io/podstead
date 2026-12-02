@@ -60,7 +60,7 @@ Check the selected account, hostnames, buckets, and proposed changes. Stop if an
 npm run deploy -- --file installation.local.json
 ```
 
-The stack creates two R2 buckets, a Worker, SQLite-backed Durable Objects, an OAuth KV namespace, and Cloudflare Access applications. It can also create email PIN sign-in when requested.
+The stack creates two R2 buckets, a Worker, SQLite-backed Durable Objects, an OAuth KV namespace, and Cloudflare Access applications. It can also create email PIN sign-in when requested. The equivalent packed command is `podstead-install` from `@podstead/installer` (`podstead install` delegates to it when installed).
 
 ## Check that it works
 
@@ -70,14 +70,14 @@ The stack creates two R2 buckets, a Worker, SQLite-backed Durable Objects, an OA
 4. [Create a show and publish a test episode](/start/first-episode/).
 5. Open the returned RSS and audio URLs.
 
-Keep `installation.local.json` and `.alchemy/state` privately backed up. Future upgrades need the same checkout, stack name, stage, and state.
+Keep `installation.local.json` and `.alchemy/state` privately backed up, or configure remote Cloudflare state by setting `"state": { "backend": "cloudflare" }` in `installation.local.json`. Future upgrades need the same stack name, stage, and state.
 
 ## Prepare the local agent workspace
 
-From the built repository, run:
+From the built repository (before npm publication, pass `--local` to use local tarballs):
 
 ```sh
-node packages/cli/dist/main.js workspace init ../podstead-workspace
+node packages/cli/dist/main.js workspace init ../podstead-workspace --local
 ```
 
 This installs the matching CLI, SDK, UI kit, authoring dependencies, design guidance, source checks, and local preview together. It needs a new directory. Follow the [workspace guide](/architecture/local-workspace/) to connect it and preview a task.

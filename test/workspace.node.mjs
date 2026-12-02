@@ -2,13 +2,17 @@ import { NodeServices } from "@effect/platform-node";
 import { Effect, Scope, Exit, Schema } from "effect";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, writeFile, readFile, rm, mkdir, symlink } from "node:fs/promises";
+import { mkdtemp, writeFile, readFile, rm, mkdir, symlink, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer } from "node:net";
 import { request as httpRequest } from "node:http";
 import { startPreview } from "../packages/cli/src/preview.ts";
-import { transitionWorkspace, installWorkspace } from "../packages/cli/src/workspace.ts";
+import {
+  transitionWorkspace,
+  initializeWorkspace,
+  installWorkspace,
+} from "../packages/cli/src/workspace.ts";
 
 async function availablePort() {
   const server = createServer();
@@ -29,7 +33,7 @@ async function availablePort() {
 }
 
 await test("workspace recovery cannot skip preparation or validation", () => {
-  const state = { format: 1, version: "0.1.0", status: "preparing" };
+  const state = { format: 1, version: "0.1.0", source: "registry", status: "preparing" };
   assert.throws(() => transitionWorkspace(state, "ready"));
   const failed = transitionWorkspace(state, "preparation-failed");
   assert.throws(() => transitionWorkspace(failed, "installing"));
@@ -44,6 +48,117 @@ await test("workspace recovery cannot skip preparation or validation", () => {
   assert.equal(transitionWorkspace(retry, "ready").status, "ready");
   assert.equal(transitionWorkspace(installing, "installing").status, "installing");
   assert.throws(() => transitionWorkspace(transitionWorkspace(retry, "ready"), "prepared"));
+});
+
+await test("workspace init defaults to registry pins and packs tarballs only with --local", async () => {
+  const base = await mkdtemp(join(tmpdir(), "podstead-workspace-source-"));
+
+  try {
+    const registryDir = join(base, "registry");
+
+    const registryState = await Effect.runPromise(
+      initializeWorkspace(registryDir, { skipInstall: true }).pipe(
+        Effect.scoped,
+        Effect.provide(NodeServices.layer),
+      ),
+    );
+
+    assert.equal(registryState.source, "registry");
+    const registryPkg = JSON.parse(await readFile(join(registryDir, "package.json"), "utf8"));
+    assert.equal(registryPkg.dependencies["@podstead/cli"], registryState.version);
+    assert.equal(registryPkg.dependencies["@podstead/sdk"], registryState.version);
+    assert.equal(registryPkg.dependencies["@podstead/ui"], registryState.version);
+    await assert.rejects(stat(join(registryDir, ".podstead/packages")));
+
+    const localDir = join(base, "local");
+
+    const localState = await Effect.runPromise(
+      initializeWorkspace(localDir, { skipInstall: true, local: true }).pipe(
+        Effect.scoped,
+        Effect.provide(NodeServices.layer),
+      ),
+    );
+
+    assert.equal(localState.source, "local");
+    const localPkg = JSON.parse(await readFile(join(localDir, "package.json"), "utf8"));
+    assert.equal(
+      localPkg.dependencies["@podstead/cli"],
+      `file:.podstead/packages/podstead-cli-${localState.version}.tgz`,
+    );
+    assert.equal(
+      localPkg.dependencies["@podstead/sdk"],
+      `file:.podstead/packages/podstead-sdk-${localState.version}.tgz`,
+    );
+    assert.equal(
+      localPkg.dependencies["@podstead/ui"],
+      `file:.podstead/packages/podstead-ui-${localState.version}.tgz`,
+    );
+  } finally {
+    await rm(base, { recursive: true, force: true });
+  }
+});
+
+await test("preview transfer proxy aborts upstream fetch when the client cancels", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "podstead-preview-abort-"));
+  await writeFile(join(directory, "index.html"), "<div>preview</div>");
+
+  let upstreamSignal;
+  let resolveStarted;
+
+  const started = new Promise((resolve) => {
+    resolveStarted = resolve;
+  });
+
+  const scope = await Effect.runPromise(Scope.make());
+
+  const { origin } = await Effect.runPromise(
+    startPreview({
+      directory,
+      privateFiles: [],
+      port: await availablePort(),
+      connection: {
+        url: "https://studio.example.com",
+        fetch: (_url, options) => {
+          upstreamSignal = options?.signal;
+          resolveStarted();
+
+          return new Promise((_resolve, reject) => {
+            options?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+          });
+        },
+      },
+    }).pipe(Effect.provideService(Scope.Scope, scope), Effect.provide(NodeServices.layer)),
+  );
+
+  try {
+    const controller = new AbortController();
+
+    const pending = fetch(`${origin}/api/transfers/show/part?part=1`, {
+      method: "PUT",
+      headers: { Origin: origin, "Content-Type": "application/octet-stream" },
+      body: new Uint8Array([1, 2, 3]),
+      signal: controller.signal,
+    }).catch(() => {});
+
+    await started;
+    assert.ok(upstreamSignal);
+    assert.equal(upstreamSignal.aborted, false);
+    controller.abort();
+    await pending;
+
+    await new Promise((resolve) => {
+      if (upstreamSignal.aborted) {
+        resolve();
+      } else {
+        upstreamSignal.addEventListener("abort", resolve, { once: true });
+      }
+    });
+
+    assert.equal(upstreamSignal.aborted, true);
+  } finally {
+    await Effect.runPromise(Scope.close(scope, Exit.void));
+    await rm(directory, { recursive: true, force: true });
+  }
 });
 
 await test("workspace installation respects an existing lock and preserves authored files", async () => {

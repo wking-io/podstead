@@ -130,8 +130,14 @@ const subcommands = new Map<string, CommandHelp>([
   [
     "workspace",
     {
-      usage: "podstead workspace init|install|dev [DIRECTORY] [--skip-install] [--port 5077]",
+      usage:
+        "podstead workspace init|install|dev [DIRECTORY] [--local] [--skip-install] [--port 5077]",
       summary: "Initialize, install, or preview a local task-UI workspace.",
+      options: [
+        "--local                 Pack local Podstead tarballs instead of using npm registry pins",
+        "--skip-install          Prepare workspace files without running npm install",
+        "--port PORT             Loopback preview port (default: 5077)",
+      ],
     },
   ],
 ]);
@@ -148,7 +154,7 @@ export const topLevelCommands = [
   "mcp --stdio",
   "migration inspect|download|verify|redirect --file input.json|- --upload-root DIR",
   "install [--validate | --plan] --file installation.local.json",
-  "workspace init DIRECTORY [--skip-install]",
+  "workspace init DIRECTORY [--local] [--skip-install]",
   "workspace install DIRECTORY",
   "workspace dev [DIRECTORY] [--port 5077]",
 ];

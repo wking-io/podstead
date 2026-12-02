@@ -16,19 +16,19 @@ npm run build
 npm run backup -- https://YOUR_MANAGEMENT_HOST
 ```
 
-The script uses an owner token from `cloudflared access token`, or `PODSTEAD_MCP_TOKEN_FILE` for a suitably scoped reader. It writes private NDJSON files under `backups/`.
+The script uses an owner token from `cloudflared access token`, or `PODSTEAD_MCP_TOKEN_FILE` for a suitably scoped reader. It writes private NDJSON files for each podcast plus `directory.json` (non-secret show registry, collaborator list, and grant metadata when permitted by `grants:manage`) under `backups/`.
 
-The export includes working documents, revisions, released content references, release jobs, command receipts, audit records, distribution records, and migration data. If metadata changes during pagination, the export is rejected and the partial file is removed. Retry when the show is not being changed.
+The per-show export includes working documents, revisions, released content references, release jobs, command receipts, audit records, distribution records, and migration data. If metadata changes during pagination, the export is rejected and the partial file is removed. Retry when the show is not being changed.
 
 ## Back up the other pieces
 
-| Keep                                           | Why                                         |
-| ---------------------------------------------- | ------------------------------------------- |
-| Both R2 buckets, with object keys and metadata | Public media and retained private originals |
-| Directory storage and OAuth state              | Grants and connection state                 |
-| Secrets and Cloudflare configuration           | Authentication and integration settings     |
-| Installation JSON and `.alchemy/state`         | Resource identity for upgrades and recovery |
-| Matching application version                   | The code that understands the saved data    |
+| Keep                                           | Why                                                                                     |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Both R2 buckets, with object keys and metadata | Public media and retained private originals                                             |
+| OAuth KV state                                 | Active OAuth sessions and client registrations                                          |
+| Secrets and Cloudflare configuration           | Authentication and integration settings                                                 |
+| Installation JSON and Alchemy state            | Resource identity for upgrades and recovery (local `.alchemy/state` or Cloudflare state) |
+| Matching application version                   | The code that understands the saved data                                                |
 
 Use your own authorized, private backup process for these. The metadata script does not export them.
 

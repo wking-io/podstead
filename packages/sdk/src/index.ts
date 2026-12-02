@@ -1,5 +1,13 @@
 import { Context, Effect, Layer, Option, Result, Schema } from "effect";
-import { DomainError, ErrorCode, fail, operations, outputs, Asset } from "@podstead/contracts";
+import {
+  DomainError,
+  ErrorCode,
+  fail,
+  normalizeMediaType,
+  operations,
+  outputs,
+  Asset,
+} from "@podstead/contracts";
 import type { EncodedInput, Input, Operation, Output } from "@podstead/contracts";
 
 export * from "@podstead/contracts";
@@ -191,44 +199,11 @@ export type UploadSource = {
   slice(start: number, end: number): Blob | Effect.Effect<Blob, DomainError>;
 };
 
-const mimeAliases = new Map<string, Asset["type"]>([
-  ["audio/mpeg", "audio/mpeg"],
-  ["audio/mp3", "audio/mpeg"],
-  ["audio/mp4", "audio/mp4"],
-  ["audio/x-m4a", "audio/mp4"],
-  ["audio/m4a", "audio/mp4"],
-  ["image/jpeg", "image/jpeg"],
-  ["image/jpg", "image/jpeg"],
-  ["image/png", "image/png"],
-]);
-
-const extensionTypes = new Map<string, Asset["type"]>([
-  [".mp3", "audio/mpeg"],
-  [".m4a", "audio/mp4"],
-  [".jpg", "image/jpeg"],
-  [".jpeg", "image/jpeg"],
-  [".png", "image/png"],
-]);
-
 export function resolveMediaType(file: {
   readonly name?: string;
   readonly type?: string;
 }): Asset["type"] | undefined {
-  const normalized = file.type?.split(";")[0]?.trim().toLowerCase() ?? "";
-  const matched = mimeAliases.get(normalized);
-
-  if (matched) {
-    return matched;
-  }
-
-  if (normalized && normalized !== "application/octet-stream") {
-    return undefined;
-  }
-
-  const name = file.name?.toLowerCase() ?? "";
-  const dot = name.lastIndexOf(".");
-
-  return dot >= 0 ? extensionTypes.get(name.slice(dot)) : undefined;
+  return normalizeMediaType(file.type ?? "", file.name) ?? undefined;
 }
 
 export function createClient(connection: Connection) {
@@ -341,7 +316,8 @@ function sendPartWithRetry(
   retryDelayMs: number,
 ): Effect.Effect<UploadState, DomainError, Transport> {
   return Effect.gen(function* () {
-    const attempts = Math.max(1, maxAttempts);
+    const attempts = Number.isFinite(maxAttempts) ? Math.max(1, Math.floor(maxAttempts)) : 1;
+    const delayMs = Number.isFinite(retryDelayMs) && retryDelayMs > 0 ? retryDelayMs : 0;
 
     for (let attempt = 1; attempt <= attempts; attempt++) {
       const outcome = yield* Effect.result(sendUploadPart(state, blob));
@@ -354,8 +330,8 @@ function sendPartWithRetry(
         return yield* Effect.fail(outcome.failure);
       }
 
-      if (retryDelayMs > 0) {
-        yield* Effect.sleep(retryDelayMs * 2 ** (attempt - 1));
+      if (delayMs > 0) {
+        yield* Effect.sleep(delayMs * 2 ** (attempt - 1));
       }
     }
 
@@ -431,13 +407,18 @@ function reportProgress(
 
   const totalParts = Math.ceil(session.bytes / session.partBytes);
   const uploadedBytes = Math.min(session.bytes, completedParts * session.partBytes);
-  onProgress({
-    completedParts,
-    totalParts,
-    uploadedBytes,
-    totalBytes: session.bytes,
-    partNumber,
-  });
+
+  try {
+    onProgress({
+      completedParts,
+      totalParts,
+      uploadedBytes,
+      totalBytes: session.bytes,
+      partNumber,
+    });
+  } catch {
+    return;
+  }
 }
 
 export function upload(
