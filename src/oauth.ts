@@ -8,11 +8,11 @@ import {
   AuthorizationError,
   CimdFetchError,
 } from "@cloudflare/workers-oauth-provider";
-import { capabilities, defaultAgentCapabilities, Capability } from "@podstead/contracts";
+import { capabilities, Capability } from "@podstead/contracts";
 import { transitionConsent } from "./consent-state";
 import type { Consent } from "./consent-state";
 import { identity, checkOrigin } from "./auth";
-import { escape } from "./render";
+import { renderConsentPage } from "./consent-page";
 import { json, readBytes } from "./http";
 import { tokenHash } from "./grants";
 
@@ -20,18 +20,9 @@ export { transitionConsent } from "./consent-state";
 
 export type { Consent } from "./consent-state";
 
-export type ConsentPageModel = {
-  clientName: string;
-  clientDomain?: string;
-  redirectHost: string;
-  redirectIsLoopback: boolean;
-  handle: string;
-  shows: ReadonlyArray<{ slug: string }>;
-  capabilities: ReadonlyArray<Capability>;
-  selectedShows?: ReadonlyArray<string>;
-  selectedCapabilities?: ReadonlyArray<Capability>;
-  error?: string;
-};
+export { renderConsentPage } from "./consent-page";
+
+export type { ConsentPageInput } from "./consent-page";
 
 const grantMetadataSchema = Schema.Struct({ grantId: Schema.String });
 
@@ -202,18 +193,72 @@ const authorizeConsent = Effect.fn(function* (
   return yield* completeConsent(request, env, api, form, email, actor);
 });
 
-export function renderConsentPage(model: ConsentPageModel): string {
-  const checkedShows = new Set(model.selectedShows ?? []);
-  const checkedCapabilities = new Set(model.selectedCapabilities ?? defaultAgentCapabilities);
+function consentOptions(env: Env, actor: Actor) {
+  return Effect.gen(function* () {
+    const shows: Array<{ slug: string }> = [];
+    let after = "";
 
-  return `<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connect to Podstead</title><main><h1>Allow ${escape(model.clientName)} to use Podstead?</h1><p>${model.clientDomain ? `Client domain: ${escape(model.clientDomain)}` : "This client name is self-reported."}</p><p>Authorization returns to <strong>${escape(model.redirectHost)}</strong>.</p>${model.redirectIsLoopback ? "<p>Only continue if you started signing in from this local app.</p>" : ""}${model.error ? `<p role="alert">${escape(model.error)}</p>` : ""}<form method="post"><input type="hidden" name="handle" value="${escape(model.handle)}"><fieldset><legend>Podcasts this connection can access</legend>${model.shows.map((s) => `<label><input type="checkbox" name="show" value="${escape(s.slug)}" ${checkedShows.has(s.slug) ? "checked" : ""}>${escape(s.slug)}</label><br>`).join("")}</fieldset><fieldset><legend>Capabilities (publishing disabled by default)</legend>${model.capabilities
-    .map(
-      (c) =>
-        `<label><input type="checkbox" name="capability" value="${c}" ${checkedCapabilities.has(c) ? "checked" : ""}>${c}</label><br>`,
-    )
-    .join(
-      "",
-    )}</fieldset><p>Podcast creation permits new shows with private editing access; it does not grant publication on them. Accepted schedules survive credential revocation. Cancel them explicitly.</p><button name="decision" value="approve">Allow selected access</button> <button name="decision" value="deny">Deny</button></form></main></html>`;
+    do {
+      const page = yield* rpc(() => env.DIRECTORY.getByName("directory").list(after));
+
+      shows.push(
+        ...page.items.filter((show) => allowed(actor, "podcasts:read", show.slug, Date.now())),
+      );
+      after = page.next ?? "";
+    } while (after);
+
+    const availableCapabilities = capabilities.filter(
+      (c) => c !== "grants:manage" && allowed(actor, c, undefined, Date.now()),
+    );
+
+    return { shows, capabilities: availableCapabilities };
+  });
+}
+
+function consentValidationError(
+  request: Request,
+  env: Env,
+  api: ConsentApi,
+  actor: Actor,
+  input: {
+    handle: string;
+    selectedShows: ReadonlyArray<string>;
+    selectedCapabilities: ReadonlyArray<Capability>;
+    error: string;
+  },
+) {
+  return Effect.gen(function* () {
+    if (!new URL(request.url).searchParams.has("client_id")) {
+      return new Response(input.error, { status: 400 });
+    }
+
+    const details = yield* Effect.tryPromise({
+      try: async () => api.describeConsent(await api.parseAuthRequest(request)),
+      catch: integrationError,
+    }).pipe(Effect.catch(() => Effect.succeed(null)));
+
+    if (!details) {
+      return new Response(input.error, { status: 400 });
+    }
+
+    const options = yield* consentOptions(env, actor);
+
+    return new Response(
+      renderConsentPage({
+        clientName: details.clientName,
+        clientDomain: details.clientDomain,
+        redirectHost: details.redirectHost,
+        redirectIsLoopback: details.redirectIsLoopback,
+        handle: input.handle,
+        shows: options.shows,
+        capabilities: options.capabilities,
+        selectedShows: input.selectedShows,
+        selectedCapabilities: input.selectedCapabilities,
+        error: input.error,
+      }),
+      { status: 400, headers: { "Content-Type": "text/html; charset=utf-8" } },
+    );
+  });
 }
 
 function consentPage(
@@ -238,24 +283,7 @@ function consentPage(
       catch: integrationError,
     });
 
-    const shows: Array<{
-      slug: string;
-    }> = [];
-
-    let after = "";
-
-    do {
-      const page = yield* rpc(() => env.DIRECTORY.getByName("directory").list(after));
-
-      shows.push(
-        ...page.items.filter((show) => allowed(actor, "podcasts:read", show.slug, Date.now())),
-      );
-      after = page.next ?? "";
-    } while (after);
-
-    const availableCapabilities = capabilities.filter(
-      (c) => c !== "grants:manage" && allowed(actor, c, undefined, Date.now()),
-    );
+    const options = yield* consentOptions(env, actor);
 
     consent.headers.set("Content-Type", "text/html; charset=utf-8");
 
@@ -266,8 +294,8 @@ function consentPage(
         redirectHost: details.redirectHost,
         redirectIsLoopback: details.redirectIsLoopback,
         handle: consent.handle,
-        shows,
-        capabilities: availableCapabilities,
+        shows: options.shows,
+        capabilities: options.capabilities,
       }),
       { headers: consent.headers },
     );
@@ -412,11 +440,21 @@ function completeConsent(
       .filter((c): c is Capability => Schema.is(Capability)(c) && c !== "grants:manage");
 
     if (!selected.length) {
-      return new Response("Choose at least one capability.", { status: 400 });
+      return yield* consentValidationError(request, env, api, actor, {
+        handle,
+        selectedShows: shows,
+        selectedCapabilities: selected,
+        error: "Choose at least one capability.",
+      });
     }
 
     if (!shows.length && !selected.includes("podcasts:create")) {
-      return new Response("Choose at least one podcast.", { status: 400 });
+      return yield* consentValidationError(request, env, api, actor, {
+        handle,
+        selectedShows: shows,
+        selectedCapabilities: selected,
+        error: "Choose at least one podcast.",
+      });
     }
 
     for (const slug of shows) {
@@ -431,7 +469,12 @@ function completeConsent(
           catch: integrationError,
         }))
       ) {
-        return new Response("Unknown podcast.", { status: 400 });
+        return yield* consentValidationError(request, env, api, actor, {
+          handle,
+          selectedShows: shows,
+          selectedCapabilities: selected,
+          error: "Unknown podcast.",
+        });
       }
     }
 

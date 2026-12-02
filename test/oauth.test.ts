@@ -66,7 +66,7 @@ it("completes OAuth PKCE consent with publishing unchecked, and revocation inval
   const consent = await request(`/authorize?${query.toString()}`);
   expect(consent.status).toBe(200);
   const html = await consent.text();
-  expect(html).toContain('value="releases:publish" >');
+  expect(html).toContain('value="releases:publish">');
   expect(html).not.toContain('value="releases:publish" checked');
   const handle = /name="handle" value="([^"]+)"/.exec(html)?.[1];
   assert.ok(handle);
@@ -208,18 +208,18 @@ it("rejects OAuth consent approval with zero capabilities", async () => {
 
   const challenge = createHash("sha256").update("b".repeat(64)).digest("base64url");
 
-  const consent = await exports.default.fetch(
-    `${origin}/authorize?${new URLSearchParams({
-      client_id: client.client_id,
-      redirect_uri: callback,
-      response_type: "code",
-      scope: "podstead",
-      resource,
-      code_challenge: challenge,
-      code_challenge_method: "S256",
-      state: "state-empty",
-    }).toString()}`,
-  );
+  const query = new URLSearchParams({
+    client_id: client.client_id,
+    redirect_uri: callback,
+    response_type: "code",
+    scope: "podstead",
+    resource,
+    code_challenge: challenge,
+    code_challenge_method: "S256",
+    state: "state-empty",
+  });
+
+  const consent = await exports.default.fetch(`${origin}/authorize?${query.toString()}`);
 
   const html = await consent.text();
   const handle = /name="handle" value="([^"]+)"/.exec(html)?.[1];
@@ -230,7 +230,7 @@ it("rejects OAuth consent approval with zero capabilities", async () => {
     .map((c) => c.split(";")[0])
     .join("; ");
 
-  const approved = await exports.default.fetch(`${origin}/authorize`, {
+  const approved = await exports.default.fetch(`${origin}/authorize?${query.toString()}`, {
     method: "POST",
     headers: {
       Origin: origin,
@@ -245,6 +245,10 @@ it("rejects OAuth consent approval with zero capabilities", async () => {
   });
 
   expect(approved.status).toBe(400);
-  expect(await approved.text()).toContain("at least one capability");
+  expect(approved.headers.get("content-type")).toContain("text/html");
+  const errorHtml = await approved.text();
+  expect(errorHtml).toContain('role="alert"');
+  expect(errorHtml).toContain("at least one capability");
+  expect(errorHtml).toContain('value="empty-cap-show" checked');
   expect(await env.DIRECTORY.getByName("directory").listGrants()).toHaveLength(0);
 });
