@@ -1,31 +1,44 @@
-import { spawnSync } from "node:child_process";
-import { readFile, writeFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import ts from "typescript";
+import { Effect, FileSystem } from "effect";
+import { ChildProcess } from "effect/process";
+import { NodeRuntime, NodeServices } from "@effect/platform-node";
 
-const result = spawnSync(process.execPath, ["../../node_modules/cf/bin/cf", "workers", "types"], {
-  stdio: "inherit",
-  cwd: new URL("../apps/worker/", import.meta.url),
-});
+NodeRuntime.runMain(
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
 
-if (result.error) {
-  throw result.error;
-}
+    const child = yield* ChildProcess.make(
+      process.execPath,
+      ["../../node_modules/cf/bin/cf", "workers", "types"],
+      {
+        stdin: "inherit",
+        stdout: "inherit",
+        stderr: "inherit",
+        cwd: fileURLToPath(new URL("../apps/worker/", import.meta.url)),
+        forceKillAfter: 2000,
+      },
+    );
 
-if (result.status !== 0) {
-  throw new Error(`Cloudflare type generation failed: ${result.signal ?? result.status}`);
-}
+    const code = yield* child.exitCode;
 
-const declarations = (await readFile("apps/worker/.cloudflare/types/index.d.ts", "utf8")).replace(
-  '"../../cloudflare.config"',
-  '"./apps/worker/cloudflare.config"',
+    if (code !== 0) {
+      return yield* Effect.fail(new Error(`Cloudflare type generation failed: ${code}`));
+    }
+
+    const declarations = (yield* fs.readFileString(
+      "apps/worker/.cloudflare/types/index.d.ts",
+    )).replace('"../../cloudflare.config"', '"./apps/worker/cloudflare.config"');
+
+    const source = ts.createSourceFile(
+      "worker-configuration.d.ts",
+      declarations,
+      ts.ScriptTarget.Latest,
+    );
+
+    yield* fs.writeFileString(
+      "worker-configuration.d.ts",
+      ts.createPrinter({ removeComments: true }).printFile(source),
+    );
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
-
-const source = ts.createSourceFile(
-  "worker-configuration.d.ts",
-  declarations,
-  ts.ScriptTarget.Latest,
-);
-
-const printer = ts.createPrinter({ removeComments: true });
-
-await writeFile("worker-configuration.d.ts", printer.printFile(source));

@@ -11,7 +11,7 @@ You need a terminal-capable agent or a terminal on your computer for installatio
 
 Have these ready:
 
-- Node.js 24.22.0+ LTS or 26.12.0+, npm, and Git.
+- Node.js 24.22+ (24.x) or 26.12+ (26.x), npm, and Git.
 - A Cloudflare account with R2 enabled.
 - A domain whose DNS is managed in that account.
 - A Cloudflare Zero Trust organization and its team domain, such as `your-team.cloudflareaccess.com`.
@@ -71,5 +71,15 @@ The stack creates two R2 buckets, a Worker, SQLite-backed Durable Objects, an OA
 5. Open the returned RSS and audio URLs.
 
 Keep `installation.local.json` and `.alchemy/state` privately backed up. Future upgrades need the same checkout, stack name, stage, and state.
+
+## Prepare the local agent workspace
+
+From the built repository, run:
+
+```sh
+node packages/cli/dist/main.js workspace init ../podstead-workspace
+```
+
+This installs the matching CLI, SDK, UI kit, authoring dependencies, design guidance, source checks, and local preview together. It needs a new directory. Follow the [workspace guide](/architecture/local-workspace/) to connect it and preview a task.
 
 Next: [Connect your agent](/start/connect/).

@@ -1,28 +1,35 @@
-import { realpath, open } from "node:fs/promises";
-import { constants } from "node:fs";
-import { resolve, relative, sep } from "node:path";
+import { Effect, FileSystem, Option } from "effect";
+import { resolve, relative, sep, isAbsolute } from "node:path";
+import { LocalError } from "./errors";
 
-export async function checkedFile(root: string, file: string) {
-  const boundary = await realpath(root);
-  const path = await realpath(resolve(boundary, file));
+export const checkedFile = Effect.fn(function* (root: string, file: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const boundary = yield* fs.realPath(root);
+  const path = yield* fs.realPath(resolve(boundary, file));
   const rel = relative(boundary, path);
 
-  if (!rel || rel === ".." || rel.startsWith(`..${sep}`) || rel.startsWith(sep)) {
-    throw new Error("File must be within the configured upload root.");
+  if (!rel || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
+    return yield* Effect.fail(
+      new LocalError({
+        operation: "file.open",
+        message: "File must be within the configured upload root.",
+      }),
+    );
   }
 
-  const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+  const handle = yield* fs.open(path, { flag: "r", noFollow: process.platform !== "win32" });
+  const stat = yield* handle.stat;
 
-  try {
-    const stat = await handle.stat();
-
-    if (!stat.isFile()) {
-      throw new Error("Upload requires a regular file.");
-    }
-
-    return { path, size: stat.size, handle, modified: stat.mtimeMs };
-  } catch (error) {
-    await handle.close();
-    throw error;
+  if (stat.type !== "File") {
+    return yield* Effect.fail(
+      new LocalError({ operation: "file.open", message: "Upload requires a regular file." }),
+    );
   }
-}
+
+  return {
+    path,
+    size: Number(stat.size),
+    handle,
+    modified: Option.getOrNull(stat.mtime)?.getTime(),
+  };
+});

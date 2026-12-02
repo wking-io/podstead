@@ -1,5 +1,5 @@
 {
-  "name": "podstead",
+  "name": "podstead-monorepo",
   "version": "0.1.0",
   "private": true,
   "description": "Open-source podcast hosting on your Cloudflare account.",
@@ -45,7 +45,9 @@
     "bench:all": "npm run bench:check && npm run bench:cloudflare && npm run bench:browser",
     "bench:cloudflare": "node --import tsx bench/cloudflare.ts",
     "bench:compare": "node --import tsx bench/compare.ts",
-    "test:migration": "node --import tsx --test test/feed-import.node.mjs"
+    "test:migration": "node --import tsx --test test/feed-import.node.mjs",
+    "test:workspace": "node --import tsx --test test/workspace.node.mjs",
+    "test:resources": "node --import tsx --test test/effect-resources.node.mjs test/operational-resources.node.mjs"
   },
   "dependencies": {
     "@alchemy.run/cloudflare": "2.0.0-beta.87",
@@ -76,6 +78,7 @@
     "@oxlint/plugins": "1.95.0",
     "@playwright/test": "1.65.1",
     "@tailwindcss/vite": "4.3.5",
+    "@types/cross-spawn": "6.0.6",
     "@types/node": "^26.6.6",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
@@ -93,6 +96,13 @@
     "typescript": "6.0.3",
     "vite": "8.4.0",
     "vitest": "^4.1.12"
+  },
+  "overrides": {
+    "cross-spawn": "7.1.2",
+    "ws": "8.23.1",
+    "tsup": {
+      "esbuild": "$esbuild"
+    }
   },
   "workspaces": [
     "apps/*",

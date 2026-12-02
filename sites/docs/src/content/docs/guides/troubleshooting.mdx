@@ -7,20 +7,20 @@ sidebar:
 
 Start with the operation's error and the current release or upload state. Keep the original idempotency key when retrying the same action.
 
-| What happened | What to do |
-| --- | --- |
-| The management URL shows JSON | That is service information. Ask for a task view or use the CLI. |
-| The client cannot show a form | Open the authenticated browser URL returned by `open_view`. Tool-only workflows still work. |
-| Publishing is forbidden | Check `capabilities` for the show. The owner must grant publishing separately. |
-| A preview link expired | Request a new preview. Links last five minutes. |
-| An upload stopped | Retry the same unchanged file with the same key and upload root. |
-| A save or release conflicts | Reload the current revisions, review changes, and prepare a new action. |
-| A release is `publishing` with an error | Read the error. The frozen release retries; check storage and media before rearming it. |
-| A release is `conflicted` | Prepare a new release against the current published revisions. |
-| A cancelled agent still has a scheduled episode | Revoking access does not cancel accepted schedules. Cancel the release itself. |
-| A directory cannot read the feed | Verify the public HTTPS URL, DNS/TLS, RSS, and audio. Localhost feeds are not public. |
-| Deployment reports a failed health check | Inspect DNS/TLS and Access settings. Existing resources and state are retained. |
-| An installation lock remains after a crash | Confirm the previous process is stopped before removing a stale lock. Keep deployment state. |
+| What happened                                   | What to do                                                                                   |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| The management URL shows JSON                   | That is service information. Ask for a task view or use the CLI.                             |
+| The client cannot show a form                   | Open the authenticated browser URL returned by `open_view`. Tool-only workflows still work.  |
+| Publishing is forbidden                         | Check `capabilities` for the show. The owner must grant publishing separately.               |
+| A preview link expired                          | Request a new preview. Links last five minutes.                                              |
+| An upload stopped                               | Retry the same unchanged file with the same key and upload root.                             |
+| A save or release conflicts                     | Reload the current revisions, review changes, and prepare a new action.                      |
+| A release is `publishing` with an error         | Read the error. The frozen release retries; check storage and media before rearming it.      |
+| A release is `conflicted`                       | Prepare a new release against the current published revisions.                               |
+| A cancelled agent still has a scheduled episode | Revoking access does not cancel accepted schedules. Cancel the release itself.               |
+| A directory cannot read the feed                | Verify the public HTTPS URL, DNS/TLS, RSS, and audio. Localhost feeds are not public.        |
+| Deployment reports a failed health check        | Inspect DNS/TLS and Access settings. Existing resources and state are retained.              |
+| An installation lock remains after a crash      | Confirm the previous process is stopped before removing a stale lock. Keep deployment state. |
 
 ## Inspect a release
 

@@ -1,5 +1,6 @@
+import { integrationError } from "./errors";
 import type { Podcast, Transfer } from "./podcast";
-import { Match, Schema } from "effect";
+import { Effect, Match, Schema } from "effect";
 import {
   DomainError,
   remoteError,
@@ -13,7 +14,7 @@ import {
 import type { Output, Actor } from "@podstead/contracts";
 import { allowed, authorize } from "@podstead/core";
 import { identity, localAuth, checkOrigin } from "./auth";
-import { body, json, serveObject, RequestBodyError } from "./http";
+import { body, json, readBytes, serveObject, RequestBodyError } from "./http";
 import { uploads } from "./uploads";
 import { publicKey } from "./model";
 import { registry } from "../packages/ui/src/registry";
@@ -21,31 +22,39 @@ import { oauthActor } from "./oauth";
 import { feedbackPolicy } from "./feedback";
 import { inspectMediaHeader } from "./media";
 
-export async function actorFor(request: Request, env: Env): Promise<Actor | null> {
-  checkOrigin(request);
-  const bearer = request.headers.get("authorization");
+export function actorFor(request: Request, env: Env): Effect.Effect<Actor | null, Error> {
+  return Effect.gen(function* () {
+    yield* Effect.try({ try: () => checkOrigin(request), catch: integrationError });
+    const bearer = request.headers.get("authorization");
 
-  if (bearer) {
-    if (!bearer.startsWith("Bearer ") || bearer.length > 2000) {
+    if (bearer) {
+      if (!bearer.startsWith("Bearer ") || bearer.length > 2000) {
+        return null;
+      }
+
+      const actor = yield* Effect.tryPromise({
+        try: () => Promise.resolve(env.DIRECTORY.getByName("directory").actor(bearer.slice(7))),
+        catch: integrationError,
+      });
+
+      if (actor) {
+        return actor;
+      }
+
+      return yield* oauthActor(request, env, bearer.slice(7));
+    }
+
+    const user = yield* identity(request, env);
+
+    if (!user) {
       return null;
     }
 
-    const actor = await env.DIRECTORY.getByName("directory").actor(bearer.slice(7));
-
-    if (actor) {
-      return actor;
-    }
-
-    return oauthActor(request, env, bearer.slice(7));
-  }
-
-  const user = await identity(request, env);
-
-  if (!user) {
-    return null;
-  }
-
-  return env.DIRECTORY.getByName("directory").session(user.email);
+    return yield* Effect.tryPromise({
+      try: () => Promise.resolve(env.DIRECTORY.getByName("directory").session(user.email)),
+      catch: integrationError,
+    });
+  });
 }
 
 export const errorStatus = {
@@ -58,239 +67,341 @@ export const errorStatus = {
   Transport: 502,
 } as const;
 
-async function listPodcasts(
+function listPodcasts(
   directory: ReturnType<Env["DIRECTORY"]["getByName"]>,
   after: string,
   actor: Actor,
 ) {
-  if (actor.kind === "owner") {
-    return directory.list(after);
-  }
+  return Effect.gen(function* () {
+    if (actor.kind === "owner") {
+      return yield* Effect.tryPromise({
+        try: () => Promise.resolve(directory.list(after)),
+        catch: integrationError,
+      });
+    }
 
-  const items: Array<{ slug: string; createdAt: string }> = [];
-  let cursor = after;
+    const items: Array<{
+      slug: string;
+      createdAt: string;
+    }> = [];
 
-  do {
-    const page = await directory.list(cursor);
-    items.push(
-      ...page.items.filter((show) => allowed(actor, "podcasts:read", show.slug, Date.now())),
-    );
-    cursor = page.next ?? "";
-  } while (cursor && items.length < 51);
+    let cursor = after;
 
-  return { items: items.slice(0, 50), next: items.length > 50 ? items[49].slug : null };
+    do {
+      const page = yield* Effect.tryPromise({
+        try: () => Promise.resolve(directory.list(cursor)),
+        catch: integrationError,
+      });
+
+      items.push(
+        ...page.items.filter((show) => allowed(actor, "podcasts:read", show.slug, Date.now())),
+      );
+      cursor = page.next ?? "";
+    } while (cursor && items.length < 51);
+
+    return { items: items.slice(0, 50), next: items.length > 50 ? items[49].slug : null };
+  });
 }
 
-export async function execute(
+export function execute(
   operation: Operation,
   raw: Schema.Json,
   actor: Actor,
   env: Env,
   origin: string,
-): Promise<Output<Operation>> {
-  const definition = operations[operation];
-  let command;
+): Effect.Effect<Output<Operation>, Error> {
+  return Effect.gen(function* () {
+    const definition = operations[operation];
 
-  try {
-    command = decodeCommand(operation, raw);
-  } catch (error) {
-    throw fail("Validation", error instanceof Error ? error.message : "Invalid input.");
-  }
+    const command = yield* Effect.try({
+      try: () => decodeCommand(operation, raw),
+      catch: integrationError,
+    });
 
-  const data = command.input;
-  const slug = "slug" in data ? data.slug : undefined;
-  authorize(actor, definition.capability, slug, Date.now());
-  const directory = env.DIRECTORY.getByName("directory");
+    const data = command.input;
+    const slug = "slug" in data ? data.slug : undefined;
+    yield* Effect.try({
+      try: () => authorize(actor, definition.capability, slug, Date.now()),
+      catch: integrationError,
+    });
+    const directory = env.DIRECTORY.getByName("directory");
 
-  switch (command.operation) {
-    case "feedback_policy": {
-      return feedbackPolicy(env);
-    }
-
-    case "prepare_ui_feedback": {
-      return directory.prepareFeedback(command.input, actor);
-    }
-
-    case "list_ui_feedback":
-    case "delete_ui_feedback": {
-      return directory.reviewFeedback(command.operation, command.input, actor);
-    }
-
-    case "list_views": {
-      const query = command.input.query.toLowerCase();
-
-      return Schema.decodeUnknownSync(outputs.list_views)({
-        ...registry,
-        views: registry.views.filter((v) => `${v.id} ${v.purpose}`.toLowerCase().includes(query)),
-        components: registry.components.filter((c) =>
-          `${c.id} ${c.purpose}`.toLowerCase().includes(query),
-        ),
-      });
-    }
-
-    case "open_view": {
-      const d = command.input;
-
-      const params = new URLSearchParams(
-        Object.entries(d).filter((entry): entry is [string, string] => entry[1] !== undefined),
-      );
-
-      return {
-        view: d.view,
-        url: `${origin}/task/index.html?${params.toString()}`,
-        resourceUri: registry.resourceUri,
-        context: d,
-        feedback: await directory.feedbackContext(d, actor),
-      };
-    }
-
-    case "capabilities": {
-      return {
-        version: "0.1.0",
-        actor: { id: actor.id, kind: actor.kind },
-        operations: operationNames.map((name) => ({
-          name,
-          description: operations[name].description,
-          available: allowed(actor, operations[name].capability, slug, Date.now()),
-          capability: operations[name].capability,
-          mutates: operations[name].mutates,
-        })),
-        features: {
-          revisions: true,
-          releases: true,
-          markers: true,
-          chapters: true,
-          audioEditing: false,
-          taskUI: true,
-        },
-        scheduleRevocationPolicy:
-          "Accepted schedules survive credential revocation; cancel explicitly.",
-      };
-    }
-
-    case "list_collaborators":
-      return directory.listCollaborators();
-    case "add_collaborator":
-      return directory.addCollaborator(command.input, actor.id);
-    case "revoke_collaborator":
-      return directory.revokeCollaborator(command.input, actor.id);
-
-    case "list_grants": {
-      return directory.listGrants();
-    }
-
-    case "create_grant": {
-      return directory.createGrant(command.input, actor.id);
-    }
-
-    case "revoke_grant": {
-      return directory.revokeGrant(command.input, actor.id);
-    }
-
-    case "list_podcasts":
-      return listPodcasts(directory, command.input.after, actor);
-
-    case "create_podcast": {
-      const d = command.input;
-      const claim = await directory.claimCreate(d, actor);
-
-      if (claim.kind === "conflict") {
-        throw fail("Conflict", claim.message);
+    switch (command.operation) {
+      case "feedback_policy": {
+        return feedbackPolicy(env);
       }
 
-      if (claim.kind === "ready") {
-        return Schema.decodeUnknownSync(outputs.create_podcast)(JSON.parse(claim.result));
+      case "prepare_ui_feedback": {
+        return yield* Effect.tryPromise({
+          try: () => Promise.resolve(directory.prepareFeedback(command.input, actor)),
+          catch: integrationError,
+        });
       }
 
-      const podcast = env.PODCASTS.getByName(d.slug);
-      await podcast.initialize(d.slug, d.title, false);
+      case "list_ui_feedback":
+      case "delete_ui_feedback": {
+        return yield* Effect.tryPromise({
+          try: () =>
+            Promise.resolve(directory.reviewFeedback(command.operation, command.input, actor)),
+          catch: integrationError,
+        });
+      }
 
-      const created = unwrap(
-        await podcast.command(
-          "get_podcast",
-          { slug: d.slug, after: "" },
-          { ...actor, kind: "owner" },
-        ),
-      );
+      case "list_views": {
+        const query = command.input.query.toLowerCase();
 
-      return Schema.decodeUnknownSync(outputs.create_podcast)(
-        JSON.parse(await directory.completeCreate(d, actor, JSON.stringify(created))),
-      );
-    }
+        return yield* Effect.try({
+          try: () =>
+            Schema.decodeUnknownSync(outputs.list_views)({
+              ...registry,
+              views: registry.views.filter((v) =>
+                `${v.id} ${v.purpose}`.toLowerCase().includes(query),
+              ),
+              components: registry.components.filter((c) =>
+                `${c.id} ${c.purpose}`.toLowerCase().includes(query),
+              ),
+            }),
+          catch: integrationError,
+        });
+      }
 
-    default:
-      break;
-  }
+      case "open_view": {
+        const d = command.input;
 
-  if (!slug || !(await directory.exists(slug))) {
-    throw fail("NotFound", "Podcast not found.");
-  }
+        const params = new URLSearchParams(
+          Object.entries(d).filter((entry): entry is [string, string] => entry[1] !== undefined),
+        );
 
-  const podcast = env.PODCASTS.getByName(slug);
+        return {
+          view: d.view,
+          url: `${origin}/task/index.html?${params.toString()}`,
+          resourceUri: registry.resourceUri,
+          context: d,
+          feedback: yield* Effect.tryPromise({
+            try: () => Promise.resolve(directory.feedbackContext(d, actor)),
+            catch: integrationError,
+          }),
+        };
+      }
 
-  switch (command.operation) {
-    case "prepare_upload":
-    case "get_upload": {
-      const transfer =
-        command.operation === "prepare_upload"
-          ? await podcast.prepareTransfer(command.input, actor)
-          : await podcast.transfer(command.input.key, command.input.uploadId, actor);
+      case "capabilities": {
+        return {
+          version: "0.1.0",
+          actor: { id: actor.id, kind: actor.kind },
+          operations: operationNames.map((name) => ({
+            name,
+            description: operations[name].description,
+            available: allowed(actor, operations[name].capability, slug, Date.now()),
+            capability: operations[name].capability,
+            mutates: operations[name].mutates,
+          })),
+          features: {
+            revisions: true,
+            releases: true,
+            markers: true,
+            chapters: true,
+            audioEditing: false,
+            taskUI: true,
+          },
+          scheduleRevocationPolicy:
+            "Accepted schedules survive credential revocation; cancel explicitly.",
+        };
+      }
 
-      const {
-        receipt: _receipt,
-        fingerprint: _fingerprint,
-        principal: _principal,
-        actorKind: _actorKind,
-        accessToken,
-        activity: _activity,
-        expiresAt: _expiresAt,
-        ...safe
-      } = transfer;
+      case "list_collaborators":
+        return yield* Effect.tryPromise({
+          try: () => Promise.resolve(directory.listCollaborators()),
+          catch: integrationError,
+        });
+      case "add_collaborator":
+        return yield* Effect.tryPromise({
+          try: () => Promise.resolve(directory.addCollaborator(command.input, actor.id)),
+          catch: integrationError,
+        });
+      case "revoke_collaborator":
+        return yield* Effect.tryPromise({
+          try: () => Promise.resolve(directory.revokeCollaborator(command.input, actor.id)),
+          catch: integrationError,
+        });
+      case "list_grants": {
+        return yield* Effect.tryPromise({
+          try: () => Promise.resolve(directory.listGrants()),
+          catch: integrationError,
+        });
+      }
 
-      const root = `${origin}/api/transfers/${slug}`;
+      case "create_grant": {
+        return yield* Effect.tryPromise({
+          try: () => Promise.resolve(directory.createGrant(command.input, actor.id)),
+          catch: integrationError,
+        });
+      }
 
-      const query = new URLSearchParams({
-        key: transfer.key,
-        uploadId: transfer.uploadId,
-        token: accessToken,
-      });
+      case "revoke_grant": {
+        return yield* Effect.tryPromise({
+          try: () => Promise.resolve(directory.revokeGrant(command.input, actor.id)),
+          catch: integrationError,
+        });
+      }
 
-      return {
-        ...safe,
-        partUrl: `${root}/part?${query.toString()}`,
-        completeUrl: `${root}/complete?${query.toString()}`,
-        abortUrl: `${root}?${query.toString()}`,
-      };
-    }
+      case "list_podcasts":
+        return yield* listPodcasts(directory, command.input.after, actor);
+      case "create_podcast": {
+        const d = command.input;
 
-    case "preview_asset": {
-      const d = command.input;
-      const preview = await podcast.preview(d.key, actor);
+        const claim = yield* Effect.tryPromise({
+          try: () => Promise.resolve(directory.claimCreate(d, actor)),
+          catch: integrationError,
+        });
 
-      return {
-        url: `${origin}/api/preview/${slug}?token=${encodeURIComponent(preview.token)}`,
-        expiresAt: new Date(preview.expiresAt).toISOString(),
-      };
-    }
-
-    default:
-      break;
-  }
-
-  const result = unwrap(await env.PODCASTS.getByName(slug).command(operation, data, actor));
-
-  const value =
-    operation === "get_distribution"
-      ? {
-          ...Schema.decodeUnknownSync(Schema.JsonObject)(result),
-          taskUrl: `${origin}/task/index.html?slug=${slug}&view=distribution`,
+        if (claim.kind === "conflict") {
+          return yield* Effect.fail(fail("Conflict", claim.message));
         }
-      : result;
 
-  return Schema.decodeUnknownSync(outputs[operation])(value);
+        if (claim.kind === "ready") {
+          return yield* Schema.decodeUnknownEffect(Schema.fromJsonString(outputs.create_podcast))(
+            claim.result,
+          );
+        }
+
+        const podcast = env.PODCASTS.getByName(d.slug);
+        yield* Effect.tryPromise({
+          try: () => Promise.resolve(podcast.initialize(d.slug, d.title, false)),
+          catch: integrationError,
+        });
+
+        const created = yield* Effect.gen(function* () {
+          const input_2 = yield* Effect.tryPromise({
+            try: () =>
+              Promise.resolve(
+                podcast.command(
+                  "get_podcast",
+                  { slug: d.slug, after: "" },
+                  { ...actor, kind: "owner" },
+                ),
+              ),
+            catch: integrationError,
+          });
+
+          return yield* Effect.try({ try: () => unwrap(input_2), catch: integrationError });
+        });
+
+        const completed = yield* Effect.tryPromise({
+          try: () => Promise.resolve(directory.completeCreate(d, actor, JSON.stringify(created))),
+          catch: integrationError,
+        });
+
+        return yield* Schema.decodeUnknownEffect(Schema.fromJsonString(outputs.create_podcast))(
+          completed,
+        );
+      }
+
+      default:
+        break;
+    }
+
+    if (
+      !slug ||
+      !(yield* Effect.tryPromise({
+        try: () => Promise.resolve(directory.exists(slug)),
+        catch: integrationError,
+      }))
+    ) {
+      return yield* Effect.fail(fail("NotFound", "Podcast not found."));
+    }
+
+    const podcast = env.PODCASTS.getByName(slug);
+
+    switch (command.operation) {
+      case "prepare_upload":
+      case "get_upload": {
+        const transfer =
+          command.operation === "prepare_upload"
+            ? yield* Effect.tryPromise({
+                try: () => Promise.resolve(podcast.prepareTransfer(command.input, actor)),
+                catch: integrationError,
+              })
+            : yield* Effect.tryPromise({
+                try: () =>
+                  Promise.resolve(
+                    podcast.transfer(command.input.key, command.input.uploadId, actor),
+                  ),
+                catch: integrationError,
+              });
+
+        const {
+          receipt: _receipt,
+          fingerprint: _fingerprint,
+          principal: _principal,
+          actorKind: _actorKind,
+          accessToken,
+          activity: _activity,
+          expiresAt: _expiresAt,
+          ...safe
+        } = transfer;
+
+        const root = `${origin}/api/transfers/${slug}`;
+
+        const query = new URLSearchParams({
+          key: transfer.key,
+          uploadId: transfer.uploadId,
+          token: accessToken,
+        });
+
+        return {
+          ...safe,
+          partUrl: `${root}/part?${query.toString()}`,
+          completeUrl: `${root}/complete?${query.toString()}`,
+          abortUrl: `${root}?${query.toString()}`,
+        };
+      }
+
+      case "preview_asset": {
+        const d = command.input;
+
+        const preview = yield* Effect.tryPromise({
+          try: () => Promise.resolve(podcast.preview(d.key, actor)),
+          catch: integrationError,
+        });
+
+        return {
+          url: `${origin}/api/preview/${slug}?token=${encodeURIComponent(preview.token)}`,
+          expiresAt: new Date(preview.expiresAt).toISOString(),
+        };
+      }
+
+      default:
+        break;
+    }
+
+    const result = yield* Effect.gen(function* () {
+      const input_5 = yield* Effect.tryPromise({
+        try: () => Promise.resolve(env.PODCASTS.getByName(slug).command(operation, data, actor)),
+        catch: integrationError,
+      });
+
+      return yield* Effect.try({ try: () => unwrap(input_5), catch: integrationError });
+    });
+
+    const value =
+      operation === "get_distribution"
+        ? {
+            ...(yield* Effect.try({
+              try: () => Schema.decodeUnknownSync(Schema.JsonObject)(result),
+              catch: integrationError,
+            })),
+            taskUrl: `${origin}/task/index.html?slug=${slug}&view=distribution`,
+          }
+        : result;
+
+    return yield* Effect.try({
+      try: () => Schema.decodeUnknownSync(outputs[operation])(value),
+      catch: integrationError,
+    });
+  });
 }
 
-async function transferActor(
+function transferActor(
   request: Request,
   env: Env,
   slug: string,
@@ -298,30 +409,40 @@ async function transferActor(
   key: string,
   uploadId: string,
 ) {
-  let actor: Actor | null;
-  const stub = env.PODCASTS.getByName(slug);
+  return Effect.gen(function* () {
+    let actor: Actor | null;
+    const stub = env.PODCASTS.getByName(slug);
 
-  if (url.searchParams.has("token")) {
-    const access = await stub.transferAccess(key, uploadId, url.searchParams.get("token") ?? "");
+    if (url.searchParams.has("token")) {
+      const access = yield* Effect.tryPromise({
+        try: () =>
+          Promise.resolve(stub.transferAccess(key, uploadId, url.searchParams.get("token") ?? "")),
+        catch: integrationError,
+      });
 
-    if (!access) {
-      return json({ error: "Upload authorization expired." }, 401);
-    }
-
-    actor = await env.DIRECTORY.getByName("directory").principal(access.principal);
-
-    if (!actor) {
-      if (access.actorKind !== "owner") {
-        return json({ error: "Upload permission revoked." }, 403);
+      if (!access) {
+        return json({ error: "Upload authorization expired." }, 401);
       }
 
-      actor = { id: access.principal, kind: "owner", source: "upload-token", grants: [] };
-    }
-  } else {
-    actor = await actorFor(request, env);
-  }
+      actor = yield* Effect.tryPromise({
+        try: () =>
+          Promise.resolve(env.DIRECTORY.getByName("directory").principal(access.principal)),
+        catch: integrationError,
+      });
 
-  return actor;
+      if (!actor) {
+        if (access.actorKind !== "owner") {
+          return json({ error: "Upload permission revoked." }, 403);
+        }
+
+        actor = { id: access.principal, kind: "owner", source: "upload-token", grants: [] };
+      }
+    } else {
+      actor = yield* actorFor(request, env);
+    }
+
+    return actor;
+  });
 }
 
 function checkLocalOrigin(request: Request, env: Env, actor: Actor) {
@@ -342,7 +463,7 @@ function authorizeUpload(request: Request, env: Env, url: URL, slug: string, act
   }
 }
 
-export async function transferRoute(request: Request, env: Env) {
+export const transferRoute = Effect.fn(function* (request: Request, env: Env) {
   const url = new URL(request.url);
   const match = /^\/api\/transfers\/([a-z0-9-]+)(?:\/(part|complete))?$/.exec(url.pathname);
 
@@ -362,10 +483,11 @@ export async function transferRoute(request: Request, env: Env) {
     });
   }
 
-  const stub = env.PODCASTS.getByName(match[1]);
+  const slug = match[1];
+  const stub = env.PODCASTS.getByName(slug);
   const key = url.searchParams.get("key") ?? "";
   const uploadId = url.searchParams.get("uploadId") ?? "";
-  const actor = await transferActor(request, env, match[1], url, key, uploadId);
+  const actor = yield* transferActor(request, env, slug, url, key, uploadId);
 
   if (actor && "status" in actor) {
     return actor;
@@ -375,7 +497,10 @@ export async function transferRoute(request: Request, env: Env) {
     return json({ error: "Authentication required." }, 401);
   }
 
-  authorizeUpload(request, env, url, match[1], actor);
+  yield* Effect.try({
+    try: () => authorizeUpload(request, env, url, slug, actor),
+    catch: integrationError,
+  });
   const action = match[2] ?? "";
 
   const method = Match.value(action).pipe(
@@ -392,49 +517,73 @@ export async function transferRoute(request: Request, env: Env) {
   }
 
   const operation = transferOperation(action, url);
-  const claim = await stub.beginTransfer(key, uploadId, actor, operation);
 
-  if (claim.kind === "replayed") {
-    const response = json(
-      claim.transfer.state === "completed"
-        ? { key, bytes: claim.transfer.bytes, type: claim.transfer.type }
-        : { aborted: true },
-    );
+  return yield* Effect.acquireUseRelease(
+    Effect.tryPromise({
+      try: () => Promise.resolve(stub.beginTransfer(key, uploadId, actor, operation)),
+      catch: integrationError,
+    }),
+    (claim) =>
+      Effect.gen(function* () {
+        if (claim.kind === "replayed") {
+          const response = json(
+            claim.transfer.state === "completed"
+              ? { key, bytes: claim.transfer.bytes, type: claim.transfer.type }
+              : { aborted: true },
+          );
 
-    response.headers.set("Access-Control-Allow-Origin", "*");
+          response.headers.set("Access-Control-Allow-Origin", "*");
 
-    return response;
-  }
+          return response;
+        }
 
-  try {
-    const response = await uploads(request, env, match[1], action, url, {
-      bytes: claim.transfer.bytes,
-      partBytes: claim.transfer.partBytes,
-      onCompletionReady: async () => {
-        await stub.finishTransfer(key, uploadId, actor, claim.id, { kind: "validated" });
-      },
-      onInvalidCompletion: async () => {
-        await stub.finishTransfer(key, uploadId, actor, claim.id, { kind: "invalidated" });
-      },
-    });
+        const response = yield* uploads(request, env, slug, action, url, {
+          bytes: claim.transfer.bytes,
+          partBytes: claim.transfer.partBytes,
+          onCompletionReady: () =>
+            Effect.tryPromise({
+              try: () =>
+                Promise.resolve(
+                  stub.finishTransfer(key, uploadId, actor, claim.id, { kind: "validated" }),
+                ),
+              catch: integrationError,
+            }).pipe(Effect.asVoid),
+          onInvalidCompletion: () =>
+            Effect.tryPromise({
+              try: () =>
+                Promise.resolve(
+                  stub.finishTransfer(key, uploadId, actor, claim.id, { kind: "invalidated" }),
+                ),
+              catch: integrationError,
+            }).pipe(Effect.asVoid),
+        });
 
-    await recordUploadResult(
-      request,
-      env,
-      match[1],
-      action,
-      response,
-      claim.transfer,
-      actor,
-      claim.id,
-    );
-    response.headers.set("Access-Control-Allow-Origin", "*");
+        yield* recordUploadResult(
+          request,
+          env,
+          slug,
+          action,
+          response,
+          claim.transfer,
+          actor,
+          claim.id,
+        );
+        response.headers.set("Access-Control-Allow-Origin", "*");
 
-    return response;
-  } finally {
-    await stub.finishTransfer(key, uploadId, actor, claim.id, { kind: "failed" });
-  }
-}
+        return response;
+      }),
+    (claim) =>
+      claim.kind === "replayed"
+        ? Effect.void
+        : Effect.tryPromise({
+            try: () =>
+              Promise.resolve(
+                stub.finishTransfer(key, uploadId, actor, claim.id, { kind: "failed" }),
+              ),
+            catch: integrationError,
+          }).pipe(Effect.orDie),
+  );
+});
 
 function transferOperation(action: string, url: URL) {
   return Match.value(action).pipe(
@@ -447,7 +596,7 @@ function transferOperation(action: string, url: URL) {
   );
 }
 
-async function recordUploadResult(
+const recordUploadResult = Effect.fn(function* (
   request: Request,
   env: Env,
   slug: string,
@@ -465,81 +614,138 @@ async function recordUploadResult(
   }
 
   if (action === "part") {
-    await stub.finishTransfer(key, uploadId, actor, claimId, {
-      kind: "part_received",
-      part: Schema.decodeUnknownSync(
-        Schema.Struct({ partNumber: Schema.Number, etag: Schema.String }),
-      )(await response.clone().json()),
+    const result = yield* Effect.tryPromise({
+      try: () => Promise.resolve(response.clone().json()),
+      catch: integrationError,
+    });
+
+    const part = yield* Schema.decodeUnknownEffect(
+      Schema.Struct({ partNumber: Schema.Number, etag: Schema.String }),
+    )(result);
+
+    yield* Effect.tryPromise({
+      try: () =>
+        Promise.resolve(
+          stub.finishTransfer(key, uploadId, actor, claimId, { kind: "part_received", part }),
+        ),
+      catch: integrationError,
     });
   }
 
   if (action === "complete") {
-    const object = await env.PRIVATE.get(key, { range: { offset: 0, length: 65_536 } });
+    const object = yield* Effect.acquireRelease(
+      Effect.tryPromise({
+        try: () => env.PRIVATE.get(key, { range: { offset: 0, length: 65_536 } }),
+        catch: integrationError,
+      }),
+      (object) =>
+        object
+          ? Effect.tryPromise({ try: () => object.body.cancel(), catch: integrationError }).pipe(
+              Effect.ignore,
+            )
+          : Effect.void,
+    );
 
     if (!object) {
-      throw fail("Precondition", "Completed asset missing.");
+      return yield* fail("Precondition", "Completed asset missing.");
     }
 
-    const bytes = new Uint8Array(await object.arrayBuffer());
+    const buffer = (yield* readBytes(object.body, 65_536)) ?? new Uint8Array();
 
-    try {
-      inspectMediaHeader(bytes, transfer.type);
-    } catch (error) {
-      await stub.finishTransfer(key, uploadId, actor, claimId, { kind: "invalidated" });
-      await env.PRIVATE.delete(key);
-      throw error;
-    }
+    yield* Effect.try({
+      try: () => inspectMediaHeader(buffer, transfer.type),
+      catch: integrationError,
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.gen(function* () {
+          yield* Effect.tryPromise({
+            try: () =>
+              Promise.resolve(
+                stub.finishTransfer(key, uploadId, actor, claimId, { kind: "invalidated" }),
+              ),
+            catch: integrationError,
+          });
+          yield* Effect.tryPromise({
+            try: () => Promise.resolve(env.PRIVATE.delete(key)),
+            catch: integrationError,
+          });
 
-    await stub.finishTransfer(key, uploadId, actor, claimId, { kind: "completed" });
+          return yield* Effect.fail(error);
+        }),
+      ),
+    );
+    yield* Effect.tryPromise({
+      try: () =>
+        Promise.resolve(stub.finishTransfer(key, uploadId, actor, claimId, { kind: "completed" })),
+      catch: integrationError,
+    });
   }
 
   if (request.method === "DELETE") {
-    await stub.finishTransfer(key, uploadId, actor, claimId, { kind: "aborted" });
+    yield* Effect.tryPromise({
+      try: () =>
+        Promise.resolve(stub.finishTransfer(key, uploadId, actor, claimId, { kind: "aborted" })),
+      catch: integrationError,
+    });
   }
+}, Effect.scoped);
+
+export function previewRoute(request: Request, env: Env) {
+  return Effect.gen(function* () {
+    const url = new URL(request.url);
+    const slug = url.pathname.slice("/api/preview/".length);
+
+    if (!["GET", "HEAD"].includes(request.method) || !/^[a-z0-9-]+$/.test(slug)) {
+      return json({ error: "Not found." }, 404);
+    }
+
+    const entry = yield* Effect.tryPromise({
+      try: () =>
+        Promise.resolve(
+          env.PODCASTS.getByName(slug).previewAccess(url.searchParams.get("token") ?? ""),
+        ),
+      catch: integrationError,
+    });
+
+    if (!entry) {
+      return json({ error: "Preview expired or unavailable." }, 401);
+    }
+
+    const denial = yield* previewAuthorization(env, slug, entry.principal);
+
+    if (denial) {
+      return denial;
+    }
+
+    const privateCopy = yield* Effect.tryPromise({
+      try: () => Promise.resolve(env.PRIVATE.head(entry.key)),
+      catch: integrationError,
+    });
+
+    return yield* serveObject(
+      request,
+      privateCopy ? env.PRIVATE : env.PUBLIC,
+      privateCopy ? entry.key : publicKey(entry.key),
+      true,
+    );
+  });
 }
 
-export async function previewRoute(request: Request, env: Env) {
-  const url = new URL(request.url);
-  const slug = url.pathname.slice("/api/preview/".length);
+function previewAuthorization(env: Env, slug: string, principal: string) {
+  return Effect.gen(function* () {
+    if (principal === "owner") {
+      return;
+    }
 
-  if (!["GET", "HEAD"].includes(request.method) || !/^[a-z0-9-]+$/.test(slug)) {
-    return json({ error: "Not found." }, 404);
-  }
+    const actor = yield* Effect.tryPromise({
+      try: () => Promise.resolve(env.DIRECTORY.getByName("directory").principal(principal)),
+      catch: integrationError,
+    });
 
-  const entry = await env.PODCASTS.getByName(slug).previewAccess(
-    url.searchParams.get("token") ?? "",
-  );
-
-  if (!entry) {
-    return json({ error: "Preview expired or unavailable." }, 401);
-  }
-
-  const denial = await previewAuthorization(env, slug, entry.principal);
-
-  if (denial) {
-    return denial;
-  }
-
-  const privateCopy = await env.PRIVATE.head(entry.key);
-
-  return serveObject(
-    request,
-    privateCopy ? env.PRIVATE : env.PUBLIC,
-    privateCopy ? entry.key : publicKey(entry.key),
-    true,
-  );
-}
-
-async function previewAuthorization(env: Env, slug: string, principal: string) {
-  if (principal === "owner") {
-    return;
-  }
-
-  const actor = await env.DIRECTORY.getByName("directory").principal(principal);
-
-  if (!actor || !allowed(actor, "assets:preview", slug, Date.now())) {
-    return json({ error: "Preview permission revoked." }, 403);
-  }
+    if (!actor || !allowed(actor, "assets:preview", slug, Date.now())) {
+      return json({ error: "Preview permission revoked." }, 403);
+    }
+  });
 }
 
 function unwrap(result: Awaited<ReturnType<DurableObjectStub<Podcast>["command"]>>) {
@@ -550,9 +756,9 @@ function unwrap(result: Awaited<ReturnType<DurableObjectStub<Podcast>["command"]
   return Schema.decodeUnknownSync(Schema.Json)(result.value);
 }
 
-export async function operationRoute(request: Request, env: Env, operation: string) {
-  try {
-    const actor = await actorFor(request, env);
+export function operationRoute(request: Request, env: Env, operation: string) {
+  return Effect.gen(function* () {
+    const actor = yield* actorFor(request, env);
 
     if (!actor) {
       return json(
@@ -568,7 +774,7 @@ export async function operationRoute(request: Request, env: Env, operation: stri
     }
 
     if (!Schema.is(Operation)(operation)) {
-      throw fail("NotFound", "Operation not found.");
+      return yield* fail("NotFound", "Operation not found.");
     }
 
     if (request.method !== "POST") {
@@ -578,37 +784,50 @@ export async function operationRoute(request: Request, env: Env, operation: stri
       );
     }
 
-    checkLocalOrigin(request, env, actor);
+    yield* Effect.try({
+      try: () => checkLocalOrigin(request, env, actor),
+      catch: integrationError,
+    });
 
     return json({
-      value: await execute(operation, await body(request), actor, env, new URL(request.url).origin),
+      value: yield* execute(
+        operation,
+        yield* body(request),
+        actor,
+        env,
+        new URL(request.url).origin,
+      ),
     });
-  } catch (error) {
-    const e = remoteError(error) ?? error;
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.sync(() => {
+        const value = remoteError(error) ?? error;
 
-    if (e instanceof DomainError) {
-      return json(
-        { error: { code: e.code, message: e.message, retryable: e.retryable } },
-        errorStatus[e.code],
-      );
-    }
+        if (value instanceof DomainError) {
+          return json(
+            { error: { code: value.code, message: value.message, retryable: value.retryable } },
+            errorStatus[value.code],
+          );
+        }
 
-    if (e instanceof RequestBodyError || Schema.isSchemaError(e)) {
-      return json(
-        { error: { code: "Validation", message: e.message, retryable: false } },
-        e instanceof RequestBodyError ? e.status : 400,
-      );
-    }
+        if (value instanceof RequestBodyError || Schema.isSchemaError(value)) {
+          return json(
+            { error: { code: "Validation", message: value.message, retryable: false } },
+            value instanceof RequestBodyError ? value.status : 400,
+          );
+        }
 
-    return json(
-      {
-        error: {
-          code: "Storage",
-          message: "Operation failed. Retry with the same idempotency key.",
-          retryable: true,
-        },
-      },
-      503,
-    );
-  }
+        return json(
+          {
+            error: {
+              code: "Storage",
+              message: "Operation failed. Retry with the same idempotency key.",
+              retryable: true,
+            },
+          },
+          503,
+        );
+      }),
+    ),
+  );
 }

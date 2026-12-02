@@ -3,6 +3,7 @@ import { build } from "esbuild";
 import { samples, saveResults } from "./browser-support";
 import { summarize } from "./harness";
 import type { Result } from "./harness";
+import { readFile, readdir } from "node:fs/promises";
 
 declare global {
   interface Window {
@@ -35,6 +36,13 @@ test("permanent drawings prepare their caches and reuse them after page suspensi
   await page.route("**/__benchmark-sketch", (route) =>
     route.fulfill({ contentType: "text/html", body: "<!doctype html><html><body></body></html>" }),
   );
+
+  for (const filename of await readdir("sites/landing/public/artwork/frames")) {
+    const path = `/artwork/frames/${filename}`;
+    const body = await readFile(`sites/landing/public${path}`);
+    await page.route(`**${path}`, (route) => route.fulfill({ contentType: "image/png", body }));
+  }
+
   const prepared: Array<number> = [];
   const cached: Array<number> = [];
 
@@ -59,12 +67,14 @@ test("permanent drawings prepare their caches and reuse them after page suspensi
     ] as const) {
       const art = page.locator(`.${drawing}-art`);
       await expect(art).toHaveAttribute("data-boil-state", "playing");
-      await expect(art).toHaveAttribute("data-rendered-frames", String(frames));
+      await expect(art).toHaveAttribute("data-boil-frames", String(frames));
+      await expect(art).toHaveAttribute("data-rendered-frames", "0");
     }
 
     await expect(page.locator(".agent-art")).toHaveAttribute("data-ready", "true");
     await expect(page.locator(".reaper-art")).toHaveAttribute("data-slash-state", "ready");
     await expect(page.locator(".reaper-art")).toHaveAttribute("data-slash-frames", "16");
+    await expect(page.locator("html")).toHaveAttribute("data-artwork-preparation", "prepared");
     const elapsed = await page.evaluate((start) => performance.now() - start, started);
 
     const playback = await page.evaluate(() => {

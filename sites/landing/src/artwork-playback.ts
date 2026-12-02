@@ -3,6 +3,7 @@ import { createAgentPreview } from "./agent-preview";
 import { createReaperSlash } from "./reaper-slash";
 import { createSketchPreview } from "./sketch-preview";
 import { defaultRecipe } from "./sketch-settings";
+import { prepareArtworkFrames } from "./prepared-artwork";
 
 function artwork<T extends HTMLElement>(selector: string): T {
   const node = document.querySelector<T>(selector);
@@ -17,26 +18,34 @@ function artwork<T extends HTMLElement>(selector: string): T {
 export function initializeArtworkPlayback() {
   const recipe = defaultRecipe();
   const agent = createAgentPreview(artwork<HTMLCanvasElement>(".agent-art"));
+  const prepared = prepareArtworkFrames();
 
   for (const drawing of [
-    { selector: ".reaper-art", render: renderReaper, frames: 3, rate: 1 },
-    { selector: ".sink-art", render: renderRunningSink, frames: 12, rate: 2 },
-    { selector: ".cloud-art", render: renderCloud, frames: 3, rate: 1 },
-  ]) {
+    { name: "reaper", selector: ".reaper-art", render: renderReaper, frames: 3, rate: 1 },
+    { name: "sink", selector: ".sink-art", render: renderRunningSink, frames: 12, rate: 2 },
+    { name: "cloud", selector: ".cloud-art", render: renderCloud, frames: 3, rate: 1 },
+  ] as const) {
     const node = artwork(drawing.selector);
 
     const preview = createSketchPreview(
       document.querySelectorAll<HTMLElement>(drawing.selector),
       node,
-      (seed) => { node.dataset.seed = seed; },
+      (seed) => {
+        node.dataset.seed = seed;
+      },
       drawing.render,
       { frames: drawing.frames, rate: drawing.rate },
     );
 
-    preview.update(recipe.settings, recipe.boil);
+    void prepared.then((frames) =>
+      preview.update(recipe.settings, recipe.boil, frames?.[drawing.name]),
+    );
   }
 
-  const slash = createReaperSlash(artwork(".reaper-art"), artwork<HTMLButtonElement>(".reaper-trigger"));
+  const slash = createReaperSlash(
+    artwork(".reaper-art"),
+    artwork<HTMLButtonElement>(".reaper-trigger"),
+  );
 
   function syncInk() {
     const ink = recipe.followTheme
@@ -50,5 +59,9 @@ export function initializeArtworkPlayback() {
   syncInk();
   document.documentElement.addEventListener("themechange", syncInk);
   agent.update(recipe.settings, recipe.boil);
-  slash.update(recipe.settings, recipe.boil);
+  slash.update(
+    recipe.settings,
+    recipe.boil,
+    prepared.then((frames) => frames?.slash),
+  );
 }

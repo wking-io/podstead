@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { Deferred, Schema } from "effect";
 import {
   ReleaseStateSchema,
   transitionRelease,
@@ -53,7 +53,7 @@ const validation = Object.fromEntries(
 
 const accepting: AcceptanceState = { kind: "accepting", requests: ["request"] };
 
-const completion = Promise.resolve();
+const completion = Deferred.makeUnsafe<void, Error>();
 
 export const publicationSuites: Array<Suite> = [
   {

@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { Deferred, Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import {
   ReleaseStateSchema,
@@ -189,7 +189,7 @@ describe("publisher coordination", () => {
   });
 
   it("permits only one publisher run and returns to idle after it finishes", () => {
-    const completion = Promise.resolve();
+    const completion = Deferred.makeUnsafe<void, Error>();
     const running = transitionPublisherRun({ kind: "idle" }, { type: "started", completion });
     expect(running).toEqual({ kind: "running", completion });
     expect(() => transitionPublisherRun(running, { type: "started", completion })).toThrow();

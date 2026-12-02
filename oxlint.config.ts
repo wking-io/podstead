@@ -98,13 +98,11 @@ export default defineConfig({
       },
     },
     {
-      files: ["src/index.ts", "src/mcp.ts", "scripts/mcp.mjs"],
+      files: ["src/index.ts", "src/mcp.ts"],
       rules: { "no-console": ["error", { allow: ["error"] }] },
     },
     {
-      files: [
-        "scripts/{backup,build,check-ui,install-alchemy,setup-manual,setup,smoke-packages}.mjs",
-      ],
+      files: ["scripts/{backup,build,check-ui,install-alchemy,setup,smoke-packages}.mjs"],
       rules: { "no-console": ["error", { allow: ["log", "error"] }] },
     },
     {

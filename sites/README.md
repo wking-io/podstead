@@ -11,6 +11,7 @@ npm ci
 npm --prefix sites ci
 npm --prefix sites/landing ci
 npm --prefix sites/docs ci
+npx playwright install chromium webkit
 npm --prefix sites run build
 npm --prefix sites run check
 npm --prefix sites run test:browser

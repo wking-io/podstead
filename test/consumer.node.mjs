@@ -1,3 +1,4 @@
+import { NodeServices } from "@effect/platform-node";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, writeFile, mkdir, symlink, rm } from "node:fs/promises";
@@ -105,13 +106,19 @@ await test("upload boundary rejects traversal, directories and escaping symlinks
   await symlink(join(dir, "outside.mp3"), join(root, "escape.mp3"));
 
   try {
-    for (const path of ["../outside.mp3", "escape.mp3", "."]) {
-      await assert.rejects(checkedFile(root, path));
+    for (const path of ["../outside.mp3", "escape.mp3", ".", process.execPath]) {
+      await assert.rejects(
+        Effect.runPromise(
+          checkedFile(root, path).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+        ),
+      );
     }
 
-    const file = await checkedFile(root, "episode.mp3");
+    const file = await Effect.runPromise(
+      checkedFile(root, "episode.mp3").pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+    );
+
     assert.equal(file.size, 3);
-    await file.handle.close();
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

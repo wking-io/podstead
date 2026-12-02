@@ -1,53 +1,46 @@
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
+import { integrationError } from "./errors";
 
 export const json = <T>(value: T, status = 200) =>
   Response.json(value, { status, headers: { "Cache-Control": "no-store" } });
 
-export class RequestBodyError extends Error {
-  constructor(
-    readonly status: 400 | 413 | 415,
-    message: string,
-  ) {
-    super(message);
-  }
-}
+export class RequestBodyError extends Schema.TaggedError<RequestBodyError>()("RequestBodyError", {
+  status: Schema.Literals([400, 413, 415]),
+  message: Schema.String,
+}) {}
 
-export async function readBytes(stream: Request["body"], limit: number) {
+export const readBytes = Effect.fn(function* (stream: Request["body"], limit: number) {
   if (!stream) {
     return null;
   }
 
-  const reader = stream.getReader();
+  const reader = yield* Effect.acquireRelease(
+    Effect.try({ try: () => stream.getReader(), catch: integrationError }),
+    (reader) =>
+      Effect.tryPromise({ try: () => reader.cancel(), catch: integrationError }).pipe(
+        Effect.ignore,
+        Effect.andThen(Effect.sync(() => reader.releaseLock())),
+      ),
+  );
+
   const chunks: Array<Uint8Array> = [];
   let size = 0;
 
-  try {
-    while (true) {
-      const part = await reader.read();
+  while (true) {
+    const part = yield* Effect.tryPromise({ try: () => reader.read(), catch: integrationError });
 
-      if (part.done) {
-        break;
-      }
-
-      const value = Schema.decodeUnknownSync(Schema.Uint8Array)(part.value);
-      size += value.byteLength;
-
-      if (size > limit) {
-        const overflow = new RangeError("Body exceeds its byte limit.");
-
-        try {
-          await reader.cancel();
-        } catch (error) {
-          overflow.cause = error;
-        }
-
-        throw overflow;
-      }
-
-      chunks.push(value);
+    if (part.done) {
+      break;
     }
-  } finally {
-    reader.releaseLock();
+
+    const value = yield* Schema.decodeUnknownEffect(Schema.Uint8Array)(part.value);
+    size += value.byteLength;
+
+    if (size > limit) {
+      return yield* Effect.fail(new RangeError("Body exceeds its byte limit."));
+    }
+
+    chunks.push(value);
   }
 
   const bytes = new Uint8Array(size);
@@ -59,47 +52,45 @@ export async function readBytes(stream: Request["body"], limit: number) {
   }
 
   return bytes;
-}
+}, Effect.scoped);
 
-export async function body(request: Request, limit = 128 * 1024): Promise<Schema.Json> {
+export const body = Effect.fn(function* (request: Request, limit: number = 128 * 1024) {
   if (!request.headers.get("content-type")?.startsWith("application/json")) {
-    throw new RequestBodyError(415, "Send application/json.");
+    return yield* Effect.fail(
+      new RequestBodyError({ status: 415, message: "Send application/json." }),
+    );
   }
 
-  let bytes;
-
-  try {
-    bytes = await readBytes(request.body, limit);
-  } catch (error) {
-    if (error instanceof RangeError) {
-      throw new RequestBodyError(413, "Request is too large.");
-    }
-
-    throw error;
-  }
+  const bytes = yield* readBytes(request.body, limit).pipe(
+    Effect.mapError((error) =>
+      error instanceof RangeError
+        ? new RequestBodyError({ status: 413, message: "Request is too large." })
+        : error,
+    ),
+  );
 
   if (!bytes) {
-    throw new RequestBodyError(400, "Missing request body.");
+    return yield* Effect.fail(
+      new RequestBodyError({ status: 400, message: "Missing request body." }),
+    );
   }
 
-  try {
-    return Schema.decodeUnknownSync(Schema.Json)(JSON.parse(new TextDecoder().decode(bytes)));
-  } catch {
-    throw new RequestBodyError(400, "Invalid JSON.");
-  }
-}
+  return yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Json))(
+    new TextDecoder().decode(bytes),
+  ).pipe(Effect.mapError(() => new RequestBodyError({ status: 400, message: "Invalid JSON." })));
+});
 
-export async function serveObject(
+export const serveObject = Effect.fn(function* (
   request: Request,
   bucket: R2Bucket,
   key: string,
-  privateMedia = false,
+  privateMedia: boolean = false,
 ) {
   if (!["GET", "HEAD"].includes(request.method)) {
     return new Response(null, { status: 405 });
   }
 
-  const meta = await bucket.head(key);
+  const meta = yield* Effect.tryPromise({ try: () => bucket.head(key), catch: integrationError });
 
   if (!meta) {
     return new Response("Not published yet", { status: 404 });
@@ -141,10 +132,13 @@ export async function serveObject(
     return new Response(null, { headers });
   }
 
-  const object = await bucket.get(key, { range });
+  const object = yield* Effect.tryPromise({
+    try: () => bucket.get(key, { range }),
+    catch: integrationError,
+  });
 
   return new Response(object?.body, { status: range ? 206 : 200, headers });
-}
+});
 
 function byteRange(raw: string, size: number) {
   const match = /^bytes=(\d*)-(\d*)$/.exec(raw);

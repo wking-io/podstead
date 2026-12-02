@@ -7,8 +7,12 @@ import { protect } from "alchemy/RemovalPolicy";
 import { Access, DurableObject, KV, R2, Worker, providers } from "@alchemy.run/cloudflare";
 import type { ApplicationProps } from "@alchemy.run/cloudflare/Access/Application";
 
-export function podcastStack(configPath: string, entry: string, assets: string) {
-  const config = readInstallation(configPath);
+export const podcastStack = Effect.fn(function* (
+  configPath: string,
+  entry: string,
+  assets: string,
+) {
+  const config = yield* readInstallation(configPath);
 
   return Stack(
     config.name,
@@ -123,4 +127,4 @@ export function podcastStack(configPath: string, entry: string, assets: string) 
       };
     }),
   );
-}
+});

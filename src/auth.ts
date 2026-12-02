@@ -1,7 +1,8 @@
-import { Option, Schema } from "effect";
-import { createRemoteJWKSet, jwtVerify, jwksCache } from "jose";
+import { Effect, Option, Schema } from "effect";
+import { createRemoteJWKSet, jwtVerify, jwksCache, customFetch } from "jose";
 import type { JWKSCacheInput } from "jose";
 import { fail } from "@podstead/contracts";
+import { integrationError } from "./errors";
 
 let publicKeys: { issuer: string; cache: JWKSCacheInput } | undefined;
 
@@ -59,7 +60,7 @@ function ownerToken(request: Request) {
   );
 }
 
-export async function identity(request: Request, env: Env): Promise<{ email: string } | null> {
+export const identity = Effect.fn(function* (request: Request, env: Env) {
   if (localAuth(request, env)) {
     return localIdentity(request, env.OWNER_EMAIL);
   }
@@ -77,31 +78,41 @@ export async function identity(request: Request, env: Env): Promise<{ email: str
   const issuer = `https://${env.ACCESS_TEAM_DOMAIN}`;
   const cache: JWKSCacheInput = publicKeys?.issuer === issuer ? { ...publicKeys.cache } : {};
 
-  const keys = createRemoteJWKSet(new URL(`${issuer}/cdn-cgi/access/certs`), {
-    [jwksCache]: cache,
-    timeoutDuration: 5000,
-  });
+  return yield* Effect.tryPromise({
+    try: (signal) => {
+      const keys = createRemoteJWKSet(new URL(`${issuer}/cdn-cgi/access/certs`), {
+        [jwksCache]: cache,
+        timeoutDuration: 5000,
+        [customFetch]: (url, options) =>
+          fetch(url, { ...options, signal: AbortSignal.any([signal, options.signal]) }),
+      });
 
-  try {
-    const { payload } = await jwtVerify(token, keys, {
-      issuer,
-      audience: env.ACCESS_AUD,
-      algorithms: ["RS256"],
-      requiredClaims: ["exp", "iat", "sub", "email"],
-    });
-
-    return Schema.decodeUnknownOption(OwnerClaims)(payload).pipe(
-      Option.map((claims) => ({ email: claims.email })),
-      Option.getOrNull,
-    );
-  } catch {
-    return null;
-  } finally {
-    if ("jwks" in cache) {
-      publicKeys = { issuer, cache };
-    }
-  }
-}
+      return jwtVerify(token, keys, {
+        issuer,
+        audience: env.ACCESS_AUD,
+        algorithms: ["RS256"],
+        requiredClaims: ["exp", "iat", "sub", "email"],
+      });
+    },
+    catch: integrationError,
+  }).pipe(
+    Effect.match({
+      onSuccess: ({ payload }) =>
+        Schema.decodeUnknownOption(OwnerClaims)(payload).pipe(
+          Option.map((claims) => ({ email: claims.email })),
+          Option.getOrNull,
+        ),
+      onFailure: () => null,
+    }),
+    Effect.ensuring(
+      Effect.sync(() => {
+        if ("jwks" in cache) {
+          publicKeys = { issuer, cache };
+        }
+      }),
+    ),
+  );
+});
 
 export function checkOrigin(request: Request) {
   if (["GET", "HEAD"].includes(request.method)) {

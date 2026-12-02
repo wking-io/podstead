@@ -1,6 +1,7 @@
 import ts from "typescript";
 import postcss from "postcss";
-import { readFile, readdir } from "node:fs/promises";
+import { Effect, FileSystem } from "effect";
+import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import { resolve } from "node:path";
 
 const components = new Set([
@@ -36,7 +37,11 @@ export function checkTsx(text, file) {
         );
       }
 
-      if (module.endsWith(".css") && module !== "../../../packages/ui/src/style.css") {
+      if (
+        module.endsWith(".css") &&
+        module !== "@podstead/ui/style.css" &&
+        module !== "../../../packages/ui/src/style.css"
+      ) {
         fail(node, "Extend the shared stylesheet instead of adding view CSS.");
       }
     }
@@ -94,7 +99,7 @@ export function checkTsx(text, file) {
           ) {
             fail(
               child,
-              "Use shared podstead classes; arbitrary utility styles require a reviewed foundation change.",
+              "Use shared podstead-* classes; arbitrary utility styles require a reviewed foundation change.",
             );
           }
 
@@ -164,31 +169,41 @@ export function checkCss(text, file, foundation) {
   return errors;
 }
 
-async function sources(dir) {
-  const entries = await readdir(dir, { withFileTypes: true });
+const sources = Effect.fn(function* (dir) {
+  const fs = yield* FileSystem.FileSystem;
+  const entries = yield* fs.readDirectoryEntries(dir);
 
-  return (
-    await Promise.all(
-      entries.map((e) => (e.isDirectory() ? sources(`${dir}/${e.name}`) : `${dir}/${e.name}`)),
-    )
-  ).flat();
-}
+  const nested = yield* Effect.forEach(
+    entries,
+    (entry) =>
+      entry.type === "Directory"
+        ? sources(`${dir}/${entry.name}`)
+        : Effect.succeed([`${dir}/${entry.name}`]),
+    { concurrency: "unbounded" },
+  );
 
-export async function checkUi() {
-  const files = [...(await sources("packages/ui/src")), ...(await sources("apps/task-ui/src"))];
+  return nested.flat();
+});
 
-  const foundation = (
-    await Promise.all(
-      (await sources("node_modules/@cloudflare/kumo/dist/styles"))
-        .filter((f) => f.endsWith(".css"))
-        .map((f) => readFile(f, "utf8")),
-    )
-  ).join("\n");
+export const checkUi = Effect.fn(function* () {
+  const fs = yield* FileSystem.FileSystem;
+
+  const files = (yield* Effect.forEach(["packages/ui/src", "apps/task-ui/src"], sources, {
+    concurrency: "unbounded",
+  })).flat();
+
+  const styles = yield* sources("node_modules/@cloudflare/kumo/dist/styles");
+
+  const foundation = (yield* Effect.forEach(
+    styles.filter((file) => file.endsWith(".css")),
+    (file) => fs.readFileString(file),
+    { concurrency: "unbounded" },
+  )).join("\n");
 
   const errors = [];
 
   for (const file of files) {
-    const text = await readFile(file, "utf8");
+    const text = yield* fs.readFileString(file);
 
     if (/\.tsx?$/.test(file)) {
       errors.push(...checkTsx(text, file));
@@ -204,15 +219,22 @@ export async function checkUi() {
   }
 
   return errors;
-}
+});
 
 if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
-  const errors = await checkUi();
-
-  if (errors.length) {
-    console.error(errors.join("\n"));
-    process.exitCode = 1;
-  } else {
-    console.log("UI imports, typography, action variants and semantic tokens passed.");
-  }
+  NodeRuntime.runMain(
+    checkUi().pipe(
+      Effect.provide(NodeServices.layer),
+      Effect.tap((errors) =>
+        Effect.sync(() => {
+          if (errors.length) {
+            console.error(errors.join("\n"));
+            process.exitCode = 1;
+          } else {
+            console.log("UI imports, typography, action variants and semantic tokens passed.");
+          }
+        }),
+      ),
+    ),
+  );
 }

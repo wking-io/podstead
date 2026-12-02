@@ -14,7 +14,8 @@
     "./registry": {
       "types": "./dist/registry.d.ts",
       "import": "./dist/registry.js"
-    }
+    },
+    "./checks": "./dist/checks.mjs"
   },
   "files": [
     "dist"
@@ -22,10 +23,34 @@
   "peerDependencies": {
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "effect": "4.1.6"
+    "effect": "4.1.6",
+    "typescript": "^6.0.3",
+    "postcss": "^8.5.33"
   },
   "dependencies": {
     "@cloudflare/kumo": "2.19.1",
     "@phosphor-icons/react": "2.1.10"
+  },
+  "description": "Focused React task views and composition primitives for Podstead.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/wking-io/podstead.git",
+    "directory": "packages/ui"
+  },
+  "homepage": "https://podstead.wking.dev/docs/",
+  "bugs": {
+    "url": "https://github.com/wking-io/podstead/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "peerDependenciesMeta": {
+    "typescript": {
+      "optional": true
+    },
+    "postcss": {
+      "optional": true
+    }
   }
 }

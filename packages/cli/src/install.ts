@@ -1,9 +1,10 @@
-import { mkdir, open, unlink } from "node:fs/promises";
+import { Effect, FileSystem } from "effect";
+import { ChildProcess } from "effect/process";
 import { resolve } from "node:path";
 import { URL, fileURLToPath } from "node:url";
-import { spawn } from "node:child_process";
 import { readInstallation } from "../../../infra/config";
 import { verifyInstallationHealth } from "./health";
+import { LocalError } from "./errors";
 
 export type Installation =
   | { status: "planning" | "applying" | "checking" | "planned" | "ready" }
@@ -40,7 +41,7 @@ export function transitionInstallation(
   throw new Error(`Cannot ${event.type} an installation in ${state.status}.`);
 }
 
-export async function install(options: {
+export const install = Effect.fn(function* (options: {
   file: string;
   plan: boolean;
   yes?: boolean;
@@ -48,9 +49,19 @@ export async function install(options: {
   stack?: string;
   validateOnly?: boolean;
 }) {
-  assertSupportedNode();
+  const [major, minor] = process.versions.node.split(".").map(Number);
+
+  if (!((major === 24 && minor >= 22) || (major === 26 && minor >= 12))) {
+    return yield* Effect.fail(
+      new LocalError({
+        operation: "installation.runtime",
+        message: "Installation requires Node.js 24.22+ (24.x) or 26.12+ (26.x).",
+      }),
+    );
+  }
+
   const file = resolve(options.file);
-  const config = readInstallation(file);
+  const config = yield* readInstallation(file);
 
   if (options.validateOnly) {
     return {
@@ -61,96 +72,84 @@ export async function install(options: {
     };
   }
 
-  await mkdir(".podstead", { recursive: true, mode: 0o700 });
-  const lock = await acquireInstallLock();
+  const fs = yield* FileSystem.FileSystem;
+  yield* fs.makeDirectory(".podstead", { recursive: true, mode: 0o700 });
 
-  try {
-    await lock.writeFile(`${process.pid}\n`);
-    const alchemy = fileURLToPath(new URL("../bin/cli.js", import.meta.resolve("alchemy")));
+  return yield* Effect.acquireUseRelease(
+    fs
+      .writeFileString(".podstead/install.lock", `${process.pid}\n`, { flag: "wx", mode: 0o600 })
+      .pipe(
+        Effect.catchReason("PlatformError", "AlreadyExists", () =>
+          Effect.fail(
+            new LocalError({
+              operation: "installation.lock",
+              message:
+                "Another installation may be running. Verify its process before removing .podstead/install.lock.",
+            }),
+          ),
+        ),
+      ),
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const alchemy = fileURLToPath(new URL("../bin/cli.js", import.meta.resolve("alchemy")));
 
-    const stack =
-      options.stack ?? fileURLToPath(new URL("./deployment/alchemy.run.mjs", import.meta.url));
+          const stack =
+            options.stack ??
+            fileURLToPath(new URL("./deployment/alchemy.run.mjs", import.meta.url));
 
-    const args = [
-      alchemy,
-      options.plan ? "plan" : "deploy",
-      "--config",
-      stack,
-      "--stage",
-      config.stage,
-      ...(options.noInput ? ["--no-input"] : []),
-      ...(!options.plan && options.yes ? ["--yes"] : []),
-    ];
+          const args = [
+            alchemy,
+            options.plan ? "plan" : "deploy",
+            "--config",
+            stack,
+            "--stage",
+            config.stage,
+            ...(options.noInput ? ["--no-input"] : []),
+            ...(!options.plan && options.yes ? ["--yes"] : []),
+          ];
 
-    let state: Installation = { status: options.plan ? "planning" : "applying" };
+          let state: Installation = { status: options.plan ? "planning" : "applying" };
 
-    const child = spawn(process.execPath, args, {
-      stdio: "inherit",
-      env: { ...process.env, PODSTEAD_INSTALLATION: file },
-    });
+          const child = yield* ChildProcess.make(process.execPath, args, {
+            stdin: "inherit",
+            stdout: "inherit",
+            stderr: "inherit",
+            extendEnv: true,
+            env: { PODSTEAD_INSTALLATION: file },
+            forceKillAfter: 2000,
+          });
 
-    const code = await new Promise<number>((accept, reject) => {
-      child.on("error", reject);
-      child.on("exit", (code) => accept(code ?? 1));
-    });
+          state = transitionInstallation(state, { type: "exited", code: yield* child.exitCode });
 
-    state = transitionInstallation(state, { type: "exited", code });
+          if (state.status === "checking") {
+            state = yield* verifyInstallationHealth(`https://${config.controlHost}`).pipe(
+              Effect.match({
+                onSuccess: () => transitionInstallation(state, { type: "healthy" }),
+                onFailure: (error) =>
+                  transitionInstallation(state, { type: "failed", message: error.message }),
+              }),
+            );
+          }
 
-    state = await verifyDeployment(state, `https://${config.controlHost}`);
+          if (state.status === "failed") {
+            return yield* Effect.fail(
+              new LocalError({ operation: "installation.deploy", message: state.message }),
+            );
+          }
 
-    return {
-      applied: state.status === "ready",
-      planned: state.status === "planned",
-      name: config.name,
-      stage: config.stage,
-      health:
-        state.status === "ready" ? "MCP discovery and owner route protection verified" : undefined,
-    };
-  } finally {
-    await lock.close();
-    await unlink(".podstead/install.lock");
-  }
-}
-
-async function verifyDeployment(state: Installation, origin: string) {
-  if (state.status === "checking") {
-    try {
-      await verifyInstallationHealth(origin);
-      state = transitionInstallation(state, { type: "healthy" });
-    } catch (error) {
-      state = transitionInstallation(state, {
-        type: "failed",
-        message: error instanceof Error ? error.message : "Deployment health checks failed.",
-      });
-    }
-  }
-
-  if (state.status === "failed") {
-    throw new Error(state.message);
-  }
-
-  return state;
-}
-
-function assertSupportedNode() {
-  const [major, minor, patch] = process.versions.node.split(".").map(Number);
-
-  if (major < 24 || (major === 24 && (minor < 11 || (minor === 11 && patch < 1)))) {
-    throw new Error("Installation requires Node.js 24.11.1 or newer.");
-  }
-}
-
-async function acquireInstallLock() {
-  try {
-    return await open(".podstead/install.lock", "wx", 0o600);
-  } catch (error) {
-    if (!(error instanceof Error) || !("code" in error) || error.code !== "EEXIST") {
-      throw error;
-    }
-
-    throw new Error(
-      "Another installation may be running. Verify its process before removing .podstead/install.lock.",
-      { cause: error },
-    );
-  }
-}
+          return {
+            applied: state.status === "ready",
+            planned: state.status === "planned",
+            name: config.name,
+            stage: config.stage,
+            health:
+              state.status === "ready"
+                ? "MCP discovery and owner route protection verified"
+                : undefined,
+          };
+        }),
+      ),
+    () => fs.remove(".podstead/install.lock").pipe(Effect.orDie),
+  );
+});

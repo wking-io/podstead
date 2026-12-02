@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tsImport } from "tsx/esm/api";
@@ -39,13 +40,15 @@ await test("multipart completion validates persisted metadata omitted from the c
     body: JSON.stringify([{ partNumber: 1, etag: "part" }]),
   });
 
-  const response = await uploads(request, env, "test-show", "complete", url, {
-    bytes: stored.size,
-    partBytes: 10 * 1024 * 1024,
-    onPart: async () => undefined,
-    onCompletionReady: async () => undefined,
-    onInvalidCompletion: async () => assert.fail("A valid upload must not be invalidated"),
-  });
+  const response = await Effect.runPromise(
+    uploads(request, env, "test-show", "complete", url, {
+      bytes: stored.size,
+      partBytes: 10 * 1024 * 1024,
+      onCompletionReady: () => Effect.void,
+      onInvalidCompletion: () =>
+        Effect.sync(() => assert.fail("A valid upload must not be invalidated")),
+    }),
+  );
 
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { key, bytes: 202_501, type: "image/jpeg" });

@@ -1,49 +1,54 @@
-import { Match, Option, Schema } from "effect";
+import { integrationError } from "./errors";
+import { Effect, Cause, Match, Option, Schema } from "effect";
 import { handleMcp } from "./mcp";
 import { operationRoute, transferRoute, previewRoute, errorStatus } from "./operations";
 import { DomainError, remoteError } from "@podstead/contracts";
 import { oauthRoute } from "./oauth";
 import { json, serveObject, RequestBodyError } from "./http";
-import { ZodError } from "zod";
 
 export { Directory, Podcast } from "./podcast";
 
-async function route(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-  const url = new URL(request.url);
+function route(request: Request, env: Env, ctx: ExecutionContext): Effect.Effect<Response, Error> {
+  return Effect.gen(function* () {
+    const url = new URL(request.url);
 
-  if (url.pathname === "/" && ["GET", "HEAD"].includes(request.method)) {
-    return serviceInformation(request, url);
-  }
+    if (url.pathname === "/" && ["GET", "HEAD"].includes(request.method)) {
+      return serviceInformation(request, url);
+    }
 
-  if (oauthPath(url.pathname)) {
-    return oauthRoute(request, env, ctx);
-  }
+    if (oauthPath(url.pathname)) {
+      return yield* oauthRoute(request, env, ctx);
+    }
 
-  if (url.pathname.startsWith("/api/transfers/")) {
-    return transferRoute(request, env);
-  }
+    if (url.pathname.startsWith("/api/transfers/")) {
+      return yield* transferRoute(request, env);
+    }
 
-  if (url.pathname.startsWith("/api/preview/")) {
-    return previewRoute(request, env);
-  }
+    if (url.pathname.startsWith("/api/preview/")) {
+      return yield* previewRoute(request, env);
+    }
 
-  if (url.pathname.startsWith("/api/v1/")) {
-    return operationRoute(request, env, url.pathname.slice(8));
-  }
+    if (url.pathname.startsWith("/api/v1/")) {
+      return yield* operationRoute(request, env, url.pathname.slice(8));
+    }
 
-  if (localMedia(url, env)) {
-    return serveObject(request, env.PUBLIC, url.pathname.slice(7));
-  }
+    if (localMedia(url, env)) {
+      return yield* serveObject(request, env.PUBLIC, url.pathname.slice(7));
+    }
 
-  if (url.pathname === "/mcp") {
-    return handleMcp(request, env, ctx);
-  }
+    if (url.pathname === "/mcp") {
+      return yield* handleMcp(request, env, ctx);
+    }
 
-  if (!url.pathname.startsWith("/api/")) {
-    return env.ASSETS.fetch(request);
-  }
+    if (!url.pathname.startsWith("/api/")) {
+      return yield* Effect.tryPromise({
+        try: () => env.ASSETS.fetch(request),
+        catch: integrationError,
+      });
+    }
 
-  return json({ error: "Not found" }, 404);
+    return json({ error: "Not found" }, 404);
+  });
 }
 
 function oauthPath(path: string) {
@@ -85,93 +90,100 @@ function domainErrorResponse(request: Request, error: DomainError) {
   return response;
 }
 
-export default {
-  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    const send = async (response: Response) => {
-      const path = new URL(request.url).pathname;
+const sendResponse = Effect.fn(function* (request: Request, response: Response) {
+  const path = new URL(request.url).pathname;
 
-      if (response.ok || !/^\/api\/(transfers|preview)\//.test(path)) {
-        return response;
-      }
+  if (response.ok || !/^\/api\/(transfers|preview)\//.test(path)) {
+    return response;
+  }
 
-      const body = Schema.decodeUnknownOption(
-        Schema.Struct({ error: Schema.optionalKey(Schema.Json) }),
-      )(
-        await response
-          .clone()
-          .json()
-          .catch(() => null),
-      ).pipe(Option.getOrNull);
+  const value = yield* Effect.tryPromise({
+    try: () => response.clone().json(),
+    catch: integrationError,
+  }).pipe(Effect.catch(() => Effect.succeed(null)));
 
-      if (Schema.is(Schema.JsonObject)(body?.error)) {
-        return response;
-      }
+  const data = Schema.decodeUnknownOption(
+    Schema.Struct({ error: Schema.optionalKey(Schema.Json) }),
+  )(value).pipe(Option.getOrNull);
 
-      const code = Match.value(response.status).pipe(
-        Match.when(Match.is(401, 403), () => "Forbidden"),
-        Match.when(404, () => "NotFound"),
-        Match.when(409, () => "Conflict"),
-        Match.when(412, () => "Precondition"),
-        Match.orElse((status) => (status >= 500 ? "Storage" : "Validation")),
-      );
+  if (Schema.is(Schema.JsonObject)(data?.error)) {
+    return response;
+  }
 
-      const result = json(
-        {
-          error: {
-            code,
-            message: Schema.is(Schema.String)(body?.error) ? body.error : "Request failed.",
-            retryable: response.status >= 500,
-          },
-        },
-        response.status,
-      );
+  const code = Match.value(response.status).pipe(
+    Match.when(Match.is(401, 403), () => "Forbidden"),
+    Match.when(404, () => "NotFound"),
+    Match.when(409, () => "Conflict"),
+    Match.when(412, () => "Precondition"),
+    Match.orElse((status) => (status >= 500 ? "Storage" : "Validation")),
+  );
 
-      for (const header of ["Content-Range", "Accept-Ranges", "Allow"]) {
-        const value = response.headers.get(header);
+  const result = json(
+    {
+      error: {
+        code,
+        message: Schema.is(Schema.String)(data?.error) ? data.error : "Request failed.",
+        retryable: response.status >= 500,
+      },
+    },
+    response.status,
+  );
 
-        if (value) {
-          result.headers.set(header, value);
-        }
-      }
+  for (const header of ["Content-Range", "Accept-Ranges", "Allow"]) {
+    const value = response.headers.get(header);
 
-      if (path.startsWith("/api/transfers/")) {
-        result.headers.set("Access-Control-Allow-Origin", "*");
-      }
-
-      return result;
-    };
-
-    try {
-      return await send(await route(request, env, ctx));
-    } catch (error_) {
-      const error = remoteError(error_) ?? error_;
-
-      if (error instanceof DomainError) {
-        return send(domainErrorResponse(request, error));
-      }
-
-      if (error instanceof ZodError) {
-        return send(json({ error: error.issues.map((i) => i.message).join(" ") }, 400));
-      }
-
-      if (error instanceof RequestBodyError) {
-        return await send(json({ error: error.message }, error.status));
-      }
-
-      const known = error instanceof Error && /^(4\d\d):([\s\S]*)$/.exec(error.message);
-
-      if (known) {
-        return send(json({ error: known[2] }, Number(known[1])));
-      }
-
-      console.error(
-        JSON.stringify({
-          event: "request_failed",
-          message: error instanceof Error ? error.message : "Unknown error",
-        }),
-      );
-
-      return send(json({ error: "The request could not be completed. Please retry." }, 500));
+    if (value) {
+      result.headers.set(header, value);
     }
+  }
+
+  if (path.startsWith("/api/transfers/")) {
+    result.headers.set("Access-Control-Allow-Origin", "*");
+  }
+
+  return result;
+});
+
+function errorResponse(request: Request, cause: unknown) {
+  const error = remoteError(cause) ?? cause;
+
+  if (error instanceof DomainError) {
+    return domainErrorResponse(request, error);
+  }
+
+  if (Schema.isSchemaError(error)) {
+    return json({ error: error.message }, 400);
+  }
+
+  if (error instanceof RequestBodyError) {
+    return json({ error: error.message }, error.status);
+  }
+
+  const known = error instanceof Error && /^(4\d\d):([\s\S]*)$/.exec(error.message);
+
+  if (known) {
+    return json({ error: known[2] }, Number(known[1]));
+  }
+
+  console.error(
+    JSON.stringify({
+      event: "request_failed",
+      message: error instanceof Error ? error.message : "Unknown error",
+    }),
+  );
+
+  return json({ error: "The request could not be completed. Please retry." }, 500);
+}
+
+export default {
+  fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    return Effect.runPromise(
+      route(request, env, ctx).pipe(
+        Effect.catchCause((cause) =>
+          Effect.sync(() => errorResponse(request, Cause.squash(cause))),
+        ),
+        Effect.flatMap((response) => sendResponse(request, response)),
+      ),
+    );
   },
 } satisfies ExportedHandler<Env>;

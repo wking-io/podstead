@@ -1,35 +1,74 @@
-import { mkdtemp, writeFile, cp, rm, readFile, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import { build } from "esbuild";
 import { createHash } from "node:crypto";
+import assert from "node:assert/strict";
+import { runNpm } from "../packages/cli/src/npm.ts";
+import { verifyStdio } from "../test/helpers/stdio.mjs";
+import { Effect, FileSystem, Stream } from "effect";
+import { ChildProcess } from "effect/process";
+import { NodeRuntime, NodeServices } from "@effect/platform-node";
 
-const exec = promisify(execFile);
+const exec = Effect.fn(function* (command, args, options = {}) {
+  const child = yield* ChildProcess.make(command, args, {
+    cwd: options.cwd,
+    env: options.env,
+    extendEnv: true,
+    stdin: "ignore",
+  });
 
-const root = process.cwd();
+  const [stdout, stderr, code] = yield* Effect.all(
+    [
+      child.stdout.pipe(Stream.decodeText(), Stream.mkString),
+      child.stderr.pipe(Stream.decodeText(), Stream.mkString),
+      child.exitCode,
+    ],
+    { concurrency: "unbounded" },
+  );
 
-const directory = await mkdtemp(join(tmpdir(), "podstead consumer-"));
-
-try {
-  const tarballs = [];
-
-  for (const name of ["sdk", "ui", "cli"]) {
-    const { stdout } = await exec("npm", ["pack", "--json", "--pack-destination", directory], {
-      cwd: resolve("packages", name),
-    });
-
-    tarballs.push(join(directory, JSON.parse(stdout)[0].filename));
+  if (code !== 0) {
+    return yield* Effect.fail(new Error(command + " exited with " + code + "\n" + stdout + stderr));
   }
 
-  await writeFile(
-    join(directory, "package.json"),
-    JSON.stringify({ type: "module", private: true }),
-  );
-  await exec(
-    "npm",
-    [
+  return { stdout, stderr };
+}, Effect.scoped);
+
+NodeRuntime.runMain(
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const root = process.cwd();
+
+    const directory = yield* fs.makeTempDirectoryScoped({
+      directory: tmpdir(),
+      prefix: "podstead consumer-",
+    });
+
+    const tarballs = [];
+
+    for (const name of ["sdk", "ui", "cli"]) {
+      const { stdout } = yield* runNpm(resolve("packages", name), [
+        "pack",
+        "--json",
+        "--pack-destination",
+        directory,
+      ]);
+
+      const packed = JSON.parse(stdout)[0];
+
+      for (const required of ["README.md", "LICENSE"]) {
+        if (!packed.files.some((file) => file.path === required)) {
+          throw new Error(`${name} package is missing ${required}.`);
+        }
+      }
+
+      tarballs.push(join(directory, packed.filename));
+    }
+
+    yield* fs.writeFileString(
+      join(directory, "package.json"),
+      JSON.stringify({ type: "module", private: true }),
+    );
+    yield* runNpm(directory, [
       "install",
       "--ignore-scripts",
       "--no-audit",
@@ -37,131 +76,166 @@ try {
       ...tarballs,
       "@types/react@19.3.3",
       "@types/react-dom@19.3.0",
-    ],
-    { cwd: directory, maxBuffer: 1024 * 1024 },
-  );
-  await writeFile(
-    join(directory, "app.tsx"),
-    `import React from 'react';import {Effect} from 'effect';import {createClient,type ShowInput} from '@podstead/sdk';import {TaskView,type OperationClient} from '@podstead/ui';import '@podstead/ui/style.css';const sdk=createClient({url:'http://localhost:8787'});const client:OperationClient={call:(name,input)=>Effect.runPromise(sdk.call(name,input))};export const app=<TaskView view='show-setup' slug='consumer-show' client={client}/>;const show:ShowInput={title:'x',description:'',author:'',email:'',language:'en',category:'Technology',explicit:false,type:'episodic',cover:null,feedLimit:200,publicPages:false,website:null};export {show};`,
-  );
-  await exec(
-    process.execPath,
-    [
-      join(root, "node_modules/typescript/bin/tsc"),
-      "--noEmit",
-      "--strict",
-      "--skipLibCheck",
-      "--moduleResolution",
-      "bundler",
-      "--module",
-      "esnext",
-      "--target",
-      "es2022",
-      "--jsx",
-      "react-jsx",
-      "app.tsx",
-    ],
-    { cwd: directory, maxBuffer: 1024 * 1024 },
-  );
+    ]);
+    const audit = yield* runNpm(directory, ["audit", "--omit=dev", "--audit-level=high"]);
+    console.log(audit.stdout.trim());
+    yield* fs.writeFileString(
+      join(directory, "app.tsx"),
+      `import React from 'react';import {Effect} from 'effect';import {createClient,type ShowInput} from '@podstead/sdk';import {TaskView,type OperationClient} from '@podstead/ui';import '@podstead/ui/style.css';const sdk=createClient({url:'http://localhost:8787'});const client:OperationClient={call:(name,input)=>Effect.runPromise(sdk.call(name,input))};export const app=<TaskView view='show-setup' slug='consumer-show' client={client}/>;const show:ShowInput={title:'x',description:'',author:'',email:'',language:'en',category:'Technology',explicit:false,type:'episodic',cover:null,feedLimit:200,publicPages:false,website:null};export {show};`,
+    );
+    yield* exec(
+      process.execPath,
+      [
+        join(root, "node_modules/typescript/bin/tsc"),
+        "--noEmit",
+        "--strict",
+        "--skipLibCheck",
+        "--moduleResolution",
+        "bundler",
+        "--module",
+        "esnext",
+        "--target",
+        "es2022",
+        "--jsx",
+        "react-jsx",
+        "app.tsx",
+      ],
+      { cwd: directory, maxBuffer: 1024 * 1024 },
+    );
 
-  const bundle = await build({
-    absWorkingDir: directory,
-    entryPoints: ["app.tsx"],
-    bundle: true,
-    write: false,
-    outdir: "out",
-    platform: "browser",
-    metafile: true,
-    logLevel: "silent",
-  });
+    const bundle = yield* Effect.tryPromise(() =>
+      build({
+        absWorkingDir: directory,
+        entryPoints: ["app.tsx"],
+        bundle: true,
+        write: false,
+        outdir: "out",
+        platform: "browser",
+        metafile: true,
+        logLevel: "silent",
+      }),
+    );
 
-  if (Object.keys(bundle.metafile.inputs).some((path) => path.includes(root))) {
-    throw new Error("Consumer resolved monorepo source.");
-  }
+    if (Object.keys(bundle.metafile.inputs).some((path) => path.includes(root))) {
+      throw new Error("Consumer resolved monorepo source.");
+    }
 
-  await exec(
-    process.execPath,
-    [
-      "--input-type=module",
-      "-e",
-      "import {createClient} from '@podstead/sdk';import {Effect} from 'effect';const c=createClient({url:'http://localhost:8787',fetch:async()=>Response.json({value:{items:[],next:null}})});const r=await Effect.runPromise(c.call('list_podcasts',{}));if(r.items.length!==0)process.exit(1);",
-    ],
-    { cwd: directory },
-  );
-  const cli = join(directory, "node_modules/podstead-cli/dist/main.js");
-  await exec(process.execPath, [cli, "--help"], { cwd: directory });
-  const migrationXml = await readFile("test/fixtures/migration.xml", "utf8");
+    yield* exec(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        "import {createClient} from '@podstead/sdk';import {Effect} from 'effect';const c=createClient({url:'http://localhost:8787',fetch:async()=>Response.json({value:{items:[],next:null}})});const r=await Effect.runPromise(c.call('list_podcasts',{}));if(r.items.length!==0)process.exit(1);",
+      ],
+      { cwd: directory },
+    );
+    const cli = join(directory, "node_modules/@podstead/cli/dist/main.js");
+    yield* exec(process.execPath, [cli, "--help"], { cwd: directory });
+    yield* Effect.tryPromise(() => verifyStdio(cli, directory));
+    const workspace = join(directory, "workspace");
 
-  const migrationDocument = JSON.stringify({
-    url: "https://old.example.com/feed.xml",
-    xml: migrationXml,
-  });
+    const workspaceRun = (...args) =>
+      exec(process.execPath, [cli, "workspace", ...args], {
+        cwd: directory,
+        maxBuffer: 4 * 1024 * 1024,
+      });
 
-  const snapshot = createHash("sha256").update(migrationDocument).digest("hex");
-  await writeFile(join(directory, `podstead-feed-${snapshot}.json`), migrationDocument);
-  await writeFile(join(directory, "migration.json"), JSON.stringify({ snapshot }));
+    yield* workspaceRun("init", workspace, "--skip-install");
+    yield* workspaceRun("init", workspace).pipe(Effect.flip);
+    yield* fs.readFileString(join(workspace, ".gitignore"));
+    const entry = join(workspace, "src/main.tsx");
+    const starter = yield* fs.readFileString(entry);
+    const broken = starter + '\nexport const unsupported = <div style={{color: "red"}} />;\n';
+    yield* fs.writeFileString(entry, broken);
+    yield* workspaceRun("install", workspace).pipe(Effect.flip);
+    assert.equal(
+      JSON.parse(yield* fs.readFileString(join(workspace, "podstead.workspace.json"))).status,
+      "install-failed",
+    );
+    assert.equal(yield* fs.readFileString(entry), broken);
+    yield* fs.writeFileString(entry, starter);
+    yield* workspaceRun("install", workspace);
+    assert.equal(
+      JSON.parse(yield* fs.readFileString(join(workspace, "podstead.workspace.json"))).status,
+      "ready",
+    );
+    assert.equal(yield* fs.readFileString(entry), starter);
+    yield* runNpm(workspace, ["run", "build"]);
+    yield* fs.readFileString(
+      join(workspace, "node_modules/@podstead/ui/dist/guidance/ui-design.md"),
+    );
+    yield* runNpm(workspace, ["exec", "--offline", "--", "podstead", "--version"]);
+    const workspaceAudit = yield* runNpm(workspace, ["audit", "--audit-level=high"]);
+    console.log(workspaceAudit.stdout.trim());
+    const migrationXml = yield* fs.readFileString("test/fixtures/migration.xml");
 
-  const inspection = await exec(
-    process.execPath,
-    [
-      cli,
-      "migration",
-      "inspect",
-      "--file",
-      "migration.json",
-      "--upload-root",
-      directory,
-      "--profile",
-      join(directory, "connection.json"),
-    ],
-    { cwd: directory },
-  );
+    const migrationDocument = JSON.stringify({
+      url: "https://old.example.com/feed.xml",
+      xml: migrationXml,
+    });
 
-  if (JSON.parse(inspection.stdout).episodes[0].source.guid !== "0001") {
-    throw new Error("Packed migration parser failed to preserve source identity.");
-  }
+    const snapshot = createHash("sha256").update(migrationDocument).digest("hex");
+    yield* fs.writeFileString(join(directory, `podstead-feed-${snapshot}.json`), migrationDocument);
+    yield* fs.writeFileString(join(directory, "migration.json"), JSON.stringify({ snapshot }));
 
-  await readFile(
-    join(directory, "node_modules/podstead-cli/dist/skills/podstead-migrate/SKILL.md"),
-    "utf8",
-  );
-  await cp("infra/installation.example.json", join(directory, "installation.json"));
-  await exec(process.execPath, [cli, "install", "--validate", "--file", "installation.json"], {
-    cwd: directory,
-  });
-  await exec(
-    process.execPath,
-    [
-      "--input-type=module",
-      "-e",
-      "const stack=await import('./node_modules/podstead-cli/dist/deployment/alchemy.run.mjs');if(!stack.default)throw new Error('Missing stack');",
-    ],
-    {
+    const inspection = yield* exec(
+      process.execPath,
+      [
+        cli,
+        "migration",
+        "inspect",
+        "--file",
+        "migration.json",
+        "--upload-root",
+        directory,
+        "--profile",
+        join(directory, "connection.json"),
+      ],
+      { cwd: directory },
+    );
+
+    if (JSON.parse(inspection.stdout).episodes[0].source.guid !== "0001") {
+      throw new Error("Packed migration parser failed to preserve source identity.");
+    }
+
+    yield* fs.readFileString(
+      join(directory, "node_modules/@podstead/cli/dist/skills/podstead-migrate/SKILL.md"),
+    );
+    yield* fs.copy("infra/installation.example.json", join(directory, "installation.json"));
+    yield* exec(process.execPath, [cli, "install", "--validate", "--file", "installation.json"], {
       cwd: directory,
-      env: { ...process.env, PODSTEAD_INSTALLATION: join(directory, "installation.json") },
-    },
-  );
+    });
+    yield* exec(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        "const stack=await import('./node_modules/@podstead/cli/dist/deployment/alchemy.run.mjs');if(!stack.default)throw new Error('Missing stack');",
+      ],
+      {
+        cwd: directory,
+        env: { ...process.env, PODSTEAD_INSTALLATION: join(directory, "installation.json") },
+      },
+    );
 
-  const assets = await readFile(
-    join(directory, "node_modules/podstead-cli/dist/deployment/public/task/inline.html"),
-    "utf8",
-  );
+    const assets = yield* fs.readFileString(
+      join(directory, "node_modules/@podstead/cli/dist/deployment/public/task/inline.html"),
+    );
 
-  if (!assets.includes('<script type="module">')) {
-    throw new Error("Missing inline task artifact");
-  }
+    if (!assets.includes('<script type="module">')) {
+      throw new Error("Missing inline task artifact");
+    }
 
-  const shipped = await readdir(
-    join(directory, "node_modules/podstead-cli/dist/deployment/public"),
-  );
+    const shipped = yield* fs.readDirectory(
+      join(directory, "node_modules/@podstead/cli/dist/deployment/public"),
+    );
 
-  if (["index.html", "app.js", "style.css"].some((file) => shipped.includes(file))) {
-    throw new Error("Deployment must not include a permanent admin dashboard.");
-  }
+    if (["index.html", "app.js", "style.css"].some((file) => shipped.includes(file))) {
+      throw new Error("Deployment must not include the permanent admin dashboard.");
+    }
 
-  console.log(
-    "Packed CLI/SDK/UI passed outside-repository runtime, TypeScript, browser bundle, installer validation and resource checks.",
-  );
-} finally {
-  await rm(directory, { recursive: true, force: true });
-}
+    console.log(
+      "Packed CLI/SDK/UI passed outside-repository runtime, TypeScript, browser bundle, installer validation and resource checks.",
+    );
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);

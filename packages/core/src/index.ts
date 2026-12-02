@@ -409,7 +409,7 @@ export function importEpisode(input: Input<"import_episode">) {
 
     const assets = yield* Assets;
     yield* assets.verify(audio, input.slug, "audio");
-    const id = yield* Effect.promise(() => importedEpisodeId(input.source.guid));
+    const id = yield* importedEpisodeId(input.source.guid);
 
     return yield* mutate("import_episode", "drafts:write", input, Episode, (tx, a, now) => {
       const previous = tx.episode(id);

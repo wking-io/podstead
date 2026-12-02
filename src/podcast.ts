@@ -1,5 +1,6 @@
+import { integrationError } from "./errors";
 import { rpcAsync, rpcSync } from "./rpc";
-import { Schema } from "effect";
+import { Effect, Exit, Schema } from "effect";
 import {
   operations,
   decodeCommand,
@@ -28,7 +29,6 @@ import { initializeRevisionHistory, recordRevision } from "@podstead/worker/stor
 import { DurableObject } from "cloudflare:workers";
 import { publicKey, readiness } from "./model";
 import type { Publication, Show } from "./model";
-
 import {
   checkDistribution,
   checkPodcastIndex,
@@ -43,7 +43,9 @@ import {
 import type { DistributionRecord, Provider } from "./distribution";
 import { transitionDistribution } from "./distribution-state";
 
-type DocumentRow = { document: string };
+type DocumentRow = {
+  document: string;
+};
 
 const createReceipt = Schema.Struct({ result: Schema.NullOr(Schema.String) });
 
@@ -65,28 +67,36 @@ export class Directory extends DurableObject<Env> {
     this.feedback = new FeedbackStore(ctx.storage);
   }
   feedbackContext(input: Input<"open_view">, actor: Actor) {
-    return rpcAsync(async () => {
-      const result = this.ctx.storage.transactionSync(() =>
-        this.feedback.context(input, actor, this.env),
-      );
+    return rpcAsync(
+      Effect.gen({ self: this }, function* () {
+        const result = yield* Effect.try({
+          try: () =>
+            this.ctx.storage.transactionSync(() => this.feedback.context(input, actor, this.env)),
+          catch: integrationError,
+        });
 
-      if (result.contextId) {
-        await this.feedback.scheduleCleanup();
-      }
+        if (result.contextId) {
+          yield* this.feedback.scheduleCleanup();
+        }
 
-      return result;
-    });
+        return result;
+      }),
+    );
   }
   prepareFeedback(input: Input<"prepare_ui_feedback">, actor: Actor) {
-    return rpcAsync(async () => {
-      const result = this.ctx.storage.transactionSync(() =>
-        this.feedback.prepare(input, actor, this.env),
-      );
+    return rpcAsync(
+      Effect.gen({ self: this }, function* () {
+        const result = yield* Effect.try({
+          try: () =>
+            this.ctx.storage.transactionSync(() => this.feedback.prepare(input, actor, this.env)),
+          catch: integrationError,
+        });
 
-      await this.feedback.scheduleCleanup();
+        yield* this.feedback.scheduleCleanup();
 
-      return result;
-    });
+        return result;
+      }),
+    );
   }
   reviewFeedback(
     operation: "list_ui_feedback" | "delete_ui_feedback",
@@ -110,8 +120,12 @@ export class Directory extends DurableObject<Env> {
       );
     });
   }
-  async alarm() {
-    await this.feedback.alarm();
+  alarm() {
+    return Effect.runPromise(
+      Effect.gen({ self: this }, function* () {
+        yield* this.feedback.alarm();
+      }),
+    );
   }
   actor(token: string) {
     return this.grants.actor(token);
@@ -193,10 +207,10 @@ export class Directory extends DurableObject<Env> {
       const key = fingerprint([actor.id, "create_podcast", input.slug, input.idempotencyKey]);
 
       const previous = this.ctx.storage.sql
-        .exec<{ fingerprint: string; document: string }>(
-          "SELECT fingerprint,document FROM installation_receipts WHERE key=?",
-          key,
-        )
+        .exec<{
+          fingerprint: string;
+          document: string;
+        }>("SELECT fingerprint,document FROM installation_receipts WHERE key=?", key)
         .toArray()[0];
 
       if (previous) {
@@ -243,7 +257,9 @@ export class Directory extends DurableObject<Env> {
       const key = fingerprint([actor.id, "create_podcast", input.slug, input.idempotencyKey]);
 
       const prior = this.ctx.storage.sql
-        .exec<{ document: string }>("SELECT document FROM installation_receipts WHERE key=?", key)
+        .exec<{
+          document: string;
+        }>("SELECT document FROM installation_receipts WHERE key=?", key)
         .one();
 
       const saved = creationState(prior.document);
@@ -268,10 +284,10 @@ export class Directory extends DurableObject<Env> {
   }
   list(after = "") {
     const rows = this.ctx.storage.sql
-      .exec<{ slug: string; createdAt: string }>(
-        "SELECT * FROM shows WHERE slug > ? ORDER BY slug LIMIT 51",
-        after,
-      )
+      .exec<{
+        slug: string;
+        createdAt: string;
+      }>("SELECT * FROM shows WHERE slug > ? ORDER BY slug LIMIT 51", after)
       .toArray();
 
     const items = rows.slice(0, 50);
@@ -279,7 +295,11 @@ export class Directory extends DurableObject<Env> {
     return {
       items,
       next: rows.length > 50 ? (items.at(-1)?.slug ?? null) : null,
-      total: this.ctx.storage.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM shows").one().n,
+      total: this.ctx.storage.sql
+        .exec<{
+          n: number;
+        }>("SELECT COUNT(*) AS n FROM shows")
+        .one().n,
     };
   }
 }
@@ -299,7 +319,6 @@ export class Podcast extends DurableObject<Env> {
     ctx.storage.transactionSync(() => initializeRevisionHistory(ctx.storage.sql));
     this.releases = new ReleaseService(ctx.storage, env);
   }
-
   initialize(slug: string, title = slug, publicPages = true) {
     const document = JSON.stringify({
       ...Schema.decodeUnknownSync(ShowInput)({ title, publicPages }),
@@ -319,7 +338,6 @@ export class Podcast extends DurableObject<Env> {
       }
     });
   }
-
   private show(): Show {
     return Schema.decodeUnknownSync(ShowContract)(
       JSON.parse(
@@ -339,7 +357,6 @@ export class Podcast extends DurableObject<Env> {
 
     return { ...value, error: pending.find((r) => r.error)?.error ?? null };
   }
-
   snapshot(after = "") {
     const rows = this.ctx.storage.sql
       .exec<DocumentRow & { id: string }>(
@@ -385,7 +402,7 @@ export class Podcast extends DurableObject<Env> {
       : emptyDistribution(provider);
   }
   private distributionRecords() {
-    return providerSchema.options.map((provider) => this.distributionRecord(provider));
+    return providerSchema.literals.map((provider) => this.distributionRecord(provider));
   }
   private storeDistribution(record: DistributionRecord) {
     this.ctx.storage.sql.exec(
@@ -410,37 +427,68 @@ export class Podcast extends DurableObject<Env> {
 
     return episode ? { ...episode, publishAt: ref.publishedAt } : null;
   }
-  async distributionSnapshot() {
-    const manifest = this.releases.store.tx.manifest();
+  distributionSnapshot() {
+    return Effect.runPromise(this.distributionSnapshotEffect());
+  }
+  private distributionSnapshotEffect() {
+    return Effect.gen({ self: this }, function* () {
+      const manifest = yield* Effect.try({
+        try: () => this.releases.store.tx.manifest(),
+        catch: integrationError,
+      });
 
-    const show = manifest.show
-      ? this.releases.store.tx.revision("show", this.show().slug, manifest.show)
-      : this.show();
+      const show = yield* Effect.try({
+        try: () =>
+          manifest.show
+            ? this.releases.store.tx.revision("show", this.show().slug, manifest.show)
+            : this.show(),
+        catch: integrationError,
+      });
 
-    if (!show) {
-      throw fail("Storage", "Released show revision is missing.");
-    }
+      if (!show) {
+        return yield* Effect.fail(fail("Storage", "Released show revision is missing."));
+      }
 
-    const publication = this.publication();
-    const report = await checkDistribution(this.env, show, publication, this.latestPublished());
+      const publication = yield* Effect.try({
+        try: () => this.publication(),
+        catch: integrationError,
+      });
 
-    if (publication.revision !== this.publication().revision) {
-      throw new Error("409:Podcast changed during the readiness check. Refresh and try again.");
-    }
+      const report = yield* checkDistribution(
+        this.env,
+        show,
+        publication,
+        yield* Effect.try({ try: () => this.latestPublished(), catch: integrationError }),
+      );
 
-    return {
-      ...report,
-      title: show.title,
-      ownerEmail: show.email,
-      providers: providers(report.feedUrl, !!podcastIndexCredentials(this.env)).map((provider) => ({
-        ...provider,
-        record: this.distributionRecord(provider.id),
-      })),
-    };
+      if (
+        publication.revision !==
+        (yield* Effect.try({ try: () => this.publication(), catch: integrationError })).revision
+      ) {
+        return yield* Effect.fail(
+          new Error("409:Podcast changed during the readiness check. Refresh and try again."),
+        );
+      }
+
+      return {
+        ...report,
+        title: show.title,
+        ownerEmail: show.email,
+        providers: providers(report.feedUrl, !!podcastIndexCredentials(this.env)).map(
+          (provider) => ({
+            ...provider,
+            record: this.distributionRecord(provider.id),
+          }),
+        ),
+      };
+    });
   }
   saveDistribution(providerInput: string, input: Schema.Json, expectedRevision: number) {
-    const provider = providerSchema.parse(providerInput);
-    const data = distributionUpdateSchema.parse(input);
+    const provider = Schema.decodeUnknownSync(providerSchema)(providerInput);
+
+    const data = Schema.decodeUnknownSync(distributionUpdateSchema)(input, {
+      onExcessProperty: "error",
+    });
 
     if (!validListingUrl(provider, data.listingUrl)) {
       throw new Error("400:Use this directory's HTTPS podcast listening link.");
@@ -451,7 +499,6 @@ export class Podcast extends DurableObject<Env> {
     }
 
     const previous = this.distributionRecord(provider);
-
     const feedUrl = `${this.env.PUBLIC_BASE_URL.replace(/\/$/, "")}/shows/${this.show().slug}/feed.xml`;
 
     return this.storeDistribution(
@@ -467,53 +514,95 @@ export class Podcast extends DurableObject<Env> {
       ),
     );
   }
-  async runDistributionAction(
+  runDistributionAction(
     providerInput: string,
     action: "submit" | "check",
     expectedRevision: number,
-    receipt?: { key: string; hash: string },
+    receipt?: {
+      key: string;
+      hash: string;
+    },
   ) {
-    const provider = providerSchema.parse(providerInput);
-
-    if (provider !== "podcast_index") {
-      throw new Error("400:This directory requires the owner's guided submission flow.");
-    }
-
-    if (!podcastIndexCredentials(this.env)) {
-      throw new Error("400:Configure Podcast Index credentials first. See docs/distribution.md.");
-    }
-
-    const report = await this.distributionSnapshot();
-
-    if (action === "submit" && !report.ready) {
-      throw new Error("400:Complete the feed readiness checks before submitting.");
-    }
-
-    const previous = this.distributionRecord(provider);
-
-    const next = transitionDistribution(
-      previous,
-      {
-        kind: "request",
-        revision: expectedRevision,
-        action,
-        feedUrl: report.feedUrl,
-      },
-      Date.now(),
+    return Effect.runPromise(
+      this.runDistributionActionEffect(providerInput, action, expectedRevision, receipt),
     );
-
-    if (next === previous) {
-      return this.rememberDistribution(previous, receipt);
-    }
-
-    const pending = this.persistDistribution(next, receipt);
-
-    return this.requestDistribution(action, pending, receipt);
   }
+  private runDistributionActionEffect(
+    providerInput: string,
+    action: "submit" | "check",
+    expectedRevision: number,
+    receipt?: {
+      key: string;
+      hash: string;
+    },
+  ) {
+    return Effect.gen({ self: this }, function* () {
+      const provider = yield* Effect.try({
+        try: () => Schema.decodeUnknownSync(providerSchema)(providerInput),
+        catch: integrationError,
+      });
 
+      if (provider !== "podcast_index") {
+        return yield* Effect.fail(
+          new Error("400:This directory requires the owner's guided submission flow."),
+        );
+      }
+
+      if (!podcastIndexCredentials(this.env)) {
+        return yield* Effect.fail(
+          new Error("400:Configure Podcast Index credentials first. See docs/distribution.md."),
+        );
+      }
+
+      const report = yield* this.distributionSnapshotEffect();
+
+      if (action === "submit" && !report.ready) {
+        return yield* Effect.fail(
+          new Error("400:Complete the feed readiness checks before submitting."),
+        );
+      }
+
+      const previous = yield* Effect.try({
+        try: () => this.distributionRecord(provider),
+        catch: integrationError,
+      });
+
+      const next = yield* Effect.try({
+        try: () =>
+          transitionDistribution(
+            previous,
+            {
+              kind: "request",
+              revision: expectedRevision,
+              action,
+              feedUrl: report.feedUrl,
+            },
+            Date.now(),
+          ),
+        catch: integrationError,
+      });
+
+      if (next === previous) {
+        return yield* Effect.try({
+          try: () => this.rememberDistribution(previous, receipt),
+          catch: integrationError,
+        });
+      }
+
+      const pending = yield* Effect.try({
+        try: () => this.persistDistribution(next, receipt),
+        catch: integrationError,
+      });
+
+      return yield* this.requestDistribution(action, pending, receipt);
+    });
+  }
   private rememberDistribution(
     record: DistributionRecord,
-    receipt?: { key: string; hash: string },
+    receipt?: {
+      key: string;
+      hash: string;
+    },
   ) {
     if (receipt) {
       this.ctx.storage.sql.exec(
@@ -526,150 +615,169 @@ export class Podcast extends DurableObject<Env> {
 
     return record;
   }
-  private persistDistribution(record: DistributionRecord, receipt?: { key: string; hash: string }) {
+  private persistDistribution(
+    record: DistributionRecord,
+    receipt?: {
+      key: string;
+      hash: string;
+    },
+  ) {
     return this.ctx.storage.transactionSync(() =>
       this.rememberDistribution(this.storeDistribution(record), receipt),
     );
   }
-  private async requestDistribution(
+  private requestDistribution(
     action: "submit" | "check",
     pending: DistributionRecord,
-    receipt?: { key: string; hash: string },
+    receipt?: {
+      key: string;
+      hash: string;
+    },
   ) {
-    const provider = pending.provider;
+    const request: Effect.Effect<Pick<DistributionRecord, "status" | "listingUrl"> | null, Error> =
+      action === "submit"
+        ? submitToPodcastIndex(this.env, pending.feedUrl)
+        : checkPodcastIndex(this.env, pending.feedUrl);
 
-    try {
-      const result =
-        action === "submit"
-          ? await submitToPodcastIndex(this.env, pending.feedUrl)
-          : await checkPodcastIndex(this.env, pending.feedUrl);
+    return request.pipe(
+      Effect.matchEffect({
+        onSuccess: (result) =>
+          Effect.try({
+            try: () =>
+              this.persistDistribution(
+                transitionDistribution(
+                  this.distributionRecord(pending.provider),
+                  {
+                    kind: "received",
+                    revision: pending.revision,
+                    action,
+                    result,
+                  },
+                  Date.now(),
+                ),
+                receipt,
+              ),
+            catch: integrationError,
+          }),
+        onFailure: (error) =>
+          Effect.try({
+            try: () => {
+              const message = /^(?:400|502):(.+)$/.exec(error.message)?.[1];
 
-      return this.persistDistribution(
-        transitionDistribution(
-          this.distributionRecord(provider),
-          {
-            kind: "received",
-            revision: pending.revision,
-            action,
-            result,
-          },
-          Date.now(),
-        ),
-        receipt,
-      );
-    } catch (error) {
-      const message = error instanceof Error && /^(?:400|502):(.+)$/.exec(error.message)?.[1];
-
-      return this.persistDistribution(
-        transitionDistribution(
-          this.distributionRecord(provider),
-          {
-            kind: "failed",
-            revision: pending.revision,
-            action,
-            message:
-              message ||
-              "The directory request could not be confirmed. Check listing before retrying.",
-          },
-          Date.now(),
-        ),
-        receipt,
-      );
-    }
+              return this.persistDistribution(
+                transitionDistribution(
+                  this.distributionRecord(pending.provider),
+                  {
+                    kind: "failed",
+                    revision: pending.revision,
+                    action,
+                    message:
+                      message ||
+                      "The directory request could not be confirmed. Check listing before retrying.",
+                  },
+                  Date.now(),
+                ),
+                receipt,
+              );
+            },
+            catch: integrationError,
+          }),
+      }),
+    );
   }
+  command(operation: Operation, input: Schema.Json, actor: Actor) {
+    return Effect.runPromise(
+      Effect.gen({ self: this }, function* () {
+        const command = yield* Effect.try({
+          try: () => {
+            const decoded = decodeCommand(operation, input);
+            const scope = "slug" in decoded.input ? decoded.input.slug : this.show().slug;
+            authorize(actor, operations[operation].capability, scope, Date.now());
 
-  async command(operation: Operation, input: Schema.Json, actor: Actor) {
-    try {
-      const definition = operations[operation];
-      const command = decodeCommand(operation, input);
-      const data = command.input;
-      const scope = "slug" in data ? data.slug : this.show().slug;
-      authorize(actor, definition.capability, scope, Date.now());
+            return decoded;
+          },
+          catch: integrationError,
+        });
 
-      const value = await this.applyCommand(command, actor);
+        const value = yield* this.applyCommand(command, actor);
 
-      return { ok: true as const, value: Schema.decodeUnknownSync(Schema.Json)(value) };
-    } catch (error) {
-      if (error instanceof DomainError) {
-        return {
-          ok: false as const,
-          error: { code: error.code, message: error.message, retryable: error.retryable },
-        };
+        return yield* Schema.decodeUnknownEffect(Schema.Json)(value);
+      }).pipe(
+        Effect.match({
+          onSuccess: (value) => ({ ok: true as const, value }),
+          onFailure: commandFailure,
+        }),
+      ),
+    );
+  }
+  private applyCommand(command: Command, actor: Actor) {
+    return Effect.gen({ self: this }, function* () {
+      switch (command.operation) {
+        case "export_metadata":
+          return yield* Effect.try({
+            try: () => this.exportMetadata(command.input),
+            catch: integrationError,
+          });
+        case "save_podcast":
+          return yield* this.releases.saveShow(command.input, actor);
+        case "save_episode":
+          return yield* this.releases.saveEpisode(command.input, actor);
+        case "import_episode":
+          return yield* this.releases.importEpisode(command.input, actor);
+        case "prepare_release":
+          return yield* this.releases.prepare(command.input, actor);
+        case "publish_release":
+          return yield* this.releases.accept({ kind: "publish", input: command.input }, actor);
+        case "schedule_release":
+          return yield* this.releases.accept({ kind: "schedule", input: command.input }, actor);
+        case "cancel_release":
+          return yield* this.releases.cancel(command.input, actor);
+        case "get_podcast":
+          return yield* Effect.try({
+            try: () => this.podcastDetails(command.input),
+            catch: integrationError,
+          });
+        case "get_episode":
+          return yield* Effect.try({
+            try: () => this.releases.episode(command.input.id),
+            catch: integrationError,
+          });
+        case "get_revision":
+          return yield* Effect.try({
+            try: () => this.releases.revision(command.input),
+            catch: integrationError,
+          });
+        case "validate":
+          return yield* Effect.try({
+            try: () => this.releases.validate(command.input),
+            catch: integrationError,
+          });
+        case "get_release":
+          return yield* Effect.try({
+            try: () => this.releases.get(command.input.releaseId),
+            catch: integrationError,
+          });
+        case "list_releases":
+          return yield* Effect.try({
+            try: () => this.releases.list(command.input.after),
+            catch: integrationError,
+          });
+        case "retry_release":
+          return yield* this.releases.retry(command.input, actor);
+        case "get_distribution":
+          return yield* this.distributionSnapshotEffect();
+        case "save_distribution":
+          return yield* Effect.try({
+            try: () => this.saveDistributionCommand(command.input, actor),
+            catch: integrationError,
+          });
+        case "distribution_action":
+          return yield* this.distributionAction(command.input, actor);
+        default:
+          return yield* Effect.fail(fail("Validation", "Unsupported podcast operation."));
       }
-
-      const known = error instanceof Error ? /^(4\d\d):([\s\S]*)$/.exec(error.message) : null;
-
-      return {
-        ok: false as const,
-        error: {
-          code: known
-            ? (new Map<string, typeof DomainError.prototype.code>([
-                ["400", "Validation"],
-                ["403", "Forbidden"],
-                ["404", "NotFound"],
-                ["409", "Conflict"],
-                ["412", "Precondition"],
-              ]).get(known[1]) ?? "Validation")
-            : ("Storage" as const),
-          message: known?.[2] ?? "Operation failed. Retry with the same idempotency key.",
-          retryable: !known,
-        },
-      };
-    }
+    });
   }
-
-  private async applyCommand(command: Command, actor: Actor) {
-    switch (command.operation) {
-      case "export_metadata":
-        return this.exportMetadata(command.input);
-
-      case "save_podcast":
-        return await this.releases.saveShow(command.input, actor);
-      case "save_episode":
-        return await this.releases.saveEpisode(command.input, actor);
-      case "import_episode":
-        return await this.releases.importEpisode(command.input, actor);
-      case "prepare_release":
-        return await this.releases.prepare(command.input, actor);
-      case "publish_release":
-        return await this.releases.accept({ kind: "publish", input: command.input }, actor);
-      case "schedule_release":
-        return await this.releases.accept({ kind: "schedule", input: command.input }, actor);
-      case "cancel_release":
-        return await this.releases.cancel(command.input, actor);
-      case "get_podcast":
-        return this.podcastDetails(command.input);
-
-      case "get_episode":
-        return this.releases.episode(command.input.id);
-
-      case "get_revision":
-        return this.releases.revision(command.input);
-
-      case "validate":
-        return this.releases.validate(command.input);
-
-      case "get_release":
-        return this.releases.get(command.input.releaseId);
-      case "list_releases":
-        return this.releases.list(command.input.after);
-
-      case "retry_release":
-        return await this.releases.retry(command.input, actor);
-
-      case "get_distribution":
-        return await this.distributionSnapshot();
-      case "save_distribution":
-        return this.saveDistributionCommand(command.input, actor);
-
-      case "distribution_action":
-        return this.distributionAction(command.input, actor);
-
-      default:
-        throw fail("Validation", "Unsupported podcast operation.");
-    }
-  }
-
   private exportMetadata(d: Input<"export_metadata">) {
     const tx = this.releases.store.tx;
 
@@ -689,8 +797,11 @@ export class Podcast extends DurableObject<Env> {
 
       const inventory = tables.map((table) => ({
         table,
-        count: this.ctx.storage.sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table}`).one()
-          .n,
+        count: this.ctx.storage.sql
+          .exec<{
+            n: number;
+          }>(`SELECT COUNT(*) AS n FROM ${table}`)
+          .one().n,
       }));
 
       const version = tokenHash(
@@ -701,7 +812,9 @@ export class Podcast extends DurableObject<Env> {
           this.releases.store.allReleases(),
           this.distributionRecords(),
           this.ctx.storage.sql
-            .exec<{ n: number | null }>("SELECT MAX(seq) AS n FROM audit_records")
+            .exec<{
+              n: number | null;
+            }>("SELECT MAX(seq) AS n FROM audit_records")
             .toArray(),
         ]),
       );
@@ -714,7 +827,11 @@ export class Podcast extends DurableObject<Env> {
       }
 
       let skip = d.after;
-      const records: Array<{ table: string; values: Record<string, string | number | null> }> = [];
+
+      const records: Array<{
+        table: string;
+        values: Record<string, string | number | null>;
+      }> = [];
 
       for (const { table, count } of inventory) {
         if (skip >= count) {
@@ -747,14 +864,12 @@ export class Podcast extends DurableObject<Env> {
       };
     });
   }
-
   private podcastDetails(d: Input<"get_podcast">) {
     return {
       ...this.snapshot(d.after),
       ...this.releases.podcast(),
     };
   }
-
   private saveDistributionCommand(d: Input<"save_distribution">, actor: Actor) {
     const tx = this.releases.store.tx;
 
@@ -777,35 +892,99 @@ export class Podcast extends DurableObject<Env> {
       return result;
     });
   }
+  private distributionAction(d: Input<"distribution_action">, actor: Actor) {
+    return Effect.gen({ self: this }, function* () {
+      const tx = this.releases.store.tx;
+      const key = fingerprint([actor.id, "distribution_action", d.slug, d.idempotencyKey]);
+      const hash = fingerprint(d);
+      const prior = tx.receipt(key);
 
-  private async distributionAction(d: Input<"distribution_action">, actor: Actor) {
-    const tx = this.releases.store.tx;
-    const key = fingerprint([actor.id, "distribution_action", d.slug, d.idempotencyKey]);
-    const hash = fingerprint(d);
-    const prior = tx.receipt(key);
+      if (prior) {
+        if (prior.fingerprint !== hash) {
+          return yield* Effect.fail(
+            fail("Conflict", "Idempotency key reused with different input."),
+          );
+        }
 
-    if (prior) {
-      if (prior.fingerprint !== hash) {
-        throw fail("Conflict", "Idempotency key reused with different input.");
+        return prior.result;
+      } else {
+        return yield* this.runDistributionActionEffect(d.provider, d.action, d.revision, {
+          key,
+          hash,
+        });
+      }
+    });
+  }
+  prepareTransfer(input: Input<"prepare_upload">, actor: Actor) {
+    return rpcAsync(this.prepareTransferImpl(input, actor));
+  }
+  private prepareTransferImpl(input: Input<"prepare_upload">, actor: Actor) {
+    return Effect.gen({ self: this }, function* () {
+      yield* Effect.try({
+        try: () => authorize(actor, "assets:upload", input.slug, Date.now()),
+        catch: integrationError,
+      });
+      const receipt = fingerprint([actor.id, "prepare_upload", input.idempotencyKey]);
+      const hash = fingerprint(input);
+
+      const previous = yield* Effect.try({
+        try: () => this.preparedTransfer(receipt, hash),
+        catch: integrationError,
+      });
+
+      if (previous) {
+        return previous;
       }
 
-      return prior.result;
-    } else {
-      return await this.runDistributionAction(d.provider, d.action, d.revision, {
-        key,
-        hash,
-      });
-    }
-  }
+      return yield* Effect.acquireUseRelease(
+        startUpload(this.env, input.slug, input),
+        (created) =>
+          Effect.try({
+            try: () =>
+              this.ctx.storage.transactionSync(() => {
+                const raced = this.preparedTransfer(receipt, hash);
 
-  prepareTransfer(input: Input<"prepare_upload">, actor: Actor) {
-    return rpcAsync(() => this.prepareTransferImpl(input, actor));
-  }
-  private async prepareTransferImpl(input: Input<"prepare_upload">, actor: Actor) {
-    authorize(actor, "assets:upload", input.slug, Date.now());
-    const receipt = fingerprint([actor.id, "prepare_upload", input.idempotencyKey]);
-    const hash = fingerprint(input);
+                if (raced) {
+                  return raced;
+                }
 
+                const value: Transfer = {
+                  ...created,
+                  receipt,
+                  fingerprint: hash,
+                  principal: actor.id,
+                  actorKind: actor.kind,
+                  slug: input.slug,
+                  type: input.type,
+                  bytes: input.bytes,
+                  parts: [],
+                  state: "uploading",
+                  accessToken: crypto.randomUUID() + crypto.randomUUID(),
+                  expiresAt: Date.now() + 3_600_000,
+                };
+
+                this.ctx.storage.sql.exec(
+                  "INSERT INTO upload_sessions VALUES (?, ?)",
+                  value.key,
+                  JSON.stringify(value),
+                );
+
+                return value;
+              }),
+            catch: integrationError,
+          }),
+        (created, exit) =>
+          Exit.isSuccess(exit) && exit.value.key === created.key
+            ? Effect.void
+            : Effect.tryPromise({
+                try: () =>
+                  this.env.PRIVATE.resumeMultipartUpload(created.key, created.uploadId).abort(),
+                catch: integrationError,
+              }).pipe(Effect.orDie),
+      );
+    });
+  }
+  private preparedTransfer(receipt: string, hash: string) {
     const previous = this.ctx.storage.sql
       .exec<DocumentRow>(
         "SELECT document FROM upload_sessions WHERE json_extract(document,'$.receipt')=?",
@@ -813,65 +992,24 @@ export class Podcast extends DurableObject<Env> {
       )
       .toArray()[0];
 
-    if (previous) {
-      const saved = Schema.decodeUnknownSync(TransferRecord)(JSON.parse(previous.document));
-
-      if (saved.fingerprint !== hash) {
-        throw fail("Conflict", "Upload idempotency key reused with different metadata.");
-      }
-
-      saved.expiresAt = Date.now() + 3_600_000;
-      this.ctx.storage.sql.exec(
-        "UPDATE upload_sessions SET document=? WHERE key=?",
-        JSON.stringify(saved),
-        saved.key,
-      );
-
-      return saved;
+    if (!previous) {
+      return null;
     }
 
-    const created = await startUpload(this.env, input.slug, input);
+    const saved = Schema.decodeUnknownSync(TransferRecord)(JSON.parse(previous.document));
 
-    const raced = this.ctx.storage.sql
-      .exec<DocumentRow>(
-        "SELECT document FROM upload_sessions WHERE json_extract(document,'$.receipt')=?",
-        receipt,
-      )
-      .toArray()[0];
-
-    if (raced) {
-      await this.env.PRIVATE.resumeMultipartUpload(created.key, created.uploadId).abort();
-      const saved = Schema.decodeUnknownSync(TransferRecord)(JSON.parse(raced.document));
-
-      if (saved.fingerprint !== hash) {
-        throw fail("Conflict", "Upload idempotency key reused.");
-      }
-
-      return saved;
+    if (saved.fingerprint !== hash) {
+      throw fail("Conflict", "Upload idempotency key reused with different metadata.");
     }
 
-    const value: Transfer = {
-      ...created,
-      receipt,
-      fingerprint: hash,
-      principal: actor.id,
-      actorKind: actor.kind,
-      slug: input.slug,
-      type: input.type,
-      bytes: input.bytes,
-      parts: [],
-      state: "uploading",
-      accessToken: crypto.randomUUID() + crypto.randomUUID(),
-      expiresAt: Date.now() + 3_600_000,
-    };
-
+    saved.expiresAt = Date.now() + 3_600_000;
     this.ctx.storage.sql.exec(
-      "INSERT INTO upload_sessions VALUES (?, ?)",
-      value.key,
-      JSON.stringify(value),
+      "UPDATE upload_sessions SET document=? WHERE key=?",
+      JSON.stringify(saved),
+      saved.key,
     );
 
-    return value;
+    return saved;
   }
   transferAccess(key: string, uploadId: string, token: string) {
     const row = this.ctx.storage.sql
@@ -952,37 +1090,62 @@ export class Podcast extends DurableObject<Env> {
     );
   }
   preview(key: string, actor: Actor) {
-    return rpcAsync(() => this.previewImpl(key, actor));
+    return rpcAsync(this.previewImpl(key, actor));
   }
-  private async previewImpl(key: string, actor: Actor) {
-    const slug = this.show().slug;
-    authorize(actor, "assets:preview", slug, Date.now());
+  private previewImpl(key: string, actor: Actor) {
+    return Effect.gen({ self: this }, function* () {
+      const slug = (yield* Effect.try({ try: () => this.show(), catch: integrationError })).slug;
+      yield* Effect.try({
+        try: () => authorize(actor, "assets:preview", slug, Date.now()),
+        catch: integrationError,
+      });
 
-    if (!new RegExp(`^uploads/${slug}/[a-f0-9-]{36}\\.(mp3|m4a|jpg|png)$`).test(key)) {
-      throw fail("Forbidden", "Asset is outside this podcast.");
-    }
+      if (!new RegExp(`^uploads/${slug}/[a-f0-9-]{36}\\.(mp3|m4a|jpg|png)$`).test(key)) {
+        return yield* Effect.fail(fail("Forbidden", "Asset is outside this podcast."));
+      }
 
-    if (!(await this.env.PRIVATE.head(key)) && !(await this.env.PUBLIC.head(publicKey(key)))) {
-      throw fail("NotFound", "Asset not found.");
-    }
+      if (
+        !(yield* Effect.tryPromise({
+          try: () => this.env.PRIVATE.head(key),
+          catch: integrationError,
+        })) &&
+        !(yield* Effect.tryPromise({
+          try: () => this.env.PUBLIC.head(publicKey(key)),
+          catch: integrationError,
+        }))
+      ) {
+        return yield* Effect.fail(fail("NotFound", "Asset not found."));
+      }
 
-    const token = crypto.randomUUID() + crypto.randomUUID();
-    const expiresAt = Date.now() + 300_000;
-    this.ctx.storage.sql.exec("DELETE FROM preview_tokens WHERE expires_at<?", Date.now());
-    this.ctx.storage.sql.exec(
-      "INSERT INTO preview_tokens VALUES (?, ?, ?, ?)",
-      tokenHash(token),
-      key,
-      actor.kind === "owner" ? "owner" : actor.id,
-      expiresAt,
-    );
+      const token = crypto.randomUUID() + crypto.randomUUID();
+      const expiresAt = Date.now() + 300_000;
+      yield* Effect.try({
+        try: () =>
+          this.ctx.storage.sql.exec("DELETE FROM preview_tokens WHERE expires_at<?", Date.now()),
+        catch: integrationError,
+      });
+      yield* Effect.try({
+        try: () =>
+          this.ctx.storage.sql.exec(
+            "INSERT INTO preview_tokens VALUES (?, ?, ?, ?)",
+            tokenHash(token),
+            key,
+            actor.kind === "owner" ? "owner" : actor.id,
+            expiresAt,
+          ),
+        catch: integrationError,
+      });
 
-    return { token, expiresAt };
+      return { token, expiresAt };
+    });
   }
   previewAccess(token: string) {
     return (
       this.ctx.storage.sql
-        .exec<{ key: string; principal: string }>(
+        .exec<{
+          key: string;
+          principal: string;
+        }>(
           "SELECT key, principal FROM preview_tokens WHERE hash=? AND expires_at>?",
           tokenHash(token),
           Date.now(),
@@ -990,8 +1153,39 @@ export class Podcast extends DurableObject<Env> {
         .toArray()[0] ?? null
     );
   }
-
-  async alarm() {
-    await this.releases.alarm();
+  alarm() {
+    return Effect.runPromise(
+      Effect.gen({ self: this }, function* () {
+        yield* this.releases.alarm();
+      }),
+    );
   }
+}
+
+function commandFailure(error: Error) {
+  if (error instanceof DomainError) {
+    return {
+      ok: false as const,
+      error: { code: error.code, message: error.message, retryable: error.retryable },
+    };
+  }
+
+  const known = /^(4\d\d):([\s\S]*)$/.exec(error.message);
+
+  return {
+    ok: false as const,
+    error: {
+      code: known
+        ? (new Map<string, typeof DomainError.prototype.code>([
+            ["400", "Validation"],
+            ["403", "Forbidden"],
+            ["404", "NotFound"],
+            ["409", "Conflict"],
+            ["412", "Precondition"],
+          ]).get(known[1]) ?? "Validation")
+        : ("Storage" as const),
+      message: known?.[2] ?? "Operation failed. Retry with the same idempotency key.",
+      retryable: !known,
+    },
+  };
 }

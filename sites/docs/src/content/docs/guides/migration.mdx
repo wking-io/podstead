@@ -1,19 +1,40 @@
 ---
-title: "Import an existing podcast"
-description: "Preserve episode identities and publication dates when moving a feed."
-sidebar:
-  order: 9
+title: "Migrate an existing podcast"
+description: "Stage a private copy of a public RSS archive and review it before cutover."
 ---
 
-Use the `podstead-migrate` skill and local file adapter to inspect a public RSS feed, copy media into private storage, and compare the result before publishing. The hosted MCP server exposes `import_episode`; local tools handle feed inspection, download and verification.
+Migration uses the local agent, CLI, and stdio MCP. Imported episodes remain private until you authorize publication. Moving the old feed and directory listings is a separate step.
 
-1. Inspect the source feed and check that it includes the full archive.
-2. Download and upload artwork and audio through the restricted local upload folder.
-3. Save show details and import private episode revisions with their original GUIDs, dates and show notes.
-4. Review all reported differences and unsupported fields.
-5. Publish the reviewed revisions with explicit permission, then verify every feed page and media URL.
-6. Change the old feed redirect only with the owner's authorization and retain the old hosting during cutover.
+## Before starting
 
-Imports do not change the old hosting account, redirects or directory registrations. An import remains private until released. The tool supports RSS 2.0, up to 1000 episodes, MP3/M4A audio and PNG/JPEG artwork. It reports unsupported fields rather than silently discarding them.
+Build the current source and [connect the local MCP](/start/connect/) with an existing private upload folder. Restart MCP after an upgrade. Verify that the installed server exposes `import_episode`; older deployments may not include it.
 
-[Full import workflow and limits](https://github.com/wking-io/podstead/blob/main/docs/migration.md) · [Migration skill](https://github.com/wking-io/podstead/blob/main/skills/podstead-migrate/SKILL.md)
+Use the `podstead-migrate` skill from `skills/podstead-migrate` in the source checkout or `dist/skills/podstead-migrate` in the CLI package. Copy that directory into your agent's skill directory. For Codex, that is `~/.codex/skills/`.
+
+Ask your agent:
+
+> Use podstead-migrate to inspect my RSS feed at FEED_URL and stage a private migration into SHOW_SLUG. Keep my current feed live. Show me the comparison before publishing or switching anything.
+
+## Stage and review the archive
+
+1. Inspect the source feed and retain its immutable snapshot. Follow every page and confirm the previous host has included the entire archive.
+2. Download artwork and audio into the authorized upload folder, then upload them to private storage.
+3. Save the inspected show and import its episodes. Preserve original GUIDs and their `isPermaLink` values, publication dates, show GUID, HTML notes, seasons, episode numbers, and episode types.
+4. Review the private replacement. Repeating an unchanged import reuses the episode; conflicting content requires deliberate resolution.
+5. After publication authorization, publish the reviewed revisions. Verify all comparison and media pages against a stable replacement snapshot.
+
+The local tools are `inspect_podcast_feed`, `download_feed_asset`, `verify_podcast_migration`, and `check_feed_redirect`. The existing `upload_file` transfers local files; `import_episode` creates private drafts through local or remote MCP. Import requires `drafts:write` and does not grant publishing permission.
+
+CLI equivalents are `podstead migration inspect|download|verify|redirect --file input.json --upload-root DIR`. The [source migration reference](https://github.com/wking-io/podstead/blob/main/docs/migration.md) describes input fields and retry behavior.
+
+## Current limits
+
+Supported sources are public RSS 2.0 feeds up to 8 MiB with 1–1000 items, MP3/M4A audio, PNG/JPEG artwork, and hosts reachable through public IPv4. Private feeds, IPv6-only hosts, larger archives, and unsupported extensions need further support.
+
+Missing GUIDs, unsupported fields, incorrect enclosure lengths, and changing dynamic-ad downloads need review. Verification checks metadata and public media responses; it does not prove decoded audio identity or artwork pixel equivalence. One successful comparison page does not verify the whole archive.
+
+## Switch only after review
+
+Keep the original feed live while staging. Obtain separate authorization before changing hosting, redirects, DNS, or listings. Preserve existing directory identities instead of creating duplicate listings. Retain the old redirect and media URLs for the required provider-specific period.
+
+The tools can inspect a redirect, but they do not modify the old host. Follow the skill's cutover procedure and verify the old URL reaches the intended replacement without loops. Keep snapshots and downloads until recovery and archive checks are complete.

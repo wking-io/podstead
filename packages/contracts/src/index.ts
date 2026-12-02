@@ -27,6 +27,11 @@ export const Timestamp = text(40, 1).check(
 export const defaulted = <T extends S.Constraint>(schema: T, value: T["Encoded"]) =>
   S.withDecodingDefaultKey<T>(Effect.succeed(value))(schema);
 
+export const standardSchema = <T extends S.ConstraintDecoder<unknown>>(schema: T) =>
+  S.toStandardSchemaV1(S.toStandardJSONSchemaV1(schema), {
+    parseOptions: { onExcessProperty: "error" },
+  });
+
 export const MediaType = S.Literals(["audio/mpeg", "audio/mp4", "image/jpeg", "image/png"]);
 
 export const Asset = S.Struct({ key: Key, bytes: integer(1, 2 * 1024 ** 3), type: MediaType });
@@ -57,11 +62,14 @@ export const ImportedSource = S.Struct({
 
 export type ImportedSource = typeof ImportedSource.Type;
 
-export async function importedEpisodeId(guid: string) {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(guid));
+export const importedEpisodeId = Effect.fn(function* (guid: string) {
+  const digest = yield* Effect.tryPromise({
+    try: () => crypto.subtle.digest("SHA-256", new TextEncoder().encode(guid)),
+    catch: () => fail("Transport", "Cannot compute the imported episode identity."),
+  });
 
   return `import-${Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
-}
+});
 
 export const categories = [
   "Arts",

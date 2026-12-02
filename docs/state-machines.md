@@ -38,7 +38,7 @@ stateDiagram-v2
 
 `prepared` cannot contain authorization or a publication snapshot. `scheduled` requires an episode revision and a time. `publishing` requires a frozen manifest and an attempt count. `completed` requires a completion timestamp. The storage adapter validates these combinations when reading and writing.
 
-An accepted schedule retains its authority after credential revocation. Cancellation cannot roll back an active publication. Publisher planning distinguishes no work, a future wake and due work; acceptance and alarm execution have their own coordination states.
+An accepted schedule retains its authority after credential revocation. Cancellation cannot roll back an active publication. Publisher planning distinguishes no work, a future wake and due work; acceptance and alarm execution have their own coordination states. Acceptance uses scoped cleanup, and concurrent alarms share an Effect Deferred. Interruption waits for an in-flight Cloudflare storage write to settle before releasing publisher ownership. A later alarm resumes the recorded frozen generation.
 
 ## Uploads
 
@@ -104,6 +104,8 @@ Test rejected transitions, terminal-state replay, stale callbacks, interruptions
 
 `sites/landing/src/artwork-playback.ts` initializes all four illustrations from the permanent recipe. The public page does not mount editor panels or restore browser-saved theme, sketch or layout drafts.
 
+`sites/landing/src/prepared-artwork.ts` owns `loading → prepared | fallback`. The build renders the 34 fixed frames with Chromium, encodes their unchanged eight-bit alpha values as indexed PNGs, and writes a content-addressed asset manifest. All images must decode before the prepared path is accepted. A failed decode selects the original renderer. The robot remains interactive and renders its changing head pose at runtime. `sites/landing/test/prepared-artwork.spec.ts` compares every generated pixel with the source renderer and covers loading, decode failure, early hover, and completion during suspension. Build and development commands require `npx playwright install chromium` first.
+
 `sites/landing/src/sketch-preview.ts` owns `empty → building → ready` frame caches: three reaper/cloud masks and twelve sink poses. Playback uses the fixed boil recipe, document visibility and reduced-motion preference. Page suspension cancels playback; resumption reuses the current cache. The browser plays discrete masks without rerendering on each tick. `sites/landing/test/boil.spec.ts` checks fixed-rate loops, cache reuse and suspension in Chromium and WebKit. The production workload is documented in `bench/landing-sketch.md`.
 
 ### Agent First artwork
@@ -118,7 +120,7 @@ Test rejected transitions, terminal-state replay, stale callbacks, interruptions
 
 ### Reaper scythe action
 
-`sites/landing/src/reaper-slash.ts` owns `empty → building → ready → playing → ready`. Building carries the exact settings key, partial sixteen-frame cache and a single pending hover intent. Hover, tap or keyboard activation starts one one-second swing; additional triggers while playing are ignored. The action overrides the idle boil mask and cancels itself on completion, revealing the current idle frame. Completion is matched to the active Animation identity.
+`sites/landing/src/reaper-slash.ts` owns `empty → loading → building → ready → playing → ready`; direct rendering skips loading. Loading and building carry the exact settings key and a single pending hover intent. A prepared-frame completion must match the active loading object; superseded completions cannot change the new cache. Failed loading falls back to rendering. Building assembles the sixteen-frame cache. Hover, tap or keyboard activation starts one one-second swing; additional triggers while playing are ignored. The action overrides the idle boil mask and cancels itself on completion, revealing the current idle frame. Completion is matched to the active Animation identity.
 
 A settings edit cancels the action and replaces its cache without replaying it. Reduced motion, page hiding and page suspension cancel active animation and pending hover intent. Resumption completes current preparation or restores ready state, never a cancelled action. `sites/landing/test/illustration-motion.spec.ts` covers replay, cancellation, cached rendering, mobile placement and keyboard activation. The scene paints one outlined slash with a background knockout, then the moving wrist, scythe and grip above stationary body and hat marks. `sites/landing/vendor/inkfield/test/landing-motion.test.js` checks fixed body/text geometry, moving water, weapon bounds and exact return to rest.
 
@@ -137,3 +139,19 @@ Local feed snapshots are immutable and content-addressed. Partial downloads use 
 ## Collaborator membership
 
 A membership is active until its expiry or explicit revocation. Revocation is terminal for that membership ID. Adding the same email after revocation creates a new ID and does not revive old delegated grants. Only the configured owner can manage memberships. Sign-in resolves the current membership; OAuth delegation verifies that the requested show/capability pairs are a subset of current access. Every delegated request rechecks its parent membership. `test/access.test.ts` covers scoped sign-in, forbidden operations, delegation, and revocation of commands, transfers and previews. This is a persisted authorization workflow case rather than a browser timing benchmark.
+
+## Local agent workspace
+
+`packages/cli/src/workspace.ts` owns preparation and dependency installation. `preparing` becomes `prepared` only after the template and matching package archives are written, or `preparation-failed` when inspection and a new directory are required. `prepared`, `install-failed`, `ready`, and an interrupted `installing` can enter `installing`; only a successful dependency installation and workspace check reach `ready`. A held lock rejects another installer before state or source changes. Effect interruption stops npm and its descendants, records `install-failed`, and removes the lock after the child closes. An uncatchable kill or machine failure can leave a lock for explicit process verification and removal. Preparation never overwrites an existing directory, and dependency retries never recopy authored source.
+
+`test/workspace.node.mjs` covers forbidden transitions, retry, interrupted-state entry, lock exclusion, preview origin/host checks, credential file protection, and typed permission errors. `scripts/smoke-packages.mjs` exercises actual packed installation, check failure, retained source, retry, and browser bundling outside the checkout. The same consumer check also starts the packaged stdio MCP adapter, discovers tools, performs an authenticated operation against a fixture server, and verifies the child exits when the client closes; it is included in Windows qualification. These are workflow cases rather than CPU transition budgets: dependency downloads and package extraction dominate setup. The local preview has a bound, listening server or a startup error; process termination closes the ephemeral view, not saved server data.
+
+## Effect resource ownership
+
+Non-UI workflows compose Effect v4 internally. CLI process, Worker fetch/alarm/RPC, MCP, Vite middleware, Alchemy module, operational-script, and test entry points run the Effects. Synchronous SQL transactions remain atomic native integration boundaries. Owned contracts use Effect Schema. Native callback and Promise APIs remain at integration boundaries; rendering, animation, and pure calculations keep their native forms.
+
+`test/effect-resources.node.mjs` verifies interruption after HTTP headers, during a streaming migration download, during an npm installation with descendant processes, and while a preview request is active. Cancellation aborts HTTP bodies, removes incomplete private download directories, retains authored workspace files and recovery state, and frees the preview listener. Preview request fibers close before the Vite server. These are resource-lifetime workflow cases; no new domain lifecycle states or CPU budgets are introduced. The suite runs in Linux and Windows qualification.
+
+Worker resource cases in `test/http-body.test.ts`, `test/worker-resources.test.ts`, and `test/releases.test.ts` exercise interrupted readers and streamed uploads, failed upload-receipt storage, and publisher interruption while a storage write is pending. Multipart acquisition owns cleanup until a durable receipt exists; raced or failed preparations abort their unused upload. R2 media reads have scoped bodies. Storage writes without cancellation support settle before operation ownership is released.
+
+Operational scripts use Effect for API pagination, retries, subprocesses, private temporary files, and backup publication. `test/operational-resources.node.mjs` verifies version-checked backup publication and removal of incomplete output. It runs alongside the local resource suite on both supported Node versions and in Windows qualification. The CLI MCP adapter cancels active request fibers at shutdown and closes local files in scopes.

@@ -7,27 +7,32 @@ import {
   RESOURCE_MIME_TYPE,
 } from "@modelcontextprotocol/ext-apps/server";
 import { install } from "./install";
-import { readFile, writeFile, mkdir, chmod } from "node:fs/promises";
+import { initializeWorkspace, installWorkspace } from "./workspace";
+import { startPreview } from "./preview";
+import { NodeServices, NodeRuntime } from "@effect/platform-node";
+import { LocalError } from "./errors";
 import { dirname, resolve, extname } from "node:path";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
-import { Effect, Schema, Option } from "effect";
+import { Effect, Schema, Option, FileSystem, FiberSet } from "effect";
 import {
   createClient,
   DomainError,
   operations,
   operationNames,
   feedbackInstructions,
-  decodeCommand,
+  decodeCommand as decodeCommandValue,
+  fail,
   outputs,
   ReleaseSchema,
   Operation,
 } from "../../sdk/src/index";
-import type { Asset, EncodedInput, Command } from "../../sdk/src/index";
+import type { Asset, EncodedInput } from "../../sdk/src/index";
 import { McpServer } from "@modelcontextprotocol/server";
+import type { ServerContext } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
-import { z } from "zod";
+import { mcpSchema } from "./schema";
 
 const booleanFlags = new Set([
   "json",
@@ -41,6 +46,7 @@ const booleanFlags = new Set([
   "carry-markers",
   "withdraw",
   "stdio",
+  "skip-install",
 ]);
 
 const args = process.argv.slice(2);
@@ -89,53 +95,65 @@ type Profile = typeof ProfileSchema.Type;
 
 const AgentCredential = Schema.Struct({ token: Schema.String.check(Schema.isMinLength(1)) });
 
-const privateWrite = async <T>(path: string, value: T) => {
-  await mkdir(dirname(path), { recursive: true, mode: 0o700 });
-  await writeFile(path, JSON.stringify(value, null, 2) + "\n", { mode: 0o600 });
-  await chmod(path, 0o600);
-};
+const privateWrite = Effect.fn(function* <T>(path: string, value: T) {
+  const fs = yield* FileSystem.FileSystem;
+  yield* fs.makeDirectory(dirname(path), { recursive: true, mode: 0o700 });
+  yield* fs.writeFileString(path, JSON.stringify(value, null, 2) + "\n", { mode: 0o600 });
+  yield* fs.chmod(path, 0o600);
+});
 
 const output = <T>(value: T) =>
   process.stdout.write(JSON.stringify(value, null, flags.json ? undefined : 2) + "\n");
 
-async function fileInput() {
+const fileInput = Effect.fn(function* () {
   const path = option("file");
 
   if (!path) {
-    throw new Error("Supply --file with a JSON input file.");
+    return yield* Effect.fail(
+      new LocalError({ operation: "input", message: "Supply --file with a JSON input file." }),
+    );
   }
 
-  return Schema.decodeUnknownSync(Schema.JsonObject)(JSON.parse(await readFile(path, "utf8")));
-}
+  const fs = yield* FileSystem.FileSystem;
 
-async function connectionDocument<A>(path: string, schema: Schema.Decoder<A>, label: string) {
-  const contents = await readFile(path, "utf8");
+  return yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.JsonObject))(
+    yield* fs.readFileString(path),
+  );
+});
 
-  try {
-    return Schema.decodeUnknownSync(schema)(JSON.parse(contents));
-  } catch (error) {
-    throw new Error(`Invalid ${label}: ${path}`, { cause: error });
-  }
-}
+const connectionDocument = Effect.fn(function* <A>(
+  path: string,
+  schema: Schema.Codec<A, A>,
+  label: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const contents = yield* fs.readFileString(path);
 
-async function profile(): Promise<Profile> {
-  let saved: Profile = { url: process.env.PODSTEAD_URL ?? "http://localhost:8787" };
+  return yield* Schema.decodeUnknownEffect(Schema.fromJsonString(schema))(contents).pipe(
+    Effect.mapError(
+      (cause) =>
+        new LocalError({
+          operation: "connection.read",
+          message: `Invalid ${label}: ${path}`,
+          cause,
+        }),
+    ),
+  );
+});
 
-  try {
-    saved = await connectionDocument(configPath, ProfileSchema, "connection profile");
-  } catch (error) {
-    if (!(error instanceof Error) || !("code" in error) || error.code !== "ENOENT") {
-      throw error;
-    }
-  }
+const profile = Effect.fn(function* () {
+  const saved = yield* connectionDocument(configPath, ProfileSchema, "connection profile").pipe(
+    Effect.catchReason("PlatformError", "NotFound", () =>
+      Effect.succeed<Profile>({ url: process.env.PODSTEAD_URL ?? "http://localhost:8787" }),
+    ),
+  );
 
   const url = option("url", process.env.PODSTEAD_URL ?? saved.url);
   const headers = { ...saved.headers };
   const tokenFile = option("token-file", process.env.PODSTEAD_MCP_TOKEN_FILE);
 
   if (tokenFile) {
-    const data = await connectionDocument(tokenFile, AgentCredential, "agent credential");
-
+    const data = yield* connectionDocument(tokenFile, AgentCredential, "agent credential");
     headers.Authorization = `Bearer ${data.token}`;
   }
 
@@ -148,70 +166,87 @@ async function profile(): Promise<Profile> {
     headers,
     uploadRoot: option("upload-root", process.env.PODSTEAD_UPLOAD_ROOT ?? saved.uploadRoot),
   };
-}
+});
 
-async function uploadFile(config: Profile, slug: string, file: string, key: string) {
+const uploadFile = Effect.fn(function* (config: Profile, slug: string, file: string, key: string) {
   if (!config.uploadRoot) {
-    throw new Error("Set --upload-root or PODSTEAD_UPLOAD_ROOT to the authorized folder.");
+    return yield* Effect.fail(
+      new LocalError({
+        operation: "upload",
+        message: "Set --upload-root or PODSTEAD_UPLOAD_ROOT to the authorized folder.",
+      }),
+    );
   }
 
-  const checked = await checkedFile(config.uploadRoot, file);
+  const root = config.uploadRoot;
 
-  const types = new Map<string, Asset["type"]>([
-    [".mp3", "audio/mpeg"],
-    [".m4a", "audio/mp4"],
-    [".jpg", "image/jpeg"],
-    [".jpeg", "image/jpeg"],
-    [".png", "image/png"],
-  ]);
+  return yield* Effect.scoped(
+    Effect.gen(function* () {
+      const checked = yield* checkedFile(root, file);
 
-  try {
-    const type = types.get(extname(checked.path).toLowerCase());
+      const types = new Map<string, Asset["type"]>([
+        [".mp3", "audio/mpeg"],
+        [".m4a", "audio/mp4"],
+        [".jpg", "image/jpeg"],
+        [".jpeg", "image/jpeg"],
+        [".png", "image/png"],
+      ]);
 
-    if (!type) {
-      throw new Error("Use MP3, M4A, PNG, or JPEG.");
-    }
+      const type = types.get(extname(checked.path).toLowerCase());
 
-    process.stderr.write(`Upload recovery key: ${key}\n`);
+      if (!type) {
+        return yield* Effect.fail(
+          new LocalError({ operation: "upload", message: "Use MP3, M4A, PNG, or JPEG." }),
+        );
+      }
 
-    const source = {
-      size: checked.size,
-      slice: async (start: number, end: number) => {
-        const current = await checked.handle.stat();
+      process.stderr.write(`Upload recovery key: ${key}\n`);
 
-        if (current.size !== checked.size || current.mtimeMs !== checked.modified) {
-          throw new Error(
-            "Source file changed during upload. Retry with the original file or start a new upload.",
-          );
-        }
+      const source = {
+        size: checked.size,
+        slice: (start: number, end: number) =>
+          Effect.gen(function* () {
+            const current = yield* checked.handle.stat;
 
-        const bytes = Buffer.alloc(Math.min(end, checked.size) - start);
-        let offset = 0;
+            if (
+              Number(current.size) !== checked.size ||
+              Option.getOrNull(current.mtime)?.getTime() !== checked.modified
+            ) {
+              return yield* fail(
+                "Transport",
+                "Source file changed during upload. Retry with the original file or start a new upload.",
+              );
+            }
 
-        while (offset < bytes.length) {
-          const read = await checked.handle.read(
-            bytes,
-            offset,
-            bytes.length - offset,
-            start + offset,
-          );
+            const bytes = Buffer.alloc(Math.min(end, checked.size) - start);
+            let offset = 0;
 
-          if (!read.bytesRead) {
-            throw new Error("Source file changed during upload.");
-          }
+            while (offset < bytes.length) {
+              const read = yield* checked.handle.read(bytes.subarray(offset), {
+                position: BigInt(start + offset),
+              });
 
-          offset += read.bytesRead;
-        }
+              if (!read) {
+                return yield* fail("Transport", "Source file changed during upload.");
+              }
 
-        return new Blob([bytes]);
-      },
-    };
+              offset += read;
+            }
 
-    return await Effect.runPromise(createClient(config).upload(slug, source, type, key));
-  } finally {
-    await checked.handle.close();
-  }
-}
+            return new Blob([bytes]);
+          }).pipe(Effect.mapError((error) => fail("Transport", error.message))),
+      };
+
+      return yield* createClient(config).upload(slug, source, type, key);
+    }),
+  );
+});
+
+const decodeCommand = <T>(name: Operation, input: T) =>
+  Schema.decodeUnknownEffect(operations[name].input, { onExcessProperty: "error" })(input).pipe(
+    Effect.map((decoded) => decodeCommandValue(name, decoded)),
+    Effect.mapError((error) => fail("Validation", error.message)),
+  );
 
 const result = <T>(value: T) => ({
   content: [{ type: "text" as const, text: JSON.stringify(value) }],
@@ -235,8 +270,10 @@ const failure = (cause: unknown) => {
   };
 };
 
-async function stdio(config: Profile) {
+const stdio = Effect.fn(function* (config: Profile) {
   const client = createClient(config);
+  const fs = yield* FileSystem.FileSystem;
+  const runPromise = yield* FiberSet.makeRuntimePromise<FileSystem.FileSystem>();
 
   const server = new McpServer(
     { name: "podstead", version: "0.1.0" },
@@ -249,11 +286,10 @@ async function stdio(config: Profile) {
 
   for (const name of operationNames) {
     const definition = operations[name];
-    const document = Schema.toJsonSchemaDocument(definition.input);
 
-    const config = {
+    const toolConfig = {
       description: definition.description,
-      inputSchema: z.fromJSONSchema({ ...document.schema, $defs: document.definitions }),
+      inputSchema: mcpSchema(definition.input),
       annotations: {
         readOnlyHint: !definition.mutates,
         idempotentHint: definition.mutates,
@@ -265,153 +301,179 @@ async function stdio(config: Profile) {
       },
     };
 
-    const handler = async <T>(input: T) => {
-      try {
-        return result(
-          await Effect.runPromise(
-            client.call(
-              name,
-              Schema.decodeUnknownSync(definition.input, { onExcessProperty: "error" })(input),
-            ),
-          ),
-        );
-      } catch (error) {
-        return failure(error);
-      }
-    };
+    const handler = <T>(input: T, extra: ServerContext) =>
+      runPromise(
+        Schema.decodeUnknownEffect(definition.input, { onExcessProperty: "error" })(input).pipe(
+          Effect.flatMap((decoded) => client.call(name, decoded)),
+          Effect.match({ onSuccess: result, onFailure: failure }),
+        ),
+        { signal: extra.mcpReq.signal },
+      );
 
     if (name === "open_view") {
       registerAppTool(
         server,
         name,
-        { ...config, _meta: { ui: { resourceUri: "ui://podstead/task-v1.html" } } },
+        { ...toolConfig, _meta: { ui: { resourceUri: "ui://podstead/task-v1.html" } } },
         handler,
       );
     } else {
-      server.registerTool(name, config, handler);
+      server.registerTool(name, toolConfig, handler);
     }
   }
 
-  registerAppResource(server, "podstead-task", "ui://podstead/task-v1.html", {}, async () => ({
-    contents: [
-      {
-        uri: "ui://podstead/task-v1.html",
-        mimeType: RESOURCE_MIME_TYPE,
-        text: await readFile(
+  registerAppResource(server, "podstead-task", "ui://podstead/task-v1.html", {}, (_uri, extra) =>
+    runPromise(
+      fs
+        .readFileString(
           fileURLToPath(new URL("./deployment/public/task/inline.html", import.meta.url).href),
-          "utf8",
+        )
+        .pipe(
+          Effect.map((text) => ({
+            contents: [
+              {
+                uri: "ui://podstead/task-v1.html",
+                mimeType: RESOURCE_MIME_TYPE,
+                text,
+                _meta: {
+                  ui: { csp: { connectDomains: [config.url], resourceDomains: [config.url] } },
+                },
+              },
+            ],
+          })),
         ),
-        _meta: { ui: { csp: { connectDomains: [config.url], resourceDomains: [config.url] } } },
-      },
-    ],
-  }));
+      { signal: extra.mcpReq.signal },
+    ),
+  );
   server.registerTool(
     "upload_file",
     {
       description:
         "Upload finished audio or artwork from the authorized local folder, with resumable binary transfer. No audio editing.",
-      inputSchema: z
-        .object({ slug: z.string(), path: z.string(), idempotencyKey: z.string() })
-        .strict(),
+      inputSchema: mcpSchema(
+        Schema.Struct({ slug: Schema.String, path: Schema.String, idempotencyKey: Schema.String }),
+      ),
     },
-    async (input) => {
-      try {
-        return result(await uploadFile(config, input.slug, input.path, input.idempotencyKey));
-      } catch (error) {
-        return failure(error);
-      }
-    },
+    (input, extra) =>
+      runPromise(
+        uploadFile(config, input.slug, input.path, input.idempotencyKey).pipe(
+          Effect.match({ onSuccess: result, onFailure: failure }),
+        ),
+        { signal: extra.mcpReq.signal },
+      ),
   );
   registerMigrationTools(server, config.uploadRoot);
-  serveStdio(() => server);
-}
+  yield* Effect.acquireRelease(
+    Effect.sync(() => serveStdio(() => server)),
+    (handle) => Effect.promise(() => handle.close()),
+  );
+  yield* Effect.callback<void>((resume) => {
+    if (process.stdin.readableEnded || process.stdin.destroyed) {
+      resume(Effect.void);
 
-async function podcastCommand(
+      return;
+    }
+
+    const finish = () => resume(Effect.void);
+    process.stdin.once("end", finish);
+    process.stdin.once("close", finish);
+
+    return Effect.sync(() => {
+      process.stdin.removeListener("end", finish);
+      process.stdin.removeListener("close", finish);
+    });
+  });
+});
+
+const podcastCommand = Effect.fn(function* (
   client: ReturnType<typeof createClient>,
   action: string,
   slug: string,
   key: string,
-): Promise<Command> {
+) {
   switch (action) {
     case "list":
-      return decodeCommand("list_podcasts", { after: option("after", "") });
+      return yield* decodeCommand("list_podcasts", { after: option("after", "") });
     case "create":
-      return decodeCommand("create_podcast", {
+      return yield* decodeCommand("create_podcast", {
         slug: option("slug", slug),
         title: option("title", slug),
         idempotencyKey: key,
       });
     case "get":
-      return decodeCommand("get_podcast", { slug });
+      return yield* decodeCommand("get_podcast", { slug });
     case "update": {
-      const current = await Effect.runPromise(client.call("get_podcast", { slug }));
+      const current = yield* client.call("get_podcast", { slug });
 
-      return decodeCommand("save_podcast", {
+      return yield* decodeCommand("save_podcast", {
         slug,
         revision: Number(option("revision", String(current.show.revision))),
-        show: await fileInput(),
+        show: yield* fileInput(),
         idempotencyKey: key,
       });
     }
 
     default:
-      throw new Error("Unknown podcast action.");
+      return yield* Effect.fail(
+        new LocalError({ operation: "command", message: "Unknown podcast action." }),
+      );
   }
-}
+});
 
-async function episodeCommand(
+const episodeCommand = Effect.fn(function* (
   client: ReturnType<typeof createClient>,
   action: string,
   slug: string,
   id: string | undefined,
   key: string,
-): Promise<Command> {
+) {
   if (action === "get") {
-    return decodeCommand("get_episode", { slug, id: id ?? "" });
+    return yield* decodeCommand("get_episode", { slug, id: id ?? "" });
   }
 
   if (action === "validate") {
     const input = id ? { slug, id } : { slug };
 
-    return decodeCommand("validate", input);
+    return yield* decodeCommand("validate", input);
   }
 
   if (action !== "create" && action !== "update") {
-    throw new Error("Unknown episode action.");
+    return yield* Effect.fail(
+      new LocalError({ operation: "command", message: "Unknown episode action." }),
+    );
   }
 
   const revision =
     action === "create"
       ? 0
-      : (await Effect.runPromise(client.call("get_episode", { slug, id: id ?? "" }))).working
-          .revision;
+      : (yield* client.call("get_episode", { slug, id: id ?? "" })).working.revision;
 
   const hash = createHash("sha256").update(key).digest("hex").slice(0, 32);
 
-  return decodeCommand("save_episode", {
+  return yield* decodeCommand("save_episode", {
     slug,
     id:
       id ??
       `${hash.slice(0, 8)}-${hash.slice(8, 12)}-${hash.slice(12, 16)}-${hash.slice(16, 20)}-${hash.slice(20)}`,
     revision: Number(option("revision", String(revision))),
-    episode: await fileInput(),
+    episode: yield* fileInput(),
     carryMarkers: !!flags["carry-markers"],
     idempotencyKey: key,
   });
-}
+});
 
-async function releaseCommand(
+const releaseCommand = Effect.fn(function* (
   client: ReturnType<typeof createClient>,
   action: string,
   slug: string,
   rest: Array<string>,
   key: string,
-): Promise<Command> {
+) {
   if (action === "prepare") {
-    const show = await Effect.runPromise(client.call("get_podcast", { slug }));
+    const show = yield* client.call("get_podcast", { slug });
     const episodeId = option("episode") ?? null;
 
-    return decodeCommand("prepare_release", {
+    return yield* decodeCommand("prepare_release", {
       slug,
       showRevision: option("show-revision") ? Number(option("show-revision")) : null,
       episodeId,
@@ -427,42 +489,49 @@ async function releaseCommand(
 
   switch (action) {
     case "list":
-      return decodeCommand("list_releases", { slug, after: option("after", "") });
+      return yield* decodeCommand("list_releases", { slug, after: option("after", "") });
     case "get":
-      return decodeCommand("get_release", { slug, releaseId });
+      return yield* decodeCommand("get_release", { slug, releaseId });
     case "schedule":
-      return decodeCommand("schedule_release", {
+      return yield* decodeCommand("schedule_release", {
         slug,
         releaseId,
         idempotencyKey: key,
         at: option("at") ?? "",
       });
     case "publish":
-      return decodeCommand("publish_release", { slug, releaseId, idempotencyKey: key });
+      return yield* decodeCommand("publish_release", { slug, releaseId, idempotencyKey: key });
     case "cancel":
-      return decodeCommand("cancel_release", { slug, releaseId, idempotencyKey: key });
+      return yield* decodeCommand("cancel_release", { slug, releaseId, idempotencyKey: key });
     case "retry":
-      return decodeCommand("retry_release", { slug, releaseId, idempotencyKey: key });
+      return yield* decodeCommand("retry_release", { slug, releaseId, idempotencyKey: key });
     default:
-      throw new Error("Unknown release action.");
+      return yield* Effect.fail(
+        new LocalError({ operation: "command", message: "Unknown release action." }),
+      );
   }
-}
+});
 
-async function grantCommand(action: string, id: string, key: string): Promise<Command> {
+const grantCommand = Effect.fn(function* (action: string, id: string, key: string) {
   if (action === "list") {
-    return decodeCommand("list_grants", {});
+    return yield* decodeCommand("list_grants", {});
   }
 
   if (action === "revoke") {
-    return decodeCommand("revoke_grant", { id, idempotencyKey: key });
+    return yield* decodeCommand("revoke_grant", { id, idempotencyKey: key });
   }
 
-  return decodeCommand("create_grant", { ...(await fileInput()), idempotencyKey: key });
-}
+  return yield* decodeCommand("create_grant", { ...(yield* fileInput()), idempotencyKey: key });
+});
 
-type ViewOptions = { slug: string; view: string; id?: string; releaseId?: string };
+type ViewOptions = {
+  slug: string;
+  view: string;
+  id?: string;
+  releaseId?: string;
+};
 
-function viewInput(slug: string | undefined, view: string | undefined) {
+const viewInput = Effect.fn(function* (slug: string | undefined, view: string | undefined) {
   const context: ViewOptions = {
     slug: slug ?? "",
     view: view ?? "",
@@ -479,10 +548,10 @@ function viewInput(slug: string | undefined, view: string | undefined) {
     context.releaseId = releaseId;
   }
 
-  return Schema.decodeUnknownSync(operations.open_view.input)(context);
-}
+  return yield* Schema.decodeUnknownEffect(operations.open_view.input)(context);
+});
 
-async function main() {
+const main = Effect.fn(function* () {
   const [family, action, ...rest] = positional;
 
   if (flags.version) {
@@ -506,6 +575,9 @@ async function main() {
         "mcp --stdio",
         "migration inspect|download|verify|redirect --file input.json --upload-root DIR",
         "install --plan --file installation.json",
+        "workspace init DIRECTORY [--skip-install]",
+        "workspace install DIRECTORY",
+        "workspace dev [DIRECTORY] [--port 5077]",
       ],
       note: "release and episode operations require --show or a positional show; --key reuses idempotency. --yes never bypasses server permissions.",
     });
@@ -513,9 +585,15 @@ async function main() {
     return;
   }
 
+  if (family === "workspace") {
+    yield* workspaceCommand(action, rest[0]);
+
+    return;
+  }
+
   if (family === "install") {
     output(
-      await install({
+      yield* install({
         file: option("file", "installation.local.json"),
         plan: !!flags.plan,
         yes: !!flags.yes,
@@ -528,28 +606,15 @@ async function main() {
   }
 
   if (family === "connect") {
-    if (!action) {
-      throw new Error("Supply a control-plane origin.");
-    }
-
-    const saved = { ...(await profile()), url: action };
-    const jwt = option("access-jwt-file");
-
-    if (jwt) {
-      saved.headers = { "CF-Access-Token": (await readFile(jwt, "utf8")).trim() };
-    }
-
-    await Effect.runPromise(createClient(saved).call("capabilities", {}));
-    await privateWrite(configPath, saved);
-    output({ connected: action, profile: configPath });
+    yield* connect(action);
 
     return;
   }
 
-  const config = await profile();
+  const config = yield* profile();
 
   if (family === "migration") {
-    output(await migrationCommand(action ?? "", config.uploadRoot, await fileInput()));
+    output(yield* migrationCommand(action ?? "", config.uploadRoot, yield* fileInput()));
 
     return;
   }
@@ -557,24 +622,82 @@ async function main() {
   const client = createClient(config);
 
   if (family === "mcp") {
-    await stdio(config);
+    yield* stdio(config);
 
     return;
   }
 
   if (family === "upload") {
-    output(await uploadFile(config, action, rest[0], option("key", crypto.randomUUID())));
+    output(yield* uploadFile(config, action, rest[0], option("key", crypto.randomUUID())));
 
     return;
   }
 
-  await invokeCommand(client, family, action, rest);
-}
+  yield* invokeCommand(client, family, action, rest);
+});
 
-async function invokeCommand(
+const connect = Effect.fn(function* (action: string) {
+  if (!action) {
+    return yield* Effect.fail(
+      new LocalError({ operation: "command", message: "Supply a control-plane origin." }),
+    );
+  }
+
+  const saved = { ...(yield* profile()), url: action };
+  const fs = yield* FileSystem.FileSystem;
+  const jwt = option("access-jwt-file");
+
+  if (jwt) {
+    saved.headers = { "CF-Access-Token": (yield* fs.readFileString(jwt)).trim() };
+  }
+
+  yield* createClient(saved).call("capabilities", {});
+  yield* privateWrite(configPath, saved);
+  output({ connected: action, profile: configPath });
+});
+
+const workspaceCommand = Effect.fn(function* (action: string, directory?: string) {
+  if (action === "init" || action === "install") {
+    if (!directory) {
+      return yield* Effect.fail(
+        new LocalError({ operation: "command", message: "Supply a workspace directory." }),
+      );
+    }
+
+    output(
+      action === "init"
+        ? yield* initializeWorkspace(directory, !!flags["skip-install"])
+        : yield* installWorkspace(directory),
+    );
+
+    return;
+  }
+
+  if (action !== "dev") {
+    return yield* Effect.fail(
+      new LocalError({ operation: "command", message: "Use workspace init, install, or dev." }),
+    );
+  }
+
+  const preview = yield* startPreview({
+    directory: directory ?? ".",
+    connection: yield* profile(),
+    privateFiles: [
+      configPath,
+      option("token-file", process.env.PODSTEAD_MCP_TOKEN_FILE),
+      option("access-jwt-file"),
+    ].filter((file) => file !== undefined),
+    port: Number(option("port", "5077")),
+  });
+
+  output({ preview: preview.origin });
+  yield* Effect.never;
+});
+
+const invokeCommand = Effect.fn(function* (
   client: ReturnType<typeof createClient>,
   family: string,
-  action = "",
+  action: string = "",
   rest: Array<string>,
 ) {
   const key = option("key", crypto.randomUUID());
@@ -585,40 +708,41 @@ async function invokeCommand(
   switch (family) {
     case "call": {
       if (!Schema.is(Operation)(action)) {
-        throw new Error("Unknown operation.");
+        return yield* Effect.fail(
+          new LocalError({ operation: "command", message: "Unknown operation." }),
+        );
       }
 
       name = action;
-      input = Schema.decodeUnknownSync(operations[name].input, { onExcessProperty: "error" })(
-        await fileInput(),
-      );
+      input = yield* Schema.decodeUnknownEffect(operations[name].input, {
+        onExcessProperty: "error",
+      })(yield* fileInput());
       break;
     }
 
     case "podcast": {
-      const command = await podcastCommand(client, action, slug, key);
+      const command = yield* podcastCommand(client, action, slug, key);
       name = command.operation;
       input = command.input;
       break;
     }
 
     case "episode": {
-      const command = await episodeCommand(client, action, slug, option("id", rest[1]), key);
-
+      const command = yield* episodeCommand(client, action, slug, option("id", rest[1]), key);
       name = command.operation;
       input = command.input;
       break;
     }
 
     case "release": {
-      const command = await releaseCommand(client, action, slug, rest, key);
+      const command = yield* releaseCommand(client, action, slug, rest, key);
       name = command.operation;
       input = command.input;
       break;
     }
 
     case "grant": {
-      const command = await grantCommand(action, rest[0] ?? "", key);
+      const command = yield* grantCommand(action, rest[0] ?? "", key);
       name = command.operation;
       input = command.input;
       break;
@@ -626,26 +750,27 @@ async function invokeCommand(
 
     case "view": {
       name = "open_view";
-
-      input = viewInput(slug, action);
+      input = yield* viewInput(slug, action);
       break;
     }
 
     default:
-      throw new Error("Unknown command. Use --help.");
+      return yield* Effect.fail(
+        new LocalError({ operation: "command", message: "Unknown command. Use --help." }),
+      );
   }
 
-  let result = await Effect.runPromise(client.call(name, input));
+  let result = yield* client.call(name, input);
 
   if (name === "create_grant") {
-    const created = Schema.decodeUnknownSync(outputs.create_grant)(result);
+    const created = yield* Schema.decodeUnknownEffect(outputs.create_grant)(result);
 
     const path = option(
       "output-credential",
       resolve(dirname(configPath), `grant-${created.grant.id}.json`),
     );
 
-    await privateWrite(path, { token: created.token });
+    yield* privateWrite(path, { token: created.token });
     output({ grant: created.grant, credentialFile: path });
 
     return;
@@ -655,46 +780,52 @@ async function invokeCommand(
     flags.wait &&
     ["get_release", "publish_release", "schedule_release", "retry_release"].includes(name)
   ) {
-    const d = Schema.decodeUnknownSync(operations.get_release.input)(input);
-    let release = Schema.decodeUnknownSync(ReleaseSchema)(result);
+    const d = yield* Schema.decodeUnknownEffect(operations.get_release.input)(input);
+    let release = yield* Schema.decodeUnknownEffect(ReleaseSchema)(result);
 
     while (["queued", "scheduled", "publishing"].includes(release.status)) {
-      await new Promise<void>((resolve) => {
-        setTimeout(resolve, 1000);
-      });
-      release = await Effect.runPromise(client.call("get_release", d));
+      yield* Effect.sleep(1000);
+      release = yield* client.call("get_release", d);
     }
 
     result = release;
   }
 
   output(result);
-}
+});
 
-try {
-  await main();
-} catch (error) {
-  const known = Schema.decodeUnknownOption(
-    Schema.Struct({ code: Schema.String, retryable: Schema.optionalKey(Schema.Boolean) }),
-  )(error).pipe(Option.getOrNull);
+NodeRuntime.runMain(
+  main().pipe(
+    Effect.scoped,
+    Effect.provide(NodeServices.layer),
+    Effect.match({
+      onSuccess: () => {},
+      onFailure: (error) => {
+        const known = Schema.decodeUnknownOption(
+          Schema.Struct({ code: Schema.String, retryable: Schema.optionalKey(Schema.Boolean) }),
+        )(error).pipe(Option.getOrNull);
 
-  const code = known?.code ?? "Transport";
-  const message = error instanceof Error ? error.message : "Command failed.";
-  process.stderr.write(
-    (flags.json
-      ? JSON.stringify({
-          error: {
-            code,
-            message,
-            retryable: known?.retryable ?? false,
-          },
-        })
-      : message) + "\n",
-  );
-  process.exitCode =
-    new Map([
-      ["Validation", 2],
-      ["Forbidden", 3],
-      ["Conflict", 4],
-    ]).get(code) ?? 1;
-}
+        const code = known?.code ?? "Transport";
+        const message = error instanceof Error ? error.message : "Command failed.";
+        process.stderr.write(
+          (flags.json
+            ? JSON.stringify({
+                error: {
+                  code,
+                  message,
+                  retryable: known?.retryable ?? false,
+                },
+              })
+            : message) + "\n",
+        );
+        process.exitCode =
+          new Map([
+            ["Validation", 2],
+            ["Forbidden", 3],
+            ["Conflict", 4],
+          ]).get(code) ?? 1;
+      },
+    }),
+  ),
+  { disableErrorReporting: true },
+);

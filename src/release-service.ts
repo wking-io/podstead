@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Deferred, Effect } from "effect";
 import {
   ActorContext,
   Assets,
@@ -35,202 +35,266 @@ export class ReleaseService {
   ) {
     this.store = releaseStore(storage);
   }
-  private run<A>(
+  private provide<A>(
     effect: Effect.Effect<A, DomainError, Repository | Assets | Runtime | Scheduler | ActorContext>,
     actor: Actor,
   ) {
-    const task = effect.pipe(
+    return effect.pipe(
       Effect.provideService(ActorContext, actor),
       Effect.provideService(Repository, this.store.service),
       Effect.provideService(Runtime, { now: Date.now, id: () => crypto.randomUUID() }),
       Effect.provideService(Scheduler, {
         arm: (at) =>
-          Effect.tryPromise({ try: () => this.storage.setAlarm(at), catch: storageError }),
-        sleep: Effect.tryPromise({
-          try: () => this.sleepPublisher(),
-          catch: storageError,
-        }),
+          Effect.uninterruptible(
+            Effect.tryPromise({ try: () => this.storage.setAlarm(at), catch: storageError }),
+          ),
+        sleep: this.sleepPublisher(),
       }),
       Effect.provideService(Assets, {
         verify: (asset, slug, kind) =>
-          Effect.tryPromise({
-            try: async () => {
-              if (
-                !new RegExp(`^uploads/${slug}/[a-f0-9-]{36}\\.(mp3|m4a|jpg|png)$`).test(
-                  asset.key,
-                ) ||
-                !asset.type.startsWith(`${kind}/`)
-              ) {
-                throw fail("Validation", "Invalid media for this podcast.");
-              }
+          Effect.gen({ self: this }, function* () {
+            if (
+              !new RegExp(`^uploads/${slug}/[a-f0-9-]{36}\\.(mp3|m4a|jpg|png)$`).test(asset.key) ||
+              !asset.type.startsWith(`${kind}/`)
+            ) {
+              return yield* Effect.fail(fail("Validation", "Invalid media for this podcast."));
+            }
 
-              const transfer = this.storage.sql
-                .exec<{ state: string }>(
-                  "SELECT json_extract(document,'$.state') AS state FROM upload_sessions WHERE key=?",
-                  asset.key,
-                )
-                .toArray()[0];
+            const transfer = yield* Effect.try({
+              try: () =>
+                this.storage.sql
+                  .exec<{
+                    state: string;
+                  }>(
+                    "SELECT json_extract(document,'$.state') AS state FROM upload_sessions WHERE key=?",
+                    asset.key,
+                  )
+                  .toArray()[0],
+              catch: storageError,
+            });
 
-              if (transfer && transfer.state !== "completed") {
-                throw fail(
+            if (transfer && transfer.state !== "completed") {
+              return yield* Effect.fail(
+                fail(
                   "Precondition",
                   "Finish upload validation before attaching or releasing this asset.",
-                );
-              }
+                ),
+              );
+            }
 
-              const object =
-                (await this.env.PRIVATE.head(asset.key)) ??
-                (await this.env.PUBLIC.head(publicKey(asset.key)));
+            const object =
+              (yield* Effect.tryPromise({
+                try: () => this.env.PRIVATE.head(asset.key),
+                catch: storageError,
+              })) ??
+              (yield* Effect.tryPromise({
+                try: () => this.env.PUBLIC.head(publicKey(asset.key)),
+                catch: storageError,
+              }));
 
-              if (
-                !object ||
-                object.size !== asset.bytes ||
-                object.httpMetadata?.contentType !== asset.type
-              ) {
-                throw fail(
-                  "Precondition",
-                  "Media upload is incomplete or its metadata does not match.",
-                );
-              }
-            },
-            catch: storageError,
+            if (
+              !object ||
+              object.size !== asset.bytes ||
+              object.httpMetadata?.contentType !== asset.type
+            ) {
+              return yield* Effect.fail(
+                fail("Precondition", "Media upload is incomplete or its metadata does not match."),
+              );
+            }
           }),
         promote: (asset) =>
-          Effect.tryPromise({
-            try: async () => {
-              const key = publicKey(asset.key);
-              const existing = await this.env.PUBLIC.head(key);
+          Effect.gen({ self: this }, function* () {
+            const key = publicKey(asset.key);
 
-              if (
-                existing &&
-                (existing.size !== asset.bytes || existing.httpMetadata?.contentType !== asset.type)
-              ) {
-                throw fail(
+            const existing = yield* Effect.tryPromise({
+              try: () => this.env.PUBLIC.head(key),
+              catch: storageError,
+            });
+
+            if (
+              existing &&
+              (existing.size !== asset.bytes || existing.httpMetadata?.contentType !== asset.type)
+            ) {
+              return yield* Effect.fail(
+                fail(
                   "Storage",
                   "Public media metadata does not match the release. Restore the correct immutable object.",
-                );
-              }
+                ),
+              );
+            }
 
-              if (!existing) {
-                const source = await this.env.PRIVATE.get(asset.key);
-
-                if (!source) {
-                  throw fail("Storage", "Source media is missing.");
-                }
-
-                if (
-                  source.size !== asset.bytes ||
-                  source.httpMetadata?.contentType !== asset.type
-                ) {
-                  throw fail("Storage", "Source media changed after release authorization.");
-                }
-
-                await this.env.PUBLIC.put(key, source.body, {
-                  httpMetadata: {
-                    contentType: asset.type,
-                    cacheControl: "public, max-age=31536000, immutable",
-                  },
-                });
-              }
-
-              this.storage.sql.exec("INSERT OR IGNORE INTO public_assets VALUES (?)", key);
-            },
-            catch: storageError,
-          }),
-        publish: (show, episodes, generation, at) =>
-          Effect.tryPromise({
-            try: async () => {
-              const prefix = `shows/${show.slug}`;
-              const metadata = { cacheControl: "public, max-age=60, must-revalidate" };
-
-              for (const episode of episodes) {
-                if (episode.markers.length) {
-                  await this.env.PUBLIC.put(
-                    `${prefix}/chapters/${episode.id}-${episode.revision}.json`,
-                    JSON.stringify({
-                      version: "1.2.0",
-                      chapters: episode.markers.map((m) => ({
-                        startTime: m.offset,
-                        title: m.title,
-                        url: m.url || undefined,
-                      })),
-                    }),
-                    {
-                      httpMetadata: {
-                        contentType: "application/json",
-                        cacheControl: "public, max-age=31536000, immutable",
-                      },
-                    },
-                  );
-                }
-              }
-
-              if (show.publicPages) {
-                await this.env.PUBLIC.put(
-                  `${prefix}/index.html`,
-                  renderPage(show, episodes, this.env.PUBLIC_BASE_URL),
-                  { httpMetadata: { ...metadata, contentType: "text/html; charset=utf-8" } },
-                );
-              }
-
-              await this.env.PUBLIC.put(
-                `${prefix}/feed.xml`,
-                renderFeed(show, episodes, this.env.PUBLIC_BASE_URL, new Date(at)),
-                {
-                  httpMetadata: { ...metadata, contentType: "application/rss+xml; charset=utf-8" },
-                  customMetadata: {
-                    revision: String(generation),
-                    feedUrl: `${this.env.PUBLIC_BASE_URL.replace(/\/$/, "")}/${prefix}/feed.xml`,
-                    latestEpisodeId: episodes[0]?.id ?? "",
-                  },
-                },
+            if (!existing) {
+              const source = yield* Effect.acquireRelease(
+                Effect.tryPromise({
+                  try: () => this.env.PRIVATE.get(asset.key),
+                  catch: storageError,
+                }),
+                (source) =>
+                  source
+                    ? Effect.tryPromise({
+                        try: () => source.body.cancel(),
+                        catch: storageError,
+                      }).pipe(Effect.ignore)
+                    : Effect.void,
               );
 
-              if (!show.publicPages) {
-                await this.env.PUBLIC.delete(`${prefix}/index.html`);
+              if (!source) {
+                return yield* Effect.fail(fail("Storage", "Source media is missing."));
               }
-            },
-            catch: storageError,
+
+              if (source.size !== asset.bytes || source.httpMetadata?.contentType !== asset.type) {
+                return yield* Effect.fail(
+                  fail("Storage", "Source media changed after release authorization."),
+                );
+              }
+
+              yield* Effect.uninterruptible(
+                Effect.tryPromise({
+                  try: () =>
+                    this.env.PUBLIC.put(key, source.body, {
+                      httpMetadata: {
+                        contentType: asset.type,
+                        cacheControl: "public, max-age=31536000, immutable",
+                      },
+                    }),
+                  catch: storageError,
+                }),
+              );
+            }
+
+            yield* Effect.try({
+              try: () =>
+                this.storage.sql.exec("INSERT OR IGNORE INTO public_assets VALUES (?)", key),
+              catch: storageError,
+            });
+          }).pipe(Effect.scoped),
+        publish: (show, episodes, generation, at) =>
+          Effect.gen({ self: this }, function* () {
+            const prefix = `shows/${show.slug}`;
+            const metadata = { cacheControl: "public, max-age=60, must-revalidate" };
+
+            for (const episode of episodes) {
+              if (episode.markers.length) {
+                yield* Effect.uninterruptible(
+                  Effect.tryPromise({
+                    try: () =>
+                      this.env.PUBLIC.put(
+                        `${prefix}/chapters/${episode.id}-${episode.revision}.json`,
+                        JSON.stringify({
+                          version: "1.2.0",
+                          chapters: episode.markers.map((m) => ({
+                            startTime: m.offset,
+                            title: m.title,
+                            url: m.url || undefined,
+                          })),
+                        }),
+                        {
+                          httpMetadata: {
+                            contentType: "application/json",
+                            cacheControl: "public, max-age=31536000, immutable",
+                          },
+                        },
+                      ),
+                    catch: storageError,
+                  }),
+                );
+              }
+            }
+
+            if (show.publicPages) {
+              yield* Effect.uninterruptible(
+                Effect.tryPromise({
+                  try: () =>
+                    this.env.PUBLIC.put(
+                      `${prefix}/index.html`,
+                      renderPage(show, episodes, this.env.PUBLIC_BASE_URL),
+                      { httpMetadata: { ...metadata, contentType: "text/html; charset=utf-8" } },
+                    ),
+                  catch: storageError,
+                }),
+              );
+            }
+
+            yield* Effect.uninterruptible(
+              Effect.tryPromise({
+                try: () =>
+                  this.env.PUBLIC.put(
+                    `${prefix}/feed.xml`,
+                    renderFeed(show, episodes, this.env.PUBLIC_BASE_URL, new Date(at)),
+                    {
+                      httpMetadata: {
+                        ...metadata,
+                        contentType: "application/rss+xml; charset=utf-8",
+                      },
+                      customMetadata: {
+                        revision: String(generation),
+                        feedUrl: `${this.env.PUBLIC_BASE_URL.replace(/\/$/, "")}/${prefix}/feed.xml`,
+                        latestEpisodeId: episodes[0]?.id ?? "",
+                      },
+                    },
+                  ),
+                catch: storageError,
+              }),
+            );
+
+            if (!show.publicPages) {
+              yield* Effect.uninterruptible(
+                Effect.tryPromise({
+                  try: () => this.env.PUBLIC.delete(`${prefix}/index.html`),
+                  catch: storageError,
+                }),
+              );
+            }
           }),
       }),
     );
-
-    return Effect.runPromise(task);
   }
   saveShow(input: Input<"save_podcast">, actor: Actor) {
-    return this.run(saveShow(input), actor);
+    return this.provide(saveShow(input), actor);
   }
   saveEpisode(input: Input<"save_episode">, actor: Actor) {
-    return this.run(saveEpisode(input), actor);
+    return this.provide(saveEpisode(input), actor);
   }
   importEpisode(input: Input<"import_episode">, actor: Actor) {
-    return this.run(importEpisode(input), actor);
+    return this.provide(importEpisode(input), actor);
   }
   prepare(input: Input<"prepare_release">, actor: Actor) {
-    return this.run(prepareRelease(input), actor);
+    return this.provide(prepareRelease(input), actor);
   }
-  async accept(command: ReleaseAcceptance, actor: Actor) {
-    const id = crypto.randomUUID();
-    this.acceptance = transitionAcceptance(this.acceptance, { type: "started", id });
+  accept(command: ReleaseAcceptance, actor: Actor) {
+    return Effect.acquireUseRelease(
+      Effect.sync(() => {
+        const id = crypto.randomUUID();
+        this.acceptance = transitionAcceptance(this.acceptance, { type: "started", id });
 
-    try {
-      return await this.run(acceptRelease(command), actor);
-    } finally {
-      this.acceptance = transitionAcceptance(this.acceptance, { type: "finished", id });
-    }
+        return id;
+      }),
+      () => this.provide(acceptRelease(command), actor),
+      (id) =>
+        Effect.sync(() => {
+          this.acceptance = transitionAcceptance(this.acceptance, { type: "finished", id });
+        }),
+    );
   }
   private sleepPublisher() {
-    const decision = idlePublisherAlarm(this.acceptance, Date.now());
+    return Effect.uninterruptible(
+      Effect.tryPromise({
+        try: () => {
+          const decision = idlePublisherAlarm(this.acceptance, Date.now());
 
-    return decision.kind === "arm"
-      ? this.storage.setAlarm(decision.at)
-      : this.storage.deleteAlarm();
+          return decision.kind === "arm"
+            ? this.storage.setAlarm(decision.at)
+            : this.storage.deleteAlarm();
+        },
+        catch: storageError,
+      }),
+    );
   }
   cancel(input: Input<"cancel_release">, actor: Actor) {
-    return this.run(cancelRelease(input), actor);
+    return this.provide(cancelRelease(input), actor);
   }
   retry(input: Input<"retry_release">, actor: Actor) {
-    return this.run(retryRelease(input), actor);
+    return this.provide(retryRelease(input), actor);
   }
   pending() {
     return this.store.tx.pendingReleases();
@@ -307,20 +371,33 @@ export class ReleaseService {
 
     return validate(tx.show(), episode ?? undefined);
   }
-  alarm(): Promise<void> {
-    if (this.publisher.kind === "running") {
-      return this.publisher.completion;
-    }
+  alarm() {
+    return Effect.uninterruptibleMask((restore) =>
+      Effect.gen({ self: this }, function* () {
+        if (this.publisher.kind === "running") {
+          return yield* restore(Deferred.await(this.publisher.completion));
+        }
 
-    const completion = this.runAlarm().finally(() => {
-      this.publisher = transitionPublisherRun(this.publisher, { type: "finished" });
-    });
+        const completion = yield* Deferred.make<void, Error>();
+        this.publisher = transitionPublisherRun(this.publisher, { type: "started", completion });
 
-    this.publisher = transitionPublisherRun(this.publisher, { type: "started", completion });
-
-    return completion;
+        return yield* restore(this.runAlarm()).pipe(
+          Effect.onExit((exit) =>
+            Effect.sync(() => {
+              this.publisher = transitionPublisherRun(this.publisher, { type: "finished" });
+              Deferred.doneUnsafe(completion, exit);
+            }),
+          ),
+        );
+      }),
+    );
   }
-  private async runAlarm() {
-    await this.run(publishDue, { id: "publisher", kind: "owner", source: "alarm", grants: [] });
+  private runAlarm() {
+    return this.provide(publishDue, {
+      id: "publisher",
+      kind: "owner",
+      source: "alarm",
+      grants: [],
+    });
   }
 }

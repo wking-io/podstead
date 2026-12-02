@@ -67,14 +67,13 @@ Both MCP transports expose `get_distribution({slug})`, returning readiness, subm
 
 > Check whether `my-podcast` is ready for distribution and give me the remaining steps and submission links.
 
-Default agent credentials cannot publish or change distribution. An explicit `distribution:write` grant enables the canonical `save_distribution` and `distribution_action` operations, including supported Podcast Index calls. Publishing remains a separate capability. The compatibility owner API uses a verified human Access session:
+Default agent credentials cannot publish or change distribution. An explicit `distribution:write` grant enables the canonical `save_distribution` and `distribution_action` operations, including supported Podcast Index calls. Publishing remains a separate capability. The HTTP API uses the same operations and permission checks:
 
-| Method | Path                                                 | Purpose                                                |
-| ------ | ---------------------------------------------------- | ------------------------------------------------------ |
-| GET    | `/api/shows/:slug/distribution`                      | Checks, provider instructions and saved records        |
-| PUT    | `/api/shows/:slug/distribution/:provider`            | Save `{record: {status, listingUrl, notes}, revision}` |
-| POST   | `/api/shows/:slug/distribution/podcast_index/submit` | Submit a ready feed, with `{revision}`                 |
-| POST   | `/api/shows/:slug/distribution/podcast_index/check`  | Query the listing, with `{revision}`                   |
+| Method | Path                          | Purpose                                                                                   |
+| ------ | ----------------------------- | ----------------------------------------------------------------------------------------- |
+| POST   | `/api/v1/get_distribution`    | Checks, provider instructions and saved records for `{slug}`                              |
+| POST   | `/api/v1/save_distribution`   | Save provider status, listing URL and notes with the current revision and idempotency key |
+| POST   | `/api/v1/distribution_action` | Submit or check Podcast Index with the current revision and idempotency key               |
 
 Provider IDs: `apple`, `spotify`, `amazon`, `podcast_index`. Owner-editable statuses: `not_submitted`, `submitted`, `listed`, `needs_attention`. A listing URL is required for owner-reported `listed`. Revisions prevent one tab from silently overwriting another. Conflicts preserve entered fields; **Reload saved status** replaces only that platform’s edits. **Refresh readiness** keeps all unsaved platform edits. Read-only clients see the same feed, instructions and progress with editing disabled. Other providers reject automatic submission requests.
 

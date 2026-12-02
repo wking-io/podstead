@@ -1,30 +1,17 @@
 ---
-title: "Upgrade an installation"
-description: "Keep existing feeds and resource identities intact."
+title: "Development resets and future updates"
+description: "Start fresh for launch and retain state for later deployments."
 sidebar:
   order: 8
 ---
 
-Use the same deployment checkout, installation configuration, stack name, stage, and `.alchemy/state` that created the installation.
+The first release supports fresh installations and [agent-guided podcast migration](/guides/migration/). There is no supported upgrade or adoption path from unreleased Podstead environments. Those development environments are disposable and will be replaced for launch.
 
-## Upgrade
+## Reset a development installation
 
-1. [Back up metadata, media, and deployment state](/guides/backups/).
-2. Review the changes and update the checkout without discarding local edits.
-3. Install dependencies, build, and run the relevant checks.
-4. Inspect the infrastructure plan.
-5. Deploy the reviewed plan and verify sign-in, RSS, and playback.
+Identify the exact Worker, buckets, namespaces, domains, Access applications, and local deployment state before deleting resources. Export any test content you want to keep. Apply the owner's reset authorization only to that identified environment, then [create a fresh installation](/start/install/).
 
-```sh
-npm ci
-npm run build
-npm run check
-npm test
-npm run infra:plan -- --file installation.local.json
-npm run deploy -- --file installation.local.json
-```
-
-The plan should preserve Worker, bucket, hostname, and Durable Object identities. Stop on unexpected replacement or deletion.
+The installer accepts only the current fresh-install configuration. It does not automatically wipe an existing account, bucket, podcast, or deployment state.
 
 ## Pre-release schema
 

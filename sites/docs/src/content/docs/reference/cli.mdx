@@ -13,19 +13,19 @@ node packages/cli/dist/main.js --help
 
 ## Commands
 
-| Command | Purpose |
-| --- | --- |
-| `connect` | Save a connection profile |
-| `podcast list`, `get`, `create`, `update` | Manage shows and private settings |
-| `episode create`, `update`, `get`, `validate` | Manage private episode drafts |
-| `upload` | Upload a file from an allowed local root |
-| `release prepare`, `publish`, `schedule`, `cancel` | Plan and authorize public changes |
-| `release get`, `list`, `retry` | Inspect publication and recover an accepted job |
-| `grant list`, `create`, `revoke` | Manage agent access as the owner |
-| `view` | Return a URL for a focused task view |
-| `call` | Call any canonical operation with a JSON file |
-| `mcp --stdio` | Start a local MCP server |
-| `install` | Validate, plan, or apply the Alchemy installation |
+| Command                                            | Purpose                                           |
+| -------------------------------------------------- | ------------------------------------------------- |
+| `connect`                                          | Save a connection profile                         |
+| `podcast list`, `get`, `create`, `update`          | Manage shows and private settings                 |
+| `episode create`, `update`, `get`, `validate`      | Manage private episode drafts                     |
+| `upload`                                           | Upload a file from an allowed local root          |
+| `release prepare`, `publish`, `schedule`, `cancel` | Plan and authorize public changes                 |
+| `release get`, `list`, `retry`                     | Inspect publication and recover an accepted job   |
+| `grant list`, `create`, `revoke`                   | Manage agent access as the owner                  |
+| `view`                                             | Return a URL for a focused task view              |
+| `call`                                             | Call any canonical operation with a JSON file     |
+| `mcp --stdio`                                      | Start a local MCP server                          |
+| `install`                                          | Validate, plan, or apply the Alchemy installation |
 
 ## Common options
 
@@ -52,12 +52,20 @@ Use this path for operations without a dedicated command, including distribution
 
 ## Exit codes
 
-| Code | Meaning |
-| --- | --- |
-| `0` | Command succeeded |
-| `1` | Other failure |
-| `2` | Validation failure |
-| `3` | Forbidden |
-| `4` | Conflict |
+| Code | Meaning            |
+| ---- | ------------------ |
+| `0`  | Command succeeded  |
+| `1`  | Other failure      |
+| `2`  | Validation failure |
+| `3`  | Forbidden          |
+| `4`  | Conflict           |
 
 A successful publish command can return an accepted job that is still running. Read the release until it is `completed`.
+
+## Local workspace
+
+- `podstead workspace init DIRECTORY [--skip-install]` creates a new workspace and installs a matching package set.
+- `podstead workspace install DIRECTORY` retries dependencies and checks while preserving authored source.
+- `podstead workspace dev [DIRECTORY] [--port 5077]` starts the loopback preview using the selected connection profile.
+
+Read the [workspace guide](/architecture/local-workspace/) for credentials, checks, recovery, and preview limits.

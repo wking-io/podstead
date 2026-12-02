@@ -9,7 +9,7 @@ Source: https://github.com/wking-io/podstead
 
 Use the conversation first. Ask only for missing details, in plain language:
 
-- Are they starting fresh, upgrading an installation, or trying it locally?
+- Are they starting fresh, migrating a podcast from another host, or trying it locally?
 - Can this agent run terminal commands and open a sign-in page?
 - Which Cloudflare account and domain should own the podcast?
 - Which email should have owner access?
@@ -39,7 +39,9 @@ Read effective capabilities. New agents cannot publish by default. Ask for only 
 
 The root management URL shows service information. Chat is the default interface; use a focused visual when it helps the user understand their data or finish the current task. Read https://podstead.wking.dev/docs/agents/task-views/index.md before explaining or opening UI.
 
-Local coding agents compose ad hoc views with the existing SDK, UI kit, design rules, and their build/preview tools. MCP can directly open the shipped views. Local authoring dependencies are optional and do not belong on every user’s device. Read https://podstead.wking.dev/docs/architecture/local-workspace/index.md before setting up that workspace. A remote MCP connection does not install local authoring tools or host new layouts automatically.
+Local coding agents compose ad hoc views with the existing SDK, UI kit, design rules, and their build/preview tools. MCP can directly open the shipped views. The `podstead workspace init DIRECTORY` command installs matching packages, authoring dependencies, guidance, checks, and a local preview together. Use the source-built CLI while npm publication is pending. Read https://podstead.wking.dev/docs/architecture/local-workspace/index.md before setting up that workspace. A remote MCP connection does not install local authoring tools or host new layouts automatically.
+
+Local authoring dependencies are optional; remote podcast management does not require a workspace on each device.
 
 ## Prove the installation works
 
@@ -54,7 +56,9 @@ Read https://podstead.wking.dev/docs/start/first-episode/index.md. Use a small r
 
 A live publication exposes its feed, media, and owner email. A local trial does not. Keep drafts private until the user approves publication.
 
-Do not register with Apple Podcasts, Spotify, Amazon Music, or Podcast Index unless the user explicitly asks. Testing the RSS and audio does not require directory registration. For an existing podcast, use the RSS inspection, import and verification tools described at https://podstead.wking.dev/docs/guides/migration/index.md. Preserve GUIDs and publication dates.
+Do not register with Apple Podcasts, Spotify, Amazon Music, or Podcast Index unless the user explicitly asks. Testing the RSS and audio does not require directory registration.
+
+For an existing podcast, read https://podstead.wking.dev/docs/guides/migration/index.md and the packaged `podstead-migrate` skill. The local MCP and CLI can inspect, download, and verify a public RSS archive; `import_episode` preserves source episode identity in private drafts. Check that the installed server exposes that operation before starting. Migration is an agent-guided workflow, not one automatic whole-show command. Review the replacement before publishing, and obtain separate authorization before changing the old host, feed redirects, DNS, or directory listings.
 
 ## Finish with what they need
 

@@ -14,6 +14,13 @@ Before creating or changing task views, read [the UI composition guide](docs/ui-
 
 `list_views` exposes the same composition guidance and recipes to connected agents. Keep that guidance, the implementation and the guide in sync. The distribution view is the reference for summary-first, progressively disclosed tasks.
 
+## Effect architecture
+
+- Use Effect v4 for non-UI application workflows, errors, concurrency, retries, filesystem/network access, subprocesses, and resource lifetimes. UI rendering and animation use their native APIs. Pure domain calculations remain ordinary TypeScript.
+- Compose Effects internally and run them only at process, framework, protocol, or test boundaries. Adapt native APIs at the integration boundary; do not wrap entire Promise workflows as a substitute for Effect composition.
+- Use Effect Schema for owned data contracts and validation. Keep native third-party interfaces only where required by their integration contracts.
+- Acquire resources in scopes, propagate cancellation, and verify cleanup on failure and interruption.
+
 ## Code quality
 
 - Run `npm run lint` before delivery. The Cloudflare preset, six retained anti-slop rules and five Effect rules are enforced as errors; do not suppress findings or loosen the configuration.

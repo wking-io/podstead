@@ -4,7 +4,9 @@ Podstead v0.1 uses a fresh installation schema and one Alchemy deployment path. 
 
 ## Prerequisites
 
-Use the Node.js version declared in `package.json`, npm, Git, a Cloudflare account with R2 enabled, a DNS zone in that account and a Zero Trust team domain. Choose a management hostname, a separate public-media hostname and the owner's sign-in email.
+Use Node.js 24.22+ (24.x) or 26.12+ (26.x). Enable R2, configure the DNS zone and establish a Cloudflare Zero Trust organization. This implementation deliberately requires its existing `teamDomain`; it does not create an organization or enable billing. Authenticate Alchemy for the intended Cloudflare account using its profile workflow (`alchemy profile create`, `alchemy profile edit`, and `alchemy profile --help`), or its supported environment credentials. The selected account must own the configured zone. See [Alchemy getting started](https://alchemy.run/getting-started/) and the installed CLI help for profile configuration.
+
+The provisioning identity needs Workers scripts/routes, R2 storage, Workers KV, Access applications/policies, DNS/zone access, and identity-provider permission if creating email PIN login. Scope it to the intended account/zone. Keep secrets in Alchemy's profile/secret mechanism or private environment files; the installation JSON is configuration, not a secret store.
 
 ```sh
 npm ci
@@ -24,6 +26,8 @@ npm run deploy -- --file installation.local.json
 
 Validation checks local configuration. Planning uses the chosen account; review it before applying. The stack creates a Worker, Directory and Podcast SQLite Durable Objects, two R2 buckets, OAuth KV, Access applications and optionally an email PIN provider. It disables `workers.dev` and preview URLs, protects managed resources from accidental removal, and checks discovery and authenticated API protection after deployment.
 
+Inspect the plan before applying. Alchemy performs the apply confirmation; `--yes` accepts it for an already reviewed noninteractive apply. `--no-input` prevents prompts. Both flags concern infrastructure only, never publishing authority. The equivalent packed command is `podstead install --plan --file installation.local.json`, followed by `podstead install --file installation.local.json`.
+
 ## Connect and share
 
 Add `https://YOUR_MANAGEMENT_HOST/mcp` to an OAuth-capable MCP client. Sign in as the configured owner and approve only the requested capabilities. Use an owner-authenticated CLI/API session and `add_collaborator` to give another email scoped access; share the same MCP URL and have them sign in individually. See [access](access.md).
@@ -39,3 +43,13 @@ There is no pre-v0.1 resource adoption, old API adapter or stored-data conversio
 ## Website and docs
 
 The public marketing site is a separate static deployment from each user's podcast installation. `sites/landing` serves `/` and `sites/docs` serves `/docs/` on the same `podstead-website` Worker at `podstead.wking.dev`. Build and deploy through `sites/`; see [the website guide](../sites/README.md). Documentation has no separate production Worker or domain.
+
+## State, locking and recovery
+
+Alchemy uses its filesystem state backend under `.alchemy/state`. Keep the installation's original working directory, stack name and stage for upgrades; changing any of these can select a different state. The wrapper takes an exclusive `.podstead/install.lock` before plan/apply. This lock covers cooperating processes on one filesystem, not multiple machines. Use a single deployment checkout or an external CI concurrency lock; do not run raw Alchemy concurrently with the wrapper.
+
+`.alchemy/`, `.podstead/`, credentials, installation-local files and generated output are ignored by Git. Restrict filesystem access and back up state in private encrypted storage. The wrapper writes locks with mode 0600. The local backend writes state atomically; it is not a distributed lock or automatic encrypted backup. Never commit state: it can contain account/resource configuration and sensitive provider data.
+
+After a crash, verify that the original process has stopped before removing a stale lock. Restore the matching state and configuration backup, rerun plan, and inspect drift before apply. Do not delete state to force a fresh install. `protect()` means routine removal cannot silently delete user storage; teardown requires a separate reviewed data-retention decision and is not exposed by this CLI.
+
+For subsequent deployments of a fresh installation, retain its state/configuration, inspect `infra:plan`, and deploy only the reviewed changes. Future released-version upgrades need their own qualification. See [operations](operations.md) for recovery boundaries.

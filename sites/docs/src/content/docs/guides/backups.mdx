@@ -22,13 +22,13 @@ The export includes working documents, revisions, released content references, r
 
 ## Back up the other pieces
 
-| Keep | Why |
-| --- | --- |
+| Keep                                           | Why                                         |
+| ---------------------------------------------- | ------------------------------------------- |
 | Both R2 buckets, with object keys and metadata | Public media and retained private originals |
-| Directory storage and OAuth state | Grants and connection state |
-| Secrets and Cloudflare configuration | Authentication and integration settings |
-| Installation JSON and `.alchemy/state` | Resource identity for upgrades and recovery |
-| Matching application version | The code that understands the saved data |
+| Directory storage and OAuth state              | Grants and connection state                 |
+| Secrets and Cloudflare configuration           | Authentication and integration settings     |
+| Installation JSON and `.alchemy/state`         | Resource identity for upgrades and recovery |
+| Matching application version                   | The code that understands the saved data    |
 
 Use your own authorized, private backup process for these. The metadata script does not export them.
 

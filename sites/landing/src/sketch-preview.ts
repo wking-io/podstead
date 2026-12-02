@@ -10,6 +10,7 @@ type FrameCache =
       settings: Settings;
       amount: number;
       masks: Array<string>;
+      prepared?: ReadonlyArray<string>;
     };
 
 export function createSketchPreview(
@@ -27,6 +28,7 @@ export function createSketchPreview(
   let pendingFrame = 0;
   let renderCount = 0;
   let animations: Array<Animation> = [];
+  let lifecycle: "visible" | "hidden" = "visible";
 
   function stopPlayback() {
     for (const animation of animations) {
@@ -37,6 +39,10 @@ export function createSketchPreview(
   }
 
   function pauseReason() {
+    if (document.hidden || lifecycle === "hidden") {
+      return "hidden";
+    }
+
     if (!boil.enabled || boil.amount === 0) {
       return "off";
     }
@@ -45,7 +51,7 @@ export function createSketchPreview(
       return "reduced-motion";
     }
 
-    return document.hidden ? "hidden" : null;
+    return null;
   }
 
   function startPlayback(masks: Array<string>) {
@@ -95,6 +101,10 @@ export function createSketchPreview(
       artwork.dataset.boilState = reason;
     }
 
+    if (reason === "hidden") {
+      return;
+    }
+
     if (cache.masks.length === 0 || (!reason && cache.status === "building")) {
       artwork.dataset.boilState = "building";
       pendingFrame = requestAnimationFrame(renderNext);
@@ -118,17 +128,24 @@ export function createSketchPreview(
     const start = performance.now();
     const frame = cache.masks.length;
 
-    renderDrawing(canvas, cache.settings, {
-      paper: "transparent",
-      scale: 1,
-      boilFrame: Math.floor(frame / playback.rate) % 3,
-      motionFrame: frame,
-      boilAmount: cache.amount,
-    });
-    const mask = `url("${canvas.toDataURL("image/png")}")`;
+    let src = cache.prepared?.[frame];
+
+    if (!src) {
+      renderDrawing(canvas, cache.settings, {
+        paper: "transparent",
+        scale: 1,
+        boilFrame: Math.floor(frame / playback.rate) % 3,
+        motionFrame: frame,
+        boilAmount: cache.amount,
+      });
+      src = canvas.toDataURL("image/png");
+      renderCount++;
+    }
+
+    const mask = `url("${src}")`;
 
     cache.masks.push(mask);
-    artwork.dataset.renderedFrames = String(++renderCount);
+    artwork.dataset.renderedFrames = String(renderCount);
     artwork.dataset.boilFrames = String(cache.masks.length);
     artwork.dataset.lastFrameMs = String(performance.now() - start);
 
@@ -147,7 +164,11 @@ export function createSketchPreview(
     refresh();
   }
 
-  function update(settings: Settings, nextBoil: SketchRecipe["boil"]) {
+  function update(
+    settings: Settings,
+    nextBoil: SketchRecipe["boil"],
+    prepared?: ReadonlyArray<string>,
+  ) {
     const monochrome: Settings = {
       ...settings,
       ink: "#000000",
@@ -166,6 +187,7 @@ export function createSketchPreview(
         settings: monochrome,
         amount: boil.amount,
         masks: [],
+        prepared,
       };
       artwork.dataset.boilFrames = "0";
     }
@@ -174,6 +196,7 @@ export function createSketchPreview(
   }
 
   function suspend() {
+    lifecycle = "hidden";
     cancelAnimationFrame(pendingFrame);
     pendingFrame = 0;
     stopPlayback();
@@ -183,7 +206,10 @@ export function createSketchPreview(
   reducedMotion.addEventListener("change", refresh);
   document.addEventListener("visibilitychange", refresh);
   window.addEventListener("pagehide", suspend);
-  window.addEventListener("pageshow", refresh);
+  window.addEventListener("pageshow", () => {
+    lifecycle = "visible";
+    refresh();
+  });
 
   return { update };
 }

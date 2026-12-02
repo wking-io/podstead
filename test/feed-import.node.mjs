@@ -1,3 +1,5 @@
+import { NodeServices } from "@effect/platform-node";
+import { Effect } from "effect";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile, mkdtemp, writeFile, symlink, rm } from "node:fs/promises";
@@ -15,41 +17,48 @@ const xml = await readFile(new URL("./fixtures/migration.xml", import.meta.url),
 const url = "https://old.example.com/feed.xml";
 
 await test("preserves original GUID text, dates and HTML, and reports lossy fields", async () => {
-  const feed = await inspectFeed(xml, url);
+  const feed = await Effect.runPromise(inspectFeed(xml, url));
   assert.equal(feed.episodes[0].source.guid, "0001");
   assert.equal(feed.episodes[0].source.publishedAt, "2018-01-02T14:30:00.000Z");
   assert.equal(feed.episodes[0].episode.duration, 3723);
   assert.equal(feed.episodes[0].episode.contentEncoded, "<p>Original <strong>HTML</strong>.</p>");
   assert.deepEqual(feed.warnings, []);
 
-  const changed = await inspectFeed(
-    xml.replace("Original Episode", "Replaced").replace("2018", "2019"),
-    url,
+  const changed = await Effect.runPromise(
+    inspectFeed(xml.replace("Original Episode", "Replaced").replace("2018", "2019"), url),
   );
 
   assert.equal(compareFeeds(feed, changed).length, 2);
 
-  const truncated = await inspectFeed(
-    xml.replace(
-      "</item>",
-      '<podcast:transcript url="https://old.example.com/transcript.txt"/></item>',
+  const truncated = await Effect.runPromise(
+    inspectFeed(
+      xml.replace(
+        "</item>",
+        '<podcast:transcript url="https://old.example.com/transcript.txt"/></item>',
+      ),
+      url,
     ),
-    url,
   );
 
   assert.match(truncated.warnings[0], /transcript/);
   assert.notDeepEqual(compareFeeds(truncated, feed), []);
 
-  const implicit = await inspectFeed(
-    xml.replace(
-      '<guid isPermaLink="false">0001</guid>',
-      "<guid>https://old.example.com/original</guid>",
+  const implicit = await Effect.runPromise(
+    inspectFeed(
+      xml.replace(
+        '<guid isPermaLink="false">0001</guid>',
+        "<guid>https://old.example.com/original</guid>",
+      ),
+      url,
     ),
-    url,
   );
 
   assert.equal(implicit.episodes[0].source.guidIsPermaLink, true);
-  const fallback = await inspectFeed(xml.replace('<guid isPermaLink="false">0001</guid>', ""), url);
+
+  const fallback = await Effect.runPromise(
+    inspectFeed(xml.replace('<guid isPermaLink="false">0001</guid>', ""), url),
+  );
+
   assert.equal(fallback.episodes[0].source.guid, "https://old.example.com/episode.mp3");
   assert.match(fallback.warnings[0], /no GUID/);
 });
@@ -57,18 +66,23 @@ await test("preserves original GUID text, dates and HTML, and reports lossy fiel
 await test("rejects malformed, ambiguous, oversized and unsupported inputs", async () => {
   const item = xml.slice(xml.indexOf("<item>"), xml.indexOf("</item>") + 7);
   await assert.rejects(
-    inspectFeed(xml.replace("</channel>", `${item}</channel>`), url),
+    Effect.runPromise(inspectFeed(xml.replace("</channel>", `${item}</channel>`), url)),
     /duplicate GUID/,
   );
-  await assert.rejects(inspectFeed('<!DOCTYPE rss [<!ENTITY x "unsafe">]>' + xml, url), /DTD/);
-  await assert.rejects(inspectFeed(xml.replace('length="5"', 'length="0"'), url));
-  await assert.rejects(inspectFeed(xml.replace("audio/mpeg", "audio/ogg"), url));
   await assert.rejects(
-    inspectFeed(xml.replace("Tue, 02 Jan 2018 08:30:00 -0600", "unknown"), url),
+    Effect.runPromise(inspectFeed('<!DOCTYPE rss [<!ENTITY x "unsafe">]>' + xml, url)),
+    /DTD/,
+  );
+  await assert.rejects(
+    Effect.runPromise(inspectFeed(xml.replace('length="5"', 'length="0"'), url)),
+  );
+  await assert.rejects(Effect.runPromise(inspectFeed(xml.replace("audio/mpeg", "audio/ogg"), url)));
+  await assert.rejects(
+    Effect.runPromise(inspectFeed(xml.replace("Tue, 02 Jan 2018 08:30:00 -0600", "unknown"), url)),
     /publication date/,
   );
-  await assert.rejects(inspectFeed(" ".repeat(8 * 1024 ** 2 + 1), url), /8 MiB/);
-  await assert.rejects(inspectFeed("<rss><channel>", url), /valid XML/);
+  await assert.rejects(Effect.runPromise(inspectFeed(" ".repeat(8 * 1024 ** 2 + 1), url)), /8 MiB/);
+  await assert.rejects(Effect.runPromise(inspectFeed("<rss><channel>", url)), /valid XML/);
 });
 
 await test("rejects private targets, credentials, nonweb schemes and DNS rebinding addresses", () => {
@@ -160,11 +174,21 @@ await test("MCP reads immutable paginated snapshots and rejects tampered or esca
 
     assert.equal(forbidden.isError, true);
     await writeFile(join(root, name), "changed");
-    await assert.rejects(readSnapshot(root, snapshot), /changed/);
+    await assert.rejects(
+      Effect.runPromise(
+        readSnapshot(root, snapshot).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+      ),
+      /changed/,
+    );
     await rm(join(root, name));
     await writeFile(join(outside, name), document);
     await symlink(join(outside, name), join(root, name));
-    await assert.rejects(readSnapshot(root, snapshot), /within/);
+    await assert.rejects(
+      Effect.runPromise(
+        readSnapshot(root, snapshot).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+      ),
+      /within/,
+    );
   } finally {
     await client.close();
     await server.close();
@@ -199,27 +223,53 @@ await test("downloads publish only complete stable bytes and preserve originals 
     });
 
   try {
-    const first = await storeAsset(root, await response(), "snapshot:episode-1", 5, "audio/mpeg");
+    const first = await Effect.runPromise(
+      storeAsset(root, await response(), "snapshot:episode-1", 5, "audio/mpeg").pipe(
+        Effect.scoped,
+        Effect.provide(NodeServices.layer),
+      ),
+    );
+
     assert.equal(await readFile(first.path, "utf8"), "ID3xx");
     assert.equal(first.sha256, createHash("sha256").update("ID3xx").digest("hex"));
     assert.deepEqual(
-      await storeAsset(root, await response(), "snapshot:episode-1", 5, "audio/mpeg"),
+      await Effect.runPromise(
+        storeAsset(root, await response(), "snapshot:episode-1", 5, "audio/mpeg").pipe(
+          Effect.scoped,
+          Effect.provide(NodeServices.layer),
+        ),
+      ),
       first,
     );
     content = "ID3yy";
     await assert.rejects(
-      storeAsset(root, await response(), "snapshot:episode-1", 5, "audio/mpeg"),
+      Effect.runPromise(
+        storeAsset(root, await response(), "snapshot:episode-1", 5, "audio/mpeg").pipe(
+          Effect.scoped,
+          Effect.provide(NodeServices.layer),
+        ),
+      ),
       /Source media changed/,
     );
     assert.equal(await readFile(first.path, "utf8"), "ID3xx");
     content = "ID3too-long";
     await assert.rejects(
-      storeAsset(root, await response(), "snapshot:episode-2", 5, "audio/mpeg"),
+      Effect.runPromise(
+        storeAsset(root, await response(), "snapshot:episode-2", 5, "audio/mpeg").pipe(
+          Effect.scoped,
+          Effect.provide(NodeServices.layer),
+        ),
+      ),
       /exceeds/,
     );
     content = "ID3";
     await assert.rejects(
-      storeAsset(root, await response(), "snapshot:episode-3", 5, "audio/mpeg"),
+      Effect.runPromise(
+        storeAsset(root, await response(), "snapshot:episode-3", 5, "audio/mpeg").pipe(
+          Effect.scoped,
+          Effect.provide(NodeServices.layer),
+        ),
+      ),
       /differs/,
     );
     assert.equal((await readdir(root)).length, 1);
@@ -238,12 +288,19 @@ await test("snapshot creation is replayable and exposes only complete documents"
 
   try {
     const ids = await Promise.all([
-      saveSnapshot(root, { url, xml }),
-      saveSnapshot(root, { url, xml }),
+      Effect.runPromise(saveSnapshot(root, { url, xml }).pipe(Effect.provide(NodeServices.layer))),
+      Effect.runPromise(saveSnapshot(root, { url, xml }).pipe(Effect.provide(NodeServices.layer))),
     ]);
 
     assert.equal(ids[0], ids[1]);
-    assert.equal((await readSnapshot(root, ids[0])).feed.episodes[0].source.guid, "0001");
+    assert.equal(
+      (
+        await Effect.runPromise(
+          readSnapshot(root, ids[0]).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+        )
+      ).feed.episodes[0].source.guid,
+      "0001",
+    );
     assert.equal((await readdir(root)).length, 1);
   } finally {
     await rm(root, { recursive: true, force: true });

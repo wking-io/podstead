@@ -5,18 +5,18 @@ sidebar:
   order: 4
 ---
 
-The local agent is the generator. It uses Podstead's SDK, UI kit, recipes, and design rules to write a focused view, then builds and previews it using its coding tools. That authoring workflow already has components and guardrails. The remaining distribution work is to install them together for new users.
+The local agent is the generator. It uses Podstead's SDK, UI kit, recipes, and design rules to write a focused view, then builds and previews it using its coding tools. The workspace command installs the CLI, SDK, UI kit, and authoring tools together. The three Podstead packages use matching archives bundled with the CLI, so setup does not depend on separate package versions being available on npm.
 
 ## What is already built
 
-| Piece | Role |
-| --- | --- |
-| SDK | Typed data access and authorized operations |
-| UI kit | Kumo components, shared styles, task composition, and interaction behavior |
-| Recipes and registry | Layout guidance, supported states, and evidence for tested recipes |
-| Design and taste rules | Typography, spacing, mobile behavior, and minimal task-aware copy |
-| Source, type, browser, accessibility, and visual checks | Catch known violations and regressions in the covered layouts |
-| Shipped task views | Seven ready-made views with browser and inline MCP Apps delivery |
+| Piece                                                   | Role                                                                       |
+| ------------------------------------------------------- | -------------------------------------------------------------------------- |
+| SDK                                                     | Typed data access and authorized operations                                |
+| UI kit                                                  | Kumo components, shared styles, task composition, and interaction behavior |
+| Recipes and registry                                    | Layout guidance, supported states, and evidence for tested recipes         |
+| Design and taste rules                                  | Typography, spacing, mobile behavior, and minimal task-aware copy          |
+| Source, type, browser, accessibility, and visual checks | Catch known violations and regressions in the covered layouts              |
+| Shipped task views                                      | Seven ready-made views with browser and inline MCP Apps delivery           |
 
 The distribution recipe is the tested reference. Other recipe descriptions remain guidance; their presence does not prove every layout an agent might compose. The package smoke check installs tarballs outside the checkout, checks SDK/UI imports and types, and bundles a consuming app with the packaged stylesheet.
 
@@ -42,3 +42,36 @@ A local workspace is optional. Deploy the MCP server and task UI once to the use
 A coding agent that needs to create a new layout can install the SDK and UI kit locally and use its own build/preview tools. This is an extension workflow, not a prerequisite for managing podcasts or opening the seven shipped views. Packages currently build from source and have not been published to npm.
 
 The public marketing site and these docs share one separate static Worker: landing at `/`, docs at `/docs/`. They are separate from the user's podcast management installation.
+
+## Create the workspace
+
+Use Node.js 24.22+ (24.x) or 26.12+ (26.x). The packages are not published yet; after the [source build](/start/install/), run from the repository:
+
+```sh
+node packages/cli/dist/main.js workspace init ../podstead-workspace
+```
+
+This creates a new directory, installs compatible CLI/MCP, SDK, UI kit, React, Effect, TypeScript, PostCSS, and Vite dependencies, then runs the workspace checks. It refuses an existing directory. `--skip-install` prepares the files without downloading dependencies; finish with `podstead workspace install DIRECTORY`.
+
+The workspace contains `AGENTS.md`, a starter task view, source checks, and the matching package archives. Design and verification guidance lives under `node_modules/@podstead/ui/dist/guidance/`; recipes are exported from `@podstead/ui/registry`. Read those before composing a new view.
+
+## Connect and preview
+
+Inside the workspace:
+
+```sh
+npm exec -- podstead connect https://studio.example.com --token-file /private/path/agent-token.json
+npm run dev
+```
+
+The preview prints a loopback address, normally `http://127.0.0.1:5077`. Add task context such as `?view=show-setup&slug=your-show` to open a shipped view, or let the agent replace `src/main.tsx` with a focused composition. Use `npm run dev -- --port 5078` if the port is occupied.
+
+Browser code uses the SDK against the local preview origin. The preview forwards validated JSON operations to the connected installation; credentials stay in its server process and the server enforces the connection's existing permissions. Keep credential files outside the workspace. Upload audio and artwork using the CLI or MCP adapter; the preview does not proxy binary uploads. Close it when the task is finished.
+
+`npm run check` checks types and known UI source rules. `npm run build` also checks browser bundling. Neither replaces interaction, accessibility, or visual review of a newly authored layout. Review 320 px, 390 px, and desktop layouts in light and dark modes with the agent's browser tools. Static build output needs a separately configured authenticated transport before deployment.
+
+## Retry safely
+
+If dependency installation or checks fail, fix the reported local problem and run `podstead workspace install DIRECTORY`. Authored files are retained. The workspace is marked ready only after dependency installation and checks succeed. An interrupted process can leave `.podstead/install.lock`; verify its recorded process is no longer running before removing the lock and retrying. Preparation failures need inspection and a fresh directory.
+
+Cloudflare hosts the API, data, and media. This workspace supplies local authoring tools and preview. A remote MCP connection does not install it, and a chat-only host can still use the shipped views. Published-package installation, representative agent-host use, and the complete hosted setup journey remain launch verification gates.

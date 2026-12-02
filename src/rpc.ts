@@ -1,27 +1,21 @@
+import { Effect } from "effect";
 import { DomainError } from "@podstead/contracts";
+import { integrationError } from "./errors";
 
-function rethrow(cause: unknown): never {
-  if (cause instanceof DomainError) {
-    throw new Error(
-      `Podstead/${cause.code}/${cause.retryable ? "retryable" : "terminal"}:${cause.message}`,
-    );
-  }
-
-  throw cause;
+function rpcError(cause: Error) {
+  return cause instanceof DomainError
+    ? new Error(
+        `Podstead/${cause.code}/${cause.retryable ? "retryable" : "terminal"}:${cause.message}`,
+      )
+    : cause;
 }
 
 export function rpcSync<T>(fn: () => T): T {
-  try {
-    return fn();
-  } catch (error) {
-    return rethrow(error);
-  }
+  return Effect.runSync(
+    Effect.try({ try: fn, catch: integrationError }).pipe(Effect.mapError(rpcError)),
+  );
 }
 
-export async function rpcAsync<T>(fn: () => Promise<T>): Promise<T> {
-  try {
-    return await fn();
-  } catch (error) {
-    return rethrow(error);
-  }
+export function rpcAsync<T>(task: Effect.Effect<T, Error>): Promise<T> {
+  return Effect.runPromise(task.pipe(Effect.mapError(rpcError)));
 }

@@ -1,5 +1,5 @@
-import { Schema } from "effect";
-import { setTimeout } from "node:timers/promises";
+import { Effect, Schema } from "effect";
+import { LocalError } from "./errors";
 
 export type DeploymentHealth =
   | { phase: "discovery" | "owner"; attempt: number }
@@ -61,16 +61,16 @@ export function transitionHealth(
   throw new Error(`Cannot ${event.type} health check in ${state.phase}.`);
 }
 
-export async function verifyInstallationHealth(
+export const verifyInstallationHealth = Effect.fn(function* (
   origin: string,
   options: {
     fetch?: typeof fetch;
-    wait?: (ms: number) => Promise<void>;
+    wait?: (ms: number) => Effect.Effect<void>;
     attempts?: number;
   } = {},
 ) {
   const request = options.fetch ?? fetch;
-  const wait = options.wait ?? setTimeout;
+  const wait = options.wait ?? Effect.sleep;
   const attempts = options.attempts ?? 12;
 
   let state: DeploymentHealth =
@@ -81,65 +81,108 @@ export async function verifyInstallationHealth(
   while (true) {
     switch (state.phase) {
       case "discovery":
-        state = transitionHealth(state, await discoveryHealth(origin, request), attempts);
+        state = transitionHealth(state, yield* discoveryHealth(origin, request), attempts);
         break;
       case "owner":
-        state = transitionHealth(state, await ownerHealth(origin, request), attempts);
+        state = transitionHealth(state, yield* ownerHealth(origin, request), attempts);
         break;
       case "waiting":
-        await wait(5000);
+        yield* wait(5000);
         state = transitionHealth(state, { type: "retry" }, attempts);
         break;
       case "ready":
         return;
       case "failed":
-        throw new Error(state.message);
+        return yield* Effect.fail(
+          new LocalError({ operation: "installation.health", message: state.message }),
+        );
     }
   }
-}
+});
 
-async function ownerHealth(origin: string, request: typeof fetch): Promise<HealthEvent> {
-  const response = await request(`${origin}/api/v1/list_grants`, {
+const requestHealth = Effect.fn(function* (
+  request: typeof fetch,
+  url: string,
+  init: RequestInit = {},
+) {
+  const controller = yield* Effect.acquireRelease(
+    Effect.sync(() => new AbortController()),
+    (controller) => Effect.sync(() => controller.abort()),
+  );
+
+  return yield* Effect.tryPromise({
+    try: () => request(url, { ...init, redirect: "manual", signal: controller.signal }),
+    catch: (cause) =>
+      new LocalError({
+        operation: "installation.health",
+        message: "Health endpoint is unreachable.",
+        cause,
+      }),
+  });
+});
+
+function ownerHealth(origin: string, request: typeof fetch): Effect.Effect<HealthEvent> {
+  return requestHealth(request, `${origin}/api/v1/list_grants`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: "{}",
-    redirect: "manual",
-    signal: AbortSignal.timeout(10_000),
-  }).catch(() => null);
-
-  if (!response) {
-    return { type: "unavailable", detail: "the owner route is unreachable" };
-  }
-
-  return { type: [302, 401, 403].includes(response.status) ? "protected" : "unprotected" };
+  }).pipe(
+    Effect.map((response): HealthEvent => ({
+      type: [302, 401, 403].includes(response.status) ? "protected" : "unprotected",
+    })),
+    Effect.scoped,
+    Effect.timeout(10_000),
+    Effect.catch(() =>
+      Effect.succeed<HealthEvent>({
+        type: "unavailable",
+        detail: "the owner route is unreachable",
+      }),
+    ),
+  );
 }
 
-async function discoveryHealth(origin: string, request: typeof fetch): Promise<HealthEvent> {
-  try {
-    const response = await request(`${origin}/.well-known/oauth-protected-resource/mcp`, {
-      redirect: "manual",
-      signal: AbortSignal.timeout(10_000),
+function discoveryHealth(origin: string, request: typeof fetch): Effect.Effect<HealthEvent> {
+  return Effect.gen(function* () {
+    const response = yield* requestHealth(
+      request,
+      `${origin}/.well-known/oauth-protected-resource/mcp`,
+    );
+
+    const body = yield* Effect.tryPromise({
+      try: () => response.json(),
+      catch: (cause) =>
+        new LocalError({
+          operation: "installation.health",
+          message: "Invalid discovery response.",
+          cause,
+        }),
     });
 
     if (
       response.ok &&
-      Schema.is(Schema.Struct({ resource: Schema.Literal(`${origin}/mcp`) }))(await response.json())
+      Schema.is(Schema.Struct({ resource: Schema.Literal(`${origin}/mcp`) }))(body)
     ) {
-      return { type: "discovered" };
+      return { type: "discovered" } satisfies HealthEvent;
     }
 
     return {
       type: "unavailable",
       detail: `MCP discovery returned HTTP ${response.status} without the expected resource`,
-    };
-  } catch (error) {
-    const dnsFailure = Schema.is(Schema.Struct({ code: Schema.Literal("ENOTFOUND") }))(
-      error instanceof Error ? error.cause : undefined,
-    );
+    } satisfies HealthEvent;
+  }).pipe(
+    Effect.scoped,
+    Effect.timeout(10_000),
+    Effect.catch((error) => {
+      const dnsFailure = Schema.is(
+        Schema.Struct({
+          cause: Schema.Struct({ cause: Schema.Struct({ code: Schema.Literal("ENOTFOUND") }) }),
+        }),
+      )(error);
 
-    return {
-      type: "unavailable",
-      detail: dnsFailure ? "the hostname is not resolving yet" : "MCP discovery is unreachable",
-    };
-  }
+      return Effect.succeed<HealthEvent>({
+        type: "unavailable",
+        detail: dnsFailure ? "the hostname is not resolving yet" : "MCP discovery is unreachable",
+      });
+    }),
+  );
 }
