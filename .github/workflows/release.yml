@@ -81,9 +81,24 @@ jobs:
           path: ${{ runner.temp }}/release/
           retention-days: 90
           if-no-files-found: error
+  verify:
+    needs: prepare
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ needs.prepare.outputs.artifact-id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/release
+      - run: npm run release -- verify "$RUNNER_TEMP/release"
   publish:
     if: inputs.publish && vars.PODSTEAD_RELEASE_ENABLED == 'true'
-    needs: prepare
+    needs: [prepare, verify]
     runs-on: ubuntu-latest
     environment: npm-release
     permissions:
@@ -99,6 +114,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           artifact-ids: ${{ needs.prepare.outputs.artifact-id }}
+          merge-multiple: true
           path: ${{ runner.temp }}/release
       - run: npm run release -- publish "$RUNNER_TEMP/release"
         env:
@@ -112,6 +128,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           artifact-ids: ${{ needs.prepare.outputs.artifact-id }}
+          merge-multiple: true
           path: ${{ runner.temp }}/release
       - name: Create the versioned GitHub release after registry verification
         env:

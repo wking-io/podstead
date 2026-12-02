@@ -8,7 +8,7 @@ The manual **Release** workflow in `.github/workflows/release.yml` takes an exac
 
 It validates the root, workspace and lockfile versions, pinned optional-workspace dependencies and versioned notes. It runs the complete Check and Website workflows on the selected commit, builds the package set, and packs the SDK, UI and CLI. The CLI must contain byte-identical SDK/UI tarballs. The consumer rehearsal installs those exact retained packages outside the repository, without repacking them.
 
-Successful preparation retains an artifact named `release-VERSION-COMMIT` for 90 days. It contains three tarballs, `manifest.json` with the source commit and SHA-256/SHA-512 digests, and the versioned release notes. Verification rejects changed bytes, missing/duplicate packages, changed notes and extra files. Keep a durable copy of approved artifacts beyond GitHub's retention window.
+The preparation-only run also downloads the uploaded artifact by its immutable ID and verifies its contents in a fresh job. Successful preparation retains an artifact named `release-VERSION-COMMIT` for 90 days. It contains three tarballs, `manifest.json` with the source commit and SHA-256/SHA-512 digests, and the versioned release notes. Verification rejects changed bytes, missing/duplicate packages, changed notes and extra files. Keep a durable copy of approved artifacts beyond GitHub's retention window.
 
 To rehearse packaging locally after `npm ci`, local setup, type generation and build:
 
