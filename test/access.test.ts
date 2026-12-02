@@ -93,7 +93,7 @@ it("serves machine-readable discovery at the control-plane root, without a dashb
   const response = await call("/");
   expect(response.headers.get("Content-Type")).toContain("application/json");
   expect(await response.json()).toEqual({
-    name: "R2cast",
+    name: "Podstead",
     version: "0.2.0",
     mcp: `${origin}/mcp`,
     ui: "on-demand task views",

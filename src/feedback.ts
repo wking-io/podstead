@@ -1,7 +1,7 @@
 import { Option, Schema } from "effect";
-import { authorize, fingerprint } from "@r2cast/core";
-import { fail, GitHubRepository, feedbackInstructions, FeedbackPayload } from "@r2cast/contracts";
-import type { Actor, FeedbackDraft, Input } from "@r2cast/contracts";
+import { authorize, fingerprint } from "@podstead/core";
+import { fail, GitHubRepository, feedbackInstructions, FeedbackPayload } from "@podstead/contracts";
+import type { Actor, FeedbackDraft, Input } from "@podstead/contracts";
 import { registry } from "../packages/ui/src/registry";
 
 const day = 86_400_000;

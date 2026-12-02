@@ -1,0 +1,6 @@
+node_modules/
+dist/
+.podstead/
+.env*
+*.local.json
+podstead.workspace.json

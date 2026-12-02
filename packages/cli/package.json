@@ -1,9 +1,9 @@
 {
-  "name": "r2cast-cli",
+  "name": "@podstead/cli",
   "version": "0.2.0",
   "type": "module",
   "bin": {
-    "r2cast": "dist/main.js"
+    "podstead": "dist/main.js"
   },
   "files": [
     "dist"
@@ -18,8 +18,8 @@
     "alchemy": "2.0.0-beta.87",
     "@alchemy.run/cloudflare": "2.0.0-beta.87",
     "@effect/platform-node": "4.1.6",
-    "jsonc-parser": "3.3.1",
-    "@modelcontextprotocol/ext-apps": "2.0.4"
+    "@modelcontextprotocol/ext-apps": "2.0.4",
+    "vite": "8.4.0"
   },
   "description": "CLI, local MCP adapter, and Cloudflare installer for Podstead.",
   "license": "MIT",

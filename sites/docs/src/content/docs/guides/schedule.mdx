@@ -21,8 +21,8 @@ Ask:
 The agent should convert that time to a timestamp with an offset. For example:
 
 ```sh
-r2cast release prepare --show my-show --episode EPISODE_ID --revision EPISODE_REVISION --key prepare-friday
-r2cast release schedule --show my-show --id RELEASE_ID --at 2026-12-04T09:00:00-06:00 --key schedule-friday
+podstead release prepare --show my-show --episode EPISODE_ID --revision EPISODE_REVISION --key prepare-friday
+podstead release schedule --show my-show --id RELEASE_ID --at 2026-12-04T09:00:00-06:00 --key schedule-friday
 ```
 
 Use your own future date. The episode revision is pinned when the release is prepared. Later draft edits do not change it. Later published show settings can still apply to the feed when the episode goes live.
@@ -30,8 +30,8 @@ Use your own future date. The episode revision is pinned when the release is pre
 ## Check or cancel
 
 ```sh
-r2cast release get --show my-show --id RELEASE_ID
-r2cast release cancel --show my-show --id RELEASE_ID --key cancel-friday
+podstead release get --show my-show --id RELEASE_ID
+podstead release cancel --show my-show --id RELEASE_ID --key cancel-friday
 ```
 
 Cancellation works before publication starts. Once the release is publishing, Podstead returns its actual state rather than claiming it was cancelled.

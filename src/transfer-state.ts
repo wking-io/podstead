@@ -1,5 +1,5 @@
 import { Schema } from "effect";
-import { Asset, TransferSchema, DomainError, fail } from "@r2cast/contracts";
+import { Asset, TransferSchema, DomainError, fail } from "@podstead/contracts";
 
 const lease = { id: Schema.String, until: Schema.Number };
 

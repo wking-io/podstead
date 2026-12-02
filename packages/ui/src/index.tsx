@@ -42,14 +42,14 @@ import type {
   EncodedInput,
   Output,
   Operation,
-} from "@r2cast/contracts";
+} from "@podstead/contracts";
 import { Schema } from "effect";
 import {
   categories,
   remoteError,
   ShowInput as ShowInputSchema,
   EpisodeInput as EpisodeInputSchema,
-} from "@r2cast/contracts";
+} from "@podstead/contracts";
 import type { ViewId } from "./registry";
 import type { DistributionReport, DistributionDraft, Destination } from "./distribution";
 

@@ -71,7 +71,7 @@ Contexts expire after seven days and drafts after 30 days, with daily cleanup. E
 
 ## Upgrading from the receiver pilot
 
-Remove `feedbackReceiver`, `feedbackUrl`, `FEEDBACK_RECEIVER`, `FEEDBACK_URL`, and any `FEEDBACK_TOKEN` / `R2CAST_FEEDBACK_TOKEN` secret configuration. Replace the URL with `feedbackRepository`. The installer rejects obsolete configuration fields rather than silently continuing collection.
+Remove `feedbackReceiver`, `feedbackUrl`, `FEEDBACK_RECEIVER`, `FEEDBACK_URL`, and any `FEEDBACK_TOKEN` / `PODSTEAD_FEEDBACK_TOKEN` secret configuration. Replace the URL with `feedbackRepository`. The installer rejects obsolete configuration fields rather than silently continuing collection.
 
 The deployment removes the ingestion Access bypass. `/api/feedback/*` returns 404 if it reaches the Worker, including with old credentials or flags. Sender-key management, `report_ui_feedback` and `send_ui_feedback` are removed. Reconnect MCP clients to refresh their tool lists. Old pilot reports are never sent or converted into GitHub drafts; their original 30-day cleanup continues. Existing sender credentials have no usable endpoint.
 

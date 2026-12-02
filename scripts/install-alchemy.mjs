@@ -18,7 +18,6 @@ try {
       yes: args.includes("--yes"),
       noInput: args.includes("--no-input"),
       validateOnly: args.includes("--validate"),
-      legacyConfig: option("--legacy-config"),
       stack: new URL("../alchemy.run.ts", import.meta.url).pathname,
     }),
   );

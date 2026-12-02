@@ -262,21 +262,21 @@ Results should distinguish saved draft, accepted job, scheduled release, complet
 ### CLI target examples (not existing commands)
 
 ```sh
-r2cast install --plan
-r2cast install
-r2cast connect https://podcast-control.example.com
-r2cast podcast create --slug my-show --title "My Show"
-r2cast podcast update my-show --file show.json
-r2cast episode create my-show --file episode.json
-r2cast upload my-show ./episode.mp3
-r2cast episode validate my-show EPISODE_ID
-r2cast release prepare my-show --episode EPISODE_ID --revision REVISION
-r2cast release publish RELEASE_ID
-r2cast release schedule RELEASE_ID --at 2026-12-04T09:00:00-06:00
-r2cast release get RELEASE_ID --wait
-r2cast release cancel RELEASE_ID
-r2cast view episode-review --show my-show --episode EPISODE_ID
-r2cast mcp --stdio
+podstead install --plan
+podstead install
+podstead connect https://podcast-control.example.com
+podstead podcast create --slug my-show --title "My Show"
+podstead podcast update my-show --file show.json
+podstead episode create my-show --file episode.json
+podstead upload my-show ./episode.mp3
+podstead episode validate my-show EPISODE_ID
+podstead release prepare my-show --episode EPISODE_ID --revision REVISION
+podstead release publish RELEASE_ID
+podstead release schedule RELEASE_ID --at 2026-12-04T09:00:00-06:00
+podstead release get RELEASE_ID --wait
+podstead release cancel RELEASE_ID
+podstead view episode-review --show my-show --episode EPISODE_ID
+podstead mcp --stdio
 ```
 
 Finalize ergonomic command syntax during implementation. Support `--json`, noninteractive operation, useful exit statuses, and explicit timezone/offset handling. Stdout carries machine output; progress belongs on stderr. `--yes` may acknowledge a CLI prompt but cannot bypass server permissions. A denied publish should not open a browser automatically unless requested.
@@ -355,7 +355,7 @@ Support:
 
 1. MCP Apps rendering through the host bridge when supported.
 2. Authenticated standalone task URLs when inline rendering is unavailable.
-3. React imports through `@r2cast/ui` for custom persistent applications.
+3. React imports through `@podstead/ui` for custom persistent applications.
 
 Bundle Kumo/React/styles appropriately for each resource; no mandatory external CDN. Serve only allowed view IDs/modules. Private data is fetched under runtime authorization, not embedded into globally cacheable HTML templates. Host capabilities vary; feature-detect, and do not rely on host cookies or assume iframe storage survives.
 
@@ -467,7 +467,7 @@ Implement in small, reviewable increments. Use current repository instructions. 
 ### Phase 5 — Alchemy and distributable release
 
 - Implement the actual stack, installation plan/apply, legacy adoption, upgrade/state documentation, and health checks.
-- Package `r2cast` CLI/stdio/deployment artifacts, `@r2cast/sdk`, and `@r2cast/ui`. Internal contracts/core can remain workspace packages if the public packages bundle/reference them correctly.
+- Package `podstead` CLI/stdio/deployment artifacts, `@podstead/sdk`, and `@podstead/ui`. Internal contracts/core can remain workspace packages if the public packages bundle/reference them correctly.
 - Include compiled UI resources and assets in release artifacts; test installation from tarballs outside the monorepo.
 - Use a dedicated test account/stage for an authorized deployment smoke test. If no such target is available, complete all local/plan checks and report live verification as pending.
 

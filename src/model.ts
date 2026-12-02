@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { validTextCharacters } from "@r2cast/contracts";
+import { validTextCharacters } from "@podstead/contracts";
 
 export const slugSchema = z
   .string()

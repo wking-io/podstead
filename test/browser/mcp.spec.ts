@@ -107,10 +107,10 @@ test("a local MCP agent uploads playable audio; the owner reviews and publishes 
     command: process.execPath,
     args: ["--import", accessCheck, resolve("scripts/mcp.mjs")],
     env: {
-      R2CAST_URL: "http://localhost:8788",
-      R2CAST_MCP_TOKEN: token,
-      R2CAST_UPLOAD_ROOT: root,
-      R2CAST_ACCESS_TOKEN_FILE: accessFile,
+      PODSTEAD_URL: "http://localhost:8788",
+      PODSTEAD_MCP_TOKEN: token,
+      PODSTEAD_UPLOAD_ROOT: root,
+      PODSTEAD_ACCESS_TOKEN_FILE: accessFile,
     },
     stderr: "pipe",
   });

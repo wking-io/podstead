@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { migrateRevisionHistory, recordRevision } from "@r2cast/worker/storage/revisions";
+import { migrateRevisionHistory, recordRevision } from "@podstead/worker/storage/revisions";
 
 function fixture() {
   const db = new DatabaseSync(":memory:");

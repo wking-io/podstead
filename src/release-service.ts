@@ -17,11 +17,11 @@ import {
   transitionAcceptance,
   idlePublisherAlarm,
   transitionPublisherRun,
-} from "@r2cast/core";
-import type { ReleaseAcceptance, AcceptanceState, PublisherRunState } from "@r2cast/core";
-import { fail } from "@r2cast/contracts";
-import type { Actor, DomainError, Input } from "@r2cast/contracts";
-import { releaseStore, storageError } from "@r2cast/worker/storage/release-store";
+} from "@podstead/core";
+import type { ReleaseAcceptance, AcceptanceState, PublisherRunState } from "@podstead/core";
+import { fail } from "@podstead/contracts";
+import type { Actor, DomainError, Input } from "@podstead/contracts";
+import { releaseStore, storageError } from "@podstead/worker/storage/release-store";
 import { publicKey } from "./model";
 import { renderFeed, renderPage } from "./render";
 import { reconcileLegacy } from "./migration";

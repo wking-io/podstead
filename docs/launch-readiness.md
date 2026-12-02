@@ -8,7 +8,7 @@ The launch target is the application repository at `/Users/wking/Developer/podst
 
 ## Execution progress
 
-The first remediation batch is on `codex/launch-readiness`, based on `b442b09`, in the isolated `podstead-launch-readiness` worktree. See [the execution record](launch-execution.md) for current results; the original review evidence below remains a historical snapshot. Dependency fixes, runtime alignment, package metadata, CI coverage, and onboarding corrections are implemented. At `9ec448e`, fresh GitHub runners pass both Node jobs, lint, and visual tests. They expose a 3.89-second artwork preparation p95 against the 2.5-second ceiling and 13 Linux landing animation failures; G3 stays open. Package naming, launch scope, workspace packaging, deployed verification, and recovery remain open. New launch-video compositions in the primary checkout are not included in this batch.
+The first remediation batch is on `codex/launch-readiness`, based on `b442b09`, in the isolated `podstead-launch-readiness` worktree. See [the execution record](launch-execution.md) for current results; the original review evidence below remains a historical snapshot. Dependency fixes, runtime alignment, package metadata, CI coverage, and onboarding corrections are implemented. At `9ec448e`, fresh GitHub runners pass both Node jobs, lint, and visual tests. They expose a 3.89-second artwork preparation p95 against the 2.5-second ceiling and 13 Linux landing animation failures; G3 stays open. The user approved Podstead package/command names and fresh-install scope on 2 December; pre-release legacy upgrades are excluded. The standard workspace now passes clean-package installation, failure/retry, and local Worker/browser qualification. Published installation, deployed verification, and recovery remain open. New launch-video compositions in the primary checkout are not included in this batch.
 
 ## How to use this checklist
 
@@ -32,7 +32,7 @@ Suggested owners are roles, not assignments: **Engineering** owns application an
 | G6 Docs and deployed behavior | P0                        | Engineering                | Deploy matching onboarding, workspace guide, operation reference, and application capabilities. Every copied setup instruction works.                                                         |
 | G7 Real user workflow         | P0                        | Engineering and Operations | Fresh install on the supported Node version, real client connection, authorized upload/release/schedule, public feed/media checks, and usable UI fallback.                                    |
 | G8 Recovery and support       | P0                        | Operations and Maintainer  | A rehearsed recoverable backup, upgrade procedure, incident owner, support path, and accurate limitations.                                                                                    |
-| G9 Migration and adoption     | P1, required when offered | Engineering and Operations | Prove external-feed migration and legacy installation adoption separately; neither is established by a fresh two-episode install.                                                             |
+| G9 Podcast migration          | P1, required when offered | Engineering and Operations | Prove external-feed migration; legacy installation adoption is excluded by the 2 December launch-scope decision.                                                                              |
 | G10 Campaign assets           | P1, campaign launch       | Design and Maintainer      | Reviewed social image/video, Remotion exports, deployed metadata, working social previews, and supported cost claims.                                                                         |
 
 ## Current evidence
@@ -81,9 +81,9 @@ The affected root instances include `cross-spawn@7.0.6`, brought in by `@modelco
 Owner: Maintainer and Engineering. Supports G1, G5, G7.
 
 - [ ] **P0 — Freeze the initial promise.** Describe an agent/CLI-first self-hosted podcast platform: finished media, chapters, private revisions, explicit publication/scheduling, optional task visuals, and guided distribution. Name supported Node versions, operating systems, and agent hosts.
-- [ ] **P0 — Ship the standard workspace.** Install CLI/MCP, SDK, UI kit, React/Effect peers, authoring/build tools, and preview tooling together at compatible pinned versions. A CLI executable alone does not satisfy the agreed experience. [Workspace requirements](../sites/docs/src/content/docs/architecture/local-workspace.mdx).
-- [ ] **P0 — Package guidance with the tools.** Include version-matched UI composition/taste rules, recipes, registry, examples, and applicable checks at paths agents can resolve outside the source repository.
-- [ ] **P0 — Prove ad hoc composition from a clean install.** Connect, read real permissions/data, build a useful read-only comparison, preview it, build an authorized edit view, save successfully, close it, and confirm persisted data through the CLI. Keep credentials in the authorized transport.
+- [x] **P0 — Implement the standard workspace.** `podstead workspace init` installs matching CLI/MCP, SDK, UI kit, React/Effect peers, authoring/build tools, guidance, checks, and loopback preview. Clean tarball installation and failure/retry pass. Published-channel installation remains G5. [Workspace requirements](../sites/docs/src/content/docs/architecture/local-workspace.mdx).
+- [x] **P0 — Package guidance with the tools.** The UI package includes design/verification guides and exported checks. The workspace includes `AGENTS.md`, a task starter, registry access, and compatible check dependencies. These resolve in the clean consumer outside the repository.
+- [ ] **P0 — Prove ad hoc composition from a clean install.** Connect, read real permissions/data, build a useful read-only comparison, preview it, build an authorized edit view, save successfully, close it, and confirm persisted data through the CLI. Keep credentials in the authorized transport. Local evidence now covers clean workspace creation, a private edit against the real local Worker, CLI confirmation after closing the view, and a newly authored comparison using persisted data. Representative agent-host and deployed-installation qualification remain open.
 - [ ] **P0 — Test the setup journey from the landing button.** A fresh user pastes the copied prompt into a terminal-capable agent and reaches a working installation without undocumented manual assembly.
 - [ ] **P0 — Verify prerequisites and errors.** Explain existing Cloudflare account, R2, zone/domain, Zero Trust organization, owner identity, and required provisioning permissions. Handle missing prerequisites without falsely reporting installation success.
 - [ ] **P0 — Cover interruption and repeat setup.** Test authentication cancellation, failed DNS activation, expired credentials, interrupted install, repeated install, and safe rerun with retained Alchemy state.
@@ -97,9 +97,9 @@ Owner: Engineering and Maintainer. Supports G2, G3, G5.
 
 - [ ] **P0 — Reconcile every active workstream.** Include or deliberately defer the `cf` migration, external-feed migration, standard workspace guidance, Inkfield extraction, permanent landing layout, renderer lint refactor, favicon, social cards, and launch video. Review the large set of deletions and untracked replacements before staging.
 - [ ] **P0 — Select one release source.** Commit all required source, configs, lockfiles, tests, skills, docs, and build scripts. Verify no local-only dependency or ignored source is needed. Record source commit, package versions, and deployed versions together.
-- [ ] **P0 — Finalize public package names and CLI command.** Decide whether the first release retains `r2cast-cli`, `@r2cast/sdk`, `@r2cast/ui`, and `r2cast`, or adopts Podstead names. Verify namespace ownership before publication and update imports/docs consistently. Do not rename deployed storage identities merely for branding.
+- [x] **P0 — Finalize public package names and CLI command.** Approved 2 December: `@podstead/cli`, `@podstead/sdk`, `@podstead/ui`, and the `podstead` command. Imports, package metadata, CLI configuration names, and active docs use the selected names. Verify npm namespace ownership before publication; registry absence alone is not proof. Deployed storage identities are unchanged.
 - [x] **P0 — Align Node support.** Manifests, installer runtime validation, install docs, `.node-version`, and CI agree on `^24.22.0 || ^26.12.0`. Local checks and fresh Linux CI qualification pass on both lines at `9ec448e`; visual checks pass on macOS. Supported operating systems remain a launch-scope decision; Windows needs its own install/stdio smoke test before being promised.
-- [x] **P0 — Add package metadata and legal files.** CLI, SDK, and UI now include README, MIT LICENSE, description, repository/bugs links, and public-access configuration. The clean-consumer check verifies README/LICENSE inclusion in each actual tarball. Final naming remains a separate decision.
+- [x] **P0 — Add package metadata and legal files.** CLI, SDK, and UI now include README, MIT LICENSE, description, repository/bugs links, and public-access configuration. The clean-consumer check verifies README/LICENSE inclusion in each actual tarball. Final names were approved 2 December.
 - [ ] **P0 — Inspect the final tarballs.** Include declarations, stylesheet, Worker, task assets, installer, migration skill, and workspace resources. Exclude credentials, source media, trial fonts, caches, private state, test output, and unnecessary dependencies. Check executable permissions and import paths.
 - [ ] **P0 — Test packed consumers.** Install into an empty directory without the repository or its `node_modules`; exercise CLI help/install planning/local MCP, SDK types and calls, UI CSS, registry, and generated-view preview.
 - [ ] **P0 — Add a versioned release workflow.** Build/test/pack once, publish matching versions through a protected release path, retain artifacts and provenance, and publish release notes. Existing workflows only check code and the website.
@@ -184,9 +184,9 @@ Owner: Engineering. Supports G7.
 - [ ] **P0 — Verify corrections and withdrawal.** Audio replacement retains episode identity and invalidates stale markers; corrections remain private until released; withdrawal removes the item from RSS while retained public media URLs continue to work.
 - [ ] **P1 — Cover catalog edge cases.** Empty show, first release, optional website off, external show-site link, feed limit boundaries, multiple shows, large archives, and timezone/daylight-saving scheduling behavior. Full decoding/transcoding is outside scope; state validation limits accurately.
 
-## External podcast migration and installation adoption
+## External podcast migration
 
-Owner: Engineering and Operations. Supports G9. These are different workflows.
+Owner: Engineering and Operations. Supports G9. Migration from another podcast host remains in launch scope.
 
 ### Move a podcast from another host
 
@@ -198,12 +198,11 @@ Owner: Engineering and Operations. Supports G9. These are different workflows.
 - [ ] **P1 — Preserve directory continuity.** Update or claim existing listings; do not create duplicates. Define a cutover observation period and retention plan for the old host, feed redirect, and audio URLs using current provider guidance.
 - [ ] **P1 — State limits before accepting a migration.** Current support is public RSS 2.0 up to 8 MiB, 1–1000 items, MP3/M4A, PNG/JPEG, and public IPv4-resolvable hosts. Verification does not prove decoded audio identity or artwork pixel equivalence. No automatic old-host changes are performed.
 
-### Adopt or upgrade an existing Podstead installation
+### Pre-release installation scope
 
-- [ ] **P0 if upgrades/adoption are offered — Run an account-specific adoption rehearsal.** Preserve Worker name, bucket names/keys, feed/media hosts, DO namespaces/classes/bindings, slug identities, Access IDs/AUD, and original Alchemy stack/stage/state. Inspect the real plan for replacement or deletion.
-- [ ] **P0 if upgrades/adoption are offered — Verify historical reconciliation.** Use published, draft, scheduled, and distribution records. Run migration twice; preserve original public GUIDs/dates/URLs, leave later drafts private, and block inconsistent historical feeds without rewriting them.
-- [ ] **P0 if upgrades/adoption are offered — Rehearse recovery.** Restore consistent data/configuration/code in isolation. Do not roll the old publisher onto post-migration data; additive tables alone do not make that rollback safe. [Installation](install.md), [operations](operations.md).
-- [ ] **P0 — State the launch support boundary.** If these live rehearsals are not complete, explicitly launch for fresh installations only and identify adoption as assisted/unverified. Do not imply that mocked installer tests prove safe live adoption.
+- [x] **P0 — State the launch support boundary.** The user confirmed on 2 December that Podstead is unreleased and legacy development environments will be wiped. Legacy installation adoption and upgrade rehearsals are removed from launch scope. The installer rejects `adopt: true`; docs support fresh installation and external podcast migration. Any destructive reset still needs an identified resource set. No wipe is performed by the installer or this scope change.
+
+Backup/restore and safe retries for new installations remain required under G8. Existing historical reconciliation code and evidence do not create a supported legacy upgrade promise.
 
 ## Operations, resilience, and support
 
@@ -258,26 +257,26 @@ The standalone Inkfield workbench, palette exploration, elastic-type tool, and B
 
 This maps the [24 original scenarios](agent-first-implementation-plan.md#13-acceptance-test-matrix) to launch evidence and the remaining gates. “Historical” refers to the implementation/live-test records, not a fresh certification of the current tree.
 
-| Scenarios                                                     | Evidence and remaining work                                                                                                                      |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| A01 Fresh headless workflow                                   | Historical live pass; repeat from the packaged standard workspace under G1/G7.                                                                   |
-| A02–A03 Default permissions and explicit grants               | Historical live and automated coverage; recheck current release across scopes and transports.                                                    |
-| A04–A05 Private edits and revision pinning                    | Historical live pass; preserve during import/release changes and scheduling rehearsal.                                                           |
-| A06–A08 Conflicts, duplicate commands, mismatched idempotency | Automated coverage; current full Worker suite must pass and clean consumers must preserve typed failures.                                        |
-| A09–A11 Publication retry, cancellation, revocation           | Automated and historical live evidence; rerun failure boundaries on the release. Accepted schedules intentionally survive credential revocation. |
-| A12 One-time approvals                                        | Deferred; do not advertise single-use approval tokens. Explicit scoped grants and release authorization are the supported path.                  |
-| A13 Upload recovery                                           | Historical live recovery pass; realistic maximum-size memory/load validation remains open.                                                       |
-| A14 Filesystem boundary                                       | Local package tests and new migration tests cover boundaries; repeat from installed packages.                                                    |
-| A15 Private previews                                          | Historical live ranges/revocation passed; verify current expiry, auth, and secret handling.                                                      |
-| A16 Markers                                                   | Historical invalid-marker/audio-replacement coverage; rerun current browser and publication paths.                                               |
-| A17 Public delivery                                           | Fresh RSS parse/audio HEAD plus historical hash/range checks; final full media/player validation remains open.                                   |
-| A18 UI explicitness                                           | Dashboard removed; normal tools remain headless. Preserve optional visuals and verify the clean local authoring workflow.                        |
-| A19 Host compatibility                                        | Automated real AppBridge SDK evidence; named commercial host and actual phone acceptance remain open.                                            |
-| A20 Shared policy                                             | Implemented common contracts/core; run full transport/browser/package checks on the release.                                                     |
-| A21 Data migration                                            | SQLite fixtures passed freshly; legacy public reconciliation and external-feed import need their respective hosted rehearsals.                   |
-| A22 Infrastructure adoption                                   | Safeguards/tests exist; no recorded account-specific legacy adoption rehearsal. Conditional launch gate.                                         |
-| A23 Clean package consumer                                    | Historical packed-consumer success; missing documentation/licenses and standard workspace packaging remain G1/G5 blockers.                       |
-| A24 No audio editing                                          | Preserved scope; review public copy and tool catalog for accidental unsupported promises.                                                        |
+| Scenarios                                                     | Evidence and remaining work                                                                                                                                        |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A01 Fresh headless workflow                                   | Historical live pass; repeat from the packaged standard workspace under G1/G7.                                                                                     |
+| A02–A03 Default permissions and explicit grants               | Historical live and automated coverage; recheck current release across scopes and transports.                                                                      |
+| A04–A05 Private edits and revision pinning                    | Historical live pass; preserve during import/release changes and scheduling rehearsal.                                                                             |
+| A06–A08 Conflicts, duplicate commands, mismatched idempotency | Automated coverage; current full Worker suite must pass and clean consumers must preserve typed failures.                                                          |
+| A09–A11 Publication retry, cancellation, revocation           | Automated and historical live evidence; rerun failure boundaries on the release. Accepted schedules intentionally survive credential revocation.                   |
+| A12 One-time approvals                                        | Deferred; do not advertise single-use approval tokens. Explicit scoped grants and release authorization are the supported path.                                    |
+| A13 Upload recovery                                           | Historical live recovery pass; realistic maximum-size memory/load validation remains open.                                                                         |
+| A14 Filesystem boundary                                       | Local package tests and new migration tests cover boundaries; repeat from installed packages.                                                                      |
+| A15 Private previews                                          | Historical live ranges/revocation passed; verify current expiry, auth, and secret handling.                                                                        |
+| A16 Markers                                                   | Historical invalid-marker/audio-replacement coverage; rerun current browser and publication paths.                                                                 |
+| A17 Public delivery                                           | Fresh RSS parse/audio HEAD plus historical hash/range checks; final full media/player validation remains open.                                                     |
+| A18 UI explicitness                                           | Dashboard removed; normal tools remain headless. Preserve optional visuals and verify the clean local authoring workflow.                                          |
+| A19 Host compatibility                                        | Automated real AppBridge SDK evidence; named commercial host and actual phone acceptance remain open.                                                              |
+| A20 Shared policy                                             | Implemented common contracts/core; run full transport/browser/package checks on the release.                                                                       |
+| A21 Data migration                                            | SQLite fixtures passed freshly; external-feed import needs a hosted rehearsal. Pre-release legacy reconciliation is outside launch scope.                          |
+| A22 Infrastructure adoption                                   | Removed from launch scope by the 2 December decision. Pre-release environments will be replaced; `adopt: true` is rejected.                                        |
+| A23 Clean package consumer                                    | Current packed-consumer and local workspace/browser tests pass, including docs/licenses/guidance. Published-channel and real-host installation remain G1/G5 gates. |
+| A24 No audio editing                                          | Preserved scope; review public copy and tool catalog for accidental unsupported promises.                                                                          |
 
 ## Session coverage
 
@@ -310,7 +309,7 @@ Fill these fields when the gates are closed:
 - Source commit and package versions: pending.
 - Supported Node versions, operating systems, and agent hosts: pending final verification.
 - Fresh install rehearsal: pending.
-- Existing-installation adoption support: pending scope decision and evidence.
+- Existing-installation adoption support: excluded for launch, approved 2 December; pre-release environments are disposable.
 - External podcast migration support: local implementation; hosted rehearsal pending.
 - CI, dependency review, and package evidence: pending passing release candidate.
 - Website/docs/application deployment versions: pending reconciliation.

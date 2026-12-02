@@ -26,7 +26,7 @@ test("CLI publishes without a studio; task edits stay private and run in an MCP 
   page,
   request,
 }) => {
-  const directory = await mkdtemp(join(tmpdir(), "r2cast-cli-flow-"));
+  const directory = await mkdtemp(join(tmpdir(), "podstead-cli-flow-"));
   const slug = `cli-${Date.now()}`;
 
   const run = async <A>(schema: Schema.Codec<A>, ...args: Array<string>) =>
@@ -47,9 +47,9 @@ test("CLI publishes without a studio; task edits stay private and run in an MCP 
             {
               env: {
                 ...process.env,
-                R2CAST_MCP_TOKEN: "",
-                R2CAST_MCP_TOKEN_FILE: "",
-                R2CAST_ACCESS_TOKEN_FILE: "",
+                PODSTEAD_MCP_TOKEN: "",
+                PODSTEAD_MCP_TOKEN_FILE: "",
+                PODSTEAD_ACCESS_TOKEN_FILE: "",
               },
             },
           )
@@ -264,7 +264,7 @@ test("CLI publishes without a studio; task edits stay private and run in an MCP 
             "--profile",
             join(directory, "profile.json"),
           ],
-          env: { PATH: process.env.PATH ?? "", R2CAST_MCP_TOKEN: "" },
+          env: { PATH: process.env.PATH ?? "", PODSTEAD_MCP_TOKEN: "" },
         }),
       );
 

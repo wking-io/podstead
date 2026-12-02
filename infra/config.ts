@@ -16,10 +16,8 @@ export const Installation = Schema.Struct({
   ownerEmail: Schema.String.check(Schema.isPattern(/^[^\s@]+@[^\s@]+\.[^\s@]+$/)),
   publicBucket: Name,
   privateBucket: Name,
-  adopt: Schema.Boolean,
+  adopt: Schema.optionalKey(Schema.Boolean),
   createEmailIdentityProvider: Schema.Boolean,
-  accessApplicationId: Schema.optionalKey(Schema.String),
-  protocolApplicationId: Schema.optionalKey(Schema.String),
   feedbackMode: Schema.optionalKey(Schema.Literals(["off", "review", "automatic"])),
   feedbackRepository: Schema.optionalKey(
     Schema.String.check(
@@ -42,9 +40,9 @@ export function readInstallation(path: string) {
     throw new Error("Automatic feedback requires feedbackRepository.");
   }
 
-  if (input.adopt && (!input.accessApplicationId || !input.protocolApplicationId)) {
+  if (input.adopt) {
     throw new Error(
-      "Adoption requires the existing owner and MCP Access application IDs to preserve the owner AUD and migrate the protocol route.",
+      "Legacy installation adoption is unsupported. Create a fresh Podstead installation.",
     );
   }
 

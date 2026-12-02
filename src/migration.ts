@@ -1,10 +1,10 @@
 import { XMLParser } from "fast-xml-parser";
 import { Schema, Option } from "effect";
-import { Show, Episode, fail, Asset, integer, Timestamp } from "@r2cast/contracts";
-import type { Manifest } from "@r2cast/contracts";
-import { recordRevision } from "@r2cast/worker/storage/revisions";
-import { proposeRelease, transitionRelease } from "@r2cast/core";
-import type { Transaction } from "@r2cast/core";
+import { Show, Episode, fail, Asset, integer, Timestamp } from "@podstead/contracts";
+import type { Manifest } from "@podstead/contracts";
+import { recordRevision } from "@podstead/worker/storage/revisions";
+import { proposeRelease, transitionRelease } from "@podstead/core";
+import type { Transaction } from "@podstead/core";
 
 const legacyItem = Schema.Struct({
   guid: Schema.Union([Schema.String, Schema.Struct({ "#text": Schema.String })]),

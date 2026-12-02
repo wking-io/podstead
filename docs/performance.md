@@ -35,6 +35,8 @@ Publication manifests, release queues and upload receipts also run at 10, 100 an
 
 A benchmark associated with an initial state may measure its outgoing transition. Terminal cases measure entry, replay or rejection. Every case asserts the actual production outcome; the state catalog is not a collection of fabricated timing numbers. TypeScript `Record<State, Cases>` tables make added union members fail the benchmark type check until covered. JavaScript lifecycles use explicit state tables and outcome checks.
 
+Local workspace preparation and recovery are covered by `test/workspace.node.mjs` and the packed-consumer workflow in `scripts/smoke-packages.mjs`. They validate every lifecycle outcome; npm/network and archive I/O make setup unsuitable for the CPU microbenchmark budget. See the [workspace lifecycle](state-machines.md#local-agent-workspace).
+
 ## Reading results
 
 JSON and Markdown reports are written to `test-results/benchmarks/`. Each result includes median, p95, minimum, maximum, sample count and operations per sample. Reports record the commit, working-tree status, OS, CPU, architecture, Node version and browser version where applicable.

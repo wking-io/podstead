@@ -24,7 +24,7 @@ export function ResourceHeader({
   title,
   subtitle,
   description,
-  application = "R2cast",
+  application = "Podstead",
 }: {
   title: string;
   subtitle?: string;

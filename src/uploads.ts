@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { body, json } from "./http";
-import { fail } from "@r2cast/contracts";
+import { fail } from "@podstead/contracts";
 
 const partBytes = 10 * 1024 * 1024;
 

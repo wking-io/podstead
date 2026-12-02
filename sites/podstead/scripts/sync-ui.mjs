@@ -17,11 +17,8 @@ const types = actions.slice(
   actions.indexOf("export function actionFailure"),
 );
 
-await writeFile(
-  new URL("task-action.ts", destination),
-  types.trimEnd() + "\n",
-);
+await writeFile(new URL("task-action.ts", destination), types.trimEnd() + "\n");
 
 process.stdout.write(
-  "Synced the shared R2cast composition, styles, registry, and feedback types.\n",
+  "Synced the shared Podstead composition, styles, registry, and feedback types.\n",
 );

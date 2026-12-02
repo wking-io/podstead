@@ -1,12 +1,12 @@
 # Podstead SDK
 
-`@r2cast/sdk` provides a typed Effect client for Podstead's operation contracts. It validates operation inputs and responses and preserves typed permission, validation, conflict, and transport failures.
+`@podstead/sdk` provides a typed Effect client for Podstead's operation contracts. It validates operation inputs and responses and preserves typed permission, validation, conflict, and transport failures.
 
-The package requires `effect@4.1.6` as a peer dependency. Package names and publication remain part of release preparation; see the repository's launch checklist for availability.
+The package requires `effect@4.1.6` as a peer dependency. Package publication is pending; see the repository's launch checklist for availability.
 
 ```ts
 import { Effect } from "effect";
-import { createClient } from "@r2cast/sdk";
+import { createClient } from "@podstead/sdk";
 
 const client = createClient({ url: "https://studio.example.com" });
 const shows = await Effect.runPromise(client.call("list_podcasts", {}));

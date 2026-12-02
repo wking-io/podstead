@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { Deferred, Effect, Schema } from "effect";
-import { releaseStore } from "@r2cast/worker/storage/release-store";
-import { transitionRelease } from "@r2cast/core";
+import { releaseStore } from "@podstead/worker/storage/release-store";
+import { transitionRelease } from "@podstead/core";
 import { ReleaseService } from "../src/release-service";
-import { ErrorCode } from "@r2cast/contracts";
+import { ErrorCode } from "@podstead/contracts";
 import { env, exports } from "cloudflare:workers";
 import { reset, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { afterEach, expect, it, vi } from "vitest";
-import type { Operation } from "@r2cast/contracts";
+import type { Operation } from "@podstead/contracts";
 import { operationData } from "./operation-response";
 
 afterEach(reset);

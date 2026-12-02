@@ -6,10 +6,10 @@ import {
   fail,
   ManifestSchema,
   Timestamp,
-} from "@r2cast/contracts";
-import type { Show, Episode } from "@r2cast/contracts";
-import { Repository, ReleaseStateSchema, isPendingRelease } from "@r2cast/core";
-import type { Transaction } from "@r2cast/core";
+} from "@podstead/contracts";
+import type { Show, Episode } from "@podstead/contracts";
+import { Repository, ReleaseStateSchema, isPendingRelease } from "@podstead/core";
+import type { Transaction } from "@podstead/core";
 import { Schema } from "effect";
 import { recordRevision } from "./revisions";
 

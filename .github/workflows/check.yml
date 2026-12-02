@@ -17,6 +17,9 @@ jobs:
       - run: npm --prefix sites/landing run build:artwork
       - run: npm --prefix sites/launch-video ci
       - run: npm --prefix sites/docs run typecheck
+      - run: npm run setup -- --local
+      - run: npm run types
+      - run: npm run build
       - run: npm run lint
       - run: npm --prefix sites/launch-video run check
       - run: npm --prefix sites/launch-video audit --audit-level=high
@@ -44,6 +47,7 @@ jobs:
       - run: npm run test:installer
       - run: npm run test:packages
       - run: npm run test:migration
+      - run: npm run test:workspace
       - run: node scripts/smoke-packages.mjs
       - run: npm run dry-run
       - run: npx playwright install --with-deps chromium webkit

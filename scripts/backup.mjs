@@ -9,8 +9,8 @@ try {
   const url = new URL(process.argv[2] ?? "");
   const headers = {};
 
-  if (process.env.R2CAST_MCP_TOKEN_FILE) {
-    headers.Authorization = `Bearer ${JSON.parse(await readFile(process.env.R2CAST_MCP_TOKEN_FILE, "utf8")).token}`;
+  if (process.env.PODSTEAD_MCP_TOKEN_FILE) {
+    headers.Authorization = `Bearer ${JSON.parse(await readFile(process.env.PODSTEAD_MCP_TOKEN_FILE, "utf8")).token}`;
   } else if (!["localhost", "127.0.0.1"].includes(url.hostname)) {
     const { stdout } = await promisify(execFile)("cloudflared", [
       "access",

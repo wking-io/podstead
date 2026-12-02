@@ -9,8 +9,8 @@ import {
   transitionAcceptance,
   transitionPublisherRun,
   transitionRelease,
-} from "@r2cast/core";
-import type { ReleaseEvent } from "@r2cast/core";
+} from "@podstead/core";
+import type { ReleaseEvent } from "@podstead/core";
 
 const time = "2026-11-28T12:00:00.000Z";
 

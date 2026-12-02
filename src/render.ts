@@ -1,5 +1,5 @@
 import { assetUrl, publicUrl } from "./model";
-import type { Show as CanonicalShow, Episode as CanonicalEpisode } from "@r2cast/contracts";
+import type { Show as CanonicalShow, Episode as CanonicalEpisode } from "@podstead/contracts";
 
 type Show = Omit<CanonicalShow, "publicPages" | "website"> &
   Partial<Pick<CanonicalShow, "publicPages" | "website">>;
@@ -51,7 +51,7 @@ export function renderFeed(
   return `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:podcast="https://podcastindex.org/namespace/1.0">
 <channel><title>${escape(show.title)}</title><link>${escape(page)}</link><description>${escape(show.description)}</description>
-<language>${escape(show.language)}</language><lastBuildDate>${now.toUTCString()}</lastBuildDate><generator>R2cast</generator>
+<language>${escape(show.language)}</language><lastBuildDate>${now.toUTCString()}</lastBuildDate><generator>Podstead</generator>
 <atom:link href="${escape(publicUrl(base, show.slug, "feed.xml"))}" rel="self" type="application/rss+xml"/>
 ${show.migrationSourceUrl ? `<itunes:new-feed-url>${escape(publicUrl(base, show.slug, "feed.xml"))}</itunes:new-feed-url>` : ""}
 ${show.podcastGuid ? `<podcast:guid>${escape(show.podcastGuid)}</podcast:guid>` : ""}
@@ -88,5 +88,5 @@ ${
         .join("")
     : "<p>The first episode is on its way.</p>"
 }
-<footer>Published with R2cast · Independent podcast hosting</footer></main></body></html>`;
+<footer>Published with Podstead · Independent podcast hosting</footer></main></body></html>`;
 }

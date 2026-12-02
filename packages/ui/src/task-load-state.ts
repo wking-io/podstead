@@ -1,4 +1,4 @@
-import type { Asset, Show } from "@r2cast/contracts";
+import type { Asset, Show } from "@podstead/contracts";
 import type { DistributionReport, Destination } from "./distribution";
 
 type Loading = { kind: "loading"; request: number };

@@ -2,7 +2,7 @@
 
 ## Publication and permissions
 
-Inspect releases through `get_release`, `list_releases` or `r2cast release get --show SLUG --id ID`. Only `completed` confirms all public writes and the released manifest committed. `publishing` with an error retains its frozen snapshot and retries after a minute. Use `retry_release` to rearm an accepted job. A `conflicted` release needs new preparation against current released references. Do not edit a job's pinned references directly.
+Inspect releases through `get_release`, `list_releases` or `podstead release get --show SLUG --id ID`. Only `completed` confirms all public writes and the released manifest committed. `publishing` with an error retains its frozen snapshot and retries after a minute. Use `retry_release` to rearm an accepted job. A `conflicted` release needs new preparation against current released references. Do not edit a job's pinned references directly.
 
 Revoking a grant prevents new commands, transfer access and previews, including replay with old credentials. Accepted schedules survive revocation by policy. Owners can cancel queued/scheduled jobs explicitly. Cancellation after activation reports the real status; it does not pretend publication was prevented. Keep grant credentials, owner sessions, installation state and media backups private.
 
@@ -13,7 +13,7 @@ npm run build
 npm run backup -- https://studio.example.com
 ```
 
-The backup uses a human token from `cloudflared access token`, or `R2CAST_MCP_TOKEN_FILE` for a suitably scoped reader. It writes private NDJSON files under `backups/`. It exports working documents, immutable revisions, released manifest, jobs, command receipts, audit records, distribution, schema versions, old upload recovery mappings, promotion records and migration notes. Pagination carries a consistency token; changed metadata rejects the export and removes the partial file. The export API remains usable when public-feed migration is blocked.
+The backup uses a human token from `cloudflared access token`, or `PODSTEAD_MCP_TOKEN_FILE` for a suitably scoped reader. It writes private NDJSON files under `backups/`. It exports working documents, immutable revisions, released manifest, jobs, command receipts, audit records, distribution, schema versions, old upload recovery mappings, promotion records and migration notes. Pagination carries a consistency token; changed metadata rejects the export and removes the partial file. The export API remains usable when public-feed migration is blocked.
 
 This does not back up media, OAuth KV, installation grants/secrets, Alchemy state, or Cloudflare configuration. Copy both R2 buckets separately using your own authorized backup process, preserving object keys and metadata. Independently secure Directory storage/OAuth and Alchemy state for installation recovery. A metadata file alone cannot restore an installation. Automated full restore is deferred; test your manual recovery before relying on a backup.
 

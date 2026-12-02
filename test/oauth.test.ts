@@ -49,7 +49,7 @@ it("completes OAuth PKCE consent with publishing unchecked, and revocation inval
     client_id: client.client_id,
     redirect_uri: callback,
     response_type: "code",
-    scope: "r2cast offline_access",
+    scope: "podstead offline_access",
     resource,
     code_challenge: challenge,
     code_challenge_method: "S256",

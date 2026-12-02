@@ -1,15 +1,15 @@
 # Podstead CLI
 
-`r2cast-cli` provides the `r2cast` command, local MCP adapter, podcast migration tools, and Cloudflare installer for Podstead. It talks to your own Podstead installation; hosting and publishing use that installation's permissions.
+`@podstead/cli` provides the `podstead` command, local MCP adapter, podcast migration tools, and Cloudflare installer for Podstead. It talks to your own Podstead installation; hosting and publishing use that installation's permissions.
 
-Requires Node.js 24.22+ (24.x) or 26.12+ (26.x). Run `r2cast --help` for the command list. Package names and publication remain part of release preparation; see the repository's launch checklist for availability.
+Requires Node.js 24.22+ (24.x) or 26.12+ (26.x). Run `podstead --help` for the command list. Package publication is pending; see the repository's launch checklist for availability.
 
 ```sh
-r2cast connect https://studio.example.com --token-file /private/agent.json
-r2cast podcast list
+podstead connect https://studio.example.com --token-file /private/agent.json
+podstead podcast list
 ```
 
-For terminal-capable agents, `r2cast mcp --stdio` exposes the local MCP adapter. Set `R2CAST_UPLOAD_ROOT` to the private folder containing files the agent may upload. Keep credentials in private files or the supported authentication flow, never in generated views or committed source.
+For terminal-capable agents, `podstead mcp --stdio` exposes the local MCP adapter. Set `PODSTEAD_UPLOAD_ROOT` to the private folder containing files the agent may upload. Keep credentials in private files or the supported authentication flow, never in generated views or committed source.
 
 Installation requires your own Cloudflare account, R2, a configured DNS zone, an existing Zero Trust organization, and provisioning authorization. Prepare and review the infrastructure plan before applying it. A successful configuration validation does not mean resources have been deployed.
 
@@ -22,3 +22,9 @@ The package carries the `podstead-migrate` skill under `dist/skills/podstead-mig
 - [Source and issues](https://github.com/wking-io/podstead)
 
 MIT licensed. See LICENSE.
+
+## Local agent workspace
+
+Run `podstead workspace init DIRECTORY` to create a new workspace with the matching CLI, SDK, UI kit, React/Effect, TypeScript, Vite, and design guidance. Setup installs dependencies and runs checks. Use `--skip-install` to prepare it first, then `podstead workspace install DIRECTORY` to finish or retry without replacing authored source.
+
+Inside the workspace, connect to your installation and run `npm run dev`. The loopback preview forwards validated JSON operations with credentials held in its server process. Keep credential files outside the workspace; use CLI/MCP for uploads. `npm run check` and `npm run build` check types, source rules, and bundling. Newly authored views still need behavior and visual review.

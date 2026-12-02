@@ -1,7 +1,7 @@
 import { Match, Option, Schema } from "effect";
 import { handleMcp } from "./mcp";
 import { operationRoute, transferRoute, previewRoute, errorStatus } from "./operations";
-import { DomainError, remoteError } from "@r2cast/contracts";
+import { DomainError, remoteError } from "@podstead/contracts";
 import { oauthRoute } from "./oauth";
 import { body, json, serveObject, RequestBodyError } from "./http";
 import { uploads } from "./uploads";
@@ -72,7 +72,7 @@ function localMedia(url: URL, env: Env) {
 
 function serviceInformation(request: Request, url: URL) {
   const response = json({
-    name: "R2cast",
+    name: "Podstead",
     version: "0.2.0",
     mcp: `${url.origin}/mcp`,
     ui: "on-demand task views",

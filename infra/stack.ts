@@ -3,7 +3,6 @@ import { Effect } from "effect";
 import { Stack } from "alchemy/Stack";
 import { localState } from "alchemy/State";
 import { protect } from "alchemy/RemovalPolicy";
-import { adopt } from "alchemy/AdoptPolicy";
 import { Access, DurableObject, KV, R2, Worker, providers } from "@alchemy.run/cloudflare";
 import type { ApplicationProps } from "@alchemy.run/cloudflare/Access/Application";
 
@@ -25,7 +24,7 @@ export function podcastStack(configPath: string, entry: string, assets: string) 
             exposeHeaders: ["Content-Length", "Content-Range", "Accept-Ranges"],
           },
         ],
-      }).pipe(protect(), adopt(config.adopt));
+      }).pipe(protect());
 
       const privateBucket = yield* R2.Bucket("Private", {
         name: config.privateBucket,
@@ -36,7 +35,7 @@ export function podcastStack(configPath: string, entry: string, assets: string) 
             abortMultipartUploadsTransition: { condition: { type: "Age", maxAge: 86_400 } },
           },
         ],
-      }).pipe(protect(), adopt(config.adopt));
+      }).pipe(protect());
 
       const oauth = yield* KV.Namespace("OAuth", { title: `${config.name}-oauth` }).pipe(protect());
 
@@ -54,18 +53,9 @@ export function podcastStack(configPath: string, entry: string, assets: string) 
         domain: config.studioHost,
       };
 
-      if (config.accessApplicationId) {
-        ownerConfig.applicationId = config.accessApplicationId;
-      }
+      ownerConfig.policies = [{ decision: "allow", include: [{ email: config.ownerEmail }] }];
 
-      if (!config.adopt) {
-        ownerConfig.policies = [{ decision: "allow", include: [{ email: config.ownerEmail }] }];
-      }
-
-      const owner = yield* Access.Application("Owner", ownerConfig).pipe(
-        protect(),
-        adopt(config.adopt),
-      );
+      const owner = yield* Access.Application("Owner", ownerConfig).pipe(protect());
 
       const protocolConfig: ApplicationProps = {
         type: "self_hosted",
@@ -81,11 +71,7 @@ export function podcastStack(configPath: string, entry: string, assets: string) 
         policies: [{ decision: "bypass", include: ["everyone"] }],
       };
 
-      if (config.protocolApplicationId) {
-        protocolConfig.applicationId = config.protocolApplicationId;
-      }
-
-      yield* Access.Application("Protocol", protocolConfig).pipe(protect(), adopt(config.adopt));
+      yield* Access.Application("Protocol", protocolConfig).pipe(protect());
       yield* Worker("Application", {
         name: config.name,
         main: entry,
@@ -117,7 +103,7 @@ export function podcastStack(configPath: string, entry: string, assets: string) 
           FEEDBACK_MODE: config.feedbackMode ?? "off",
           FEEDBACK_REPOSITORY: config.feedbackRepository ?? "",
         },
-      }).pipe(protect(), adopt(config.adopt));
+      }).pipe(protect());
 
       return {
         version: "0.2.0",

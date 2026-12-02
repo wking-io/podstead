@@ -38,7 +38,7 @@ See [architecture](architecture.md) for release ordering and the R2/SQLite consi
 - [Operations](operations.md): consistent metadata export, media backups, migration evidence and rollback limitations.
 - [Access](access.md), [distribution](distribution.md), [costs](costs.md): operational policy and resource boundaries.
 
-The public package names are `@r2cast/sdk`, `@r2cast/ui` and `r2cast-cli` (binary `r2cast`), version 0.2.0. They were built and installed from tarballs for verification; no npm release was made.
+The public package names are `@podstead/sdk`, `@podstead/ui` and `@podstead/cli` (binary `podstead`), version 0.2.0. They were built and installed from tarballs for verification; no npm release was made.
 
 ## Checks actually run
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { Schema } from "effect";
-import type { Episode } from "@r2cast/contracts";
-import { transitionRelease } from "@r2cast/core";
+import type { Episode } from "@podstead/contracts";
+import { transitionRelease } from "@podstead/core";
 import { Podcast } from "../src/podcast";
 import { ReleaseService } from "../src/release-service";
 import {

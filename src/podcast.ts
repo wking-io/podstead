@@ -11,10 +11,10 @@ import {
   EpisodeInput,
   DomainError,
   fail,
-} from "@r2cast/contracts";
-import type { Command, Actor, Operation, Input, Manifest } from "@r2cast/contracts";
-import { authorize } from "@r2cast/core";
-import type { PendingRelease } from "@r2cast/core";
+} from "@podstead/contracts";
+import type { Command, Actor, Operation, Input, Manifest } from "@podstead/contracts";
+import { authorize } from "@podstead/core";
+import type { PendingRelease } from "@podstead/core";
 import { ReleaseService } from "./release-service";
 import { GrantStore } from "./grants";
 import { FeedbackStore } from "./feedback";
@@ -25,8 +25,8 @@ import type { Transfer, TransferOperation, TransferEvent } from "./transfer-stat
 
 export type { Transfer } from "./transfer-state";
 
-import { fingerprint } from "@r2cast/core";
-import { migrateRevisionHistory, recordRevision } from "@r2cast/worker/storage/revisions";
+import { fingerprint } from "@podstead/core";
+import { migrateRevisionHistory, recordRevision } from "@podstead/worker/storage/revisions";
 import { DurableObject } from "cloudflare:workers";
 import { agentMetadataSchema, episodeSchema, publicKey, readiness } from "./model";
 import type { Episode, Publication, Show } from "./model";

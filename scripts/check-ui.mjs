@@ -38,6 +38,7 @@ export function checkTsx(text, file) {
 
       if (
         module.endsWith(".css") &&
+        module !== "@podstead/ui/style.css" &&
         module !== "../../../packages/ui/src/style.css" &&
         !(file.startsWith("sites/podstead/src/") && module === "../packages/ui/src/style.css")
       ) {
@@ -98,7 +99,7 @@ export function checkTsx(text, file) {
           ) {
             fail(
               child,
-              "Use shared r2cast classes; arbitrary utility styles require a reviewed foundation change.",
+              "Use shared r2cast-* classes; arbitrary utility styles require a reviewed foundation change.",
             );
           }
 

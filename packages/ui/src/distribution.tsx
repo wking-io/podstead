@@ -17,8 +17,8 @@ import {
   CaretDownIcon,
 } from "@phosphor-icons/react";
 import { Schema } from "effect";
-import { DistributionInput } from "@r2cast/contracts";
-import type { Output, EncodedInput } from "@r2cast/contracts";
+import { DistributionInput } from "@podstead/contracts";
+import type { Output, EncodedInput } from "@podstead/contracts";
 import { ActionBar, DisclosureRow, StatusBadge, TaskActions } from "./composition";
 import type { TaskFeedback } from "./task-action";
 

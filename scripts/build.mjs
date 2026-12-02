@@ -2,6 +2,9 @@ import { build } from "tsup";
 import { build as bundle } from "esbuild";
 import { build as viteBuild } from "vite";
 import { readFile, writeFile, mkdir, cp, rm } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { resolve } from "node:path";
 
 await build({
   entry: { index: "packages/contracts/src/index.ts" },
@@ -20,7 +23,7 @@ await build({
   format: ["esm"],
   target: "es2022",
   dts: true,
-  noExternal: ["@r2cast/contracts"],
+  noExternal: ["@podstead/contracts"],
   external: ["effect"],
   clean: true,
   tsconfig: "tsconfig.json",
@@ -31,8 +34,8 @@ await build({
   outDir: "packages/ui/dist",
   format: ["esm"],
   target: "es2022",
-  dts: { resolve: ["@r2cast/contracts"] },
-  noExternal: ["@r2cast/contracts"],
+  dts: { resolve: ["@podstead/contracts"] },
+  noExternal: ["@podstead/contracts"],
   external: ["react", "react-dom", "effect", "@cloudflare/kumo"],
   clean: true,
   tsconfig: "apps/task-ui/tsconfig.json",
@@ -45,12 +48,25 @@ await cp("packages/ui/src/style.css", "packages/ui/dist/style.css");
 
 await writeFile("packages/ui/dist/style.d.ts", "export {};\n");
 
+await cp("scripts/check-ui.mjs", "packages/ui/dist/checks.mjs");
+
+await mkdir("packages/ui/dist/guidance", { recursive: true });
+
+for (const name of ["ui-design", "ui-verification"]) {
+  const guidance = (await readFile(`docs/${name}.md`, "utf8")).replaceAll(
+    "(../packages/",
+    "(https://github.com/wking-io/podstead/blob/main/packages/",
+  );
+
+  await writeFile(`packages/ui/dist/guidance/${name}.md`, guidance);
+}
+
 for (const name of ["sdk", "ui"]) {
   await cp("packages/contracts/dist/index.d.ts", `packages/${name}/dist/contracts.d.ts`);
   const path = `packages/${name}/dist/index.d.ts`;
   await writeFile(
     path,
-    (await readFile(path, "utf8")).replaceAll("'@r2cast/contracts'", "'./contracts.js'"),
+    (await readFile(path, "utf8")).replaceAll("'@podstead/contracts'", "'./contracts.js'"),
   );
 }
 
@@ -59,8 +75,8 @@ await build({
   outDir: "packages/cli/dist",
   format: ["esm"],
   target: "node24",
-  noExternal: ["@r2cast/contracts", "fast-xml-parser"],
-  external: ["effect", "@modelcontextprotocol/server", "zod"],
+  noExternal: ["@podstead/contracts", "fast-xml-parser"],
+  external: ["effect", "@modelcontextprotocol/server", "zod", "vite"],
   clean: true,
   tsconfig: "tsconfig.json",
 });
@@ -119,7 +135,7 @@ await bundle({
 
 await writeFile(
   "packages/cli/dist/deployment/alchemy.run.mjs",
-  `import {fileURLToPath} from 'node:url';\nimport {podcastStack} from './stack.js';\nexport default podcastStack(process.env.R2CAST_INSTALLATION ?? 'installation.local.json',fileURLToPath(new URL('./worker.js',import.meta.url)),fileURLToPath(new URL('./public',import.meta.url)));\n`,
+  `import {fileURLToPath} from 'node:url';\nimport {podcastStack} from './stack.js';\nexport default podcastStack(process.env.PODSTEAD_INSTALLATION ?? 'installation.local.json',fileURLToPath(new URL('./worker.js',import.meta.url)),fileURLToPath(new URL('./public',import.meta.url)));\n`,
 );
 
 await cp(deploymentAssets, "packages/cli/dist/deployment/public", { recursive: true });
@@ -127,5 +143,19 @@ await cp(deploymentAssets, "packages/cli/dist/deployment/public", { recursive: t
 await cp("skills/podstead-migrate", "packages/cli/dist/skills/podstead-migrate", {
   recursive: true,
 });
+
+await cp("packages/cli/workspace", "packages/cli/dist/workspace", { recursive: true });
+
+await mkdir("packages/cli/dist/packages", { recursive: true });
+
+for (const name of ["sdk", "ui"]) {
+  await promisify(execFile)(
+    "npm",
+    ["pack", "--ignore-scripts", "--pack-destination", resolve("packages/cli/dist/packages")],
+    {
+      cwd: `packages/${name}`,
+    },
+  );
+}
 
 console.log("Built SDK, CLI, UI, inline task resources, and deployment artifacts.");

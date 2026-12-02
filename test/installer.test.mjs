@@ -39,7 +39,7 @@ const run = (root, file, args = [], environment = {}) => {
 };
 
 const config = {
-  name: "r2cast",
+  name: "podstead",
   stage: "production",
   studioHost: "studio.example.com",
   mediaHost: "media.example.com",
@@ -88,26 +88,6 @@ await test("installation accepts the declared Node lines and rejects unsupported
       assert.match(result.output, /livePlan: false/);
     }
   }));
-
-const legacy = {
-  name: "r2cast",
-  vars: {
-    PUBLIC_BASE_URL: "https://media.example.com",
-    ACCESS_TEAM_DOMAIN: "team.cloudflareaccess.com",
-  },
-  routes: [{ pattern: "studio.example.com", custom_domain: true }],
-  r2_buckets: [
-    { binding: "PUBLIC", bucket_name: "r2cast-public" },
-    { binding: "PRIVATE", bucket_name: "r2cast-private" },
-  ],
-  durable_objects: {
-    bindings: [
-      { name: "DIRECTORY", class_name: "Directory" },
-      { name: "PODCASTS", class_name: "Podcast" },
-    ],
-  },
-  migrations: [{ tag: "v1", new_sqlite_classes: ["Directory", "Podcast"] }],
-};
 
 await test("local setup writes private credentials, preserves existing credentials and never prints them", () =>
   fixture(async (root) => {
@@ -167,32 +147,12 @@ await test("GitHub feedback configuration accepts a repository and rejects retir
     }
   }));
 
-await test("adoption preserves Worker, bucket, hostname and DO identities and requires Access IDs", () =>
+await test("legacy adoption is rejected before provisioning", () =>
   fixture(async (root) => {
-    await writeFile(join(root, "wrangler.production.jsonc"), JSON.stringify(legacy));
     await save(root, { ...config, adopt: true });
-    assert.equal(run(root, "setup.mjs", ["--validate"]).code, 1);
-
-    const adopt = {
-      ...config,
-      adopt: true,
-      accessApplicationId: "owner-app",
-      protocolApplicationId: "mcp-app",
-    };
-
-    await save(root, adopt);
-    const valid = run(root, "setup.mjs", ["--validate"]);
-    assert.equal(valid.code, 0, valid.output);
-    await save(root, { ...adopt, publicBucket: "replacement-public" });
-    const changed = run(root, "setup.mjs", ["--validate"]);
-    assert.equal(changed.code, 1);
-    assert.match(changed.output, /identity/);
-    await save(root, adopt);
-    await writeFile(
-      join(root, "wrangler.production.jsonc"),
-      JSON.stringify({ ...legacy, durable_objects: { bindings: [] } }),
-    );
-    assert.match(run(root, "setup.mjs", ["--validate"]).output, /Cannot safely adopt/);
+    const result = run(root, "install-alchemy.mjs", ["--validate"]);
+    assert.notEqual(result.code, 0);
+    assert.match(result.output, /Legacy installation adoption is unsupported/);
   }));
 
 await test("an existing apply lock prevents even a concurrent live plan", () =>
@@ -218,7 +178,7 @@ await test("metadata backup is consistent, includes release history, and does no
     );
 
     const result = run(root, "backup.mjs", ["http://localhost:8787"], {
-      R2CAST_MCP_TOKEN_FILE: credential,
+      PODSTEAD_MCP_TOKEN_FILE: credential,
       NODE_OPTIONS: `--import ${mock}`,
     });
 

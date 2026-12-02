@@ -1,8 +1,8 @@
 import { Schema } from "effect";
 import { createHash, createHmac, randomBytes } from "node:crypto";
-import { fail, defaultAgentCapabilities, Grant } from "@r2cast/contracts";
-import type { Actor, Input } from "@r2cast/contracts";
-import { fingerprint } from "@r2cast/core";
+import { fail, defaultAgentCapabilities, Grant } from "@podstead/contracts";
+import type { Actor, Input } from "@podstead/contracts";
+import { fingerprint } from "@podstead/core";
 
 export const tokenHash = (token: string) => createHash("sha256").update(token).digest("hex");
 

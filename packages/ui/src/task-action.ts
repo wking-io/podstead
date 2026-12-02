@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { remoteError } from "@r2cast/contracts";
+import { remoteError } from "@podstead/contracts";
 import { taskActionFeedback, taskActionTransition } from "./task-action-state";
 import type { TaskActionState, TaskActionEvent, TaskOutcome } from "./task-action-state";
 

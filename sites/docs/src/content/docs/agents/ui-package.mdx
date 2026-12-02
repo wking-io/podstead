@@ -7,14 +7,14 @@ sidebar:
 
 The UI kit gives local agents and developers the components, styles, and recipes for focused views of Podstead data. The SDK supplies the data and supported actions. A view continues the current task when chat alone is awkward.
 
-Both packages are required parts of the [standard local installation we are packaging](/architecture/local-workspace/). Today they build from source and are tested as tarballs; they are not published to npm yet. Build the repository and consume the local packages or pack them. Keep the required React and Effect peer versions aligned with the package manifests. The local coding agent writes the view and uses its build and preview tools.
+Both packages are required parts of the [standard local workspace](/architecture/local-workspace/). Today they build from source and are tested as tarballs; they are not published to npm yet. Build the repository and run `podstead workspace init` through its built CLI to install the matching packages together. Keep the required React and Effect peer versions aligned with the package manifests. The local coding agent writes the view and uses its build and preview tools.
 
 ## Render a shipped task
 
 ```tsx
 import { Effect } from "effect";
-import { TaskView, type OperationClient } from "@r2cast/ui";
-import "@r2cast/ui/style.css";
+import { TaskView, type OperationClient } from "@podstead/ui";
+import "@podstead/ui/style.css";
 
 const operations: OperationClient = {
   call: (name, input) => Effect.runPromise(client.call(name, input)),

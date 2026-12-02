@@ -20,7 +20,7 @@ Have these ready:
 
 The installer does not buy a domain, enable R2 billing, or create the Zero Trust organization. See [costs](/reference/costs/) before choosing a paid plan.
 
-If this is an existing installation, follow [upgrades and adoption](/guides/upgrades/) first. Keep its original resource names and deployment state.
+Launch starts with a fresh installation. Pre-release environments have no supported legacy upgrade path; read [development resets](/guides/upgrades/) before replacing one.
 
 ## Download and build
 
@@ -43,7 +43,7 @@ Podstead uses Alchemy to create and update infrastructure. Authenticate Alchemy 
 cp infra/installation.example.json installation.local.json
 ```
 
-Edit the file with your two hostnames, team domain, owner email, and unique bucket names. Leave `adopt` false for a fresh installation. Leave `createEmailIdentityProvider` false if your organization already has a sign-in method. [Configuration reference](/reference/configuration/)
+Edit the file with your two hostnames, team domain, owner email, and unique bucket names. Leave `createEmailIdentityProvider` false if your organization already has a sign-in method. [Configuration reference](/reference/configuration/)
 
 The setting named `studioHost` is the management hostname. It does not create a dashboard.
 
@@ -71,5 +71,15 @@ The stack creates two R2 buckets, a Worker, SQLite-backed Durable Objects, an OA
 5. Open the returned RSS and audio URLs.
 
 Keep `installation.local.json` and `.alchemy/state` privately backed up. Future upgrades need the same checkout, stack name, stage, and state.
+
+## Prepare the local agent workspace
+
+From the built repository, run:
+
+```sh
+node packages/cli/dist/main.js workspace init ../podstead-workspace
+```
+
+This installs the matching CLI, SDK, UI kit, authoring dependencies, design guidance, source checks, and local preview together. It needs a new directory. Follow the [workspace guide](/architecture/local-workspace/) to connect it and preview a task.
 
 Next: [Connect your agent](/start/connect/).

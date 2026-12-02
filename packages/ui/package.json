@@ -1,5 +1,5 @@
 {
-  "name": "@r2cast/ui",
+  "name": "@podstead/ui",
   "version": "0.2.0",
   "type": "module",
   "exports": {
@@ -14,7 +14,8 @@
     "./registry": {
       "types": "./dist/registry.d.ts",
       "import": "./dist/registry.js"
-    }
+    },
+    "./checks": "./dist/checks.mjs"
   },
   "files": [
     "dist"
@@ -22,7 +23,9 @@
   "peerDependencies": {
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "effect": "4.1.6"
+    "effect": "4.1.6",
+    "typescript": "^6.0.3",
+    "postcss": "^8.5.33"
   },
   "dependencies": {
     "@cloudflare/kumo": "2.19.1",
@@ -41,5 +44,13 @@
   },
   "publishConfig": {
     "access": "public"
+  },
+  "peerDependenciesMeta": {
+    "typescript": {
+      "optional": true
+    },
+    "postcss": {
+      "optional": true
+    }
   }
 }

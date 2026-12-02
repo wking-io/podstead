@@ -4,7 +4,7 @@ import {
   AuthorizationError,
   CimdFetchError,
 } from "@cloudflare/workers-oauth-provider";
-import { capabilities, defaultAgentCapabilities, Capability } from "@r2cast/contracts";
+import { capabilities, defaultAgentCapabilities, Capability } from "@podstead/contracts";
 import { transitionConsent } from "./consent-state";
 import type { Consent } from "./consent-state";
 
@@ -25,7 +25,7 @@ export function oauthServer(origin: string) {
     authorizeEndpoint: "/authorize",
     tokenEndpoint: "/oauth/token",
     clientRegistrationEndpoint: "/oauth/register",
-    scopesSupported: ["r2cast", "offline_access"],
+    scopesSupported: ["podstead", "offline_access"],
     accessTokenTTL: 3600,
     refreshTokenTTL: 2_592_000,
     clientIdMetadataDocumentEnabled: false,
@@ -47,7 +47,7 @@ export async function oauthActor(request: Request, env: Env, token: string) {
 
   if (
     !valid ||
-    !valid.scope.includes("r2cast") ||
+    !valid.scope.includes("podstead") ||
     !Schema.is(Schema.String)(valid.props.principal)
   ) {
     return null;
@@ -64,7 +64,7 @@ export async function oauthRoute(request: Request, env: Env, ctx: ExecutionConte
     return json({
       resource: `${url.origin}/mcp`,
       authorization_servers: [url.origin],
-      scopes_supported: ["r2cast"],
+      scopes_supported: ["podstead"],
     });
   }
 
@@ -136,7 +136,7 @@ async function consentPage(
   consent.headers.set("Content-Type", "text/html; charset=utf-8");
 
   return new Response(
-    `<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connect to R2cast</title><main><h1>Allow ${escape(details.clientName)} to use R2cast?</h1><p>${details.clientDomain ? `Client domain: ${escape(details.clientDomain)}` : "This client name is self-reported."}</p><p>Authorization returns to <strong>${escape(details.redirectHost)}</strong>.</p>${details.redirectIsLoopback ? "<p>Only continue if you started signing in from this local app.</p>" : ""}<form method="post"><input type="hidden" name="handle" value="${escape(consent.handle)}"><fieldset><legend>Podcasts this connection can access</legend>${shows.map((s) => `<label><input type="checkbox" name="show" value="${escape(s.slug)}">${escape(s.slug)}</label><br>`).join("")}</fieldset><fieldset><legend>Capabilities (publishing disabled by default)</legend>${capabilities
+    `<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connect to Podstead</title><main><h1>Allow ${escape(details.clientName)} to use Podstead?</h1><p>${details.clientDomain ? `Client domain: ${escape(details.clientDomain)}` : "This client name is self-reported."}</p><p>Authorization returns to <strong>${escape(details.redirectHost)}</strong>.</p>${details.redirectIsLoopback ? "<p>Only continue if you started signing in from this local app.</p>" : ""}<form method="post"><input type="hidden" name="handle" value="${escape(consent.handle)}"><fieldset><legend>Podcasts this connection can access</legend>${shows.map((s) => `<label><input type="checkbox" name="show" value="${escape(s.slug)}">${escape(s.slug)}</label><br>`).join("")}</fieldset><fieldset><legend>Capabilities (publishing disabled by default)</legend>${capabilities
       .filter((c) => c !== "grants:manage")
       .map(
         (c) =>

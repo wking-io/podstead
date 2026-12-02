@@ -6,7 +6,7 @@ import {
   EpisodeInput,
   Show,
   importedEpisodeId,
-} from "@r2cast/contracts";
+} from "@podstead/contracts";
 import {
   ReleaseStateSchema,
   proposeRelease,
@@ -26,7 +26,7 @@ import type {
   Input,
   Manifest,
   ValidationReport,
-} from "@r2cast/contracts";
+} from "@podstead/contracts";
 
 export type Audit = {
   actor: string;

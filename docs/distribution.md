@@ -3,7 +3,7 @@
 Ask your agent to open distribution for your podcast, or run:
 
 ```sh
-r2cast view distribution --show my-show
+podstead view distribution --show my-show
 ```
 
 The canonical operation is `open_view({slug: "my-show", view: "distribution"})`. It returns an authenticated browser link and an inline MCP Apps resource. This is a focused, on-demand Kumo view; no permanent dashboard is deployed. It works from 320 px wide and uses the same controlled components in both deliveries.

@@ -2,7 +2,7 @@ import { Option, Schema } from "effect";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { createRemoteJWKSet, jwtVerify, jwksCache } from "jose";
 import type { JWKSCacheInput } from "jose";
-import { fail } from "@r2cast/contracts";
+import { fail } from "@podstead/contracts";
 
 let publicKeys: { issuer: string; cache: JWKSCacheInput } | undefined;
 

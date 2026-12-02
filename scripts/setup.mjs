@@ -33,6 +33,6 @@ if (!process.argv.includes("--local")) {
   });
   await chmod("mcp-dev-key.local.json", 0o600);
   console.log(
-    "Local development ready. Run npm run build, then npm run dev. Scoped credentials can be created with r2cast grant create; the legacy local key is draft-only.",
+    "Local development ready. Run npm run build, then npm run dev. Scoped credentials can be created with podstead grant create; the legacy local key is draft-only.",
   );
 }

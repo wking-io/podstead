@@ -1,4 +1,4 @@
-import { DomainError } from "@r2cast/contracts";
+import { DomainError } from "@podstead/contracts";
 
 function rethrow(cause: unknown): never {
   if (cause instanceof DomainError) {

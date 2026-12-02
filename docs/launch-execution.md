@@ -48,7 +48,7 @@ The newly enabled full landing suite reports 78 passed, 13 failed, and one skipp
 
 A local four-times CPU-throttled probe confirmed that preparing the actual artwork takes roughly 6.2–6.5 seconds; readiness polling accounts for little of that delay. Profiling points to rasterization, texturing, and canvas transfers. A CPU-canvas hint made no measurable difference. An experimental bounded cache of unchanged textured marks preserved all 34 PNG frames exactly and reduced isolated rendering/encoding from about 1,074 ms to 875 ms, but did not establish a Linux fix and added temporary memory cost. Both experiments were removed. No performance budget, drawing quality, animation frame count, or failing test was weakened.
 
-The next technical work is to reproduce the Linux animation failures in isolation, separate runner contention from real lifecycle errors, and improve artwork preparation with same-environment before/after evidence and visual validation. G3 remains open. The current branch contains only the first batch and this evidence record.
+The next technical work is to reproduce the Linux animation failures in isolation, separate runner contention from real lifecycle errors, and improve artwork preparation with same-environment before/after evidence and visual validation. G3 remains open. The naming/scope decisions and workspace implementation below form the second batch.
 
 ## Dependency rationale
 
@@ -56,10 +56,35 @@ The fixes target the reported vulnerable transitive versions rather than forcing
 
 These are dependency findings, not evidence of a remotely exploitable Worker. Re-audit final artifacts after any dependency, package-name, or workspace changes. Sources: [cross-spawn advisory](https://github.com/advisories/GHSA-ghv9-86vm-4v8m), [ws advisory](https://github.com/advisories/GHSA-37g9-w4hg-h9qr), [esbuild advisory](https://github.com/advisories/GHSA-g7r4-m6w7-qqqr).
 
+## Approved decisions, 2 December
+
+The user approved `@podstead/cli`, `@podstead/sdk`, and `@podstead/ui`, with `podstead` as the command. Internal workspace imports, package metadata, CLI environment variables (`PODSTEAD_*`), connection-profile defaults, OAuth scope (`podstead`), visible task/sign-in/service/feed branding, and current documentation follow those names. Historical live-test evidence retains the names used during those tests. Existing deployed bucket, Worker, and Durable Object identities are not renamed.
+
+The user confirmed that the application is unreleased and pre-release legacy installations will be wiped. Legacy adoption and upgrade qualification are removed from launch scope. The Alchemy installer no longer adopts existing Access applications or resources and rejects `adopt: true` before provisioning. Documentation describes fresh installation and retained state for retries. External podcast migration, backups, and recovery remain launch requirements. This batch performs no resource deletion.
+
+npm is not authenticated on this machine. The selected package names returned registry 404s during inspection, which does not establish namespace ownership. Package publication remains pending.
+
+## Standard workspace implementation
+
+`podstead workspace init DIRECTORY` creates a new workspace with matching CLI/SDK/UI archives, React/Effect, TypeScript, PostCSS, Vite, a task starter, design guidance, and source checks. It installs dependencies and runs checks. `--skip-install` prepares files first; `workspace install` resumes dependencies/checks without replacing authored source. Persisted states distinguish preparation failure from install/check failure, and an exclusive lock prevents concurrent installation. An interrupted lock requires process verification before removal.
+
+`workspace dev` starts a loopback-only preview. Browser SDK calls use the preview origin; the server forwards validated canonical JSON operations through the selected private connection. It rejects invalid origin/host/method/input, preserves typed server permission errors, blocks credential files and symlink aliases, and keeps environment credentials out of browser variables. Audio/artwork uploads remain CLI/MCP operations. A build validates authored source; static hosting still needs its own authenticated transport.
+
+The packed-consumer check now runs actual bootstrap outside the repository, verifies refusal to overwrite a directory, triggers a source-check failure, retains the edited file, retries successfully, builds the consumer, checks packaged guidance and the CLI executable, and audits the full workspace dependency tree. The clean consumer and full workspace each report zero npm audit findings.
+
+### Second-batch verification
+
+- Root build, application/test/benchmark types, lint, UI rules, and all 180 state benchmarks pass. A second lint-fix/format pass leaves files unchanged. CI now builds the SDK/UI before linting the consuming template; an unbuilt-package probe reproduced that prerequisite.
+- Node 24: 100 Worker tests, 61 installer/helper tests, 3 SDK boundary tests, 6 migration tests, 2 storage tests, and 3 new workspace/preview tests pass.
+- Node 26: all 61 installer/helper tests and the 3 workspace/preview tests pass.
+- All 46 application browser tests pass, including the clean local workspace rehearsal. That test installs outside the checkout, saves a private show revision against the actual local Worker, closes the view, confirms the saved value and absence of publication through the installed CLI, authors a comparison from persisted data, and type-checks/builds/previews it. Its empty and authored views have no detected axe violations and no page errors.
+- Reviewed task branding and workspace renders at 320, 390, and 1280 pixels in light/dark modes. All 13 visual comparisons pass with reviewed references. Only the context label changes in eleven references. Two older show-setup references also contained an obsolete “Return to agent” control in standalone delivery; the refreshed references match the existing behavior that offers this control only with host result delivery. No layout styles or screenshot tolerances changed.
+- Website/docs build, type, lint, generated-content checks, and all 6 docs browser tests pass. The application deployment dry run passes without applying infrastructure. Root, installed-consumer, and full-workspace dependency audits report zero findings.
+
+The workspace tests are local qualification, not proof of npm publication, a hosted installation, or compatibility with every agent host.
+
 ## Decisions still needed
 
-1. Public package and command names. Recommendation: use Podstead names before the first public installation. Registry absence does not establish npm namespace ownership.
-2. Initial installation scope. Recommendation: fresh installations plus assisted podcast migration, with legacy infrastructure adoption experimental until rehearsed.
-3. Final campaign video selection remains with the design review. The primary checkout now contains a new geometric launch cut and wordmark loop; those uncommitted compositions require reconciliation and renewed checks before a release source is frozen.
+Final campaign video selection remains with design review. The primary checkout contains a new geometric launch cut and wordmark loop; those uncommitted compositions require reconciliation and renewed checks before the release source is frozen.
 
-After resolving the naming/scope decisions, implement the standard local agent workspace: compatible CLI/MCP, SDK, UI kit, authoring dependencies, packaged guidance, checks, and preview. After that, qualify the final source, publish the chosen packages, deploy matching docs/application, and complete real-client, migration, backup/restore, and support rehearsals. None of those live launch gates is closed by this local batch.
+After qualifying the workspace, publish the selected packages, deploy matching docs/application, and complete real-client, migration, backup/restore, and support rehearsals. Those live gates remain open. The Linux artwork performance and animation failures recorded above also remain unresolved.

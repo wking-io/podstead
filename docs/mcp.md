@@ -17,13 +17,13 @@ Install the packed CLI or build the checkout, then configure:
 ```json
 {
   "mcpServers": {
-    "r2cast": {
-      "command": "r2cast",
+    "podstead": {
+      "command": "podstead",
       "args": ["mcp", "--stdio"],
       "env": {
-        "R2CAST_URL": "https://studio.example.com",
-        "R2CAST_MCP_TOKEN_FILE": "/absolute/private/agent.local.json",
-        "R2CAST_UPLOAD_ROOT": "/absolute/finished-media"
+        "PODSTEAD_URL": "https://studio.example.com",
+        "PODSTEAD_MCP_TOKEN_FILE": "/absolute/private/agent.local.json",
+        "PODSTEAD_UPLOAD_ROOT": "/absolute/finished-media"
       }
     }
   }
@@ -48,4 +48,4 @@ Connected agents use `feedback_policy` and `prepare_ui_feedback` to prepare a Gi
 
 ## Existing podcasts
 
-Use the [migration skill and MCP workflow](migration.md) to inspect an RSS URL, copy media, and preserve original episode identities and publication dates. Local stdio adds `inspect_podcast_feed`, `download_feed_asset`, `verify_podcast_migration`, and `check_feed_redirect`; both transports expose `import_episode`. The existing publish permissions remain separate. The local tools are also available through `r2cast migration`.
+Use the [migration skill and MCP workflow](migration.md) to inspect an RSS URL, copy media, and preserve original episode identities and publication dates. Local stdio adds `inspect_podcast_feed`, `download_feed_asset`, `verify_podcast_migration`, and `check_feed_redirect`; both transports expose `import_episode`. The existing publish permissions remain separate. The local tools are also available through `podstead migration`.

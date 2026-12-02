@@ -11,9 +11,9 @@ import {
   operationNames,
   fail,
   Operation,
-} from "@r2cast/contracts";
-import type { Output, Actor } from "@r2cast/contracts";
-import { allowed, authorize } from "@r2cast/core";
+} from "@podstead/contracts";
+import type { Output, Actor } from "@podstead/contracts";
+import { allowed, authorize } from "@podstead/core";
 import { agentAuthorized, identity, localAuth, checkOrigin } from "./auth";
 import { body, json, serveObject, RequestBodyError } from "./http";
 import { uploads } from "./uploads";

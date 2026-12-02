@@ -22,10 +22,10 @@ await test("CLI rejects malformed connection and credential files without echoin
           encoding: "utf8",
           env: {
             ...process.env,
-            R2CAST_URL: "",
-            R2CAST_MCP_TOKEN: "",
-            R2CAST_MCP_TOKEN_FILE: "",
-            R2CAST_ACCESS_TOKEN_FILE: "",
+            PODSTEAD_URL: "",
+            PODSTEAD_MCP_TOKEN: "",
+            PODSTEAD_MCP_TOKEN_FILE: "",
+            PODSTEAD_ACCESS_TOKEN_FILE: "",
             ...env,
           },
         },
@@ -43,7 +43,7 @@ await test("CLI rejects malformed connection and credential files without echoin
     assert.match(invalidToken.stderr, /Invalid agent credential/);
     assert.ok(!invalidToken.stderr.includes(secret));
     await writeFile(access, JSON.stringify({ CF_ACCESS_CLIENT_ID: secret }));
-    const invalidAccess = run([], { R2CAST_ACCESS_TOKEN_FILE: access });
+    const invalidAccess = run([], { PODSTEAD_ACCESS_TOKEN_FILE: access });
     assert.equal(invalidAccess.status, 1);
     assert.match(invalidAccess.stderr, /Invalid Access credential/);
     assert.ok(!invalidAccess.stderr.includes(secret));

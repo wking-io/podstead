@@ -4,7 +4,7 @@ import { reset } from "cloudflare:test";
 import { afterEach, expect, it, vi } from "vitest";
 import { grantLifecycle, transitionGrant } from "../src/grants";
 import { transitionConsent } from "../src/oauth";
-import type { Grant, Input } from "@r2cast/contracts";
+import type { Grant, Input } from "@podstead/contracts";
 
 afterEach(async () => {
   vi.restoreAllMocks();

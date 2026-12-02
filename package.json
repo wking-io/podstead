@@ -1,5 +1,5 @@
 {
-  "name": "r2cast",
+  "name": "podstead-monorepo",
   "version": "0.2.0",
   "private": true,
   "description": "Open-source podcast hosting on your Cloudflare account.",
@@ -9,13 +9,13 @@
     "node": "^24.22.0 || ^26.12.0"
   },
   "scripts": {
-    "dev": "npm --workspace @r2cast/worker run dev",
+    "dev": "npm --workspace @podstead/worker run dev",
     "setup": "node scripts/setup.mjs",
     "types": "node scripts/types.mjs",
     "check": "tsc --noEmit && tsc --noEmit -p apps/task-ui/tsconfig.json && tsc --noEmit -p infra/tsconfig.json && npm run check:tests && npm run check:bench",
     "test": "vitest run",
     "deploy": "node scripts/deploy.mjs",
-    "dry-run": "npm run build && npm --workspace @r2cast/worker run check:deploy",
+    "dry-run": "npm run build && npm --workspace @podstead/worker run check:deploy",
     "backup": "node scripts/backup.mjs",
     "test:browser": "playwright test",
     "format": "prettier --write .",
@@ -45,7 +45,8 @@
     "bench:all": "npm run bench:check && npm run bench:cloudflare && npm run bench:browser",
     "bench:cloudflare": "node --import tsx bench/cloudflare.ts",
     "bench:compare": "node --import tsx bench/compare.ts",
-    "test:migration": "node --import tsx --test test/feed-import.node.mjs"
+    "test:migration": "node --import tsx --test test/feed-import.node.mjs",
+    "test:workspace": "node --import tsx --test test/workspace.node.mjs"
   },
   "dependencies": {
     "@alchemy.run/cloudflare": "2.0.0-beta.87",
@@ -56,7 +57,7 @@
     "@modelcontextprotocol/ext-apps": "2.0.4",
     "@modelcontextprotocol/server": "^2.4.0",
     "@phosphor-icons/react": "2.1.10",
-    "@r2cast/worker": "0.1.0",
+    "@podstead/worker": "0.1.0",
     "agents": "^0.33.0",
     "alchemy": "2.0.0-beta.87",
     "effect": "4.1.6",

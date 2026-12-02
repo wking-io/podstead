@@ -9,7 +9,7 @@ Source: https://github.com/wking-io/podstead
 
 Use the conversation first. Ask only for missing details, in plain language:
 
-- Are they starting fresh, upgrading an installation, or trying it locally?
+- Are they starting fresh, migrating a podcast from another host, or trying it locally?
 - Can this agent run terminal commands and open a sign-in page?
 - Which Cloudflare account and domain should own the podcast?
 - Which email should have owner access?
@@ -23,7 +23,7 @@ Fetch https://podstead.wking.dev/docs/start/install/index.md before running comm
 
 For a local trial, use https://podstead.wking.dev/docs/start/local/index.md instead.
 
-For an existing installation, read https://podstead.wking.dev/docs/guides/upgrades/index.md first. Preserve its resource names, buckets, Durable Objects, Access applications, stack name, stage, and Alchemy state. Inspect the checkout and respect local changes before modifying it.
+Legacy upgrades from pre-release installations are outside launch scope. Use a fresh installation. Existing development environments are disposable, but identify the exact resources and apply the user's reset authorization before deleting anything. For a retry or subsequent deployment of a fresh installation, retain its configuration and Alchemy state.
 
 Authenticate through the provider's supported flow. Do not request passwords or tokens in chat. Keep credentials and installation state in private local files or the provider's credential store. Do not commit them.
 
@@ -37,7 +37,7 @@ Read effective capabilities. New agents cannot publish by default. Ask for only 
 
 The root management URL shows service information. Chat is the default interface; use a focused visual when it helps the user understand their data or finish the current task. Read https://podstead.wking.dev/docs/agents/task-views/index.md before explaining or opening UI.
 
-Local coding agents compose ad hoc views with the existing SDK, UI kit, design rules, and their build/preview tools. MCP can directly open the shipped views. Packaging the local dependencies and guidance into one standard installation remains work to finish. Read https://podstead.wking.dev/docs/architecture/local-workspace/index.md before setting up that workspace. A remote MCP connection does not install local authoring tools or host new layouts automatically.
+Local coding agents compose ad hoc views with the existing SDK, UI kit, design rules, and their build/preview tools. MCP can directly open the shipped views. The `podstead workspace init DIRECTORY` command installs matching packages, authoring dependencies, guidance, checks, and a local preview together. Use the source-built CLI while npm publication is pending. Read https://podstead.wking.dev/docs/architecture/local-workspace/index.md before setting up that workspace. A remote MCP connection does not install local authoring tools or host new layouts automatically.
 
 ## Prove the installation works
 

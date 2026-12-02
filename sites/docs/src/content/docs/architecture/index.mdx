@@ -28,7 +28,7 @@ The Directory records shows and permission grants. Each podcast gets its own Dur
 
 Chat is the main interface. A task view helps when the user wants a visual of their data or a form for a specific change. The SDK and UI kit provide data access and shared components for these views.
 
-MCP opens seven shipped views. Local coding agents can also compose views from the SDK and UI kit, follow the shared rules, and use their build and preview tools. Packaging these tools into the standard installation is the remaining distribution work. [Local workspace and packaging](/architecture/local-workspace/).
+MCP opens seven shipped views. Local coding agents can also compose views from the SDK and UI kit, follow the shared rules, and use their build and preview tools. The standard workspace installs these tools and their guidance together. [Create a local workspace](/architecture/local-workspace/).
 
 ## Listening
 
@@ -60,16 +60,16 @@ Cloudflare alarms wake scheduled and retrying jobs. The object sleeps when it ha
 
 ## Code map
 
-| Location | Responsibility |
-| --- | --- |
-| `packages/contracts` | Inputs, outputs, operations, and capabilities |
-| `packages/core` | Revisions, release policy, state transitions, and publishing |
-| `apps/worker/storage` | SQLite tables, indexes, and migrations |
-| `src` | Cloudflare adapters, HTTP, MCP, OAuth, distribution, and feed rendering |
-| `packages/sdk` | Effect client and upload transport |
-| `packages/cli` | Commands, local file access, stdio MCP, and installation |
-| `packages/ui` and `apps/task-ui` | Kumo components, task views, and host adapters |
-| `infra` | Alchemy installation stack |
-| `sites/docs` | These Nimbus docs |
+| Location                         | Responsibility                                                          |
+| -------------------------------- | ----------------------------------------------------------------------- |
+| `packages/contracts`             | Inputs, outputs, operations, and capabilities                           |
+| `packages/core`                  | Revisions, release policy, state transitions, and publishing            |
+| `apps/worker/storage`            | SQLite tables, indexes, and migrations                                  |
+| `src`                            | Cloudflare adapters, HTTP, MCP, OAuth, distribution, and feed rendering |
+| `packages/sdk`                   | Effect client and upload transport                                      |
+| `packages/cli`                   | Commands, local file access, stdio MCP, and installation                |
+| `packages/ui` and `apps/task-ui` | Kumo components, task views, and host adapters                          |
+| `infra`                          | Alchemy installation stack                                              |
+| `sites/docs`                     | These Nimbus docs                                                       |
 
 [Detailed architecture](https://github.com/wking-io/podstead/blob/main/docs/architecture.md) · [State-machine map](https://github.com/wking-io/podstead/blob/main/docs/state-machines.md)

@@ -12,7 +12,7 @@ Podstead is open-source podcast hosting you run with your agent, CLI, or SDK. Wo
 - Serve released media directly from Cloudflare R2.
 - Track directory setup for Apple Podcasts, Spotify, Amazon Music, and Podcast Index.
 
-Start with [installation](https://podstead.wking.dev/docs/start/install/) or [try it locally](https://podstead.wking.dev/docs/start/local/). Packages currently build from source and retain the `@r2cast/*` names and `r2cast` CLI.
+Start with [installation](https://podstead.wking.dev/docs/start/install/) or [try it locally](https://podstead.wking.dev/docs/start/local/). The public packages are `@podstead/cli`, `@podstead/sdk`, and `@podstead/ui`; the command is `podstead`. They currently build from source and are not published yet. The first release targets fresh installations and agent-guided podcast migration; pre-release installations have no supported legacy upgrade path.
 
 For agents: read [the docs index](https://podstead.wking.dev/docs/llms.txt). To understand the system: read [the architecture](https://podstead.wking.dev/docs/architecture/).
 
