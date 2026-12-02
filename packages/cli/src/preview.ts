@@ -308,11 +308,17 @@ const transferRequest = Effect.fn(function* (
       headers.set("Content-Type", request.headers["content-type"]);
     }
 
+    const controller = yield* Effect.acquireRelease(
+      Effect.sync(() => new AbortController()),
+      (controller) => Effect.sync(() => controller.abort()),
+    );
+
     const upstream = yield* Effect.tryPromise({
       try: () =>
         fetcher(`${remoteOrigin}${request.url ?? ""}`, {
           method,
           headers,
+          signal: controller.signal,
           redirect: "error",
           body: method === "DELETE" ? undefined : new Uint8Array(body),
         }),
@@ -334,6 +340,7 @@ const transferRequest = Effect.fn(function* (
 
     respond(response, upstream.status, payload);
   }).pipe(
+    Effect.scoped,
     Effect.catch((error) =>
       Effect.sync(() => {
         respond(response, 400, {

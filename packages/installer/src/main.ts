@@ -2,30 +2,75 @@
 import { Effect, Schema } from "effect";
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import pkg from "../package.json" with { type: "json" };
+import { LocalError } from "./errors";
 import { install } from "./install";
 
-const args = process.argv.slice(2);
+const booleanFlags = new Set(["help", "version", "json", "plan", "yes", "no-input", "validate"]);
 
-const flags: Record<string, string | true | undefined> = {};
+const valueFlags = new Set(["file"]);
 
-for (let i = 0; i < args.length; i++) {
-  const arg = args[i];
+const parseLongFlag = (arg: string, next: string | undefined) => {
+  const [name, ...rest] = arg.slice(2).split("=");
 
-  if (arg === "-h") {
-    flags.help = true;
-  } else if (arg === "-v") {
-    flags.version = true;
-  } else if (arg.startsWith("--")) {
-    const [name, ...rest] = arg.slice(2).split("=");
-    flags[name] = rest.length
-      ? rest.join("=")
-      : ["help", "version", "json", "plan", "yes", "no-input", "validate"].includes(name)
-        ? true
-        : args[i + 1] && !args[i + 1].startsWith("-")
-          ? args[++i]
-          : true;
+  if (booleanFlags.has(name)) {
+    return rest.length
+      ? { name, consumedNext: false, error: `Flag --${name} does not accept a value. Use --help.` }
+      : { name, value: true as const, consumedNext: false };
   }
-}
+
+  if (!valueFlags.has(name)) {
+    return { name, consumedNext: false, error: `Unknown flag --${name}. Use --help.` };
+  }
+
+  if (rest.length) {
+    const joined = rest.join("=");
+
+    return !joined
+      ? { name, consumedNext: false, error: `Flag --${name} requires a value.` }
+      : { name, value: joined, consumedNext: false };
+  }
+
+  if (next && !next.startsWith("-")) {
+    return { name, value: next, consumedNext: true };
+  }
+
+  return { name, consumedNext: false, error: `Flag --${name} requires a value.` };
+};
+
+const parseArgs = (argv: ReadonlyArray<string>) => {
+  const flags: Record<string, string | true | undefined> = {};
+  let error: string | undefined;
+
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+
+    if (arg === "-h") {
+      flags.help = true;
+    } else if (arg === "-v") {
+      flags.version = true;
+    } else if (arg.startsWith("--")) {
+      const parsed = parseLongFlag(arg, argv[i + 1]);
+
+      if (parsed.error) {
+        error ??= parsed.error;
+      } else {
+        flags[parsed.name] = parsed.value;
+
+        if (parsed.consumedNext) {
+          i++;
+        }
+      }
+    } else if (arg.startsWith("-")) {
+      error ??= `Unknown flag ${arg}. Use --help.`;
+    } else {
+      error ??= `Unexpected argument ${arg}. Use --help.`;
+    }
+  }
+
+  return { flags, error };
+};
+
+const { flags, error: argError } = parseArgs(process.argv.slice(2));
 
 const option = (name: string, fallback: string) => {
   const value = flags[name];
@@ -53,6 +98,12 @@ const helpText = [
 ].join("\n");
 
 const main = Effect.gen(function* () {
+  if (argError) {
+    return yield* Effect.fail(
+      new LocalError({ operation: "args", message: argError, code: "Validation" }),
+    );
+  }
+
   if (flags.version) {
     if (flags.json) {
       output({ version: pkg.version });
@@ -96,7 +147,7 @@ NodeRuntime.runMain(
       onFailure: (error) => {
         const message = error instanceof Error ? error.message : "Installation failed.";
         process.stderr.write(`${message}\n`);
-        process.exitCode = 1;
+        process.exitCode = error instanceof LocalError && error.code === "Validation" ? 2 : 1;
       },
     }),
   ),

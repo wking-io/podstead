@@ -206,7 +206,7 @@ NodeRuntime.runMain(
         maxBuffer: 4 * 1024 * 1024,
       });
 
-    yield* workspaceRun("init", workspace, "--skip-install");
+    yield* workspaceRun("init", workspace, "--local", "--skip-install");
     yield* workspaceRun("init", workspace).pipe(Effect.flip);
     yield* fs.readFileString(join(workspace, ".gitignore"));
     const entry = join(workspace, "src/main.tsx");

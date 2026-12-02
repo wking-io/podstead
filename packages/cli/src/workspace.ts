@@ -13,6 +13,7 @@ const Manifest = Schema.Struct({ name: Schema.Literal("@podstead/cli"), version:
 const Workspace = Schema.Struct({
   format: Schema.Literal(1),
   version: Version,
+  source: Schema.Literals(["registry", "local"]),
   status: Schema.Literals([
     "preparing",
     "prepared",
@@ -56,39 +57,55 @@ const saveWorkspace = Effect.fn(function* (directory: string, state: Workspace) 
   );
 });
 
-const preparePackages = Effect.fn(function* (directory: string, version: string) {
-  const fs = yield* FileSystem.FileSystem;
-  const destination = join(directory, ".podstead/packages");
-  yield* fs.makeDirectory(destination, { recursive: true });
+const TemplatePackage = Schema.Struct({
+  name: Schema.String,
+  private: Schema.Literal(true),
+  type: Schema.Literal("module"),
+  scripts: Schema.Record(Schema.String, Schema.String),
+  dependencies: Schema.Record(Schema.String, Schema.String),
+  devDependencies: Schema.Record(Schema.String, Schema.String),
+});
 
-  for (const name of ["sdk", "ui"]) {
-    yield* fs.copy(
-      join(packageRoot, `dist/packages/podstead-${name}-${version}.tgz`),
-      join(destination, `podstead-${name}-${version}.tgz`),
-      { overwrite: false },
-    );
+const workspacePackageSpec = (
+  name: string,
+  version: string,
+  source: Workspace["source"],
+): string =>
+  source === "local" ? `file:.podstead/packages/podstead-${name}-${version}.tgz` : version;
+
+const preparePackages = Effect.fn(function* (
+  directory: string,
+  version: string,
+  source: Workspace["source"],
+) {
+  const fs = yield* FileSystem.FileSystem;
+  yield* fs.makeDirectory(join(directory, ".podstead"), { recursive: true });
+
+  if (source === "local") {
+    const destination = join(directory, ".podstead/packages");
+    yield* fs.makeDirectory(destination, { recursive: true });
+
+    for (const name of ["sdk", "ui"]) {
+      yield* fs.copy(
+        join(packageRoot, `dist/packages/podstead-${name}-${version}.tgz`),
+        join(destination, `podstead-${name}-${version}.tgz`),
+        { overwrite: false },
+      );
+    }
+
+    yield* runNpm(packageRoot, ["pack", "--ignore-scripts", "--pack-destination", destination]);
   }
 
-  yield* runNpm(packageRoot, ["pack", "--ignore-scripts", "--pack-destination", destination]);
   const packageFile = join(directory, "package.json");
 
-  const template = yield* Schema.decodeUnknownEffect(
-    Schema.fromJsonString(
-      Schema.Struct({
-        name: Schema.String,
-        private: Schema.Literal(true),
-        type: Schema.Literal("module"),
-        scripts: Schema.Record(Schema.String, Schema.String),
-        dependencies: Schema.Record(Schema.String, Schema.String),
-        devDependencies: Schema.Record(Schema.String, Schema.String),
-      }),
-    ),
-  )(yield* fs.readFileString(packageFile));
+  const template = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(TemplatePackage))(
+    yield* fs.readFileString(packageFile),
+  );
 
   const dependencies = { ...template.dependencies };
 
   for (const name of ["cli", "sdk", "ui"]) {
-    dependencies[`@podstead/${name}`] = `file:.podstead/packages/podstead-${name}-${version}.tgz`;
+    dependencies[`@podstead/${name}`] = workspacePackageSpec(name, version, source);
   }
 
   yield* fs.writeFileString(
@@ -106,14 +123,22 @@ const prepareWorkspace = Effect.fn(function* (directory: string, state: Workspac
   }
 
   yield* fs.rename(join(directory, "gitignore"), join(directory, ".gitignore"));
-  yield* preparePackages(directory, state.version);
+  yield* preparePackages(directory, state.version, state.source);
   const prepared = transitionWorkspace(state, "prepared");
   yield* saveWorkspace(directory, prepared);
 
   return prepared;
 });
 
-export const initializeWorkspace = Effect.fn(function* (path: string, skipInstall = false) {
+export type InitializeWorkspaceOptions = {
+  readonly skipInstall?: boolean;
+  readonly local?: boolean;
+};
+
+export const initializeWorkspace = Effect.fn(function* (
+  path: string,
+  options: InitializeWorkspaceOptions = {},
+) {
   const fs = yield* FileSystem.FileSystem;
   const directory = resolve(path);
 
@@ -122,7 +147,14 @@ export const initializeWorkspace = Effect.fn(function* (path: string, skipInstal
   );
 
   yield* fs.makeDirectory(directory);
-  const state: Workspace = { format: 1, version: manifest.version, status: "preparing" };
+
+  const state: Workspace = {
+    format: 1,
+    version: manifest.version,
+    source: options.local ? "local" : "registry",
+    status: "preparing",
+  };
+
   yield* saveWorkspace(directory, state);
 
   const prepared = yield* prepareWorkspace(directory, state).pipe(
@@ -143,13 +175,14 @@ export const initializeWorkspace = Effect.fn(function* (path: string, skipInstal
     ),
   );
 
-  return skipInstall ? { directory, ...prepared } : yield* installWorkspace(directory);
+  return options.skipInstall ? { directory, ...prepared } : yield* installWorkspace(directory);
 });
 
 export const installWorkspace = Effect.fn(function* (path: string) {
   const fs = yield* FileSystem.FileSystem;
   const directory = resolve(path);
   const lockPath = join(directory, ".podstead/install.lock");
+  yield* fs.makeDirectory(join(directory, ".podstead"), { recursive: true });
 
   return yield* Effect.acquireUseRelease(
     fs
@@ -191,7 +224,7 @@ const installDependencies = Effect.fn(function* (directory: string) {
   for (const name of ["cli", "sdk", "ui"]) {
     if (
       configured.dependencies[`@podstead/${name}`] !==
-      `file:.podstead/packages/podstead-${name}-${state.version}.tgz`
+      workspacePackageSpec(name, state.version, state.source)
     ) {
       return yield* Effect.fail(
         new LocalError({

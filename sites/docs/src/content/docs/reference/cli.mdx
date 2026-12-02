@@ -5,7 +5,7 @@ sidebar:
   order: 1
 ---
 
-The binary is named `podstead`. From a built checkout, substitute `node packages/cli/dist/main.js`.
+The binaries are `podstead` (from `@podstead/cli`) and `podstead-install` (from `@podstead/installer`). From a built checkout, substitute `node packages/cli/dist/main.js` or `node packages/installer/dist/main.js`.
 
 ```sh
 node packages/cli/dist/main.js --help
@@ -25,7 +25,7 @@ node packages/cli/dist/main.js --help
 | `view`                                             | Return a URL for a focused task view              |
 | `call`                                             | Call any canonical operation with a JSON file     |
 | `mcp --stdio`                                      | Start a local MCP server                          |
-| `install`                                          | Validate, plan, or apply the Alchemy installation |
+| `install`                                          | Delegate to `@podstead/installer` (`podstead-install`) |
 
 ## Common options
 
@@ -64,7 +64,7 @@ A successful publish command can return an accepted job that is still running. R
 
 ## Local workspace
 
-- `podstead workspace init DIRECTORY [--skip-install]` creates a new workspace and installs a matching package set.
+- `podstead workspace init DIRECTORY [--local] [--skip-install]` creates a new workspace pinned to matching npm versions (or local tarballs with `--local`).
 - `podstead workspace install DIRECTORY` retries dependencies and checks while preserving authored source.
 - `podstead workspace dev [DIRECTORY] [--port 5077]` starts the loopback preview using the selected connection profile.
 

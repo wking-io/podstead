@@ -317,6 +317,18 @@ await test("SDK upload reports progress, retries retryable part failures, and su
     ),
     (error) => error.code === "Transport" && error.message.includes("cancelled"),
   );
+
+  const resilient = await Effect.runPromise(
+    client.upload("test-show", source, asset.type, "nan-and-throwing-progress", {
+      maxPartAttempts: Number.NaN,
+      retryDelayMs: Number.NaN,
+      onProgress: () => {
+        throw new Error("listener error");
+      },
+    }),
+  );
+
+  assert.deepEqual(resilient, asset);
 });
 
 await test("SDK resolves .m4a media types, provides toOperationClient, and fails invalid URLs in Effect", async () => {

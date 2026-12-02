@@ -5,8 +5,12 @@ import { mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { Client } from "@modelcontextprotocol/client";
+import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 
 const cli = "packages/cli/dist/main.js";
+
+const installer = "packages/installer/dist/main.js";
 
 const cleanEnv = {
   ...process.env,
@@ -161,6 +165,30 @@ await test("CLI supports -h, -v, plain-text and JSON help, subcommand help, vali
   assert.equal(mcpWithoutStdio.status, 2);
   assert.match(mcpWithoutStdio.stderr, /--stdio/);
 
+  const unknownLongFlag = runCli(["podcast", "list", "--limt", "10"]);
+  assert.equal(unknownLongFlag.status, 2);
+  assert.match(unknownLongFlag.stderr, /Unknown flag --limt/);
+
+  const valuelessFile = runCli(["call", "list_podcasts", "--file"]);
+  assert.equal(valuelessFile.status, 2);
+  assert.match(valuelessFile.stderr, /--file requires a value/);
+
+  const installerUnknown = spawnSync(process.execPath, [installer, "--valdiate"], {
+    encoding: "utf8",
+    env: cleanEnv,
+  });
+
+  assert.equal(installerUnknown.status, 2);
+  assert.match(installerUnknown.stderr, /Unknown flag --valdiate/);
+
+  const installerMissingFile = spawnSync(process.execPath, [installer, "--file", "--validate"], {
+    encoding: "utf8",
+    env: cleanEnv,
+  });
+
+  assert.equal(installerMissingFile.status, 2);
+  assert.match(installerMissingFile.stderr, /--file requires a value/);
+
   const server = createServer((request, response) => {
     const chunks = [];
     request.on("data", (chunk) => chunks.push(chunk));
@@ -190,4 +218,96 @@ await test("CLI supports -h, -v, plain-text and JSON help, subcommand help, vali
       server.close(() => resolve());
     });
   }
+});
+
+const checkStdioParity = async (canUpload, feedbackMode) => {
+  const server = createServer((request, response) => {
+    request.resume();
+    response.writeHead(200, { "Content-Type": "application/json" });
+
+    if (request.url === "/api/v1/feedback_policy") {
+      response.end(
+        JSON.stringify({
+          value: {
+            mode: feedbackMode,
+            repository: feedbackMode === "off" ? null : "example/repo",
+            configured: feedbackMode !== "off",
+            delivery: "host-github",
+          },
+        }),
+      );
+
+      return;
+    }
+
+    response.end(
+      JSON.stringify({
+        value: {
+          version: "0.1.0",
+          actor: { id: "agent:test", kind: "agent" },
+          operations: [
+            {
+              name: "list_podcasts",
+              capability: "podcasts:read",
+              mutates: false,
+              available: true,
+              description: "List accessible podcasts.",
+            },
+            {
+              name: "prepare_upload",
+              capability: "assets:upload",
+              mutates: true,
+              available: canUpload,
+              description: "Start or resume a binary upload.",
+            },
+          ],
+          features: {},
+          scheduleRevocationPolicy: "accepted",
+        },
+      }),
+    );
+  });
+
+  await new Promise((resolve) => {
+    server.listen(0, "127.0.0.1", resolve);
+  });
+
+  const { port } = server.address();
+  const client = new Client({ name: "stdio-parity-test", version: "1" });
+
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [cli, "mcp", "--stdio"],
+    env: {
+      ...cleanEnv,
+      PODSTEAD_URL: `http://127.0.0.1:${port}`,
+    },
+    stderr: "pipe",
+  });
+
+  try {
+    await client.connect(transport);
+    const { tools } = await client.listTools();
+
+    return {
+      hasUploadFile: tools.some((tool) => tool.name === "upload_file"),
+      instructions: client.getInstructions() ?? "",
+    };
+  } finally {
+    await client.close();
+    server.closeAllConnections();
+    await new Promise((resolve) => {
+      server.close(() => resolve());
+    });
+  }
+};
+
+await test("stdio MCP gates upload_file on prepare_upload capability and omits feedback instructions when feedback is off", async () => {
+  const readOnlyOff = await checkStdioParity(false, "off");
+  assert.equal(readOnlyOff.hasUploadFile, false);
+  assert.equal(readOnlyOff.instructions.includes("prepare_ui_feedback"), false);
+
+  const uploadReview = await checkStdioParity(true, "review");
+  assert.equal(uploadReview.hasUploadFile, true);
+  assert.equal(uploadReview.instructions.includes("prepare_ui_feedback"), true);
 });
