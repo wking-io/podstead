@@ -72,8 +72,11 @@ export function createAgentComposition(
   let color = ink;
 
   function draw(yaw = 24, pitch = -12, eyePose = {}, boilFrame = 0) {
+    const start = performance.now();
     const text = textFrame(boilFrame);
+    const afterText = performance.now();
     const scene = headRenderer.render(yaw, pitch, eyePose, boilFrame);
+    const afterHead = performance.now();
 
     const h = layout.head,
       factor = h.width / 540;
@@ -126,6 +129,9 @@ export function createAgentComposition(
     ctx.fillRect(0, 0, target.width, target.height);
     ctx.globalCompositeOperation = "source-over";
 
+    target.dataset.debugTextMs = String(afterText - start);
+    target.dataset.debugHeadMs = String(afterHead - afterText);
+    target.dataset.debugCompositionMs = String(performance.now() - afterHead);
     return { silhouette, foreground, text };
   }
 
