@@ -12,7 +12,8 @@
     "predev": "npm run generate:themes",
     "prebuild": "npm run generate:themes",
     "deploy:preview": "node ../../node_modules/wrangler/bin/wrangler.js deploy --config wrangler.jsonc",
-    "check:deploy": "node ../../node_modules/wrangler/bin/wrangler.js deploy --config wrangler.jsonc --dry-run"
+    "check:deploy": "node ../../node_modules/wrangler/bin/wrangler.js deploy --config wrangler.jsonc --dry-run",
+    "render:social": "npm run prebuild && tsc --noEmit -p scripts/social/tsconfig.json && node scripts/render-social.mjs"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

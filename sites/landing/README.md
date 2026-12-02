@@ -91,6 +91,18 @@ Hover over the reaper, tap it, or focus it and press Enter/Space to swing the sc
 
 Both effects use the current theme ink and sketch texture with transparent backgrounds. Reduced motion keeps still artwork; hiding or leaving the page cancels an active slash without replaying it on return. PNG exports remain still images.
 
+## Social previews
+
+`public/social/podstead-og.png` and `public/social/podstead-og.mp4` share a 1200 × 630 composition: the original wordmark and four sketches on the permanent pink palette, without the button. The silent H.264 video loops for six seconds at 30 fps, with the shared line boil, a turning and blinking robot head, and running water. The HTML includes absolute production Open Graph image/video URLs and a large-image Twitter card.
+
+The checked-in media ships with normal builds. To regenerate it after artwork changes, install FFmpeg and the Playwright Chromium browser, then run:
+
+```sh
+npm run render:social
+```
+
+Use `npm run render:social -- --still` for just the PNG. `scripts/social/scene.ts` reuses the landing wordmark and drawing runtime; `scene.css` adapts their placement to the share-card dimensions. The renderer samples deterministic frames, checks that every sketch moves and that the loop returns to the exact first frame, then encodes the MP4 with fast-start playback and BT.709 color metadata. Rendering does not require a running development server.
+
 ## Cloudflare preview Worker
 
 From the repository root, run `npm ci`, then `npm --prefix sites/landing ci`. Verify with `npm --prefix sites/landing run check:deploy` and publish with `npm --prefix sites/landing run deploy:preview`. Wrangler builds the page before uploading static assets to the dedicated `podstead-landing-preview` Worker; no production routes or podcast storage are used. The preview includes a no-index header. Its layout controls remain available for review. The unused trial font from the earlier local prototype is excluded from Git and Worker uploads.
