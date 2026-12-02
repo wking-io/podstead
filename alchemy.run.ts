@@ -1,7 +1,11 @@
+import { Effect } from "effect";
+import { NodeFileSystem } from "@effect/platform-node";
 import { podcastStack } from "./infra/stack";
 
-export default podcastStack(
-  process.env.PODSTEAD_INSTALLATION ?? "installation.local.json",
-  "./src/index.ts",
-  "./.r2cast/assets",
+export default await Effect.runPromise(
+  podcastStack(
+    process.env.PODSTEAD_INSTALLATION ?? "installation.local.json",
+    "./src/index.ts",
+    "./.r2cast/assets",
+  ).pipe(Effect.provide(NodeFileSystem.layer)),
 );

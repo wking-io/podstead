@@ -1,5 +1,7 @@
 # Podstead launch readiness
 
+- [ ] Complete the approved Effect v4 conversion of all non-UI workflows and rerun launch qualification. CLI/SDK/local tooling are converted; Worker services and remaining operational scripts are in progress. See [execution evidence](launch-execution.md#effect-architecture-conversion--in-progress).
+
 Reviewed 1 December 2026, approximately 21:55 America/Chicago. This is a snapshot of the application, website, documentation, package artifacts, GitHub checks, and 16 related Codex/ChatGPT sessions. Three implementation sessions were still active. Their later changes need to be reconciled before closing items here.
 
 **Assessment: the core product has substantial implementation and live-test evidence, but the intended public, packaged launch is not ready.** The largest gaps are the standard local workspace installer, release packaging, dependency advisories, failing checks, and bringing the deployed website and application into agreement with the release source.

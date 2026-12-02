@@ -1,3 +1,5 @@
+import { NodeServices } from "@effect/platform-node";
+import { Effect, Scope, Exit } from "effect";
 import { z } from "zod";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -48,7 +50,12 @@ await test("workspace installation respects an existing lock and preserves autho
     await mkdir(join(directory, ".podstead"));
     await writeFile(join(directory, ".podstead/install.lock"), "other process");
     await writeFile(join(directory, "authored.txt"), "keep this");
-    await assert.rejects(installWorkspace(directory), /Cannot acquire/);
+    await assert.rejects(
+      Effect.runPromise(
+        installWorkspace(directory).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+      ),
+      /Cannot acquire/,
+    );
     assert.equal(
       await readFile(join(directory, ".podstead/install.lock"), "utf8"),
       "other process",
@@ -70,33 +77,37 @@ await test("local preview forwards validated operations while retaining credenti
   await writeFile(join(directory, "env.js"), "export default import.meta.env;");
   await symlink(profile, join(directory, "alias.json"));
 
-  const { server, origin } = await startPreview({
-    directory,
-    privateFiles: [profile],
-    port: await availablePort(),
-    connection: {
-      url: "https://studio.example.com",
-      headers: { Authorization: `Bearer ${secret}` },
-      fetch: async (url, options) => {
-        requests.push({ url, options });
+  const scope = await Effect.runPromise(Scope.make());
 
-        if (z.string().parse(url).endsWith("get_podcast")) {
-          return Response.json(
-            {
-              error: {
-                code: "Forbidden",
-                message: "This grant cannot access that show.",
-                retryable: false,
+  const { origin } = await Effect.runPromise(
+    startPreview({
+      directory,
+      privateFiles: [profile],
+      port: await availablePort(),
+      connection: {
+        url: "https://studio.example.com",
+        headers: { Authorization: `Bearer ${secret}` },
+        fetch: async (url, options) => {
+          requests.push({ url, options });
+
+          if (z.string().parse(url).endsWith("get_podcast")) {
+            return Response.json(
+              {
+                error: {
+                  code: "Forbidden",
+                  message: "This grant cannot access that show.",
+                  retryable: false,
+                },
               },
-            },
-            { status: 403 },
-          );
-        }
+              { status: 403 },
+            );
+          }
 
-        return Response.json({ value: { items: [], next: null } });
+          return Response.json({ value: { items: [], next: null } });
+        },
       },
-    },
-  });
+    }).pipe(Effect.provideService(Scope.Scope, scope), Effect.provide(NodeServices.layer)),
+  );
 
   const headers = { Origin: origin, "Content-Type": "application/json" };
 
@@ -136,7 +147,7 @@ await test("local preview forwards validated operations while retaining credenti
       "/connection.json?raw",
       "/alias.json?raw",
       "/.env.local",
-      `/@fs${profile}?raw`,
+      `/@fs/${profile.replaceAll("\\", "/")}?raw`,
     ]) {
       const result = await fetch(`${origin}${path}`);
       assert.ok(result.status >= 400, path);
@@ -181,7 +192,7 @@ await test("local preview forwards validated operations while retaining credenti
     assert.equal(invalidHost, 403);
     assert.equal(requests.length, before);
   } finally {
-    await server.close();
+    await Effect.runPromise(Scope.close(scope, Exit.void));
     await rm(directory, { recursive: true, force: true });
   }
 });

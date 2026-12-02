@@ -1,5 +1,4 @@
-import { readFileSync } from "node:fs";
-import { Schema } from "effect";
+import { Effect, FileSystem, Schema } from "effect";
 
 const Name = Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9-]{1,62}$/));
 
@@ -27,24 +26,39 @@ export const Installation = Schema.Struct({
   ),
 });
 
-export function readInstallation(path: string) {
-  const input = Schema.decodeUnknownSync(Installation, { onExcessProperty: "error" })(
-    JSON.parse(readFileSync(path, "utf8")),
-  );
+export const readInstallation = Effect.fn(function* (path: string) {
+  const fs = yield* FileSystem.FileSystem;
+
+  const input = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Installation), {
+    onExcessProperty: "error",
+  })(yield* fs.readFileString(path));
 
   if (input.studioHost === input.mediaHost || input.publicBucket === input.privateBucket) {
-    throw new Error("Studio/media hosts and public/private buckets must be distinct.");
+    return yield* Effect.fail(
+      new ConfigurationError({
+        message: "Studio/media hosts and public/private buckets must be distinct.",
+      }),
+    );
   }
 
   if (input.feedbackMode === "automatic" && !input.feedbackRepository) {
-    throw new Error("Automatic feedback requires feedbackRepository.");
+    return yield* Effect.fail(
+      new ConfigurationError({ message: "Automatic feedback requires feedbackRepository." }),
+    );
   }
 
   if (input.adopt) {
-    throw new Error(
-      "Legacy installation adoption is unsupported. Create a fresh Podstead installation.",
+    return yield* Effect.fail(
+      new ConfigurationError({
+        message:
+          "Legacy installation adoption is unsupported. Create a fresh Podstead installation.",
+      }),
     );
   }
 
   return input;
-}
+});
+
+class ConfigurationError extends Schema.TaggedError<ConfigurationError>()("ConfigurationError", {
+  message: Schema.String,
+}) {}

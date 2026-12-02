@@ -1,20 +1,19 @@
-import { cp, mkdir, readFile, readdir, rename, writeFile, open, unlink } from "node:fs/promises";
+import { Effect, Exit, FileSystem, Schema } from "effect";
 import { resolve, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runNpm } from "./npm";
-import { z } from "zod";
+import { LocalError } from "./errors";
 
 const packageRoot = fileURLToPath(new URL("../", import.meta.url).href);
 
-const manifestSchema = z.object({
-  name: z.literal("@podstead/cli"),
-  version: z.string().regex(/^\d+\.\d+\.\d+$/),
-});
+const Version = Schema.String.check(Schema.isPattern(/^\d+\.\d+\.\d+$/));
 
-const workspaceSchema = z.object({
-  format: z.literal(1),
-  version: z.string().regex(/^\d+\.\d+\.\d+$/),
-  status: z.enum([
+const Manifest = Schema.Struct({ name: Schema.Literal("@podstead/cli"), version: Version });
+
+const Workspace = Schema.Struct({
+  format: Schema.Literal(1),
+  version: Version,
+  status: Schema.Literals([
     "preparing",
     "prepared",
     "installing",
@@ -24,7 +23,7 @@ const workspaceSchema = z.object({
   ]),
 });
 
-type Workspace = z.infer<typeof workspaceSchema>;
+type Workspace = typeof Workspace.Type;
 
 export function transitionWorkspace(state: Workspace, status: Workspace["status"]): Workspace {
   const allowed: Record<Workspace["status"], ReadonlyArray<Workspace["status"]>> = {
@@ -43,142 +42,175 @@ export function transitionWorkspace(state: Workspace, status: Workspace["status"
   return { ...state, status };
 }
 
-async function saveWorkspace(directory: string, state: Workspace) {
+const saveWorkspace = Effect.fn(function* (directory: string, state: Workspace) {
+  const fs = yield* FileSystem.FileSystem;
   const file = join(directory, "podstead.workspace.json");
   const temporary = `${file}.${crypto.randomUUID()}.tmp`;
-  await writeFile(temporary, JSON.stringify(state, null, 2) + "\n", { mode: 0o600, flag: "wx" });
-  await rename(temporary, file);
-}
+  yield* Effect.acquireUseRelease(
+    fs.writeFileString(temporary, JSON.stringify(state, null, 2) + "\n", {
+      mode: 0o600,
+      flag: "wx",
+    }),
+    () => fs.rename(temporary, file),
+    () => fs.remove(temporary, { force: true }).pipe(Effect.orDie),
+  );
+});
 
-async function preparePackages(directory: string, version: string) {
+const preparePackages = Effect.fn(function* (directory: string, version: string) {
+  const fs = yield* FileSystem.FileSystem;
   const destination = join(directory, ".podstead/packages");
-  await mkdir(destination, { recursive: true });
+  yield* fs.makeDirectory(destination, { recursive: true });
 
   for (const name of ["sdk", "ui"]) {
-    await cp(
+    yield* fs.copy(
       join(packageRoot, `dist/packages/podstead-${name}-${version}.tgz`),
       join(destination, `podstead-${name}-${version}.tgz`),
-      { force: false, errorOnExist: true },
+      { overwrite: false },
     );
   }
 
-  await runNpm(packageRoot, ["pack", "--ignore-scripts", "--pack-destination", destination]);
+  yield* runNpm(packageRoot, ["pack", "--ignore-scripts", "--pack-destination", destination]);
   const packageFile = join(directory, "package.json");
 
-  const template = z
-    .object({
-      name: z.string(),
-      private: z.literal(true),
-      type: z.literal("module"),
-      scripts: z.record(z.string(), z.string()),
-      dependencies: z.record(z.string(), z.string()),
-      devDependencies: z.record(z.string(), z.string()),
-    })
-    .parse(JSON.parse(await readFile(packageFile, "utf8")));
+  const template = yield* Schema.decodeUnknownEffect(
+    Schema.fromJsonString(
+      Schema.Struct({
+        name: Schema.String,
+        private: Schema.Literal(true),
+        type: Schema.Literal("module"),
+        scripts: Schema.Record(Schema.String, Schema.String),
+        dependencies: Schema.Record(Schema.String, Schema.String),
+        devDependencies: Schema.Record(Schema.String, Schema.String),
+      }),
+    ),
+  )(yield* fs.readFileString(packageFile));
+
+  const dependencies = { ...template.dependencies };
 
   for (const name of ["cli", "sdk", "ui"]) {
-    template.dependencies[`@podstead/${name}`] =
-      `file:.podstead/packages/podstead-${name}-${version}.tgz`;
+    dependencies[`@podstead/${name}`] = `file:.podstead/packages/podstead-${name}-${version}.tgz`;
   }
 
-  await writeFile(packageFile, JSON.stringify(template, null, 2) + "\n");
-}
+  yield* fs.writeFileString(
+    packageFile,
+    JSON.stringify({ ...template, dependencies }, null, 2) + "\n",
+  );
+});
 
-export async function initializeWorkspace(path: string, skipInstall = false) {
+const prepareWorkspace = Effect.fn(function* (directory: string, state: Workspace) {
+  const fs = yield* FileSystem.FileSystem;
+  const template = join(packageRoot, "dist/workspace");
+
+  for (const entry of yield* fs.readDirectory(template)) {
+    yield* fs.copy(join(template, entry), join(directory, entry), { overwrite: false });
+  }
+
+  yield* fs.rename(join(directory, "gitignore"), join(directory, ".gitignore"));
+  yield* preparePackages(directory, state.version);
+  const prepared = transitionWorkspace(state, "prepared");
+  yield* saveWorkspace(directory, prepared);
+
+  return prepared;
+});
+
+export const initializeWorkspace = Effect.fn(function* (path: string, skipInstall = false) {
+  const fs = yield* FileSystem.FileSystem;
   const directory = resolve(path);
 
-  const manifest = manifestSchema.parse(
-    JSON.parse(await readFile(join(packageRoot, "package.json"), "utf8")),
+  const manifest = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Manifest))(
+    yield* fs.readFileString(join(packageRoot, "package.json")),
   );
 
-  await mkdir(directory, { recursive: false });
-  let state: Workspace = { format: 1, version: manifest.version, status: "preparing" };
-  await saveWorkspace(directory, state);
+  yield* fs.makeDirectory(directory);
+  const state: Workspace = { format: 1, version: manifest.version, status: "preparing" };
+  yield* saveWorkspace(directory, state);
 
-  try {
-    const template = join(packageRoot, "dist/workspace");
+  const prepared = yield* prepareWorkspace(directory, state).pipe(
+    Effect.onExit((exit) =>
+      Exit.isFailure(exit)
+        ? saveWorkspace(directory, transitionWorkspace(state, "preparation-failed")).pipe(
+            Effect.orDie,
+          )
+        : Effect.void,
+    ),
+    Effect.mapError(
+      (cause) =>
+        new LocalError({
+          operation: "workspace.prepare",
+          cause,
+          message: `Workspace preparation failed in ${directory}. Existing files were retained; inspect them before retrying in a new directory.`,
+        }),
+    ),
+  );
 
-    for (const entry of await readdir(template)) {
-      await cp(join(template, entry), join(directory, entry), {
-        recursive: true,
-        force: false,
-        errorOnExist: true,
-      });
-    }
+  return skipInstall ? { directory, ...prepared } : yield* installWorkspace(directory);
+});
 
-    await rename(join(directory, "gitignore"), join(directory, ".gitignore"));
-    await preparePackages(directory, manifest.version);
-    const prepared = transitionWorkspace(state, "prepared");
-    await saveWorkspace(directory, prepared);
-    state = prepared;
-  } catch (error) {
-    await saveWorkspace(directory, transitionWorkspace(state, "preparation-failed"));
-    throw new Error(
-      `Workspace preparation failed in ${directory}. Existing files were retained; inspect them before retrying in a new directory.`,
-      { cause: error },
-    );
-  }
-
-  return skipInstall ? { directory, ...state } : installWorkspace(directory);
-}
-
-export async function installWorkspace(path: string) {
+export const installWorkspace = Effect.fn(function* (path: string) {
+  const fs = yield* FileSystem.FileSystem;
   const directory = resolve(path);
   const lockPath = join(directory, ".podstead/install.lock");
 
-  const lock = await acquireLock(lockPath);
+  return yield* Effect.acquireUseRelease(
+    fs
+      .writeFileString(
+        lockPath,
+        JSON.stringify({ pid: process.pid, started: new Date().toISOString() }) + "\n",
+        { mode: 0o600, flag: "wx" },
+      )
+      .pipe(
+        Effect.mapError(
+          (cause) =>
+            new LocalError({
+              operation: "workspace.lock",
+              cause,
+              message: `Cannot acquire ${lockPath}. If another installation was interrupted, verify its recorded process has stopped before removing the lock.`,
+            }),
+        ),
+      ),
+    () => installDependencies(directory),
+    () => fs.remove(lockPath).pipe(Effect.orDie),
+  );
+});
 
-  try {
-    await lock.writeFile(
-      JSON.stringify({ pid: process.pid, started: new Date().toISOString() }) + "\n",
-    );
+const installDependencies = Effect.fn(function* (directory: string) {
+  const fs = yield* FileSystem.FileSystem;
 
-    return await installDependencies(directory);
-  } finally {
-    await lock.close();
-    await unlink(lockPath);
-  }
-}
-
-async function acquireLock(lockPath: string) {
-  try {
-    return await open(lockPath, "wx", 0o600);
-  } catch (error) {
-    throw new Error(
-      `Cannot acquire ${lockPath}. If another installation was interrupted, verify its recorded process has stopped before removing the lock.`,
-      { cause: error },
-    );
-  }
-}
-
-async function installDependencies(directory: string) {
-  const state = workspaceSchema.parse(
-    JSON.parse(await readFile(join(directory, "podstead.workspace.json"), "utf8")),
+  const state = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Workspace))(
+    yield* fs.readFileString(join(directory, "podstead.workspace.json")),
   );
 
-  const configured = z
-    .object({ dependencies: z.record(z.string(), z.string()) })
-    .parse(JSON.parse(await readFile(join(directory, "package.json"), "utf8")));
+  const configured = yield* Schema.decodeUnknownEffect(
+    Schema.fromJsonString(
+      Schema.Struct({
+        dependencies: Schema.Record(Schema.String, Schema.String),
+      }),
+    ),
+  )(yield* fs.readFileString(join(directory, "package.json")));
 
   for (const name of ["cli", "sdk", "ui"]) {
     if (
       configured.dependencies[`@podstead/${name}`] !==
       `file:.podstead/packages/podstead-${name}-${state.version}.tgz`
     ) {
-      throw new Error(
-        "The workspace package set changed. Review package.json before installing dependencies.",
+      return yield* Effect.fail(
+        new LocalError({
+          operation: "workspace.install",
+          message:
+            "The workspace package set changed. Review package.json before installing dependencies.",
+        }),
       );
     }
   }
 
   const installing = transitionWorkspace(state, "installing");
-  await saveWorkspace(directory, installing);
+  yield* saveWorkspace(directory, installing);
 
-  try {
-    await runNpm(directory, ["install"]);
-    await runNpm(directory, ["run", "check"]);
+  return yield* Effect.gen(function* () {
+    yield* runNpm(directory, ["install"]);
+    yield* runNpm(directory, ["run", "check"]);
     const ready = transitionWorkspace(installing, "ready");
-    await saveWorkspace(directory, ready);
+    yield* saveWorkspace(directory, ready);
 
     return {
       directory,
@@ -186,11 +218,21 @@ async function installDependencies(directory: string) {
       preview: "npm run dev",
       connect: "podstead connect URL --token-file FILE",
     };
-  } catch (error) {
-    await saveWorkspace(directory, transitionWorkspace(installing, "install-failed"));
-    throw new Error(
-      `Workspace dependency installation or checks failed. Review the files in ${directory}, then retry with podstead workspace install ${JSON.stringify(directory)}.`,
-      { cause: error },
-    );
-  }
-}
+  }).pipe(
+    Effect.onExit((exit) =>
+      Exit.isFailure(exit)
+        ? saveWorkspace(directory, transitionWorkspace(installing, "install-failed")).pipe(
+            Effect.orDie,
+          )
+        : Effect.void,
+    ),
+    Effect.mapError(
+      (cause) =>
+        new LocalError({
+          operation: "workspace.install",
+          cause,
+          message: `Workspace dependency installation or checks failed. Review the files in ${directory}, then retry with podstead workspace install ${JSON.stringify(directory)}.`,
+        }),
+    ),
+  );
+});

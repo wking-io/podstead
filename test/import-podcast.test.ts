@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { afterEach, expect, it, assert } from "vitest";
 import { env, exports } from "cloudflare:workers";
 import { reset, runDurableObjectAlarm } from "cloudflare:test";
@@ -39,7 +40,7 @@ async function op<K extends Operation, T>(name: K, input: T, token?: string) {
 
 async function fixture() {
   const slug = "migration-test";
-  const feed = await inspectFeed(sourceXml, "https://old.example.com/feed.xml");
+  const feed = await Effect.runPromise(inspectFeed(sourceXml, "https://old.example.com/feed.xml"));
   await op("create_podcast", { slug, title: feed.show.title, idempotencyKey: key() });
   const cover = { key: `uploads/${slug}/${key()}.png`, type: "image/png", bytes: 5 };
   const audio = { key: `uploads/${slug}/${key()}.mp3`, type: "audio/mpeg", bytes: 5 };
@@ -68,7 +69,7 @@ async function fixture() {
 it("imports private drafts idempotently and rejects conflicting GUID reimports", async () => {
   const { slug, input } = await fixture();
   const imported = (await op("import_episode", input)).data.value;
-  expect(imported.id).toBe(await importedEpisodeId("0001"));
+  expect(imported.id).toBe(await Effect.runPromise(importedEpisodeId("0001")));
   expect(imported.guid).toBe("0001");
   expect(imported.importedSource?.publishedAt).toBe("2018-01-02T14:30:00.000Z");
   expect((await op("import_episode", input)).data.value).toEqual(imported);
@@ -120,7 +121,11 @@ it("publishes original identity/date/HTML and retains them through corrections a
   const object = await env.PUBLIC.get(`shows/${slug}/feed.xml`);
   assert(object);
   const xml = await object.text();
-  const target = await inspectFeed(xml, `https://new.example.com/shows/${slug}/feed.xml`);
+
+  const target = await Effect.runPromise(
+    inspectFeed(xml, `https://new.example.com/shows/${slug}/feed.xml`),
+  );
+
   expect(compareFeeds(feed, target)).toEqual([]);
   expect(xml).toContain('<guid isPermaLink="false">0001</guid>');
   expect(xml).toContain("<itunes:new-feed-url>");

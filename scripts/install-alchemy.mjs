@@ -1,7 +1,7 @@
+import { Effect } from "effect";
+import { NodeServices, NodeRuntime } from "@effect/platform-node";
 import { fileURLToPath } from "node:url";
 import { tsImport } from "tsx/esm/api";
-
-const { install } = await tsImport("../packages/cli/src/install.ts", import.meta.url);
 
 const args = process.argv.slice(2);
 
@@ -11,9 +11,13 @@ const option = (name, fallback) => {
   return i >= 0 ? args[i + 1] : fallback;
 };
 
-try {
+const main = Effect.gen(function* () {
+  const { install } = yield* Effect.tryPromise(() =>
+    tsImport("../packages/cli/src/install.ts", import.meta.url),
+  );
+
   console.log(
-    await install({
+    yield* install({
       file: option("--file", "installation.local.json"),
       plan: args.includes("--plan"),
       yes: args.includes("--yes"),
@@ -22,7 +26,16 @@ try {
       stack: fileURLToPath(new URL("../alchemy.run.ts", import.meta.url)),
     }),
   );
-} catch (error) {
-  console.error(error.message);
-  process.exitCode = 1;
-}
+}).pipe(
+  Effect.scoped,
+  Effect.provide(NodeServices.layer),
+  Effect.match({
+    onSuccess: () => {},
+    onFailure: (error) => {
+      console.error(error.message);
+      process.exitCode = 1;
+    },
+  }),
+);
+
+NodeRuntime.runMain(main);

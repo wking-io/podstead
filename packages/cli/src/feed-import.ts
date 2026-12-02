@@ -1,5 +1,6 @@
 import { XMLParser, XMLValidator } from "fast-xml-parser";
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
+import { LocalError } from "./errors";
 import {
   EpisodeInput,
   ShowInput,
@@ -30,15 +31,17 @@ const flag = (value: Schema.Json | undefined) =>
 const optionalNumber = (value: Schema.Json | undefined) =>
   string(value).trim() ? Number(string(value)) : null;
 
-function duration(value: Schema.Json | undefined) {
+const duration = Effect.fn(function* (value: Schema.Json | undefined) {
   const parts = string(value).trim().split(":");
 
   if (parts.length > 3) {
-    throw new Error("Unsupported duration format.");
+    return yield* Effect.fail(
+      new LocalError({ operation: "migration.feed", message: "Unsupported duration format." }),
+    );
   }
 
   return parts.reduce((total, part) => total * 60 + Number(part), 0);
-}
+});
 
 function unsupported(node: Schema.JsonObject, supported: ReadonlySet<string>, where: string) {
   return Object.keys(node)
@@ -85,12 +88,16 @@ const episodeTags = new Set([
   "itunes:episode",
 ]);
 
-function showMetadata(channel: Schema.JsonObject, feedUrl: string, count: number) {
+const showMetadata = Effect.fn(function* (
+  channel: Schema.JsonObject,
+  feedUrl: string,
+  count: number,
+) {
   const category = object(list(channel["itunes:category"])[0]);
   const guid = string(channel["podcast:guid"]);
   const website = string(channel.link);
 
-  let show = Schema.decodeUnknownSync(ShowInput)({
+  let show = yield* Schema.decodeUnknownEffect(ShowInput)({
     title: string(channel.title),
     description: string(channel.description),
     author: string(channel["itunes:author"]),
@@ -110,19 +117,28 @@ function showMetadata(channel: Schema.JsonObject, feedUrl: string, count: number
   }
 
   return show;
-}
+});
 
-async function episodeMetadata(item: Schema.JsonObject, feedUrl: string, index: number) {
+const episodeMetadata = Effect.fn(function* (
+  item: Schema.JsonObject,
+  feedUrl: string,
+  index: number,
+) {
   const enclosure = object(item.enclosure);
   const enclosureUrl = string(enclosure["@_url"]);
   const guid = string(item.guid) || enclosureUrl;
   const date = Date.parse(string(item.pubDate));
 
   if (!Number.isFinite(date)) {
-    throw new Error(`Episode ${index + 1} has no valid publication date.`);
+    return yield* Effect.fail(
+      new LocalError({
+        operation: "migration.feed",
+        message: `Episode ${index + 1} has no valid publication date.`,
+      }),
+    );
   }
 
-  const source = Schema.decodeUnknownSync(ImportedSource)({
+  const source = yield* Schema.decodeUnknownEffect(ImportedSource)({
     feedUrl,
     guid,
     guidIsPermaLink: string(object(item.guid)["@_isPermaLink"]) !== "false",
@@ -134,10 +150,10 @@ async function episodeMetadata(item: Schema.JsonObject, feedUrl: string, index: 
 
   const encoded = string(item["content:encoded"]);
 
-  let episode = Schema.decodeUnknownSync(EpisodeInput)({
+  let episode = yield* Schema.decodeUnknownEffect(EpisodeInput)({
     title: string(item.title),
     description: string(item.description),
-    duration: duration(item["itunes:duration"]),
+    duration: yield* duration(item["itunes:duration"]),
     explicit: flag(item["itunes:explicit"]),
     type: string(item["itunes:episodeType"]) || "full",
     season: optionalNumber(item["itunes:season"]),
@@ -156,22 +172,31 @@ async function episodeMetadata(item: Schema.JsonObject, feedUrl: string, index: 
     );
   }
 
-  return { index, id: await importedEpisodeId(guid), source, episode, warnings };
-}
+  return { index, id: yield* importedEpisodeId(guid), source, episode, warnings };
+});
 
-export async function inspectFeed(xml: string, feedUrl: string) {
-  Schema.decodeUnknownSync(FeedUrl)(feedUrl);
+export const inspectFeed = Effect.fn(function* (xml: string, feedUrl: string) {
+  yield* Schema.decodeUnknownEffect(FeedUrl)(feedUrl);
 
   if (Buffer.byteLength(xml) > 8 * 1024 ** 2) {
-    throw new Error("Feed exceeds the 8 MiB limit.");
+    return yield* Effect.fail(
+      new LocalError({ operation: "migration.feed", message: "Feed exceeds the 8 MiB limit." }),
+    );
   }
 
   if (/<!DOCTYPE|<!ENTITY/i.test(xml)) {
-    throw new Error("Feed DTDs and custom entities are unsupported.");
+    return yield* Effect.fail(
+      new LocalError({
+        operation: "migration.feed",
+        message: "Feed DTDs and custom entities are unsupported.",
+      }),
+    );
   }
 
   if (XMLValidator.validate(xml) !== true) {
-    throw new Error("Feed is not valid XML.");
+    return yield* Effect.fail(
+      new LocalError({ operation: "migration.feed", message: "Feed is not valid XML." }),
+    );
   }
 
   const parser = new XMLParser({
@@ -182,22 +207,38 @@ export async function inspectFeed(xml: string, feedUrl: string) {
     isArray: (name) => name === "item",
   });
 
-  const document = Schema.decodeUnknownSync(Schema.Json)(parser.parse(xml));
+  const document = yield* Effect.try({
+    try: () => Schema.decodeUnknownSync(Schema.Json)(parser.parse(xml)),
+    catch: (cause) =>
+      new LocalError({ operation: "migration.feed", message: "Feed is not valid XML.", cause }),
+  });
+
   const channel = object(object(object(document).rss).channel);
   const items = list(channel.item);
 
   if (!items.length || items.length > 1000) {
-    throw new Error(
-      "Migration requires an RSS 2.0 feed with 1–1000 episodes. Use a complete export for a larger archive.",
+    return yield* Effect.fail(
+      new LocalError({
+        operation: "migration.feed",
+        message:
+          "Migration requires an RSS 2.0 feed with 1–1000 episodes. Use a complete export for a larger archive.",
+      }),
     );
   }
 
-  const episodes = await Promise.all(
-    items.map((item, index) => episodeMetadata(object(item), feedUrl, index)),
+  const episodes = yield* Effect.forEach(
+    items,
+    (item, index) => episodeMetadata(object(item), feedUrl, index),
+    { concurrency: 8 },
   );
 
   if (new Set(episodes.map((episode) => episode.source.guid)).size !== episodes.length) {
-    throw new Error("Source feed contains duplicate GUIDs. Resolve them before importing.");
+    return yield* Effect.fail(
+      new LocalError({
+        operation: "migration.feed",
+        message: "Source feed contains duplicate GUIDs. Resolve them before importing.",
+      }),
+    );
   }
 
   const warnings = unsupported(channel, channelTags, "Show");
@@ -212,16 +253,16 @@ export async function inspectFeed(xml: string, feedUrl: string) {
   }
 
   return {
-    show: showMetadata(channel, feedUrl, episodes.length),
+    show: yield* showMetadata(channel, feedUrl, episodes.length),
     coverUrl:
       string(object(channel["itunes:image"])["@_href"]) || string(object(channel.image).url),
     episodes,
     warnings: [...warnings, ...episodes.flatMap((episode) => episode.warnings)],
     newFeedUrl: string(channel["itunes:new-feed-url"]),
   };
-}
+});
 
-export type InspectedFeed = Awaited<ReturnType<typeof inspectFeed>>;
+export type InspectedFeed = Effect.Success<ReturnType<typeof inspectFeed>>;
 
 export function compareFeeds(source: InspectedFeed, target: InspectedFeed) {
   const issues: Array<string> = [...source.warnings];

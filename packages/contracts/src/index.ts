@@ -57,11 +57,14 @@ export const ImportedSource = S.Struct({
 
 export type ImportedSource = typeof ImportedSource.Type;
 
-export async function importedEpisodeId(guid: string) {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(guid));
+export const importedEpisodeId = Effect.fn(function* (guid: string) {
+  const digest = yield* Effect.tryPromise({
+    try: () => crypto.subtle.digest("SHA-256", new TextEncoder().encode(guid)),
+    catch: () => fail("Transport", "Cannot compute the imported episode identity."),
+  });
 
   return `import-${Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
-}
+});
 
 export const categories = [
   "Arts",

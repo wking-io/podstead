@@ -46,7 +46,8 @@
     "bench:cloudflare": "node --import tsx bench/cloudflare.ts",
     "bench:compare": "node --import tsx bench/compare.ts",
     "test:migration": "node --import tsx --test test/feed-import.node.mjs",
-    "test:workspace": "node --import tsx --test test/workspace.node.mjs"
+    "test:workspace": "node --import tsx --test test/workspace.node.mjs",
+    "test:resources": "node --import tsx --test test/effect-resources.node.mjs"
   },
   "dependencies": {
     "@alchemy.run/cloudflare": "2.0.0-beta.87",

@@ -3,13 +3,12 @@ import { BlockList, isIP } from "node:net";
 import { request as httpsRequest } from "node:https";
 import { request as httpRequest } from "node:http";
 import type { IncomingMessage } from "node:http";
-import { Transform } from "node:stream";
-import { pipeline } from "node:stream/promises";
-import { open, realpath, link, unlink } from "node:fs/promises";
-import { constants } from "node:fs";
 import { join } from "node:path";
-import { randomUUID, createHash } from "node:crypto";
+import { createHash } from "node:crypto";
+import { Effect, FileSystem, Option, Stream } from "effect";
+import { NodeStream } from "@effect/platform-node";
 import { checkedFile } from "./files";
+import { LocalError } from "./errors";
 
 const blocked = new BlockList();
 
@@ -31,6 +30,9 @@ for (const [address, prefix] of [
   blocked.addSubnet(address, prefix, "ipv4");
 }
 
+const failure = (message: string, cause?: unknown) =>
+  new LocalError({ operation: "migration.download", message, cause });
+
 export function publicUrl(value: string) {
   const url = new URL(value);
 
@@ -43,7 +45,7 @@ export function publicUrl(value: string) {
     !url.hostname.includes(".") ||
     (url.port && !["80", "443"].includes(url.port))
   ) {
-    throw new Error("Only public HTTP(S) hostnames on standard ports are supported.");
+    throw failure("Only public HTTP(S) hostnames on standard ports are supported.");
   }
 
   return url;
@@ -54,48 +56,72 @@ export function publicAddresses(addresses: ReadonlyArray<{ address: string; fami
     !addresses.length ||
     addresses.some((entry) => entry.family !== 4 || blocked.check(entry.address, "ipv4"))
   ) {
-    throw new Error("Feed and media hosts must resolve exclusively to public IPv4 addresses.");
+    throw failure("Feed and media hosts must resolve exclusively to public IPv4 addresses.");
   }
 
   return addresses[0].address;
 }
 
-async function requestPublic(url: URL, method: string, headers: Record<string, string>) {
-  const address = publicAddresses(await lookup(url.hostname, { family: 4, all: true }));
+const requestPublic = Effect.fn(function* (
+  url: URL,
+  method: string,
+  headers: Record<string, string>,
+) {
+  const addresses = yield* Effect.tryPromise({
+    try: () => lookup(url.hostname, { family: 4, all: true }),
+    catch: (cause) => failure("Cannot resolve the public host.", cause),
+  });
 
-  return new Promise<IncomingMessage>((resolve, reject) => {
-    const request = (url.protocol === "https:" ? httpsRequest : httpRequest)(
-      url.href,
-      {
-        method,
-        headers: {
-          "User-Agent": "Podstead-Migration/1",
-          "Accept-Encoding": "identity",
-          ...headers,
-        },
-        family: 4,
-        lookup: (_host, _options, callback) => callback(null, address, 4),
-        signal: AbortSignal.timeout(10 * 60_000),
-      },
-      resolve,
-    );
+  const address = yield* Effect.try({
+    try: () => publicAddresses(addresses),
+    catch: (cause) =>
+      failure("Feed and media hosts must resolve exclusively to public IPv4 addresses.", cause),
+  });
 
-    request.setTimeout(30_000, () => request.destroy(new Error("Public request timed out.")));
-    request.on("error", reject);
+  const request = yield* Effect.acquireRelease(
+    Effect.try({
+      try: () =>
+        (url.protocol === "https:" ? httpsRequest : httpRequest)(url.href, {
+          method,
+          headers: {
+            "User-Agent": "Podstead-Migration/1",
+            "Accept-Encoding": "identity",
+            ...headers,
+          },
+          family: 4,
+          lookup: (_host, _options, callback) => callback(null, address, 4),
+          signal: AbortSignal.timeout(10 * 60_000),
+        }),
+      catch: (cause) => failure("Cannot start the public request.", cause),
+    }),
+    (request) =>
+      Effect.sync(() => {
+        request.destroy();
+      }),
+  );
+
+  return yield* Effect.callback<IncomingMessage, LocalError>((resume) => {
+    request.once("response", (response) => resume(Effect.succeed(response)));
+    request.on("error", (cause) => resume(Effect.fail(failure("Public request failed.", cause))));
+    request.setTimeout(30_000, () => request.destroy(failure("Public request timed out.")));
     request.end();
   });
-}
+});
 
-export async function openPublic(
+export const openPublic = Effect.fn(function* (
   value: string,
-  method = "GET",
+  method: string = "GET",
   headers: Record<string, string> = {},
 ) {
-  let url = publicUrl(value);
+  let url = yield* Effect.try({
+    try: () => publicUrl(value),
+    catch: (cause) => failure("Invalid public URL.", cause),
+  });
+
   const redirects: Array<{ url: string; status: number; location: string }> = [];
 
   for (let attempt = 0; attempt <= 5; attempt++) {
-    const response = await requestPublic(url, method, headers);
+    const response = yield* requestPublic(url, method, headers);
     const status = response.statusCode ?? 0;
 
     if (![301, 302, 303, 307, 308].includes(status)) {
@@ -106,180 +132,206 @@ export async function openPublic(
     response.destroy();
 
     if (!location) {
-      throw new Error("Redirect is missing Location.");
+      return yield* Effect.fail(failure("Redirect is missing Location."));
     }
 
-    const next = publicUrl(new URL(location, url).href);
+    const next = yield* Effect.try({
+      try: () => publicUrl(new URL(location, url).href),
+      catch: (cause) => failure("Invalid redirect URL.", cause),
+    });
 
     if (url.protocol === "https:" && next.protocol !== "https:") {
-      throw new Error("HTTPS downgrade redirect rejected.");
+      return yield* Effect.fail(failure("HTTPS downgrade redirect rejected."));
     }
 
     redirects.push({ url: url.href, status, location: next.href });
     url = next;
   }
 
-  throw new Error("Too many redirects or a redirect loop.");
-}
+  return yield* Effect.fail(failure("Too many redirects or a redirect loop."));
+});
 
-export async function readPublicFeed(url: string) {
-  const result = await openPublic(url);
+export const readPublicFeed = Effect.fn(function* (url: string) {
+  const result = yield* openPublic(url);
 
   if (result.response.statusCode !== 200) {
-    result.response.destroy();
-    throw new Error(`Feed returned HTTP ${result.response.statusCode ?? 0}.`);
+    return yield* Effect.fail(failure(`Feed returned HTTP ${result.response.statusCode ?? 0}.`));
   }
 
-  const chunks: Array<Buffer> = [];
-  let bytes = 0;
+  const chunks: Array<Uint8Array> = [];
+  yield* NodeStream.fromReadable({
+    evaluate: () => result.response,
+    onError: (cause) => failure("Cannot read the public feed.", cause),
+  }).pipe(
+    Stream.runFoldEffect(
+      () => 0,
+      (bytes, chunk) => {
+        if (bytes + chunk.length > 8 * 1024 ** 2) {
+          return Effect.fail(failure("Feed exceeds 8 MiB."));
+        }
 
-  for await (const chunk of result.response) {
-    if (!Buffer.isBuffer(chunk)) {
-      throw new Error("Unexpected feed response encoding.");
-    }
+        chunks.push(chunk);
 
-    bytes += chunk.length;
-
-    if (bytes > 8 * 1024 ** 2) {
-      result.response.destroy();
-      throw new Error("Feed exceeds 8 MiB.");
-    }
-
-    chunks.push(chunk);
-  }
+        return Effect.succeed(bytes + chunk.length);
+      },
+    ),
+  );
 
   return {
     xml: Buffer.concat(chunks).toString("utf8"),
     url: result.url,
     redirects: result.redirects,
   };
-}
+}, Effect.scoped);
 
-export async function downloadAsset(
+export const downloadAsset = Effect.fn(function* (
   root: string,
   url: string,
   identity: string,
   expectedBytes?: number,
   expectedType?: string,
 ) {
-  const result = await openPublic(url);
+  const result = yield* openPublic(url);
 
-  return storeAsset(root, result.response, identity, expectedBytes, expectedType);
-}
+  return yield* storeAsset(root, result.response, identity, expectedBytes, expectedType);
+}, Effect.scoped);
 
-export async function storeAsset(
+const writeAsset = Effect.fn(function* (
+  temporary: string,
+  response: IncomingMessage,
+  expectedBytes?: number,
+) {
+  const fs = yield* FileSystem.FileSystem;
+
+  const handle = yield* fs.open(temporary, {
+    flag: "wx",
+    mode: 0o600,
+    noFollow: process.platform !== "win32",
+  });
+
+  const hash = createHash("sha256");
+
+  const bytes = yield* NodeStream.fromReadable({
+    evaluate: () => response,
+    onError: (cause) => failure("Cannot read the public asset.", cause),
+  }).pipe(
+    Stream.runFoldEffect(
+      () => 0,
+      (total, chunk) =>
+        Effect.gen(function* () {
+          if (total + chunk.length > (expectedBytes ?? 20 * 1024 ** 2)) {
+            return yield* Effect.fail(failure("Downloaded asset exceeds its declared limit."));
+          }
+
+          hash.update(chunk);
+          yield* handle.writeAll(chunk);
+
+          return total + chunk.length;
+        }),
+    ),
+  );
+
+  if (expectedBytes !== undefined && bytes !== expectedBytes) {
+    return yield* Effect.fail(
+      failure(
+        "Downloaded audio differs from the source enclosure length. Do not silently accept dynamic or truncated media.",
+      ),
+    );
+  }
+
+  yield* handle.sync;
+
+  return { bytes, sha256: hash.digest("hex") };
+}, Effect.scoped);
+
+export const storeAsset = Effect.fn(function* (
   root: string,
   response: IncomingMessage,
   identity: string,
   expectedBytes?: number,
   expectedType?: string,
 ) {
-  try {
-    if (response.statusCode !== 200) {
-      throw new Error(`Asset returned HTTP ${response.statusCode ?? 0}.`);
-    }
+  yield* Effect.addFinalizer(() =>
+    Effect.sync(() => {
+      response.destroy();
+    }),
+  );
 
-    const type = expectedType ?? response.headers["content-type"]?.split(";")[0];
+  if (response.statusCode !== 200) {
+    return yield* Effect.fail(failure(`Asset returned HTTP ${response.statusCode ?? 0}.`));
+  }
 
-    const extension = new Map([
-      ["audio/mpeg", "mp3"],
-      ["audio/mp4", "m4a"],
-      ["image/png", "png"],
-      ["image/jpeg", "jpg"],
-    ]).get(type ?? "");
+  const type = expectedType ?? response.headers["content-type"]?.split(";")[0];
 
-    if (!extension) {
-      throw new Error("Asset must be MP3, M4A, PNG or JPEG.");
-    }
+  const extension = new Map([
+    ["audio/mpeg", "mp3"],
+    ["audio/mp4", "m4a"],
+    ["image/png", "png"],
+    ["image/jpeg", "jpg"],
+  ]).get(type ?? "");
 
-    const boundary = await realpath(root);
-    const name = `podstead-${createHash("sha256").update(identity).digest("hex")}.${extension}`;
-    const temporary = join(boundary, `podstead-${randomUUID()}.part`);
+  if (!extension) {
+    return yield* Effect.fail(failure("Asset must be MP3, M4A, PNG or JPEG."));
+  }
 
-    const handle = await open(
-      temporary,
-      constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW,
-      0o600,
-    );
+  const fs = yield* FileSystem.FileSystem;
+  const boundary = yield* fs.realPath(root);
+  const name = `podstead-${createHash("sha256").update(identity).digest("hex")}.${extension}`;
 
-    let bytes = 0;
-    const hash = createHash("sha256");
+  const temporaryDirectory = yield* fs.makeTempDirectoryScoped({
+    directory: boundary,
+    prefix: "podstead-",
+  });
 
-    const limiter = new Transform({
-      transform(chunk: Buffer, _encoding, callback) {
-        bytes += chunk.length;
+  const temporary = join(temporaryDirectory, "asset.part");
+  const { bytes, sha256 } = yield* writeAsset(temporary, response, expectedBytes);
+  yield* publishDownload(root, temporary, name, sha256);
 
-        if (bytes > (expectedBytes ?? 20 * 1024 ** 2)) {
-          callback(new Error("Downloaded asset exceeds its declared limit."));
+  return { path: join(boundary, name), bytes, type, sha256 };
+}, Effect.scoped);
 
-          return;
+const publishDownload = Effect.fn(function* (
+  root: string,
+  temporary: string,
+  name: string,
+  digest: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const boundary = yield* fs.realPath(root);
+  yield* fs.link(temporary, join(boundary, name)).pipe(
+    Effect.catchReason("PlatformError", "AlreadyExists", () =>
+      Effect.gen(function* () {
+        const existing = yield* checkedFile(root, name);
+        const hash = createHash("sha256");
+
+        while (true) {
+          const chunk = yield* existing.handle.readAlloc(64 * 1024);
+
+          if (Option.isNone(chunk)) {
+            break;
+          }
+
+          hash.update(chunk.value);
         }
 
-        hash.update(chunk);
-        callback(null, chunk);
-      },
-    });
-
-    try {
-      await pipeline(response, limiter, handle.createWriteStream());
-
-      if (expectedBytes !== undefined && bytes !== expectedBytes) {
-        throw new Error(
-          "Downloaded audio differs from the source enclosure length. Do not silently accept dynamic or truncated media.",
-        );
-      }
-
-      const sha256 = hash.digest("hex");
-      await publishDownload(root, temporary, name, sha256);
-
-      return { path: join(boundary, name), bytes, type, sha256 };
-    } finally {
-      await handle.close();
-      await unlink(temporary);
-    }
-  } finally {
-    response.destroy();
-  }
-}
-
-async function publishDownload(root: string, temporary: string, name: string, digest: string) {
-  try {
-    await link(temporary, join(await realpath(root), name));
-  } catch {
-    const existing = await checkedFile(root, name);
-
-    try {
-      const hash = createHash("sha256");
-
-      for await (const chunk of existing.handle.createReadStream()) {
-        if (!Buffer.isBuffer(chunk)) {
-          throw new Error("Unexpected file encoding.");
+        if (hash.digest("hex") !== digest) {
+          return yield* Effect.fail(
+            failure(
+              "Source media changed since the previous download. Keep the original snapshot and investigate before retrying.",
+            ),
+          );
         }
+      }),
+    ),
+  );
+}, Effect.scoped);
 
-        hash.update(chunk);
-      }
+export const probeMedia = Effect.fn(function* (url: string, bytes: number, type: string) {
+  const { response } = yield* openPublic(url, "GET", { Range: "bytes=0-0" });
 
-      if (hash.digest("hex") !== digest) {
-        throw new Error(
-          "Source media changed since the previous download. Keep the original snapshot and investigate before retrying.",
-        );
-      }
-    } finally {
-      await existing.handle.close();
-    }
-  }
-}
-
-export async function probeMedia(url: string, bytes: number, type: string) {
-  const { response } = await openPublic(url, "GET", { Range: "bytes=0-0" });
-
-  try {
-    return (
-      response.statusCode === 206 &&
-      response.headers["content-range"] === `bytes 0-0/${bytes}` &&
-      response.headers["content-type"]?.split(";")[0] === type
-    );
-  } finally {
-    response.destroy();
-  }
-}
+  return (
+    response.statusCode === 206 &&
+    response.headers["content-range"] === `bytes 0-0/${bytes}` &&
+    response.headers["content-type"]?.split(";")[0] === type
+  );
+}, Effect.scoped);

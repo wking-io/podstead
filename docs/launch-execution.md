@@ -114,3 +114,13 @@ Workspace creation previously passed `npm.cmd` to Node's shell-free `execFile`, 
 Final campaign video selection remains with design review. The primary checkout contains a new geometric launch cut and wordmark loop; those uncommitted compositions require reconciliation and renewed checks before the release source is frozen.
 
 After qualifying the workspace, publish the selected packages, deploy matching docs/application, and complete real-client, migration, backup/restore, and support rehearsals. Those live gates remain open. The remaining Linux WebKit animation failures recorded above also remain unresolved.
+
+## Effect architecture conversion — in progress
+
+On 2 December the owner approved Effect for every non-UI workflow, retaining native rendering/animation and ordinary pure calculations. `AGENTS.md` records this as the implementation standard. This is a release requirement, not a completed launch gate.
+
+The first conversion covers CLI commands, workspace setup/recovery, installer configuration and health checks, local file upload, public-feed migration and verification, preview middleware, SDK HTTP requests, imported-episode hashing, build orchestration, and the clean-package rehearsal. MCP uses Effect Schema's Standard Schema and JSON Schema adapters. Native framework callbacks run composed Effects at their boundaries. Public download address pinning, redirect checks, size limits, immutable snapshots, and atomic publication remain enforced. Temporary downloads now use scoped private directories.
+
+Local Node 24 qualification: application/UI/infrastructure/test/benchmark types pass; the 15 SDK, migration, workspace, and health regressions pass; four new interruption regressions pass. The rebuilt clean consumer passes CLI/MCP handshake and shutdown, workspace failure/retry, browser packaging, installer validation, and Alchemy module loading. Both consumer audits report zero vulnerabilities. The 100 Worker tests, 61 installer/helper tests, and 180 state benchmarks pass. All 19 focused and interruption cases also pass on Node 26.12.0. Lint and the second fix/format pass are clean. Windows preview file URL normalization is fixed and the interruption suite is included in Windows CI; this does not yet establish a Windows pass.
+
+Remaining conversion scope includes Worker routes and authentication, upload/publication/distribution services, Durable Object orchestration, feedback/OAuth, and remaining operational scripts. The existing Linux WebKit artwork failures and live deployment/release rehearsals remain separate open launch gates.
