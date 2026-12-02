@@ -111,6 +111,8 @@ Test rejected transitions, terminal-state replay, stale callbacks, interruptions
 
 `sites/landing/src/artwork-playback.ts` initializes all four illustrations from the permanent recipe. The public page does not mount editor panels or restore browser-saved theme, sketch or layout drafts.
 
+`sites/landing/src/prepared-artwork.ts` owns `loading → prepared | fallback`. The build renders the 34 fixed frames with Chromium, encodes their unchanged eight-bit alpha values as indexed PNGs, and writes a content-addressed asset manifest. All images must decode before the prepared path is accepted. A failed decode selects the original renderer. The robot remains interactive and renders its changing head pose at runtime. `sites/landing/test/prepared-artwork.spec.ts` compares every generated pixel with the source renderer and covers loading, decode failure, early hover, and completion during suspension. Build and development commands require `npx playwright install chromium` first.
+
 `sites/landing/src/sketch-preview.ts` owns `empty → building → ready` frame caches: three reaper/cloud masks and twelve sink poses. Playback uses the fixed boil recipe, document visibility and reduced-motion preference. Page suspension cancels playback; resumption reuses the current cache. The browser plays discrete masks without rerendering on each tick. `sites/landing/test/boil.spec.ts` checks fixed-rate loops, cache reuse and suspension in Chromium and WebKit. The production workload is documented in `bench/landing-sketch.md`.
 
 ### Agent First artwork
@@ -125,7 +127,7 @@ Test rejected transitions, terminal-state replay, stale callbacks, interruptions
 
 ### Reaper scythe action
 
-`sites/landing/src/reaper-slash.ts` owns `empty → building → ready → playing → ready`. Building carries the exact settings key, partial sixteen-frame cache and a single pending hover intent. Hover, tap or keyboard activation starts one one-second swing; additional triggers while playing are ignored. The action overrides the idle boil mask and cancels itself on completion, revealing the current idle frame. Completion is matched to the active Animation identity.
+`sites/landing/src/reaper-slash.ts` owns `empty → loading → building → ready → playing → ready`; direct rendering skips loading. Loading and building carry the exact settings key and a single pending hover intent. A prepared-frame completion must match the active loading object; superseded completions cannot change the new cache. Failed loading falls back to rendering. Building assembles the sixteen-frame cache. Hover, tap or keyboard activation starts one one-second swing; additional triggers while playing are ignored. The action overrides the idle boil mask and cancels itself on completion, revealing the current idle frame. Completion is matched to the active Animation identity.
 
 A settings edit cancels the action and replaces its cache without replaying it. Reduced motion, page hiding and page suspension cancel active animation and pending hover intent. Resumption completes current preparation or restores ready state, never a cancelled action. `sites/landing/test/illustration-motion.spec.ts` covers replay, cancellation, cached rendering, mobile placement and keyboard activation. The scene paints one outlined slash with a background knockout, then the moving wrist, scythe and grip above stationary body and hat marks. `sites/landing/vendor/inkfield/test/landing-motion.test.js` checks fixed body/text geometry, moving water, weapon bounds and exact return to rest.
 

@@ -9,6 +9,8 @@ playwright-report/
 
 public/themes/
 public/theme-init.js
+public/artwork/frames/
+src/generated/
 
 public/fonts/test-die-grotesk-vf-roman.woff2
 public/fonts/README.txt

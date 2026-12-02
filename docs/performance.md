@@ -4,9 +4,11 @@ The benchmarks follow the [state-machine map](state-machines.md). They measure b
 
 ```sh
 npm ci
+npm --prefix sites/landing ci
 npm run setup -- --local
 npm run build
 npx playwright install chromium
+npm --prefix sites/landing run build:artwork
 npm run bench:all
 ```
 

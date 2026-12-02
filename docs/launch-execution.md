@@ -62,7 +62,7 @@ The user approved `@podstead/cli`, `@podstead/sdk`, and `@podstead/ui`, with `po
 
 The user confirmed that the application is unreleased and pre-release legacy installations will be wiped. Legacy adoption and upgrade qualification are removed from launch scope. The Alchemy installer no longer adopts existing Access applications or resources and rejects `adopt: true` before provisioning. Documentation describes fresh installation and retained state for retries. External podcast migration, backups, and recovery remain launch requirements. This batch performs no resource deletion.
 
-npm is not authenticated on this machine. The selected package names returned registry 404s during inspection, which does not establish namespace ownership. Package publication remains pending.
+The user created the `@podstead` npm organization on 2 December. Its [public organization page](https://www.npmjs.com/org/podstead) was verified and shows zero packages. CLI authentication completed on 2 December: `npm whoami` returns `wking_io`, and `npm org ls podstead --json` confirms the account is an organization owner. Namespace ownership and authenticated organization access are verified. Package publication remains pending.
 
 ## Standard workspace implementation
 
@@ -82,6 +82,24 @@ The packed-consumer check now runs actual bootstrap outside the repository, veri
 - Website/docs build, type, lint, generated-content checks, and all 6 docs browser tests pass. The application deployment dry run passes without applying infrastructure. Root, installed-consumer, and full-workspace dependency audits report zero findings.
 
 The workspace tests are local qualification, not proof of npm publication, a hosted installation, or compatibility with every agent host.
+
+### Fresh second-batch CI
+
+At `6e5cd75`, both Node 24.22.0 and 26.12.0 jobs and lint pass on Linux, including the packaged workspace and application browser checks. The macOS visual job was cancelled before starting; local visual comparisons pass, but there is no fresh CI visual result for that commit. [Check run](https://github.com/wking-io/podstead/actions/runs/46898342327).
+
+Artwork remains the technical blocker in that run: 4,171.9 ms median and 4,219.7 ms p95 against the unchanged 2,500 ms ceiling. The landing suite reports 76 passed, 15 failed, and one existing skip. Most failures involve heavy frame preparation interfering with animation observation. [Website run](https://github.com/wking-io/podstead/actions/runs/46898342265).
+
+## Third batch: artwork preparation
+
+The deterministic local reproduction measures all four actual drawings with four-times Chromium CPU throttling. Before this change it fails at 6,378.5 ms. A profile attributes most startup time to fixed-frame stroke preparation, texturing, rasterization, and PNG serialization.
+
+The build now renders the existing 34 fixed frames once and writes content-addressed PNG masks. Indexed PNG encoding preserves every alpha value and reduces the generated set from 7.2 MiB to 3.2 MiB. No renderer geometry, resolution, ink texture, frame count, or animation timing changes. All 34 decoded images match the source renderer pixel for pixel in Chromium. The robot continues drawing interactive poses at runtime. A failed image decode uses the original renderer.
+
+The production loader completes in 1,849.1 ms in the same local throttled reproduction, including local asset requests and decoding. This is not a measurement of mobile network download time. Existing static artwork remains available while animation assets load. The new lifecycle tests cover early hover, decode failure, and suspension during loading; late completion cannot resume a suspended page or replay a cancelled action. Chromium is installed before the artwork build in CI.
+
+Local qualification passes the production artwork benchmark at 541.9 ms median / 567.5 ms p95; cache suspension/resumption is 0.05 ms p95. The complete landing suite passes 102 tests, with the existing WebKit native-clipboard skip and a Chromium-only source-pixel comparison. Website build/check and landing/benchmark type checks pass. Reviewed built-site renders at 320, 390, and 1512 pixels have no overflow or browser errors; light/dark system settings render identically under the approved permanent palette. Stale-completion tests pass in Chromium and WebKit: a superseded image preparation cannot replace the current slash cache.
+
+Fresh Linux verification is still required before closing G3.
 
 ## Decisions still needed
 

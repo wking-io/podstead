@@ -7,11 +7,12 @@ type Frames = {
   settings: Settings;
   amount: number;
   masks: Array<string>;
+  prepared?: ReadonlyArray<string>;
 };
 
 type SlashState =
   | { status: "empty" }
-  | (Frames & { status: "building"; intent: "rest" | "slash" })
+  | (Frames & { status: "loading" | "building"; intent: "rest" | "slash" })
   | (Frames & { status: "ready" })
   | (Frames & { status: "playing"; animation: Animation });
 
@@ -34,8 +35,8 @@ export function createReaperSlash(artwork: HTMLElement, trigger: HTMLButtonEleme
       state = { ...state, status: "ready" };
     }
 
-    if (state.status === "building") {
-      state = { ...state, intent: "rest" };
+    if (state.status === "loading" || state.status === "building") {
+      state.intent = "rest";
     }
   }
 
@@ -44,7 +45,7 @@ export function createReaperSlash(artwork: HTMLElement, trigger: HTMLButtonEleme
       return;
     }
 
-    if (state.status === "building") {
+    if (state.status === "loading" || state.status === "building") {
       state.intent = "slash";
 
       return;
@@ -88,16 +89,23 @@ export function createReaperSlash(artwork: HTMLElement, trigger: HTMLButtonEleme
     }
 
     const frame = state.masks.length;
-    renderReaperSlash(canvas, state.settings, {
-      paper: "transparent",
-      scale: 0.8,
-      boilFrame: frame % 3,
-      boilAmount: state.amount,
-      slashProgress: frame / 15,
-    });
-    state.masks.push(`url("${canvas.toDataURL("image/png")}")`);
+    let src = state.prepared?.[frame];
+
+    if (!src) {
+      renderReaperSlash(canvas, state.settings, {
+        paper: "transparent",
+        scale: 0.8,
+        boilFrame: frame % 3,
+        boilAmount: state.amount,
+        slashProgress: frame / 15,
+      });
+      src = canvas.toDataURL("image/png");
+      renders++;
+    }
+
+    state.masks.push(`url("${src}")`);
     artwork.dataset.slashFrames = String(state.masks.length);
-    artwork.dataset.slashRenders = String(++renders);
+    artwork.dataset.slashRenders = String(renders);
 
     if (state.masks.length === 16) {
       const intent = state.intent;
@@ -132,7 +140,27 @@ export function createReaperSlash(artwork: HTMLElement, trigger: HTMLButtonEleme
     }
   }
 
-  function update(settings: Settings, boil: SketchRecipe["boil"]) {
+  function loadPrepared(frames: Frames, prepared: Promise<ReadonlyArray<string> | undefined>) {
+    const loading: SlashState = { ...frames, status: "loading", intent: "rest" };
+    state = loading;
+
+    const complete = (masks?: ReadonlyArray<string>) => {
+      if (state !== loading) {
+        return;
+      }
+
+      state = { ...loading, status: "building", prepared: masks };
+      refresh();
+    };
+
+    void prepared.then(complete, () => complete());
+  }
+
+  function update(
+    settings: Settings,
+    boil: SketchRecipe["boil"],
+    prepared?: ReadonlyArray<string> | Promise<ReadonlyArray<string> | undefined>,
+  ) {
     const monochrome: Settings = {
       ...settings,
       ink: "#000000",
@@ -144,14 +172,20 @@ export function createReaperSlash(artwork: HTMLElement, trigger: HTMLButtonEleme
 
     if (state.status === "empty" || state.key !== key) {
       stopAction();
-      state = {
-        status: "building",
-        intent: "rest",
+
+      const frames: Frames = {
         key,
         settings: monochrome,
         amount,
         masks: [],
       };
+
+      if (prepared && "then" in prepared) {
+        loadPrepared(frames, prepared);
+      } else {
+        state = { ...frames, status: "building", intent: "rest", prepared };
+      }
+
       artwork.dataset.slashFrames = "0";
     }
 
