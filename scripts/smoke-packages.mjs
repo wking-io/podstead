@@ -7,6 +7,7 @@ import { runNpm } from "../packages/cli/src/npm.ts";
 import { verifyStdio } from "../test/helpers/stdio.mjs";
 import { Effect, FileSystem, Stream } from "effect";
 import { ChildProcess } from "effect/process";
+import { verifyArtifacts } from "./release/artifacts.ts";
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
 
 const exec = Effect.fn(function* (command, args, options = {}) {
@@ -45,23 +46,29 @@ NodeRuntime.runMain(
 
     const tarballs = [];
 
-    for (const name of ["sdk", "ui", "cli"]) {
-      const { stdout } = yield* runNpm(resolve("packages", name), [
-        "pack",
-        "--json",
-        "--pack-destination",
-        directory,
-      ]);
+    if (process.env.PODSTEAD_RELEASE_DIRECTORY) {
+      const artifactDirectory = resolve(process.env.PODSTEAD_RELEASE_DIRECTORY);
+      const manifest = yield* verifyArtifacts(artifactDirectory);
+      tarballs.push(...manifest.packages.map((pkg) => join(artifactDirectory, pkg.filename)));
+    } else {
+      for (const name of ["sdk", "ui", "cli"]) {
+        const { stdout } = yield* runNpm(resolve("packages", name), [
+          "pack",
+          "--json",
+          "--pack-destination",
+          directory,
+        ]);
 
-      const packed = JSON.parse(stdout)[0];
+        const packed = JSON.parse(stdout)[0];
 
-      for (const required of ["README.md", "LICENSE"]) {
-        if (!packed.files.some((file) => file.path === required)) {
-          throw new Error(`${name} package is missing ${required}.`);
+        for (const required of ["README.md", "LICENSE"]) {
+          if (!packed.files.some((file) => file.path === required)) {
+            throw new Error(`${name} package is missing ${required}.`);
+          }
         }
-      }
 
-      tarballs.push(join(directory, packed.filename));
+        tarballs.push(join(directory, packed.filename));
+      }
     }
 
     yield* fs.writeFileString(

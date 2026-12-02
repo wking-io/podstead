@@ -1,5 +1,8 @@
 name: Check
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  workflow_call:
 permissions:
   contents: read
 jobs:
@@ -39,6 +42,8 @@ jobs:
       - run: npm run types
       - run: npm run build
       - run: npm run check
+      - run: npm run check:release
+      - run: npm run test:release
       - run: npm run check:ui
       - run: npm run test:storage
       - run: npm test
