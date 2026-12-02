@@ -1,14 +1,21 @@
 import { test } from "@playwright/test";
 
-for (const agent of [true, false]) {
-  test(`profile rendering with agent ${agent}`, async ({ page }) => {
+for (const software of [false, true]) {
+  const agent = true;
+  test(`profile rendering with software canvas ${software}`, async ({ page }) => {
     if (!agent) {
       await page.route("**/src/agent-preview.ts", (route) => route.fulfill({
         contentType: "application/javascript",
         body: "export function createAgentPreview(){return {update(){},setInk(){}}}",
       }));
     }
-    await page.addInitScript(() => {
+    await page.addInitScript((software) => {
+      if (software) {
+        const getContext = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function (type, options) {
+          return getContext.call(this, type, type === "2d" ? { ...options, willReadFrequently: true } : options);
+        };
+      }
       window.__webkitProfile = {};
       for (const name of ["fill", "stroke", "drawImage", "getImageData", "putImageData"]) {
         const original = CanvasRenderingContext2D.prototype[name];
@@ -28,7 +35,7 @@ for (const agent of [true, false]) {
         const canvas = document.querySelector(".agent-art");
         if (canvas) window.__webkitFrames.push({ at: performance.now(), ...canvas.dataset });
       }).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-rendered-frames"] });
-    });
+    }, software);
     await page.goto("/");
     await page.waitForTimeout(8000);
     console.log("[DEBUG-webkit-profile]", JSON.stringify(await page.evaluate(() => ({
