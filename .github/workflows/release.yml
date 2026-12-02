@@ -1,0 +1,127 @@
+name: Release
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Exact stable version already committed in package manifests
+        required: true
+        type: string
+      publish:
+        description: Publish only after all launch gates and final owner approval
+        required: true
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: podstead-release
+  cancel-in-progress: false
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require main and explicit publication enablement
+        env:
+          PUBLISH: ${{ inputs.publish }}
+          RELEASE_ENABLED: ${{ vars.PODSTEAD_RELEASE_ENABLED }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/main
+          if [ "$PUBLISH" = true ]; then
+            test "$RELEASE_ENABLED" = true
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - run: npm ci --ignore-scripts
+      - name: Validate version and release notes
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          npm run release -- validate "$RELEASE_VERSION"
+          remote_tag=$(git ls-remote --tags origin "refs/tags/v$RELEASE_VERSION")
+          if [ -n "$remote_tag" ]; then
+            git fetch origin "refs/tags/v$RELEASE_VERSION:refs/tags/v$RELEASE_VERSION"
+            test "$(git rev-parse "v$RELEASE_VERSION^{commit}")" = "$GITHUB_SHA"
+          fi
+  checks:
+    needs: validate
+    uses: ./.github/workflows/check.yml
+  website:
+    needs: validate
+    uses: ./.github/workflows/website.yml
+  prepare:
+    needs: [checks, website]
+    runs-on: ubuntu-latest
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - run: npm ci
+      - run: npm run setup -- --local
+      - run: npm run types
+      - run: npm run build
+      - name: Pack immutable release artifacts
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: npm run release -- prepare "$RELEASE_VERSION" "$RUNNER_TEMP/release"
+      - name: Test the exact release tarballs outside the repository
+        run: npm run test:consumer
+        env:
+          PODSTEAD_RELEASE_DIRECTORY: ${{ runner.temp }}/release
+      - run: npm run release -- verify "$RUNNER_TEMP/release"
+      - run: git diff --exit-code
+      - uses: actions/upload-artifact@v4
+        id: upload
+        with:
+          name: release-${{ inputs.version }}-${{ github.sha }}
+          path: ${{ runner.temp }}/release/
+          retention-days: 90
+          if-no-files-found: error
+  publish:
+    if: inputs.publish && vars.PODSTEAD_RELEASE_ENABLED == 'true'
+    needs: prepare
+    runs-on: ubuntu-latest
+    environment: npm-release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          registry-url: https://registry.npmjs.org
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ needs.prepare.outputs.artifact-id }}
+          path: ${{ runner.temp }}/release
+      - run: npm run release -- publish "$RUNNER_TEMP/release"
+        env:
+          PODSTEAD_RELEASE_ENABLED: ${{ vars.PODSTEAD_RELEASE_ENABLED }}
+  announce:
+    needs: [prepare, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ needs.prepare.outputs.artifact-id }}
+          path: ${{ runner.temp }}/release
+      - name: Create the versioned GitHub release after registry verification
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          gh release create "v$RELEASE_VERSION" \
+            --target "$GITHUB_SHA" \
+            --title "Podstead $RELEASE_VERSION" \
+            --notes-file "$RUNNER_TEMP/release/release-notes.md" \
+            "$RUNNER_TEMP/release/"*.tgz \
+            "$RUNNER_TEMP/release/manifest.json"

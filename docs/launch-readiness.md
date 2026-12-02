@@ -18,3 +18,11 @@ The release target is the user-owned remote MCP server, individual collaborator 
 This pre-release does not preserve earlier experimental APIs or storage. Start v0.1 with fresh resources. The importer moves supported external podcast feeds; it is not a previous-installation converter.
 
 Local automated checks cannot certify live account configuration, arbitrary MCP clients, provider approval or npm publication. Record the actual commit, environment, commands, results and any remaining blockers for each release. Existing historical review reports remain available in Git history.
+
+## Release automation and current landing verification
+
+On 2 December, `main` was pulled to `88b9c0a`. The unchanged landing suite passes locally on macOS: 102 passed, 2 skipped, across Chromium and WebKit. The previously observed Linux WebKit failures are not closed by that local result; the Website workflow now also supports a manual hosted recheck.
+
+Versioned release preparation is implemented in `.github/workflows/release.yml` and [the release runbook](releases.md). It requires the application and website checks, verifies versions and immutable artifacts, and tests the exact tarballs. Publication defaults off and remains held until all other launch work and final owner approval are complete. No package, placeholder, tag or GitHub release has been published by this work. GitHub environment protection, npm trusted-publisher bootstrap and live publication verification remain final setup steps.
+
+Local release validation passes all 11 release regressions, project and release type checks, lint, workflow validation, and an isolated installation of the exact prepared tarballs. Both consumer audits report zero findings. The combined website build/check and all six documentation browser cases pass. Publication and environment configuration remain deferred.
