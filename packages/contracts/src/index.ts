@@ -36,32 +36,26 @@ export const MediaType = S.Literals(["audio/mpeg", "audio/mp4", "image/jpeg", "i
 
 export type MediaType = typeof MediaType.Type;
 
-export const MediaTypeInput = S.Literals([
-  "audio/mpeg",
-  "audio/mp4",
-  "audio/x-m4a",
-  "audio/m4a",
-  "image/jpeg",
-  "image/png",
-]).pipe(
+const mediaTypeAliasRecord = {
+  "audio/mpeg": "audio/mpeg",
+  "audio/mp3": "audio/mpeg",
+  "audio/x-mpeg": "audio/mpeg",
+  "audio/mp4": "audio/mp4",
+  "audio/x-m4a": "audio/mp4",
+  "audio/m4a": "audio/mp4",
+  "image/jpeg": "image/jpeg",
+  "image/jpg": "image/jpeg",
+  "image/png": "image/png",
+} as const satisfies Record<string, MediaType>;
+
+export const MediaTypeInput = S.Literals(Struct.keys(mediaTypeAliasRecord)).pipe(
   S.decodeTo(MediaType, {
-    decode: SchemaGetter.transform((value) =>
-      value === "audio/x-m4a" || value === "audio/m4a" ? "audio/mp4" : value,
-    ),
+    decode: SchemaGetter.transform((value) => mediaTypeAliasRecord[value]),
     encode: SchemaGetter.passthrough(),
   }),
 );
 
-const mediaTypeAliases = new Map<string, MediaType>([
-  ["audio/mpeg", "audio/mpeg"],
-  ["audio/mp3", "audio/mpeg"],
-  ["audio/mp4", "audio/mp4"],
-  ["audio/x-m4a", "audio/mp4"],
-  ["audio/m4a", "audio/mp4"],
-  ["image/jpeg", "image/jpeg"],
-  ["image/jpg", "image/jpeg"],
-  ["image/png", "image/png"],
-]);
+const mediaTypeAliases = new Map<string, MediaType>(Object.entries(mediaTypeAliasRecord));
 
 const mediaTypeExtensions = new Map<string, MediaType>([
   [".mp3", "audio/mpeg"],
@@ -71,7 +65,7 @@ const mediaTypeExtensions = new Map<string, MediaType>([
   [".png", "image/png"],
 ]);
 
-export function normalizeMediaType(type: string, filename?: string): MediaType | null {
+export function normalizeMediaType(type = "", filename?: string): MediaType | null {
   const normalized = type.trim().toLowerCase().split(";")[0]?.trim() ?? "";
   const direct = mediaTypeAliases.get(normalized);
 
@@ -207,7 +201,7 @@ export const ShowPatch = S.Struct({
   feedLimit: S.optionalKey(showFields.feedLimit),
   publicPages: S.optionalKey(showFields.publicPages),
   website: S.optionalKey(showFields.website),
-  migrationSourceUrl: S.optionalKey(showFields.migrationSourceUrl),
+  migrationSourceUrl: S.optionalKey(S.NullOr(showFields.migrationSourceUrl)),
   podcastGuid: S.optionalKey(showFields.podcastGuid),
 });
 
@@ -613,7 +607,7 @@ export const operations = {
   save_podcast: op(
     S.Struct({ ...mutation, revision: integer(1), show: ShowPatch }),
     "drafts:write",
-    "Save a private working show revision. Supports partial updates: omitted fields keep their current values; pass null or empty string explicitly to clear a field.",
+    "Save a private working show revision. Supports partial updates: omitted fields keep their current values; pass null to clear cover, website, or migrationSourceUrl, or empty string to clear description, author, or email. podcastGuid cannot be cleared once set.",
     true,
   ),
   get_episode: op(
@@ -630,7 +624,7 @@ export const operations = {
       carryMarkers: defaulted(S.Boolean, false),
     }),
     "drafts:write",
-    "Create or update a private episode draft. Use revision: 0 with a new caller-generated id and a title to create; use revision: working.revision to update. Updates are partial: omitted fields keep their current values. Replacing audio clears markers unless carryMarkers is true.",
+    "Create or update a private episode draft. Use revision: 0 with a new caller-generated id and a title to create; use revision: working.revision to update. Updates are partial: omitted fields keep their current values. Replacing audio clears previous markers unless new markers are provided or carryMarkers is true.",
     true,
   ),
   import_episode: op(

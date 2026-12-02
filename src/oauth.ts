@@ -1,5 +1,5 @@
 import type { Actor } from "@podstead/contracts";
-import { allowed, authorize } from "@podstead/core";
+import { allowed, authorize, readableShows } from "@podstead/core";
 import { integrationError } from "./errors";
 import { rpc } from "./rpc";
 import { Effect, Option, Schema } from "effect";
@@ -195,17 +195,25 @@ const authorizeConsent = Effect.fn(function* (
 
 function consentOptions(env: Env, actor: Actor) {
   return Effect.gen(function* () {
+    const directory = env.DIRECTORY.getByName("directory");
     const shows: Array<{ slug: string }> = [];
     let after = "";
 
-    do {
-      const page = yield* rpc(() => env.DIRECTORY.getByName("directory").list(after));
+    if (actor.kind === "owner") {
+      do {
+        const page = yield* rpc(() => directory.list(after));
+        shows.push(...page.items);
+        after = page.next ?? "";
+      } while (after);
+    } else {
+      const slugs = readableShows(actor);
 
-      shows.push(
-        ...page.items.filter((show) => allowed(actor, "podcasts:read", show.slug, Date.now())),
-      );
-      after = page.next ?? "";
-    } while (after);
+      do {
+        const page = yield* rpc(() => directory.listForShows(slugs, after));
+        shows.push(...page.items);
+        after = page.next ?? "";
+      } while (after);
+    }
 
     const availableCapabilities = capabilities.filter(
       (c) => c !== "grants:manage" && allowed(actor, c, undefined, Date.now()),

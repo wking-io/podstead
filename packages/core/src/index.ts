@@ -111,6 +111,24 @@ export function allowed(
   );
 }
 
+export function readableShows(actor: Actor, now = Date.now()): Array<string> {
+  const slugs = new Set<string>();
+
+  for (const grant of actor.grants) {
+    if (
+      !grant.revokedAt &&
+      (!grant.expiresAt || Date.parse(grant.expiresAt) > now) &&
+      grant.capabilities.includes("podcasts:read")
+    ) {
+      for (const slug of grant.shows) {
+        slugs.add(slug);
+      }
+    }
+  }
+
+  return [...slugs];
+}
+
 export function authorize(
   actor: Actor,
   capability: Capability,
@@ -285,12 +303,20 @@ export function saveShow(input: Input<"save_podcast">) {
         throw fail("Conflict", "Show changed. Reload and merge your edits.");
       }
 
-      const show: Show = {
-        ...previous,
-        ...input.show,
+      const { migrationSourceUrl: patchMigration, ...restPatch } = input.show;
+      const { migrationSourceUrl: previousMigration, ...restPrevious } = previous;
+      const nextMigration = patchMigration === undefined ? previousMigration : patchMigration;
+
+      let show: Show = {
+        ...restPrevious,
+        ...restPatch,
         slug: input.slug,
         revision: tx.nextRevision("show", input.slug),
       };
+
+      if (nextMigration !== undefined && nextMigration !== null) {
+        show = { ...show, migrationSourceUrl: nextMigration };
+      }
 
       tx.saveShow(show);
       tx.audit({
@@ -344,7 +370,12 @@ function workingEpisode(
   now: string,
 ): Episode {
   const resolved = resolveEpisodeInput(previous, input.episode);
-  const clearMarkers = audioReplaced(previous, input.episode) && !input.carryMarkers;
+
+  const clearMarkers =
+    audioReplaced(previous, input.episode) &&
+    input.episode.markers === undefined &&
+    (!input.carryMarkers || input.episode.audio === null);
+
   const data: EpisodeInput = clearMarkers ? { ...resolved, markers: [] } : resolved;
 
   validateMarkers(data);

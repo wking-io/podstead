@@ -125,6 +125,8 @@ export class Directory extends DurableObject<Env> {
           try: () =>
             this.ctx.storage.transactionSync(() => {
               const revoked = this.grants.collaborators.revoke(input, actor);
+              const revokedAt = revoked.revokedAt ?? new Date().toISOString();
+              this.grants.revokeCollaboratorGrants(revoked.id, revokedAt);
               const oauthGrants = this.grants.oauthGrantsForCollaborator(revoked.id);
 
               return { revoked, oauthGrants };
@@ -141,7 +143,16 @@ export class Directory extends DurableObject<Env> {
         }
 
         for (const [userId, grantIds] of byUser) {
-          yield* revokeOAuthGrants(this.env, userId, grantIds).pipe(Effect.ignore);
+          yield* revokeOAuthGrants(this.env, userId, grantIds).pipe(
+            Effect.tapError((error) =>
+              Effect.logWarning("Failed to revoke collaborator OAuth grants", {
+                collaboratorId: revoked.id,
+                userId,
+                error: error.message,
+              }),
+            ),
+            Effect.ignore,
+          );
         }
 
         return revoked;
@@ -201,7 +212,16 @@ export class Directory extends DurableObject<Env> {
         });
 
         if (oauthUser) {
-          yield* revokeOAuthGrants(this.env, oauthUser, new Set([revoked.id])).pipe(Effect.ignore);
+          yield* revokeOAuthGrants(this.env, oauthUser, new Set([revoked.id])).pipe(
+            Effect.tapError((error) =>
+              Effect.logWarning("Failed to revoke OAuth grant", {
+                grantId: revoked.id,
+                userId: oauthUser,
+                error: error.message,
+              }),
+            ),
+            Effect.ignore,
+          );
         }
 
         return revoked;
@@ -288,6 +308,29 @@ export class Directory extends DurableObject<Env> {
     return (
       this.ctx.storage.sql.exec("SELECT slug FROM shows WHERE slug = ?", slug).toArray().length > 0
     );
+  }
+  listForShows(slugs: ReadonlyArray<string>, after = "") {
+    if (!slugs.length) {
+      return { items: [], next: null };
+    }
+
+    const rows = this.ctx.storage.sql
+      .exec<{
+        slug: string;
+        createdAt: string;
+      }>(
+        "SELECT shows.slug, shows.createdAt FROM shows JOIN json_each(?) AS allowed ON shows.slug = allowed.value WHERE shows.slug > ? ORDER BY shows.slug LIMIT 51",
+        JSON.stringify([...new Set(slugs)]),
+        after,
+      )
+      .toArray();
+
+    const items = rows.slice(0, 50);
+
+    return {
+      items,
+      next: rows.length > 50 ? (items.at(-1)?.slug ?? null) : null,
+    };
   }
   list(after = "") {
     const rows = this.ctx.storage.sql

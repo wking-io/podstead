@@ -94,6 +94,27 @@ export class GrantStore {
       )
       .toArray();
   }
+  revokeCollaboratorGrants(collaboratorId: string, revokedAt: string) {
+    const rows = this.sql
+      .exec<{ id: string; document: string }>(
+        "SELECT id, document FROM agent_grants WHERE json_extract(document, '$.collaboratorId')=? AND json_extract(document, '$.revokedAt') IS NULL",
+        collaboratorId,
+      )
+      .toArray();
+
+    for (const row of rows) {
+      const { grant: revoked } = transitionGrant(grantLifecycle(this.decode(row.document)), {
+        type: "revoke",
+        at: revokedAt,
+      });
+
+      this.sql.exec(
+        "UPDATE agent_grants SET document=? WHERE id=?",
+        JSON.stringify(revoked),
+        row.id,
+      );
+    }
+  }
   list() {
     return this.sql
       .exec<{ document: string }>("SELECT document FROM agent_grants ORDER BY id")

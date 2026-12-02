@@ -87,7 +87,7 @@ const main = Effect.gen(function* () {
     )(saved);
 
     headers.Authorization = `Bearer ${credential.token}`;
-  } else if (!["localhost", "127.0.0.1"].includes(url.hostname)) {
+  } else if (!["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) {
     headers["cf-access-token"] = yield* accessToken(url.origin).pipe(
       Effect.mapError((error) =>
         error.message.includes("cloudflared access login")

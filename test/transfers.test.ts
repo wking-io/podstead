@@ -240,8 +240,15 @@ it("rejects a persisted terminal upload with an active operation", () => {
 it("normalizes m4a MIME aliases and skips failed finishTransfer on successful upload parts", async () => {
   expect(normalizeMediaType("audio/x-m4a")).toBe("audio/mp4");
   expect(normalizeMediaType("audio/m4a")).toBe("audio/mp4");
+  expect(normalizeMediaType("audio/x-mpeg")).toBe("audio/mpeg");
+  expect(normalizeMediaType("audio/mp3; charset=utf-8")).toBe("audio/mpeg");
+  expect(normalizeMediaType("image/jpg")).toBe("image/jpeg");
   expect(normalizeMediaType("", "episode.m4a")).toBe("audio/mp4");
+  expect(normalizeMediaType(undefined, "episode.m4a")).toBe("audio/mp4");
   expect(normalizeMediaType("application/octet-stream", "cover.JPG")).toBe("image/jpeg");
+  expect(normalizeMediaType("video/mp4", "clip.mp4")).toBeNull();
+  expect(normalizeMediaType("video/mp4", "clip.m4a")).toBeNull();
+  expect(normalizeMediaType("", "clip.mp4")).toBeNull();
 
   const origin = "http://localhost:8787";
   const slug = "m4a-upload";

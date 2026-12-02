@@ -605,6 +605,10 @@ it("OAuth consent cannot exceed a collaborator's access and issued tokens follow
     idempotencyKey: crypto.randomUUID(),
   });
   expect((await call("/api/v1/list_podcasts", bearer)).status).toBe(401);
+  const grantsAfter = await operationData("list_grants", await call("/api/v1/list_grants", owner));
+  const delegated = grantsAfter.value.filter((grant) => grant.collaboratorId === member.id);
+  expect(delegated.length).toBeGreaterThan(0);
+  expect(delegated.every((grant) => grant.revokedAt !== null)).toBe(true);
 });
 
 it("replacing an expired membership does not revive its previous connections", async () => {
