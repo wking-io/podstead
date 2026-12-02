@@ -25,7 +25,7 @@ The website has its own static Worker, `podstead-website`. It has no podcast sto
 
 Edit `landing/public/setup.md`. Deploy the website. The copied landing-page prompt keeps its stable `/setup.md` URL, so no prompt change is needed.
 
-This guide is **unlisted, not authenticated**. It contains general instructions, never secrets. It is excluded from public navigation, docs collections, Pagefind, sitemaps, and `llms` indexes. Production serves `X-Robots-Tag: noindex, nofollow` and `Cache-Control: no-cache`; robots.txt also excludes it. These are discovery controls, not access controls.
+This guide is **unlisted, not authenticated**. It contains general instructions, never secrets. It is excluded from public navigation, docs collections, Pagefind, and sitemaps. Agents can find its link in `/llms.txt` and `/docs/llms.txt`; `/llm.txt` redirects to the standard plural URL. Production serves `X-Robots-Tag: noindex, nofollow` and `Cache-Control: no-cache`. Crawlers can fetch it to read the noindex header. These are discovery controls, not access controls.
 
 ## Update docs
 

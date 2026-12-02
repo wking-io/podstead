@@ -54,16 +54,14 @@ await test("published pages and assets resolve under the production base path", 
   }
 });
 
-await test("onboarding stays unlisted while public docs remain discoverable", async () => {
+await test("onboarding is linked for agents but excluded from human discovery", async () => {
   const setup = await readFile(new URL("setup.md", output), "utf8");
   const headers = await readFile(new URL("_headers", output), "utf8");
-  const robots = await readFile(new URL("robots.txt", output), "utf8");
 
   assert.match(setup, /docs\/start\/install\/index\.md/);
   assert.match(headers, /\/setup\.md\n(?: {2}.+\n)* {2}X-Robots-Tag: noindex, nofollow/);
   assert.match(headers, /Cache-Control: no-cache/);
   assert.doesNotMatch(headers, /\/\*\n {2}X-Robots-Tag: noindex/);
-  assert.match(robots, /Disallow: \/setup\.md/);
 
   const discoveryFiles = files.filter((file) =>
     /(?:llms(?:-full)?\.txt|sitemap[^/]*\.xml)$/.test(file.pathname),
@@ -71,7 +69,11 @@ await test("onboarding stays unlisted while public docs remain discoverable", as
 
   assert.ok(discoveryFiles.length > 5);
 
-  for (const file of discoveryFiles) {
+  for (const path of ["llms.txt", "docs/llms.txt"]) {
+    assert.match(await readFile(new URL(path, output), "utf8"), /\[Set up Podstead\]\(https:\/\/podstead\.wking\.dev\/setup\.md\)/);
+  }
+
+  for (const file of discoveryFiles.filter((file) => !["llms.txt", "docs/llms.txt"].includes(file.href.slice(output.href.length)))) {
     assert.doesNotMatch(await readFile(file, "utf8"), /\/setup\.md/, file.pathname);
   }
 

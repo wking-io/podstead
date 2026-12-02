@@ -46,6 +46,17 @@ test("Markdown and onboarding have the right response headers", async ({ request
   expect(markdown.headers()["content-type"]).toContain("text/markdown");
   expect(await markdown.text()).toContain("choose a shipped view and supply its context");
 
+  const index = await request.get("/llms.txt");
+
+  expect(index.status()).toBe(200);
+  expect(index.headers()["content-type"]).toContain("text/plain");
+  expect(await index.text()).toContain("https://podstead.wking.dev/setup.md");
+
+  const alias = await request.get("/llm.txt");
+
+  expect(alias.url()).toBe("http://localhost:4190/llms.txt");
+  expect(alias.status()).toBe(200);
+
   const setup = await request.get("/setup.md");
 
   expect(setup.status()).toBe(200);

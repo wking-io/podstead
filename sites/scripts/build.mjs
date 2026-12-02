@@ -30,3 +30,7 @@ const headers = await readFile(new URL("_headers", sites), "utf8");
 await writeFile(new URL("_headers", output), headers + "\n" + docsHeaders);
 
 await cp(new URL("robots.txt", sites), new URL("robots.txt", output));
+
+await cp(new URL("docs/dist/llms.txt", sites), new URL("llms.txt", output));
+
+await cp(new URL("_redirects", sites), new URL("_redirects", output));
