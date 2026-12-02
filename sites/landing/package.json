@@ -1,0 +1,30 @@
+{
+  "name": "podstead-landing",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5180",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4180",
+    "test": "playwright test",
+    "generate:themes": "node scripts/generate-themes.mjs",
+    "predev": "npm run generate:themes",
+    "prebuild": "npm run generate:themes",
+    "deploy:preview": "node ../../node_modules/wrangler/bin/wrangler.js deploy --config wrangler.jsonc",
+    "check:deploy": "node ../../node_modules/wrangler/bin/wrangler.js deploy --config wrangler.jsonc --dry-run"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.65.1",
+    "typescript": "6.0.3",
+    "vite": "8.4.0"
+  },
+  "engines": {
+    "node": ">=24.11.1"
+  },
+  "dependencies": {
+    "@podstead/inkfield": "file:vendor/inkfield",
+    "zod": "4.6.7"
+  }
+}

@@ -106,3 +106,31 @@ Content loading uses `loading`, `missing`, `ready`, `failed` and `inactive`; dis
 Add a state when it changes which events or data are legal. Keep the state-specific data with its discriminator; avoid an independent `busy` flag beside optional results and errors. Keep transitions with the module that owns the workflow. Persist recovery information before irreversible effects and validate it when loading.
 
 Test rejected transitions, terminal-state replay, stale callbacks, interruptions and recovery through the same interfaces callers use. State diagrams are a reading aid; transition code and regression tests are the enforcement. Derived display values, normal form fields, caches and simple CRUD records do not need additional machines.
+
+## Landing sketch playback
+
+[`sites/landing/src/sketch-preview.ts`](../sites/landing/src/sketch-preview.ts) owns an `empty` → `building` → `ready` frame cache for each drawing. The reaper, sink and cloud share drawing and boil settings, with independent cached frames. Each animation frame prepares one deterministic drawing: three masks for reaper/cloud and twelve water poses for the sink, with the sink body advancing its three boil passes every two water frames. Editing drawing settings cancels pending preparation and replaces the cache; speed and play/pause changes reuse it. The original drawing is always frame zero and remains available for still PNG export.
+
+Playback is derived from the saved Line boil preference, amount, document visibility and reduced-motion preference. Hidden pages, disabled motion and reduced-motion preferences cancel playback; returning resumes the current cache. A partial cache resumes preparation without advancing a superseded drawing. The browser owns playback of the discrete masks; no renderer or persistence write runs on each animation tick.
+
+`sites/landing/test/boil.spec.ts` covers repeatable frames, synchronized previews, cached speed changes, interruption/resume, reduced motion and superseded edits. The browser performance case is documented in [`bench/landing-sketch.md`](../bench/landing-sketch.md).
+
+### Agent First artwork
+
+`sites/landing/src/agent-preview.ts` owns `empty → pending → ready` drawing preparation. A new settings/boil-amount key replaces pending work; only the most recent settings are built on the next frame. Head pose and eye gestures share a single scheduler. Three lettering passes are cached; resting head frames are cached by pose and ink. Theme changes recolor without rebuilding lettering. Reduced motion restores the resting pose and pauses all animation; page suspension cancels animation and wake timers, then resumes with a fresh eye schedule.
+
+`sites/landing/test/agent.spec.ts` covers placement, transparency, theme ink, settings replacement, pointer tracking, autonomous blinking, motion preference changes and page suspension. The landing-sketch benchmark includes the agent while measuring the existing reaper/sink cache workload.
+
+## Landing artwork arrangement
+
+`sites/landing/src/layout-stage.ts` owns `idle → active → idle` pointer gestures. Active state contains the drawing, pointer ID, operation, starting placement and pointer origin. Move/resize/rotate derive only from that snapshot; pointer-up commits the gesture to the draft, while Escape, pointer cancellation, lost capture, panel closure or viewport resize restore its start. Only the captured pointer may update a gesture. Desktop/mobile profiles remain independent, validated documents. Copying or closing the arrangement saves its settled draft in browser storage.
+
+`layout-controls.ts` allows one clipboard request at a time and retains the exact exported snapshot through manual-copy fallback. If the draft changes during copying, the result identifies the older snapshot. Opening arrangement mode hides the panels and focuses its two-button Copy for agent/Close toolbar. Clipboard completion is matched to its request; closing invalidates the request so a late failure cannot reopen a dialog, even after starting another editing session. Reset restores the permanent defaults for only the active viewport profile. Browser-saved profiles merge over permanent defaults per breakpoint. `sites/landing/test/layout.spec.ts` exercises drag/resize/rotate, cancellation, repeated copy requests, validation, persistence and viewport separation. `bench/landing-layout.md` records the browser workload.
+
+The cloud listener joins the reaper and sink's independent sketch frame caches and uses the same theme ink, live controls, reduced-motion and suspension behavior.
+
+### Reaper scythe action
+
+`sites/landing/src/reaper-slash.ts` owns `empty → building → ready → playing → ready`. Building carries the exact settings key, partial sixteen-frame cache and a single pending hover intent. Hover, tap or keyboard activation starts one one-second swing; additional triggers while playing are ignored. The action overrides the idle boil mask and cancels itself on completion, revealing the current idle frame. Completion is matched to the active Animation identity.
+
+A settings edit cancels the action and replaces its cache without replaying it. Reduced motion, page hiding and page suspension cancel active animation and pending hover intent. Resumption completes current preparation or restores ready state, never a cancelled action. `sites/landing/test/illustration-motion.spec.ts` covers replay, cancellation, stale completion, cached rendering, mobile placement and keyboard activation. Inkfield's `tests/landing-motion.test.js` checks fixed body/text geometry, moving water, weapon bounds and exact return to rest.

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Agent first · Looking your way</title>
+    <link rel="stylesheet" href="/src/agent-head.css" />
+    <script type="module" src="/src/agent-head.js"></script>
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="/">inkfield.</a>
+      <span class="edition">AGENT FIRST / HEAD STUDY</span>
+      <div class="header-actions">
+        <label class="sr-only" for="eyes">Eye style</label
+        ><select id="eyes"></select>
+        <label class="sr-only" for="theme">Preview theme</label
+        ><select id="theme"></select>
+        <button id="follow" type="button" aria-pressed="true">
+          Pause tracking
+        </button>
+      </div>
+    </header>
+    <main>
+      <div
+        class="stage"
+        id="stage"
+        tabindex="0"
+        role="group"
+        aria-label="Interactive robot head"
+        aria-describedby="head-help"
+      >
+        <canvas
+          id="head"
+          width="960"
+          height="960"
+          role="img"
+          aria-label="A hand-drawn CRT robot head with eyes on its screen"
+        ></canvas>
+      </div>
+      <div class="caption">
+        <span class="status-dot"></span>
+        <p id="head-help">Move your pointer. The head looks your way.</p>
+      </div>
+      <p class="keyboard-hint">
+        You can also drag the head or focus it and use the arrow keys.
+      </p>
+    </main>
+    <section class="controls" aria-label="Drawing and movement controls">
+      <label for="turn"
+        >Turn range <output id="turn-value">55°</output
+        ><input id="turn" type="range" min="20" max="62" step="1" value="55"
+      /></label>
+      <label for="grain"
+        >Dry texture <output id="grain-value">1.15</output
+        ><input
+          id="grain"
+          type="range"
+          min="0"
+          max="1.5"
+          step="0.05"
+          value="1.15"
+      /></label>
+      <label for="lag"
+        >Follow delay <output id="lag-value">110 ms</output
+        ><input id="lag" type="range" min="40" max="260" step="10" value="110"
+      /></label>
+      <div class="control-actions">
+        <button id="eye-motion" type="button" aria-pressed="true">
+          Pause eyes
+        </button>
+        <button id="center" type="button">Face front</button
+        ><button
+          id="angles"
+          type="button"
+          aria-expanded="false"
+          aria-controls="pose-sheet"
+        >
+          Show angles</button
+        ><button id="save" type="button">Save PNG ↓</button>
+      </div>
+    </section>
+    <section id="pose-sheet" aria-label="Nine head angles" hidden>
+      <div class="pose-heading">
+        <h1>One head, nine directions.</h1>
+        <p>Select an angle to hold it.</p>
+      </div>
+      <div class="pose-grid"></div>
+    </section>
+    <p class="sr-only" id="announcement" role="status"></p>
+  </body>
+</html>
