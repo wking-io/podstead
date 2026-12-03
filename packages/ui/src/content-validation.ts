@@ -2,13 +2,17 @@ import { Option, Schema } from "effect";
 import {
   Asset,
   ContentLink,
+  copyrightHolderLimit,
+  copyrightTextLimit,
+  CopyrightNotice as CopyrightNoticeSchema,
   HttpsUrl,
+  isBareCopyrightHolder,
   Marker,
   maxContentLinks,
   ShowCategories,
   Transcript,
 } from "@podstead/contracts";
-import type { EpisodeInput, ShowInput, TranscriptType } from "@podstead/contracts";
+import type { CopyrightNotice, EpisodeInput, ShowInput, TranscriptType } from "@podstead/contracts";
 
 export type ShowFieldErrors = {
   title?: string;
@@ -38,6 +42,26 @@ const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const languagePattern = /^[a-z]{2,3}(?:-[A-Za-z]{2,4})?$/;
 
+function copyrightError(notice: CopyrightNotice) {
+  if (notice.mode === "custom") {
+    if (!notice.text.trim()) {
+      return "Enter the copyright wording, or turn off custom wording.";
+    }
+
+    return notice.text.trim().length > copyrightTextLimit
+      ? `Copyright wording must be ${copyrightTextLimit} characters or fewer.`
+      : undefined;
+  }
+
+  if (notice.holder.trim().length > copyrightHolderLimit) {
+    return `Copyright holder must be ${copyrightHolderLimit} characters or fewer.`;
+  }
+
+  return isBareCopyrightHolder(notice.holder)
+    ? undefined
+    : "Enter only the name. Podstead adds © and the year.";
+}
+
 export function validateShowFields(show: ShowInput): ShowFieldErrors {
   const errors: ShowFieldErrors = {};
 
@@ -65,8 +89,10 @@ export function validateShowFields(show: ShowInput): ShowFieldErrors {
     errors.language = "Use a language tag such as en or en-US.";
   }
 
-  if (show.copyright.trim().length > 500) {
-    errors.copyright = "Copyright must be 500 characters or fewer.";
+  const copyright = copyrightError(show.copyrightNotice);
+
+  if (copyright) {
+    errors.copyright = copyright;
   }
 
   return errors;
@@ -202,7 +228,7 @@ const diffLabels = new Map<string, string>([
   ["email", "Owner email"],
   ["language", "Language"],
   ["categories", "Categories"],
-  ["copyright", "Copyright"],
+  ["copyrightNotice", "Copyright"],
   ["publicPages", "Public listening page"],
   ["cover", "Artwork"],
   ["website", "Website"],
@@ -217,6 +243,8 @@ const decodeContentLinks = Schema.decodeUnknownOption(Schema.Array(ContentLink))
 const decodeTranscripts = Schema.decodeUnknownOption(Schema.Array(Transcript));
 
 const decodeCategories = Schema.decodeUnknownOption(ShowCategories);
+
+const decodeCopyright = Schema.decodeUnknownOption(CopyrightNoticeSchema);
 
 const mediaTypeNames: Record<Asset["type"], string> = {
   "audio/mpeg": "MP3",
@@ -272,45 +300,45 @@ function formatMarkersValue(markers: ReadonlyArray<Marker>): string {
   return `${markers.length} ${markers.length === 1 ? "chapter" : "chapters"}: ${preview.join(", ")}${suffix}`;
 }
 
+function formatCopyright(notice: CopyrightNotice) {
+  if (notice.mode === "custom") {
+    return notice.text;
+  }
+
+  return notice.holder ? `${notice.holder}, automatic year` : "None";
+}
+
+const keyedDiffFormatters = new Map([
+  ["markers", (value: Schema.Json) => Option.map(decodeMarkers(value), formatMarkersValue)],
+  [
+    "categories",
+    (value: Schema.Json) =>
+      Option.map(decodeCategories(value), (entries) =>
+        entries
+          .map((entry) =>
+            entry.subcategory ? `${entry.category} › ${entry.subcategory}` : entry.category,
+          )
+          .join(", "),
+      ),
+  ],
+  ["copyrightNotice", (value: Schema.Json) => Option.map(decodeCopyright(value), formatCopyright)],
+  [
+    "contentLinks",
+    (value: Schema.Json) =>
+      Option.map(decodeContentLinks(value), (links) =>
+        links.length
+          ? links.map((link) => (link.label ? `${link.label}: ${link.href}` : link.href)).join(", ")
+          : "None",
+      ),
+  ],
+  ["transcripts", (value: Schema.Json) => Option.map(decodeTranscripts(value), formatTranscripts)],
+]);
+
 function formatStructuredDiff(key: string, value: Schema.Json): string {
-  if (key === "markers") {
-    const parsedMarkers = decodeMarkers(value);
+  const keyed = keyedDiffFormatters.get(key)?.(value) ?? Option.none();
 
-    if (Option.isSome(parsedMarkers)) {
-      return formatMarkersValue(parsedMarkers.value);
-    }
-  }
-
-  if (key === "categories") {
-    const parsedCategories = decodeCategories(value);
-
-    if (Option.isSome(parsedCategories)) {
-      return parsedCategories.value
-        .map((entry) =>
-          entry.subcategory ? `${entry.category} › ${entry.subcategory}` : entry.category,
-        )
-        .join(", ");
-    }
-  }
-
-  if (key === "contentLinks") {
-    const parsedLinks = decodeContentLinks(value);
-
-    if (Option.isSome(parsedLinks)) {
-      return parsedLinks.value.length
-        ? parsedLinks.value
-            .map((link) => (link.label ? `${link.label}: ${link.href}` : link.href))
-            .join(", ")
-        : "None";
-    }
-  }
-
-  if (key === "transcripts") {
-    const parsedTranscripts = decodeTranscripts(value);
-
-    if (Option.isSome(parsedTranscripts)) {
-      return formatTranscripts(parsedTranscripts.value);
-    }
+  if (Option.isSome(keyed)) {
+    return keyed.value;
   }
 
   const parsedAsset = decodeAsset(value);

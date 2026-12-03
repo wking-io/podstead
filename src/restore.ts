@@ -631,7 +631,7 @@ export function restorePodcast(
         yield* releases.publishArtifacts(
           parsed.releasedShow,
           parsed.releasedEpisodes,
-          parsed.manifest.generation,
+          parsed.manifest,
           at,
         );
       }

@@ -1,6 +1,11 @@
 import { Schema } from "effect";
 import { expect, it } from "vitest";
-import { EpisodeInput, ShowInput } from "../packages/contracts/src/index";
+import {
+  copyrightLine,
+  copyrightYear,
+  EpisodeInput,
+  ShowInput,
+} from "../packages/contracts/src/index";
 
 it("preserves canonical metadata defaults and strict agent input", () => {
   expect(Schema.decodeUnknownSync(ShowInput)({ title: "A show" })).toMatchObject({
@@ -47,4 +52,29 @@ it("accepts up to two different Apple categories with subcategories from their o
   expect(() =>
     decodeCategories([{ category: "Arts" }, { category: "Comedy" }, { category: "News" }]),
   ).toThrow();
+});
+
+it("dates automatic copyright by the latest released episode in UTC and keeps custom wording", () => {
+  const firstPublishedAt = "2023-06-01T00:00:00.000Z";
+
+  const year = copyrightYear({
+    episodes: {
+      older: { revision: 3, publishedAt: "2024-03-01T00:00:00.000Z" },
+      latest: { revision: 1, publishedAt: "2025-12-31T23:30:00.000Z" },
+    },
+    firstPublishedAt,
+  });
+
+  expect(year).toBe(2025);
+  expect(copyrightYear({ episodes: {}, firstPublishedAt })).toBe(2023);
+  expect(copyrightLine({ mode: "automatic", holder: "Will King" }, 2025)).toBe("© 2025 Will King");
+  expect(copyrightLine({ mode: "custom", text: "CC BY 4.0 Wren Media" }, 2025)).toBe(
+    "CC BY 4.0 Wren Media",
+  );
+  expect(() =>
+    Schema.decodeUnknownSync(ShowInput)({
+      title: "Show",
+      copyrightNotice: { mode: "automatic", holder: "© 2024 Will King" },
+    }),
+  ).toThrow(/only the name/);
 });

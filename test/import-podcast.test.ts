@@ -162,6 +162,13 @@ it("refuses locked sources until the owner confirms, and audits the confirmation
   });
 });
 
+const feedXml = async (slug: string) => {
+  const object = await env.PUBLIC.get(`shows/${slug}/feed.xml`);
+  assert(object);
+
+  return object.text();
+};
+
 it("publishes original identity/date/HTML and retains them through corrections and retries", async () => {
   const { slug, feed, show, input } = await fixture();
   const episode = (await op("import_episode", input)).data.value;
@@ -193,7 +200,7 @@ it("publishes original identity/date/HTML and retains them through corrections a
   expect(xml).toContain(
     '<itunes:category text="Comedy"><itunes:category text="Improv"/></itunes:category><itunes:category text="Kids &amp; Family"><itunes:category text="Parenting"/></itunes:category>',
   );
-  expect(xml).toContain("<copyright>© 2024 Will King</copyright>");
+  expect(xml).toContain("<copyright>© 2018 Will King</copyright>");
   expect(xml).toContain('<guid isPermaLink="false">0001</guid>');
   expect(xml).toContain("<itunes:new-feed-url>");
   expect(xml).toContain(
@@ -214,6 +221,19 @@ it("publishes original identity/date/HTML and retains them through corrections a
 
   expect(corrected.importedSource).toEqual(episode.importedSource);
 
+  const newAudio = { key: `uploads/${slug}/${key()}.mp3`, type: "audio/mpeg", bytes: 5 };
+  await env.PRIVATE.put(newAudio.key, "ID3xx", { httpMetadata: { contentType: newAudio.type } });
+
+  const draft = (
+    await op("save_episode", {
+      slug,
+      id: key(),
+      revision: 0,
+      episode: { title: "New episode", audio: newAudio, duration: 10 },
+      idempotencyKey: key(),
+    })
+  ).data.value;
+
   const correction = (
     await op("prepare_release", {
       slug,
@@ -229,6 +249,24 @@ it("publishes original identity/date/HTML and retains them through corrections a
   await runDurableObjectAlarm(env.PODCASTS.getByName(slug));
   expect((await op("get_episode", { slug, id: episode.id })).data.value.publishedAt).toBe(
     input.source.publishedAt,
+  );
+  expect(await feedXml(slug)).toContain("<copyright>© 2018 Will King</copyright>");
+
+  const newRelease = (
+    await op("prepare_release", {
+      slug,
+      episodeId: draft.id,
+      episodeRevision: draft.revision,
+      expectedShow: show.revision,
+      expectedEpisode: null,
+      idempotencyKey: key(),
+    })
+  ).data.value;
+
+  await op("publish_release", { slug, releaseId: newRelease.id, idempotencyKey: key() });
+  await runDurableObjectAlarm(env.PODCASTS.getByName(slug));
+  expect(await feedXml(slug)).toContain(
+    `<copyright>© ${new Date().getUTCFullYear()} Will King</copyright>`,
   );
 });
 

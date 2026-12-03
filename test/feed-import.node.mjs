@@ -96,16 +96,29 @@ await test("keeps show categories and copyright, and flags changed or unknown va
     { category: "Comedy", subcategory: "Improv" },
     { category: "Kids & Family", subcategory: "Parenting" },
   ]);
-  assert.equal(feed.show.copyright, "© 2024 Will King");
+  assert.deepEqual(feed.show.copyrightNotice, { mode: "automatic", holder: "Will King" });
+
+  const copyright = async (line) =>
+    Effect.runPromise(inspectFeed(xml.replace("© 2024 Will King", line), url));
+
+  assert.deepEqual(compareFeeds(feed, await copyright("© 2026 Will King")), []);
+
+  const range = await copyright("Copyright 2019-2024 Wren &amp; Co");
+  assert.deepEqual(range.show.copyrightNotice, { mode: "automatic", holder: "Wren & Co" });
+  assert.deepEqual(compareFeeds(feed, range), ["Show copyright differs."]);
 
   const changed = await Effect.runPromise(
-    inspectFeed(xml.replace("Parenting", "Stories for Kids").replace("2024", "2025"), url),
+    inspectFeed(xml.replace("Parenting", "Stories for Kids"), url),
   );
 
-  assert.deepEqual(compareFeeds(feed, changed), [
-    "Show copyright differs.",
-    "Show categories differ.",
-  ]);
+  assert.deepEqual(compareFeeds(feed, changed), ["Show categories differ."]);
+
+  const reserved = await copyright("© 2024 Will King. All rights reserved.");
+  assert.deepEqual(reserved.show.copyrightNotice, {
+    mode: "custom",
+    text: "© 2024 Will King. All rights reserved.",
+  });
+  assert.match(reserved.warnings.join("\n"), /kept as custom wording/);
 
   const retired = await Effect.runPromise(
     inspectFeed(

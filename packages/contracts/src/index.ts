@@ -378,6 +378,45 @@ const ContentLinks = S.Array(ContentLink).check(
   ),
 );
 
+export const copyrightHolderLimit = 200;
+
+export const copyrightTextLimit = 500;
+
+export const isBareCopyrightHolder = (holder: string) =>
+  !/^\s*(?:©|\(c\)|copyright\b)/iu.test(holder);
+
+export const CopyrightNotice = S.Union([
+  S.Struct({
+    mode: S.Literal("automatic"),
+    holder: text(copyrightHolderLimit).check(
+      S.makeFilter(
+        (holder) =>
+          isBareCopyrightHolder(holder) || "Enter only the name. Podstead adds © and the year.",
+      ),
+    ),
+  }),
+  S.Struct({ mode: S.Literal("custom"), text: text(copyrightTextLimit, 1) }),
+]);
+
+export type CopyrightNotice = typeof CopyrightNotice.Type;
+
+export const automaticCopyright: CopyrightNotice = { mode: "automatic", holder: "" };
+
+export function copyrightYear(manifest: Pick<Manifest, "episodes" | "firstPublishedAt">) {
+  const times = Object.values(manifest.episodes).map((episode) => Date.parse(episode.publishedAt));
+  const latest = times.length ? Math.max(...times) : Date.parse(manifest.firstPublishedAt ?? "");
+
+  return Number.isFinite(latest) ? new Date(latest).getUTCFullYear() : null;
+}
+
+export function copyrightLine(notice: CopyrightNotice, year: number) {
+  if (notice.mode === "custom") {
+    return notice.text;
+  }
+
+  return notice.holder.trim() ? `© ${year} ${notice.holder.trim()}` : "";
+}
+
 const showFields = {
   title: text(200, 1),
   description: text(10_000),
@@ -385,7 +424,7 @@ const showFields = {
   email: text(320).check(S.isPattern(/^(?:[^\s@]+@[^\s@]+\.[^\s@]+)?$/)),
   language: LanguageTag,
   categories: ShowCategories,
-  copyright: text(500),
+  copyrightNotice: CopyrightNotice,
   explicit: S.Boolean,
   type: S.Literals(["episodic", "serial"]),
   cover: S.NullOr(Asset),
@@ -403,7 +442,7 @@ export const ShowInput = S.Struct({
   email: defaulted(showFields.email, ""),
   language: defaulted(showFields.language, "en"),
   categories: defaulted(showFields.categories, [{ category: "Society & Culture" }]),
-  copyright: defaulted(showFields.copyright, ""),
+  copyrightNotice: defaulted(showFields.copyrightNotice, automaticCopyright),
   explicit: defaulted(showFields.explicit, false),
   type: defaulted(showFields.type, "episodic"),
   cover: defaulted(showFields.cover, null),
@@ -423,7 +462,7 @@ export const ShowPatch = S.Struct({
   email: S.optionalKey(showFields.email),
   language: S.optionalKey(showFields.language),
   categories: S.optionalKey(showFields.categories),
-  copyright: S.optionalKey(showFields.copyright),
+  copyrightNotice: S.optionalKey(showFields.copyrightNotice),
   explicit: S.optionalKey(showFields.explicit),
   type: S.optionalKey(showFields.type),
   cover: S.optionalKey(showFields.cover),
@@ -678,6 +717,7 @@ export type Manifest = {
   generation: number;
   show: number | null;
   episodes: Record<string, PublishedEpisode>;
+  firstPublishedAt?: string;
 };
 
 export type Release = {
@@ -863,7 +903,7 @@ export const operations = {
   save_podcast: op(
     S.Struct({ ...mutation, revision: integer(1), show: ShowPatch }),
     "drafts:write",
-    "Save a private working show revision. Supports partial updates: omitted fields keep their current values; pass null to clear cover, website, or migrationSourceUrl, or empty string to clear description, author, email, or copyright. categories is an ordered list of one or two different Apple Podcasts categories, each { category, subcategory? }; the first is the primary category, a subcategory must belong to its category, and a new list replaces the old one. copyright is plain text (up to 500 characters) rendered as <copyright>. podcastGuid cannot be cleared once set.",
+    "Save a private working show revision. Supports partial updates: omitted fields keep their current values; pass null to clear cover, website, or migrationSourceUrl, or empty string to clear description, author, or email. categories is an ordered list of one or two different Apple Podcasts categories, each { category, subcategory? }; the first is the primary category, a subcategory must belong to its category, and a new list replaces the old one. copyrightNotice is { mode: 'automatic', holder } (the default) or { mode: 'custom', text }. Automatic renders <copyright>© {year} {holder}</copyright>, where year is the UTC year of the latest released episode's publication time, or of the show's first release when no episode is released; an empty holder omits <copyright>. holder is only the name (up to 200 characters, without © or a year). Custom text (1-500 characters) is rendered as-is. A new copyrightNotice replaces the old one. podcastGuid cannot be cleared once set.",
     true,
   ),
   get_episode: op(
@@ -1125,6 +1165,7 @@ export const ManifestSchema = S.Struct({
   generation: integer(),
   show: S.NullOr(integer(1)),
   episodes: S.Record(S.String, S.Struct({ revision: integer(1), publishedAt: Timestamp })),
+  firstPublishedAt: S.optionalKey(Timestamp),
 });
 
 export const ReleaseSchema = S.Struct({

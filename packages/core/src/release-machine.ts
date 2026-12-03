@@ -225,6 +225,15 @@ function accept(state: ReleaseState, event: AcceptEvent): AcceptedRelease {
   });
 }
 
+function firstPublication(manifest: Manifest, at: string) {
+  return (
+    manifest.firstPublishedAt ??
+    [...Object.values(manifest.episodes).map((episode) => episode.publishedAt), at].reduce(
+      (earliest, time) => (Date.parse(time) < Date.parse(earliest) ? time : earliest),
+    )
+  );
+}
+
 function activate(state: ReleaseState, event: ActivateEvent): PublishingRelease {
   if (state.status !== "queued" && state.status !== "scheduled") {
     return invalidTransition(state, event);
@@ -236,6 +245,7 @@ function activate(state: ReleaseState, event: ActivateEvent): PublishingRelease 
 
   const snapshot = structuredClone(event.manifest);
   snapshot.generation++;
+  snapshot.firstPublishedAt = firstPublication(event.manifest, state.at);
 
   if (state.showRevision !== null) {
     snapshot.show = state.showRevision;

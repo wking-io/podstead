@@ -20,7 +20,7 @@ import {
 } from "@podstead/core";
 import type { ReleaseAcceptance, AcceptanceState, PublisherRunState } from "@podstead/core";
 import { fail, mediaKind, uploadKeyPattern } from "@podstead/contracts";
-import type { Actor, DomainError, Input, Show } from "@podstead/contracts";
+import type { Actor, DomainError, Input, Manifest, Show } from "@podstead/contracts";
 import { releaseStore, storageError } from "@podstead/worker/storage/release-store";
 import { publicKey } from "./model";
 import { renderFeed, renderPage } from "./render";
@@ -166,15 +166,15 @@ export class ReleaseService {
               catch: storageError,
             });
           }).pipe(Effect.scoped),
-        publish: (show, episodes, generation, at) =>
-          this.publishArtifacts(show, episodes, generation, at),
+        publish: (show, episodes, manifest, at) =>
+          this.publishArtifacts(show, episodes, manifest, at),
       }),
     );
   }
   publishArtifacts(
     show: Show,
     episodes: ReadonlyArray<PublishedEpisode>,
-    generation: number,
+    manifest: Manifest,
     at: string,
   ) {
     return Effect.gen({ self: this }, function* () {
@@ -228,14 +228,14 @@ export class ReleaseService {
           try: () =>
             this.env.PUBLIC.put(
               `${prefix}/feed.xml`,
-              renderFeed(show, episodes, this.env.PUBLIC_BASE_URL, new Date(at)),
+              renderFeed(show, episodes, this.env.PUBLIC_BASE_URL, { manifest, at }),
               {
                 httpMetadata: {
                   ...metadata,
                   contentType: "application/rss+xml; charset=utf-8",
                 },
                 customMetadata: {
-                  revision: String(generation),
+                  revision: String(manifest.generation),
                   feedUrl: `${this.env.PUBLIC_BASE_URL.replace(/\/$/, "")}/${prefix}/feed.xml`,
                   latestEpisodeId: episodes[0]?.id ?? "",
                 },
