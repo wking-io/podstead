@@ -17,7 +17,8 @@ const baseShow: Show = {
   author: "Host Name",
   email: "host@example.com",
   language: "en",
-  category: "Technology",
+  categories: [{ category: "Technology" }],
+  copyright: "",
   explicit: false,
   type: "episodic",
   cover: null,
@@ -451,7 +452,8 @@ test("read-only collaborator sees read-only fields and no save button on show-se
   await page.goto("/task/index.html?view=show-setup&slug=demo-show");
   await expect(page.getByRole("status").filter({ hasText: "Read-only" })).toBeVisible();
   await expect(page.getByLabel("Show title")).toHaveAttribute("readonly", "");
-  await expect(page.getByLabel("Category")).toBeDisabled();
+  await expect(page.getByRole("combobox", { name: /^Category/ })).toBeDisabled();
+  await expect(page.getByRole("combobox", { name: /^Second category/ })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Save private revision" })).toHaveCount(0);
 });
 

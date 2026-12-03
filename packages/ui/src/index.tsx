@@ -579,6 +579,7 @@ function focusFirstShowError(
     author: React.RefObject<HTMLInputElement | null>;
     email: React.RefObject<HTMLInputElement | null>;
     language: React.RefObject<HTMLInputElement | null>;
+    copyright: React.RefObject<HTMLInputElement | null>;
   },
 ) {
   const ordered = [
@@ -587,6 +588,7 @@ function focusFirstShowError(
     [errors.author, refs.author],
     [errors.email, refs.email],
     [errors.language, refs.language],
+    [errors.copyright, refs.copyright],
   ] as const;
 
   for (const [message, ref] of ordered) {
@@ -911,6 +913,7 @@ function ContentTaskView({
   const showAuthorRef = useRef<HTMLInputElement>(null);
   const showEmailRef = useRef<HTMLInputElement>(null);
   const showLanguageRef = useRef<HTMLInputElement>(null);
+  const showCopyrightRef = useRef<HTMLInputElement>(null);
   const episodeTitleRef = useRef<HTMLInputElement>(null);
   const episodeDescriptionRef = useRef<HTMLTextAreaElement>(null);
   const episodeDurationRef = useRef<HTMLInputElement>(null);
@@ -1264,6 +1267,7 @@ function ContentTaskView({
         author: showAuthorRef,
         email: showEmailRef,
         language: showLanguageRef,
+        copyright: showCopyrightRef,
       });
     }
 
@@ -1294,6 +1298,7 @@ function ContentTaskView({
               title: content.title.trim(),
               email: content.email.trim(),
               language: content.language.trim(),
+              copyright: content.copyright.trim(),
             },
             revision,
             idempotencyKey: key.current,
@@ -1548,6 +1553,7 @@ function ContentTaskView({
             authorRef={showAuthorRef}
             emailRef={showEmailRef}
             languageRef={showLanguageRef}
+            copyrightRef={showCopyrightRef}
             onChange={(v) => {
               setShowErrors({});
               sendLoad({ type: "edited", request: state.request, show: { ...show, ...v } });

@@ -121,27 +121,130 @@ export const importedEpisodeId = Effect.fn(function* (guid: string) {
   return `import-${Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
 });
 
-export const categories = [
-  "Arts",
-  "Business",
-  "Comedy",
-  "Education",
-  "Fiction",
-  "Government",
-  "History",
-  "Health & Fitness",
-  "Kids & Family",
-  "Leisure",
-  "Music",
-  "News",
-  "Religion & Spirituality",
-  "Science",
-  "Society & Culture",
-  "Sports",
-  "Technology",
-  "True Crime",
-  "TV & Film",
-] as const;
+export const appleCategories = {
+  Arts: ["Books", "Design", "Fashion & Beauty", "Food", "Performing Arts", "Visual Arts"],
+  Business: ["Careers", "Entrepreneurship", "Investing", "Management", "Marketing", "Non-Profit"],
+  Comedy: ["Comedy Interviews", "Improv", "Stand-Up"],
+  Education: ["Courses", "How To", "Language Learning", "Self-Improvement"],
+  Fiction: ["Comedy Fiction", "Drama", "Science Fiction"],
+  Government: [],
+  History: [],
+  "Health & Fitness": [
+    "Alternative Health",
+    "Fitness",
+    "Medicine",
+    "Mental Health",
+    "Nutrition",
+    "Sexuality",
+  ],
+  "Kids & Family": ["Education for Kids", "Parenting", "Pets & Animals", "Stories for Kids"],
+  Leisure: [
+    "Animation & Manga",
+    "Automotive",
+    "Aviation",
+    "Crafts",
+    "Games",
+    "Hobbies",
+    "Home & Garden",
+    "Video Games",
+  ],
+  Music: ["Music Commentary", "Music History", "Music Interviews"],
+  News: [
+    "Business News",
+    "Daily News",
+    "Entertainment News",
+    "News Commentary",
+    "Politics",
+    "Sports News",
+    "Tech News",
+  ],
+  "Religion & Spirituality": [
+    "Buddhism",
+    "Christianity",
+    "Hinduism",
+    "Islam",
+    "Judaism",
+    "Religion",
+    "Spirituality",
+  ],
+  Science: [
+    "Astronomy",
+    "Chemistry",
+    "Earth Sciences",
+    "Life Sciences",
+    "Mathematics",
+    "Natural Sciences",
+    "Nature",
+    "Physics",
+    "Social Sciences",
+  ],
+  "Society & Culture": [
+    "Documentary",
+    "Personal Journals",
+    "Philosophy",
+    "Places & Travel",
+    "Relationships",
+  ],
+  Sports: [
+    "Baseball",
+    "Basketball",
+    "Cricket",
+    "Fantasy Sports",
+    "Football",
+    "Golf",
+    "Hockey",
+    "Rugby",
+    "Running",
+    "Soccer",
+    "Swimming",
+    "Tennis",
+    "Volleyball",
+    "Wilderness",
+    "Wrestling",
+  ],
+  Technology: [],
+  "True Crime": [],
+  "TV & Film": ["After Shows", "Film History", "Film Interviews", "Film Reviews", "TV Reviews"],
+} as const;
+
+export type AppleCategory = keyof typeof appleCategories;
+
+export const categories = Struct.keys(appleCategories);
+
+export const subcategories = Object.values(appleCategories).flat();
+
+export const maxShowCategories = 2;
+
+const subcategoriesByCategory = new Map<string, ReadonlySet<string>>(
+  Object.entries(appleCategories).map(([category, children]) => [category, new Set(children)]),
+);
+
+export const isSubcategoryOf = (category: string, subcategory: string) =>
+  subcategoriesByCategory.get(category)?.has(subcategory) ?? false;
+
+export const ShowCategory = S.Struct({
+  category: S.Literals(categories),
+  subcategory: S.optionalKey(S.Literals(subcategories)),
+}).check(
+  S.makeFilter(
+    (entry) =>
+      entry.subcategory === undefined ||
+      isSubcategoryOf(entry.category, entry.subcategory) ||
+      `"${entry.subcategory}" is not a subcategory of "${entry.category}". Choose one of: ${appleCategories[entry.category].join(", ") || "none"}.`,
+  ),
+);
+
+export type ShowCategory = typeof ShowCategory.Type;
+
+export const ShowCategories = S.Array(ShowCategory).check(
+  S.isMinLength(1),
+  S.isMaxLength(maxShowCategories),
+  S.makeFilter(
+    (entries) =>
+      new Set(entries.map((entry) => entry.category)).size === entries.length ||
+      "Use a different category for each entry; pick one subcategory per category.",
+  ),
+);
 
 export const Marker = S.Struct({
   id: Id,
@@ -158,7 +261,8 @@ const showFields = {
   author: text(200),
   email: text(320).check(S.isPattern(/^(?:[^\s@]+@[^\s@]+\.[^\s@]+)?$/)),
   language: text(16).check(S.isPattern(/^[a-z]{2,3}(?:-[A-Za-z]{2,4})?$/)),
-  category: S.Literals(categories),
+  categories: ShowCategories,
+  copyright: text(500),
   explicit: S.Boolean,
   type: S.Literals(["episodic", "serial"]),
   cover: S.NullOr(Asset),
@@ -175,7 +279,8 @@ export const ShowInput = S.Struct({
   author: defaulted(showFields.author, ""),
   email: defaulted(showFields.email, ""),
   language: defaulted(showFields.language, "en"),
-  category: defaulted(showFields.category, "Society & Culture"),
+  categories: defaulted(showFields.categories, [{ category: "Society & Culture" }]),
+  copyright: defaulted(showFields.copyright, ""),
   explicit: defaulted(showFields.explicit, false),
   type: defaulted(showFields.type, "episodic"),
   cover: defaulted(showFields.cover, null),
@@ -194,7 +299,8 @@ export const ShowPatch = S.Struct({
   author: S.optionalKey(showFields.author),
   email: S.optionalKey(showFields.email),
   language: S.optionalKey(showFields.language),
-  category: S.optionalKey(showFields.category),
+  categories: S.optionalKey(showFields.categories),
+  copyright: S.optionalKey(showFields.copyright),
   explicit: S.optionalKey(showFields.explicit),
   type: S.optionalKey(showFields.type),
   cover: S.optionalKey(showFields.cover),
@@ -621,7 +727,7 @@ export const operations = {
   save_podcast: op(
     S.Struct({ ...mutation, revision: integer(1), show: ShowPatch }),
     "drafts:write",
-    "Save a private working show revision. Supports partial updates: omitted fields keep their current values; pass null to clear cover, website, or migrationSourceUrl, or empty string to clear description, author, or email. podcastGuid cannot be cleared once set.",
+    "Save a private working show revision. Supports partial updates: omitted fields keep their current values; pass null to clear cover, website, or migrationSourceUrl, or empty string to clear description, author, email, or copyright. categories is an ordered list of one or two different Apple Podcasts categories, each { category, subcategory? }; the first is the primary category, a subcategory must belong to its category, and a new list replaces the old one. copyright is plain text (up to 500 characters) rendered as <copyright>. podcastGuid cannot be cleared once set.",
     true,
   ),
   get_episode: op(

@@ -63,6 +63,36 @@ await test("preserves original GUID text, dates and HTML, and reports lossy fiel
   assert.match(fallback.warnings[0], /no GUID/);
 });
 
+await test("keeps show categories and copyright, and flags changed or unknown values", async () => {
+  const feed = await Effect.runPromise(inspectFeed(xml, url));
+  assert.deepEqual(feed.show.categories, [
+    { category: "Comedy", subcategory: "Improv" },
+    { category: "Kids & Family", subcategory: "Parenting" },
+  ]);
+  assert.equal(feed.show.copyright, "© 2024 Will King");
+
+  const changed = await Effect.runPromise(
+    inspectFeed(xml.replace("Parenting", "Stories for Kids").replace("2024", "2025"), url),
+  );
+
+  assert.deepEqual(compareFeeds(feed, changed), [
+    "Show copyright differs.",
+    "Show categories differ.",
+  ]);
+
+  const retired = await Effect.runPromise(
+    inspectFeed(
+      xml.replace('"Improv"', '"Podcasting"').replace('"Comedy"', '"Games & Hobbies"'),
+      url,
+    ),
+  );
+
+  assert.deepEqual(retired.show.categories, [
+    { category: "Kids & Family", subcategory: "Parenting" },
+  ]);
+  assert.match(retired.warnings[0], /"Games & Hobbies" is not a current Apple Podcasts category/);
+});
+
 await test("rejects malformed, ambiguous, oversized and unsupported inputs", async () => {
   const item = xml.slice(xml.indexOf("<item>"), xml.indexOf("</item>") + 7);
   await assert.rejects(

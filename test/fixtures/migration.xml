@@ -3,7 +3,10 @@
 <channel>
 <title>Existing Podcast</title><description>A long-running show.</description><link>https://podcast.example.com/</link><language>en</language>
 <itunes:author>Original Author</itunes:author><itunes:owner><itunes:email>owner@example.com</itunes:email></itunes:owner>
-<itunes:category text="Technology"/><itunes:explicit>false</itunes:explicit><itunes:type>episodic</itunes:type>
+<copyright>© 2024 Will King</copyright>
+<itunes:category text="Comedy"><itunes:category text="Improv"/></itunes:category>
+<itunes:category text="Kids &amp; Family"><itunes:category text="Parenting"/></itunes:category>
+<itunes:explicit>false</itunes:explicit><itunes:type>episodic</itunes:type>
 <itunes:image href="https://old.example.com/cover.png"/><podcast:guid>fd87f4d0-1728-485a-8904-7c7206f79334</podcast:guid>
 <item><title>Original Episode</title><description>Original &amp; unchanged.</description><content:encoded><![CDATA[<p>Original <strong>HTML</strong>.</p>]]></content:encoded>
 <guid isPermaLink="false">0001</guid><pubDate>Tue, 02 Jan 2018 08:30:00 -0600</pubDate>

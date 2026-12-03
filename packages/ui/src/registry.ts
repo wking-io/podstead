@@ -206,7 +206,7 @@ export const registry = {
     RangeField: "Continuous numeric slider with persistent label and output value.",
     StatusBadge: "Compact semantic badge for short resource or revision state.",
     ShowFields:
-      "Controlled metadata fields for podcast title, notes, author, email, language, category and flags.",
+      "Controlled metadata fields for podcast title, notes, author, email, language, copyright, categories and flags.",
     EpisodeFields:
       "Controlled metadata fields for episode title, show notes, duration and explicit flag.",
     ShowNotesEditor: "Multiline plain-text editor for episode show notes.",

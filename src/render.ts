@@ -22,6 +22,16 @@ export function escape(value: string | number | boolean | null | undefined): str
   );
 }
 
+function renderCategories(categories: Show["categories"]): string {
+  return categories
+    .map(({ category, subcategory }) =>
+      subcategory
+        ? `<itunes:category text="${escape(category)}"><itunes:category text="${escape(subcategory)}"/></itunes:category>`
+        : `<itunes:category text="${escape(category)}"/>`,
+    )
+    .join("");
+}
+
 export function renderFeed(
   show: Show,
   episodes: ReadonlyArray<Episode>,
@@ -38,12 +48,12 @@ export function renderFeed(
   return `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:podcast="https://podcastindex.org/namespace/1.0">
 <channel><title>${escape(show.title)}</title><link>${escape(page)}</link><description>${escape(show.description)}</description>
-<language>${escape(show.language)}</language><lastBuildDate>${now.toUTCString()}</lastBuildDate><generator>Podstead</generator>
+<language>${escape(show.language)}</language>${show.copyright ? `<copyright>${escape(show.copyright)}</copyright>` : ""}<lastBuildDate>${now.toUTCString()}</lastBuildDate><generator>Podstead</generator>
 <atom:link href="${escape(publicUrl(base, show.slug, "feed.xml"))}" rel="self" type="application/rss+xml"/>
 ${show.migrationSourceUrl ? `<itunes:new-feed-url>${escape(publicUrl(base, show.slug, "feed.xml"))}</itunes:new-feed-url>` : ""}
 ${show.podcastGuid ? `<podcast:guid>${escape(show.podcastGuid)}</podcast:guid>` : ""}
 <itunes:author>${escape(show.author)}</itunes:author><itunes:owner><itunes:name>${escape(show.author)}</itunes:name><itunes:email>${escape(show.email)}</itunes:email></itunes:owner>
-<itunes:explicit>${show.explicit}</itunes:explicit><itunes:type>${show.type}</itunes:type><itunes:category text="${escape(show.category)}"/>
+<itunes:explicit>${show.explicit}</itunes:explicit><itunes:type>${show.type}</itunes:type>${renderCategories(show.categories)}
 ${image ? `<itunes:image href="${escape(image)}"/><image><url>${escape(image)}</url><title>${escape(show.title)}</title><link>${escape(page)}</link></image>` : ""}
 ${episodes
   .map(publishedEpisode)

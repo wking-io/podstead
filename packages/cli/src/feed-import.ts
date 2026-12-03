@@ -6,8 +6,13 @@ import {
   ShowInput,
   ImportedSource,
   FeedUrl,
+  categories,
   importedEpisodeId,
+  isSubcategoryOf,
+  maxShowCategories,
+  subcategories,
 } from "@podstead/contracts";
+import type { ShowCategory } from "@podstead/contracts";
 
 const object = (value: Schema.Json | undefined) =>
   Schema.is(Schema.JsonObject)(value) ? value : {};
@@ -88,14 +93,93 @@ const episodeTags = new Set([
   "itunes:episode",
 ]);
 
+const copyrightLimit = 500;
+
+const categoryLabel = (entry: ShowCategory) =>
+  entry.subcategory ? `${entry.category} > ${entry.subcategory}` : entry.category;
+
+function categoryCandidates(category: ShowCategory["category"], node: Schema.Json) {
+  const warnings: Array<string> = [];
+  const entries: Array<ShowCategory> = [];
+
+  for (const child of list(object(node)["itunes:category"])) {
+    const text = string(object(child)["@_text"]).trim();
+
+    const subcategory = subcategories.find(
+      (name) => name === text && isSubcategoryOf(category, name),
+    );
+
+    if (subcategory) {
+      entries.push({ category, subcategory });
+    } else {
+      warnings.push(
+        `Show: "${text}" is not a current Apple Podcasts subcategory of "${category}" and was not imported. Review before cutover.`,
+      );
+    }
+  }
+
+  return { entries: entries.length ? entries : [{ category }], warnings };
+}
+
+function showCategories(value: Schema.Json | undefined) {
+  const warnings: Array<string> = [];
+  const candidates: Array<ShowCategory> = [];
+
+  for (const node of list(value)) {
+    const text = string(object(node)["@_text"]).trim();
+    const category = categories.find((name) => name === text);
+
+    if (category) {
+      const found = categoryCandidates(category, node);
+      candidates.push(...found.entries);
+      warnings.push(...found.warnings);
+    } else {
+      warnings.push(
+        `Show: category "${text}" is not a current Apple Podcasts category and was not imported. Choose a current category before cutover.`,
+      );
+    }
+  }
+
+  const kept = candidates
+    .filter((entry, index) => candidates.findIndex((c) => c.category === entry.category) === index)
+    .slice(0, maxShowCategories);
+
+  const dropped = candidates.filter((entry) => !kept.includes(entry));
+
+  if (dropped.length) {
+    warnings.push(
+      `Show: Apple Podcasts uses ${maxShowCategories} different categories with one subcategory each; imported ${kept.map(categoryLabel).join(", ")} and dropped ${dropped.map(categoryLabel).join(", ")}. Review before cutover.`,
+    );
+  }
+
+  if (!kept.length) {
+    warnings.push(
+      "Show: no current Apple Podcasts category; imported Society & Culture. Choose a category before cutover.",
+    );
+  }
+
+  return {
+    categories: kept.length ? kept : [{ category: "Society & Culture" as const }],
+    warnings,
+  };
+}
+
 const showMetadata = Effect.fn(function* (
   channel: Schema.JsonObject,
   feedUrl: string,
   count: number,
 ) {
-  const category = object(list(channel["itunes:category"])[0]);
   const guid = string(channel["podcast:guid"]);
   const website = string(channel.link);
+  const copyright = string(channel.copyright).trim();
+  const imported = showCategories(channel["itunes:category"]);
+  const warnings = [...imported.warnings];
+
+  if (copyright.length > copyrightLimit) {
+    warnings.push(
+      `Show: copyright is longer than ${copyrightLimit} characters and was not imported.`,
+    );
+  }
 
   let show = yield* Schema.decodeUnknownEffect(ShowInput)({
     title: string(channel.title),
@@ -103,7 +187,8 @@ const showMetadata = Effect.fn(function* (
     author: string(channel["itunes:author"]),
     email: string(object(channel["itunes:owner"])["itunes:email"]),
     language: string(channel.language).trim() || "en",
-    category: string(category["@_text"]) || "Society & Culture",
+    categories: imported.categories,
+    copyright: copyright.length > copyrightLimit ? "" : copyright,
     explicit: flag(channel["itunes:explicit"]),
     type: string(channel["itunes:type"]) || "episodic",
     feedLimit: Math.max(200, count),
@@ -116,7 +201,7 @@ const showMetadata = Effect.fn(function* (
     show = { ...show, podcastGuid: guid };
   }
 
-  return show;
+  return { show, warnings };
 });
 
 const episodeMetadata = Effect.fn(function* (
@@ -242,22 +327,18 @@ export const inspectFeed = Effect.fn(function* (xml: string, feedUrl: string) {
   }
 
   const warnings = unsupported(channel, channelTags, "Show");
-  const categories = list(channel["itunes:category"]);
-
-  if (categories.length > 1 || object(categories[0])["itunes:category"]) {
-    warnings.push("Additional categories/subcategories are not preserved.");
-  }
-
-  if (channel.copyright) {
-    warnings.push("Show copyright is not preserved.");
-  }
+  const metadata = yield* showMetadata(channel, feedUrl, episodes.length);
 
   return {
-    show: yield* showMetadata(channel, feedUrl, episodes.length),
+    show: metadata.show,
     coverUrl:
       string(object(channel["itunes:image"])["@_href"]) || string(object(channel.image).url),
     episodes,
-    warnings: [...warnings, ...episodes.flatMap((episode) => episode.warnings)],
+    warnings: [
+      ...warnings,
+      ...metadata.warnings,
+      ...episodes.flatMap((episode) => episode.warnings),
+    ],
     newFeedUrl: string(channel["itunes:new-feed-url"]),
   };
 });
@@ -304,7 +385,7 @@ export function compareFeeds(source: InspectedFeed, target: InspectedFeed) {
     "author",
     "email",
     "language",
-    "category",
+    "copyright",
     "explicit",
     "type",
     "podcastGuid",
@@ -312,6 +393,13 @@ export function compareFeeds(source: InspectedFeed, target: InspectedFeed) {
     if (source.show[field] !== target.show[field]) {
       issues.push(`Show ${field} differs.`);
     }
+  }
+
+  if (
+    source.show.categories.map(categoryLabel).join("\n") !==
+    target.show.categories.map(categoryLabel).join("\n")
+  ) {
+    issues.push("Show categories differ.");
   }
 
   for (const episode of target.episodes) {
