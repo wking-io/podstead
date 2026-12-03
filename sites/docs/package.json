@@ -12,7 +12,7 @@
     "lint:docs:fix": "nimbus-docs lint --fix",
     "preview:cf": "npm --prefix .. run preview",
     "deploy": "npm --prefix .. run deploy",
-    "prebuild": "node --import tsx scripts/generate-reference.mjs",
+    "prebuild": "node scripts/patch-nimbus.mjs && node --import tsx scripts/generate-reference.mjs",
     "check": "npm run typecheck && nimbus-docs check --json",
     "postinstall": "node scripts/patch-nimbus.mjs",
     "predev": "node --import tsx scripts/generate-reference.mjs"

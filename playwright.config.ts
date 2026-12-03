@@ -1,12 +1,12 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "@playwright/test";
-import { browserOrigin, reserveBrowserPort } from "./test/browser-server";
+import { browserOrigin, browserTestTimeout, reserveBrowserPort } from "./test/browser-server";
 
 const port = await reserveBrowserPort();
 
 export default defineConfig({
   testDir: "./test/browser",
-  timeout: 60_000,
+  timeout: browserTestTimeout,
   workers: 1,
   projects: [
     { name: "chromium", use: { browserName: "chromium" } },

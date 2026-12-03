@@ -43,4 +43,4 @@ Nimbus publishes HTML, Markdown, section indexes, `llms.txt`, and `llms-full.txt
 
 Run the production build before checking search or links. The website checks cover base paths, local links, the generated operation schemas, and exclusion of onboarding from discovery. Review desktop and phone layouts when changing shared components.
 
-The docs dependency overrides fix upstream build-tool advisories. The guarded postinstall patch adapts Nimbus 0.20.1 to cross-spawn 8; see `docs/vendor/nimbus/UPSTREAM.md` before updating either package.
+The docs dependency overrides fix upstream build-tool advisories. The guarded patch runs after install and before the docs build to adapt Nimbus 0.20.1 to cross-spawn 8; see `docs/vendor/nimbus/UPSTREAM.md` before updating either package.

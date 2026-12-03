@@ -1,14 +1,19 @@
 import { defineConfig } from "@playwright/test";
+import { reserveBrowserPort } from "../test/free-port.js";
+
+const port = await reserveBrowserPort();
+
+const baseURL = `http://127.0.0.1:${port}`;
 
 export default defineConfig({
   testDir: "./test",
   testMatch: "**/*.spec.ts",
-  outputDir: "../test-results/docs-browser",
-  use: { baseURL: "http://127.0.0.1:4174", trace: "retain-on-failure" },
+  outputDir: `../test-results/docs-browser/${port}`,
+  use: { baseURL, trace: "retain-on-failure" },
   webServer: {
     gracefulShutdown: { signal: "SIGTERM", timeout: 5000 },
-    command: "npm run preview -- --port 4174 --strictPort",
-    url: "http://127.0.0.1:4174/docs/",
+    command: `npm run preview -- --port ${port} --strictPort --bypass-lock`,
+    url: `${baseURL}/docs/`,
     reuseExistingServer: false,
     timeout: 90_000,
   },
