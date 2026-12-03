@@ -23,25 +23,28 @@ const bundle = await build({
   write: false,
 });
 
+const agentStill = { size: 520, levels: 16 };
+
 const browser = await chromium.launch();
 
 try {
   const page = await browser.newPage();
   await page.addScriptTag({ content: bundle.outputFiles[0].text });
 
-  const { drawings, agent } = await page.evaluate(() => {
+  const { drawings, agent } = await page.evaluate((agentStill) => {
     const canvas = document.createElement("canvas");
 
-    function alphaMask() {
-      const pixels = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
-      const alpha = new Uint8Array(canvas.width * canvas.height);
+    function alphaMask(source = canvas, levels = 256) {
+      const pixels = source.getContext("2d").getImageData(0, 0, source.width, source.height).data;
+      const alpha = new Uint8Array(source.width * source.height);
+      const step = 255 / (levels - 1);
 
       for (let index = 0; index < alpha.length; index++) {
         if (pixels[index * 4] || pixels[index * 4 + 1] || pixels[index * 4 + 2]) {
           throw new Error("Prepared artwork requires monochrome black masks.");
         }
 
-        alpha[index] = pixels[index * 4 + 3];
+        alpha[index] = Math.round(Math.round(pixels[index * 4 + 3] / step) * step);
       }
 
       let bytes = "";
@@ -50,7 +53,7 @@ try {
         bytes += String.fromCharCode(...alpha.subarray(offset, offset + 32_768));
       }
 
-      return { width: canvas.width, height: canvas.height, alpha: btoa(bytes) };
+      return { width: source.width, height: source.height, alpha: btoa(bytes) };
     }
 
     const frames = Object.entries(window.preparedArtwork.artworkFrames).map(([name, drawing]) => ({
@@ -63,9 +66,15 @@ try {
     }));
 
     window.preparedArtwork.drawAgentStill(canvas);
+    const still = document.createElement("canvas");
+    still.width = agentStill.size;
+    still.height = Math.round((agentStill.size * canvas.height) / canvas.width);
+    const context = still.getContext("2d");
+    context.imageSmoothingQuality = "high";
+    context.drawImage(canvas, 0, 0, still.width, still.height);
 
-    return { drawings: frames, agent: alphaMask() };
-  });
+    return { drawings: frames, agent: alphaMask(still, agentStill.levels) };
+  }, agentStill);
 
   const output = new URL("../public/artwork/frames/", import.meta.url);
   const generated = new URL("../src/generated/", import.meta.url);
@@ -73,7 +82,6 @@ try {
   await mkdir(output, { recursive: true });
   await mkdir(generated, { recursive: true });
   const manifest = {};
-  const stills = {};
 
   async function writeMask(name, bytes) {
     const hash = createHash("sha256").update(bytes).digest("hex").slice(0, 16);
@@ -89,14 +97,15 @@ try {
     for (const [index, encoded] of drawing.frames.entries()) {
       const bytes = maskPng(encoded);
       manifest[drawing.name].push(await writeMask(`${drawing.name}-${index}`, bytes));
-
-      if (index === 0 && drawing.name !== "slash") {
-        stills[drawing.name] = await writeMask(`${drawing.name}-still`, bytes);
-      }
     }
   }
 
-  stills.agent = await writeMask("agent-still", maskPng(agent));
+  const stills = {
+    agent: `data:image/png;base64,${maskPng(agent).toString("base64")}`,
+    sink: manifest.sink[0],
+    reaper: manifest.reaper[0],
+    cloud: manifest.cloud[0],
+  };
 
   await writeFile(new URL("artwork-frames.json", generated), JSON.stringify(manifest));
   await writeFile(new URL("artwork-stills.json", generated), JSON.stringify(stills));

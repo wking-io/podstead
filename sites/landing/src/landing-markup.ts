@@ -6,16 +6,21 @@ import type { ArtworkId } from "./layout-settings.ts";
 function artworkStyle(id: ArtworkId) {
   const placement = defaultLayout.profiles.desktop?.drawings[id];
 
-  const layout = placement
-    ? `--art-left: ${placement.x}%; --art-top: ${placement.y}%; --art-width: ${placement.width}%; --art-rotation: ${placement.rotation}deg; `
+  return placement
+    ? `style="--art-left: ${placement.x}%; --art-top: ${placement.y}%; --art-width: ${placement.width}%; --art-rotation: ${placement.rotation}deg"`
     : "";
-
-  return `style="${layout}--still: url('${stills[id]}')"`;
 }
 
-export const landingPreloads = Object.values(stills)
-  .map((still) => `<link rel="preload" href="${still}" as="image" fetchpriority="high" crossorigin />`)
-  .join("\n    ");
+const stillTargets: Array<[ArtworkId, string]> = [
+  ["agent", ".agent-art"],
+  ["sink", ".sink-art"],
+  ["reaper", ".reaper-trigger"],
+  ["cloud", ".cloud-art"],
+];
+
+export const landingStills = `<style>${stillTargets
+  .map(([id, selector]) => `${selector} { --still: url("${stills[id]}"); }`)
+  .join("\n")}</style>`;
 
 export const landingMarkup = `
   <main class="landing" id="main" data-node-id="2308:535">

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import frames from "../src/generated/artwork-frames.json" with { type: "json" };
 import { themes } from "../src/themes";
 
 function hexToRgb(hex = "") {
@@ -39,8 +40,10 @@ test("the palette, wordmark, button and still drawings render without the applic
   await expect(page.locator(".wordmark > svg")).toHaveCount(16);
   await expect(page.getByRole("button", { name: "Get Started For Free" })).toBeVisible();
 
-  for (const selector of [".agent-art", ".sink-art", ".reaper-art", ".cloud-art"]) {
-    await expect(page.locator(selector)).toHaveCSS("mask-image", /\/artwork\/frames\/[a-z]+-still-[\da-f]+\.png/);
+  await expect(page.locator(".agent-art")).toHaveCSS("mask-image", /^url\("data:image\/png;base64,/);
+
+  for (const name of ["sink", "reaper", "cloud"] as const) {
+    await expect(page.locator(`.${name}-art`)).toHaveCSS("mask-image", new RegExp(frames[name][0]));
   }
 });
 
