@@ -250,6 +250,71 @@ for (const recovery of ["retry", "save-and-upload"]) {
   });
 }
 
+const srt = (text: string) => Buffer.from(`1\n00:00:01,000 --> 00:00:02,000\n${text}\n`);
+
+test("episode review uploads, rejects, replaces and removes a transcript", async ({
+  page,
+  request,
+}) => {
+  const slug = `transcript-${Date.now()}`;
+
+  const created = await request.post("/api/v1/create_podcast", {
+    headers: { Origin: "http://localhost:8788" },
+    data: { slug, title: "Transcripts", idempotencyKey: crypto.randomUUID() },
+  });
+
+  expect(created.ok()).toBe(true);
+
+  const episode = await request.post("/api/v1/save_episode", {
+    headers: { Origin: "http://localhost:8788" },
+    data: {
+      slug,
+      id: crypto.randomUUID(),
+      revision: 0,
+      episode: { title: "Transcribed" },
+      idempotencyKey: crypto.randomUUID(),
+    },
+  });
+
+  const saved = (await operationData("save_episode", episode)).value;
+  await page.goto(`/task/index.html?view=episode-review&slug=${slug}&id=${saved.id}`);
+  const row = page.getByRole("button", { name: /^Transcripts/ });
+  await expect(row).toContainText("None");
+  await row.click();
+  const picker = page.getByLabel("Transcript file");
+
+  await picker.setInputFiles({
+    name: "broken.srt",
+    mimeType: "",
+    buffer: Buffer.from("not a cue"),
+  });
+  await expect(page.getByRole("alert")).toContainText("This SRT file has no readable cues.");
+
+  await picker.setInputFiles({ name: "episode.srt", mimeType: "", buffer: srt("Hello") });
+  await expect(row).toContainText("SRT captions");
+
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Replace SRT captions" }).click();
+  const replaced = page.waitForResponse("**/api/transfers/**/complete?**");
+  await (await chooser).setFiles({ name: "fixed.srt", mimeType: "", buffer: srt("Hello again") });
+  expect((await replaced).ok()).toBe(true);
+  await page.getByRole("button", { name: "Save private revision", exact: true }).click();
+  await expect(page.getByText("Saved.")).toBeVisible();
+
+  const stored = await request.post("/api/v1/get_episode", {
+    headers: { Origin: "http://localhost:8788" },
+    data: { slug, id: saved.id },
+  });
+
+  const working = (await operationData("get_episode", stored)).value.working;
+  expect(working.transcripts).toHaveLength(1);
+  expect(working.transcripts[0]).toMatchObject({ captions: true, file: { bytes: 44 } });
+  expect(working.guid).toBe(saved.guid);
+
+  await page.getByRole("button", { name: "Remove SRT captions" }).click();
+  await expect(row).toContainText("None");
+});
+
 test("initial metadata load can retry in place without an agent-return action in standalone views", async ({
   page,
   request,

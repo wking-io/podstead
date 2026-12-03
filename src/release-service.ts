@@ -19,7 +19,7 @@ import {
   transitionPublisherRun,
 } from "@podstead/core";
 import type { ReleaseAcceptance, AcceptanceState, PublisherRunState } from "@podstead/core";
-import { fail } from "@podstead/contracts";
+import { fail, mediaKind, uploadKeyPattern } from "@podstead/contracts";
 import type { Actor, DomainError, Input, Show } from "@podstead/contracts";
 import { releaseStore, storageError } from "@podstead/worker/storage/release-store";
 import { publicKey } from "./model";
@@ -54,10 +54,7 @@ export class ReleaseService {
       Effect.provideService(Assets, {
         verify: (asset, slug, kind) =>
           Effect.gen({ self: this }, function* () {
-            if (
-              !new RegExp(`^uploads/${slug}/[a-f0-9-]{36}\\.(mp3|m4a|jpg|png)$`).test(asset.key) ||
-              !asset.type.startsWith(`${kind}/`)
-            ) {
+            if (!uploadKeyPattern(slug).test(asset.key) || mediaKind(asset.type) !== kind) {
               return yield* Effect.fail(fail("Validation", "Invalid media for this podcast."));
             }
 

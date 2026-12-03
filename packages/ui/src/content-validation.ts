@@ -1,6 +1,13 @@
 import { Option, Schema } from "effect";
-import { Asset, ContentLink, HttpsUrl, Marker, maxContentLinks } from "@podstead/contracts";
-import type { EpisodeInput, ShowInput } from "@podstead/contracts";
+import {
+  Asset,
+  ContentLink,
+  HttpsUrl,
+  Marker,
+  maxContentLinks,
+  Transcript,
+} from "@podstead/contracts";
+import type { EpisodeInput, ShowInput, TranscriptType } from "@podstead/contracts";
 
 export type ShowFieldErrors = {
   title?: string;
@@ -115,6 +122,22 @@ export function formatContentLinks(links: ReadonlyArray<ContentLink>): string {
   return hosts.size ? `${count} · ${[...hosts].join(", ")}` : count;
 }
 
+export const transcriptFormats: Record<TranscriptType, string> = {
+  "application/x-subrip": "SRT",
+  "text/vtt": "WebVTT",
+  "application/json": "JSON",
+  "text/html": "HTML",
+  "text/plain": "Plain text",
+};
+
+export function transcriptName(transcript: Transcript) {
+  return `${transcriptFormats[transcript.file.type]} ${transcript.captions ? "captions" : "transcript"}`;
+}
+
+export function formatTranscripts(transcripts: ReadonlyArray<Transcript>): string {
+  return transcripts.length ? transcripts.map(transcriptName).join(", ") : "None";
+}
+
 export function validateEpisodeFields(episode: EpisodeInput): EpisodeFieldErrors {
   const errors: EpisodeFieldErrors = {};
 
@@ -168,6 +191,7 @@ const diffLabels = new Map<string, string>([
   ["number", "Episode number"],
   ["markers", "Chapters"],
   ["contentLinks", "Video links"],
+  ["transcripts", "Transcripts"],
   ["author", "Author"],
   ["email", "Owner email"],
   ["language", "Language"],
@@ -182,6 +206,8 @@ const decodeAsset = Schema.decodeUnknownOption(Asset);
 const decodeMarkers = Schema.decodeUnknownOption(Schema.Array(Marker));
 
 const decodeContentLinks = Schema.decodeUnknownOption(Schema.Array(ContentLink));
+
+const decodeTranscripts = Schema.decodeUnknownOption(Schema.Array(Transcript));
 
 export function formatDuration(seconds: number): string {
   const total = Math.max(0, Math.floor(seconds));
@@ -225,6 +251,14 @@ function formatStructuredDiff(key: string, value: Schema.Json): string {
             .map((link) => (link.label ? `${link.label}: ${link.href}` : link.href))
             .join(", ")
         : "None";
+    }
+  }
+
+  if (key === "transcripts") {
+    const parsedTranscripts = decodeTranscripts(value);
+
+    if (Option.isSome(parsedTranscripts)) {
+      return formatTranscripts(parsedTranscripts.value);
     }
   }
 

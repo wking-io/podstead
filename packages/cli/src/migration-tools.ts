@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { Effect, FileSystem, Option, Schema } from "effect";
 import { NodeServices } from "@effect/platform-node";
-import { defaulted, integer } from "@podstead/contracts";
+import { defaulted, integer, transcriptMaxBytes } from "@podstead/contracts";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { checkedFile } from "./files";
 import { inspectFeed, compareFeeds } from "./feed-import";
@@ -32,6 +32,7 @@ const InspectInput = Schema.Struct({
 const DownloadInput = Schema.Struct({
   snapshot: snapshotId,
   episode: Schema.optionalKey(integer()),
+  transcript: Schema.optionalKey(integer()),
 });
 
 const VerifyInput = Schema.Struct({
@@ -170,12 +171,31 @@ export const downloadFeedAsset = Effect.fn(function* (
     return yield* Effect.fail(failure("Episode index is outside this snapshot."));
   }
 
+  if (input.transcript !== undefined) {
+    const transcript = episode.transcripts[input.transcript];
+
+    if (!transcript) {
+      return yield* Effect.fail(failure("Transcript index is outside this episode."));
+    }
+
+    const file = yield* downloadAsset(
+      root,
+      transcript.url,
+      `${input.snapshot}:${episode.id}:transcript:${input.transcript}`,
+      { expectedType: transcript.type, maxBytes: transcriptMaxBytes },
+    );
+
+    return { ...file, language: transcript.language, captions: transcript.captions };
+  }
+
   return yield* downloadAsset(
     root,
     episode.source.enclosureUrl,
     `${input.snapshot}:${episode.id}`,
-    episode.source.bytes,
-    episode.source.type,
+    {
+      expectedBytes: episode.source.bytes,
+      expectedType: episode.source.type,
+    },
   );
 });
 
@@ -340,7 +360,7 @@ export function registerMigrationTools(server: McpServer, configuredRoot?: strin
     "download_feed_asset",
     {
       description:
-        "Download an inspected episode (zero-based index) or show artwork (omit episode) into PODSTEAD_UPLOAD_ROOT. Checks length and stable bytes. Returns a local path for upload_file; never returns media bytes or publishes.",
+        "Download an inspected episode (zero-based index), one of its transcripts (episode plus zero-based transcript index from episodes[].transcripts), or show artwork (omit episode) into PODSTEAD_UPLOAD_ROOT. Checks length and stable bytes; transcripts are limited to 5 MiB and return their language and captions flags. Returns a local path for upload_file; never returns media bytes or publishes. Attach an uploaded transcript as episode.transcripts[] = { file, language, captions } in import_episode.",
       inputSchema: mcpSchema(DownloadInput),
       annotations: { ...annotations, readOnlyHint: false },
     },

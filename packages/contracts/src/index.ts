@@ -32,9 +32,55 @@ export const standardSchema = <T extends S.ConstraintDecoder<unknown>>(schema: T
     parseOptions: { onExcessProperty: "error" },
   });
 
-export const MediaType = S.Literals(["audio/mpeg", "audio/mp4", "image/jpeg", "image/png"]);
+export const transcriptTypes = [
+  "application/x-subrip",
+  "text/vtt",
+  "application/json",
+  "text/html",
+  "text/plain",
+] as const;
+
+export const TranscriptType = S.Literals(transcriptTypes);
+
+export type TranscriptType = typeof TranscriptType.Type;
+
+export const transcriptMaxBytes = 5 * 1024 ** 2;
+
+export const MediaType = S.Literals([
+  "audio/mpeg",
+  "audio/mp4",
+  "image/jpeg",
+  "image/png",
+  ...transcriptTypes,
+]);
 
 export type MediaType = typeof MediaType.Type;
+
+export const mediaExtensions = {
+  "audio/mpeg": "mp3",
+  "audio/mp4": "m4a",
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "application/x-subrip": "srt",
+  "text/vtt": "vtt",
+  "application/json": "json",
+  "text/html": "html",
+  "text/plain": "txt",
+} as const satisfies Record<MediaType, string>;
+
+export function uploadKeyPattern(slug: string) {
+  return new RegExp(
+    `^uploads/${slug}/[a-f0-9-]{36}\\.(${Object.values(mediaExtensions).join("|")})$`,
+  );
+}
+
+export function mediaKind(type: MediaType): "audio" | "image" | "transcript" {
+  if (type.startsWith("audio/")) {
+    return "audio";
+  }
+
+  return type.startsWith("image/") ? "image" : "transcript";
+}
 
 const mediaTypeAliasRecord = {
   "audio/mpeg": "audio/mpeg",
@@ -46,6 +92,14 @@ const mediaTypeAliasRecord = {
   "image/jpeg": "image/jpeg",
   "image/jpg": "image/jpeg",
   "image/png": "image/png",
+  "application/x-subrip": "application/x-subrip",
+  "application/srt": "application/x-subrip",
+  "application/x-srt": "application/x-subrip",
+  "text/srt": "application/x-subrip",
+  "text/vtt": "text/vtt",
+  "application/json": "application/json",
+  "text/html": "text/html",
+  "text/plain": "text/plain",
 } as const satisfies Record<string, MediaType>;
 
 export const MediaTypeInput = S.Literals(Struct.keys(mediaTypeAliasRecord)).pipe(
@@ -63,6 +117,12 @@ const mediaTypeExtensions = new Map<string, MediaType>([
   [".jpg", "image/jpeg"],
   [".jpeg", "image/jpeg"],
   [".png", "image/png"],
+  [".srt", "application/x-subrip"],
+  [".vtt", "text/vtt"],
+  [".json", "application/json"],
+  [".html", "text/html"],
+  [".htm", "text/html"],
+  [".txt", "text/plain"],
 ]);
 
 export function normalizeMediaType(type = "", filename?: string): MediaType | null {
@@ -87,6 +147,24 @@ export function normalizeMediaType(type = "", filename?: string): MediaType | nu
 export const Asset = S.Struct({ key: Key, bytes: integer(1, 2 * 1024 ** 3), type: MediaType });
 
 export type Asset = typeof Asset.Type;
+
+export const LanguageTag = text(16).check(S.isPattern(/^[a-z]{2,3}(?:-[A-Za-z]{2,4})?$/));
+
+export const TranscriptFile = S.Struct({
+  key: Key,
+  bytes: integer(1, transcriptMaxBytes),
+  type: TranscriptType,
+});
+
+export const Transcript = S.Struct({
+  file: TranscriptFile,
+  language: defaulted(S.NullOr(LanguageTag), null),
+  captions: defaulted(S.Boolean, false),
+});
+
+export type Transcript = typeof Transcript.Type;
+
+export const maxTranscripts = 5;
 
 export const FeedUrl = text(2000, 1).check(
   S.makeFilter((value) => {
@@ -186,7 +264,7 @@ const showFields = {
   description: text(10_000),
   author: text(200),
   email: text(320).check(S.isPattern(/^(?:[^\s@]+@[^\s@]+\.[^\s@]+)?$/)),
-  language: text(16).check(S.isPattern(/^[a-z]{2,3}(?:-[A-Za-z]{2,4})?$/)),
+  language: LanguageTag,
   category: S.Literals(categories),
   explicit: S.Boolean,
   type: S.Literals(["episodic", "serial"]),
@@ -253,6 +331,14 @@ const episodeFields = {
   number: S.NullOr(integer(1)),
   markers: S.Array(Marker).check(S.isMaxLength(1000)),
   contentLinks: ContentLinks,
+  transcripts: S.Array(Transcript).check(
+    S.isMaxLength(maxTranscripts),
+    S.makeFilter(
+      (transcripts) =>
+        new Set(transcripts.map((transcript) => transcript.file.key)).size === transcripts.length ||
+        "Attach each transcript file once.",
+    ),
+  ),
 };
 
 export const EpisodeInput = S.Struct({
@@ -268,6 +354,7 @@ export const EpisodeInput = S.Struct({
   number: defaulted(episodeFields.number, null),
   markers: defaulted(episodeFields.markers, []),
   contentLinks: defaulted(episodeFields.contentLinks, []),
+  transcripts: defaulted(episodeFields.transcripts, []),
 });
 
 export type EpisodeInput = typeof EpisodeInput.Type;
@@ -285,6 +372,7 @@ export const EpisodePatch = S.Struct({
   number: S.optionalKey(episodeFields.number),
   markers: S.optionalKey(episodeFields.markers),
   contentLinks: S.optionalKey(episodeFields.contentLinks),
+  transcripts: S.optionalKey(episodeFields.transcripts),
 });
 
 export type EpisodePatch = typeof EpisodePatch.Type;
@@ -670,7 +758,7 @@ export const operations = {
       carryMarkers: defaulted(S.Boolean, false),
     }),
     "drafts:write",
-    'Create or update a private episode draft. Use revision: 0 with a new caller-generated id and a title to create; use revision: working.revision to update. Updates are partial: omitted fields keep their current values, so a patch with only contentLinks keeps an imported episode\'s GUID, date and other fields. contentLinks lists podcast:contentLink entries ({ href: https URL, label: link text such as "Watch on YouTube" }, at most 10, distinct addresses) and replaces the whole list; pass [] to clear. Replacing audio clears previous markers unless new markers are provided or carryMarkers is true.',
+    'Create or update a private episode draft. Use revision: 0 with a new caller-generated id and a title to create; use revision: working.revision to update. Updates are partial: omitted fields keep their current values, so a patch with only contentLinks keeps an imported episode\'s GUID, date and other fields. contentLinks lists podcast:contentLink entries ({ href: https URL, label: link text such as "Watch on YouTube" }, at most 10, distinct addresses) and replaces the whole list; pass [] to clear. transcripts lists podcast:transcript files ({ file: uploaded transcript asset from prepare_upload or upload_file, language: BCP 47 tag or null for the show language, captions: true to mark it rel="captions" (timed captions) }, at most 5) and also replaces the whole list: append to attach, swap file to replace, drop the entry or pass [] to remove. Replacing audio clears previous markers unless new markers are provided or carryMarkers is true.',
     true,
   ),
   import_episode: op(
@@ -740,7 +828,7 @@ export const operations = {
   prepare_upload: op(
     S.Struct({ ...mutation, type: MediaTypeInput, bytes: integer(1, 2 * 1024 ** 3) }),
     "assets:upload",
-    "Prepare bounded binary upload outside model context. Returns signed HTTP PUT/POST/DELETE URLs for external upload. Remote agents without direct HTTP upload can call open_view (episode-create or show-setup) for browser file upload, or use the local CLI/stdio upload_file tool.",
+    "Prepare bounded binary upload outside model context. Types: MP3/M4A audio, JPEG/PNG artwork, and transcripts up to 5 MiB as SRT (application/x-subrip), WebVTT (text/vtt), JSON transcript (application/json), HTML or plain text; transcripts must be UTF-8 and SRT/WebVTT/JSON must parse. Returns signed HTTP PUT/POST/DELETE URLs for external upload. Remote agents without direct HTTP upload can call open_view (episode-create or show-setup) for browser file upload, or use the local CLI/stdio upload_file tool.",
     true,
   ),
   get_upload: op(

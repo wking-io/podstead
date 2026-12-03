@@ -25,7 +25,23 @@ await test("preserves original GUID text, dates and HTML, and reports lossy fiel
   assert.deepEqual(feed.episodes[0].episode.contentLinks, [
     { href: "https://www.youtube.com/watch?v=T_QNF44ui34&t=5", label: "Watch on YouTube" },
   ]);
+  assert.deepEqual(feed.episodes[0].transcripts, [
+    {
+      url: "https://old.example.com/transcript.srt",
+      type: "application/x-subrip",
+      language: null,
+      captions: true,
+    },
+  ]);
   assert.deepEqual(feed.warnings, []);
+
+  const untranscribed = await Effect.runPromise(
+    inspectFeed(xml.replace(/<podcast:transcript[^>]*\/>/, ""), url),
+  );
+
+  assert.deepEqual(compareFeeds(feed, untranscribed), [
+    "0001: transcripts differ (1 in the source, 0 in the replacement).",
+  ]);
 
   const relabeled = await Effect.runPromise(
     inspectFeed(xml.replace(">Watch on YouTube<", ">Watch<"), url),
@@ -233,30 +249,30 @@ await test("downloads publish only complete stable bytes and preserve originals 
 
   try {
     const first = await Effect.runPromise(
-      storeAsset(root, await response(), "snapshot:episode-1", 5, "audio/mpeg").pipe(
-        Effect.scoped,
-        Effect.provide(NodeServices.layer),
-      ),
+      storeAsset(root, await response(), "snapshot:episode-1", {
+        expectedBytes: 5,
+        expectedType: "audio/mpeg",
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
     );
 
     assert.equal(await readFile(first.path, "utf8"), "ID3xx");
     assert.equal(first.sha256, createHash("sha256").update("ID3xx").digest("hex"));
     assert.deepEqual(
       await Effect.runPromise(
-        storeAsset(root, await response(), "snapshot:episode-1", 5, "audio/mpeg").pipe(
-          Effect.scoped,
-          Effect.provide(NodeServices.layer),
-        ),
+        storeAsset(root, await response(), "snapshot:episode-1", {
+          expectedBytes: 5,
+          expectedType: "audio/mpeg",
+        }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
       ),
       first,
     );
     content = "ID3yy";
     await assert.rejects(
       Effect.runPromise(
-        storeAsset(root, await response(), "snapshot:episode-1", 5, "audio/mpeg").pipe(
-          Effect.scoped,
-          Effect.provide(NodeServices.layer),
-        ),
+        storeAsset(root, await response(), "snapshot:episode-1", {
+          expectedBytes: 5,
+          expectedType: "audio/mpeg",
+        }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
       ),
       /Source media changed/,
     );
@@ -264,20 +280,20 @@ await test("downloads publish only complete stable bytes and preserve originals 
     content = "ID3too-long";
     await assert.rejects(
       Effect.runPromise(
-        storeAsset(root, await response(), "snapshot:episode-2", 5, "audio/mpeg").pipe(
-          Effect.scoped,
-          Effect.provide(NodeServices.layer),
-        ),
+        storeAsset(root, await response(), "snapshot:episode-2", {
+          expectedBytes: 5,
+          expectedType: "audio/mpeg",
+        }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
       ),
       /exceeds/,
     );
     content = "ID3";
     await assert.rejects(
       Effect.runPromise(
-        storeAsset(root, await response(), "snapshot:episode-3", 5, "audio/mpeg").pipe(
-          Effect.scoped,
-          Effect.provide(NodeServices.layer),
-        ),
+        storeAsset(root, await response(), "snapshot:episode-3", {
+          expectedBytes: 5,
+          expectedType: "audio/mpeg",
+        }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
       ),
       /differs/,
     );

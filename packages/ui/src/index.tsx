@@ -26,6 +26,7 @@ import {
   MediaDetails,
   MarkerEditor,
   ContentLinkEditor,
+  TranscriptEditor,
   AudioPlayer,
   WorkingLiveIndicator,
   RevisionDiff,
@@ -51,7 +52,13 @@ import type {
   Operation,
 } from "@podstead/contracts";
 import { Result, Schema } from "effect";
-import { remoteError, EpisodeInput as EpisodeInputSchema } from "@podstead/contracts";
+import {
+  remoteError,
+  normalizeMediaType,
+  transcriptMaxBytes,
+  TranscriptType,
+  EpisodeInput as EpisodeInputSchema,
+} from "@podstead/contracts";
 import type { ViewId } from "./registry";
 import type { DistributionReport, DistributionDraft, Destination } from "./distribution";
 import { DistributionRecipe } from "./recipes";
@@ -72,6 +79,7 @@ import { uploadAttemptTransition } from "./upload-attempt";
 import type { UploadAttempt, UploadOptions, UploadProgressEvent } from "./upload-attempt";
 import {
   formatContentLinks,
+  formatTranscripts,
   validateEpisodeFields,
   validateShowFields,
 } from "./content-validation";
@@ -114,6 +122,7 @@ export {
   MarkerList,
   MarkerEditor,
   ContentLinkEditor,
+  TranscriptEditor,
   AudioPlayer,
   WorkingLiveIndicator,
   RevisionSummary,
@@ -158,7 +167,50 @@ const blankEpisode: EpisodeInput = {
   number: null,
   markers: [],
   contentLinks: [],
+  transcripts: [],
 };
+
+type UploadKind = "audio" | "art" | "transcript";
+
+function checkTranscriptFile(file: File) {
+  if (!Schema.is(TranscriptType)(normalizeMediaType(file.type, file.name))) {
+    throw new Error("Choose an SRT, WebVTT, JSON, HTML or text transcript.");
+  }
+
+  if (file.size > transcriptMaxBytes) {
+    throw new Error("Transcripts must be 5 MiB or smaller.");
+  }
+}
+
+async function checkUploadFile(file: File, kind: UploadKind) {
+  if (kind === "art") {
+    await validateArtwork(file);
+  } else if (kind === "transcript") {
+    checkTranscriptFile(file);
+  }
+}
+
+function withTranscript(episode: EpisodeInput, asset: Asset, replaceAt: number | null) {
+  if (!Schema.is(TranscriptType)(asset.type)) {
+    throw new Error("This file is not a transcript.");
+  }
+
+  const current = replaceAt === null ? undefined : episode.transcripts[replaceAt];
+
+  const next = {
+    file: { key: asset.key, bytes: asset.bytes, type: asset.type },
+    language: current?.language ?? null,
+    captions:
+      current?.captions ?? (asset.type === "application/x-subrip" || asset.type === "text/vtt"),
+  };
+
+  return {
+    ...episode,
+    transcripts: current
+      ? episode.transcripts.map((transcript, index) => (index === replaceAt ? next : transcript))
+      : [...episode.transcripts, next],
+  };
+}
 
 export type TaskViewProps = {
   view: ViewId;
@@ -861,6 +913,7 @@ function ContentTaskView({
   const [episodeErrors, setEpisodeErrors] = useState<EpisodeFieldErrors>({});
   const [diffOpen, setDiffOpen] = useState(false);
   const [linksOpen, setLinksOpen] = useState(false);
+  const [transcriptsOpen, setTranscriptsOpen] = useState(false);
 
   const [releaseLinks, setReleaseLinks] = useState<{ publish: string; schedule?: string } | null>(
     null,
@@ -889,16 +942,19 @@ function ContentTaskView({
   const episodeLinksErrorRef = useRef<HTMLDivElement>(null);
 
   const [activeUpload, setActiveUpload] = useState<{
+    kind: UploadKind;
     controller: AbortController;
     progress: UploadProgressEvent | null;
   } | null>(null);
 
   const activeUploadController = useRef<AbortController | null>(null);
   const uploadInputRef = useRef<HTMLInputElement>(null);
+  const transcriptInputRef = useRef<HTMLInputElement>(null);
 
-  const uploadAttempts = useRef<Record<"audio" | "art", UploadAttempt>>({
+  const uploadAttempts = useRef<Record<UploadKind, UploadAttempt>>({
     audio: { kind: "idle" },
     art: { kind: "idle" },
+    transcript: { kind: "idle" },
   });
 
   useEffect(
@@ -923,12 +979,12 @@ function ContentTaskView({
   }, [episodeErrors]);
 
   const { busy, run, feedbackFor, retryFor } = useTaskAction();
-  const focusUploadAfterCancel = useRef(false);
+  const focusUploadAfterCancel = useRef<React.RefObject<HTMLInputElement | null> | null>(null);
 
   useEffect(() => {
     if (!busy && focusUploadAfterCancel.current) {
-      focusUploadAfterCancel.current = false;
-      uploadInputRef.current?.focus();
+      focusUploadAfterCancel.current.current?.focus();
+      focusUploadAfterCancel.current = null;
     }
   }, [busy]);
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -1054,9 +1110,11 @@ function ContentTaskView({
       return { tone: "success", message: successMessage, followUp: steps };
     });
 
-  const uploadFollowUp = (kind: "audio" | "art", asset: Asset) => {
-    const steps: Array<TaskFollowUp> = [
-      {
+  const uploadFollowUp = (kind: UploadKind, asset: Asset) => {
+    const steps: Array<TaskFollowUp> = [];
+
+    if (kind !== "transcript") {
+      steps.push({
         run: async () => {
           const { url } = await client.call("preview_asset", { slug, key: asset.key });
 
@@ -1069,8 +1127,8 @@ function ContentTaskView({
           setUnavailable((current) => current.filter((extra) => extra !== kind));
         },
         failure: "Preview is unavailable.",
-      },
-    ];
+      });
+    }
 
     const deliver = client.result;
 
@@ -1085,7 +1143,7 @@ function ContentTaskView({
   };
 
   const recordUploadFailure = (
-    kind: "audio" | "art",
+    kind: UploadKind,
     uploadKey: string,
     aborted: boolean,
     conflicted: boolean,
@@ -1096,93 +1154,100 @@ function ContentTaskView({
     });
   };
 
-  const upload = async (file: File, kind: "audio" | "art") => {
+  const attachUpload = (kind: UploadKind, asset: Asset, replaceAt: number | null) => {
+    if (kind === "art") {
+      sendLoad({ type: "cover-attached", request: state.request, asset });
+      setArt(undefined);
+    } else if (kind === "audio") {
+      setDraft((d) => ({ ...d, audio: asset }));
+      setPreview(undefined);
+    } else {
+      setDraft((d) => withTranscript(d, asset, replaceAt));
+    }
+  };
+
+  const upload = async (file: File, kind: UploadKind, replaceAt: number | null = null) => {
     const replacingWithMarkers = kind === "audio" && !!draft.audio && draft.markers.length > 0;
 
     const uploadNotice = replacingWithMarkers
       ? "Upload ready. Existing markers were kept; review their timestamps and save a private revision."
       : "Upload ready. Save a private revision to keep these changes.";
 
-    return run("upload", "Uploading… Keep this view open.", async () => {
-      if (!client.upload) {
-        throw new Error(
-          "This host cannot transfer local files. Use the CLI upload command, then attach the returned asset via your agent or CLI.",
-        );
-      }
+    return run(
+      kind === "transcript" ? "transcript" : "upload",
+      "Uploading… Keep this view open.",
+      async () => {
+        if (!client.upload) {
+          throw new Error(
+            "This host cannot transfer local files. Use the CLI upload command, then attach the returned asset via your agent or CLI.",
+          );
+        }
 
-      if (kind === "art") {
-        await validateArtwork(file);
-      }
+        await checkUploadFile(file, kind);
 
-      const source = JSON.stringify([file.name, file.size, file.type, file.lastModified]);
+        const source = JSON.stringify([file.name, file.size, file.type, file.lastModified]);
 
-      const attempt = uploadAttemptTransition(uploadAttempts.current[kind], {
-        type: "select",
-        source,
-        key: crypto.randomUUID(),
-      });
-
-      if (attempt.kind !== "uploading") {
-        throw new Error("Upload is not ready.");
-      }
-
-      uploadAttempts.current[kind] = attempt;
-      const uploadKey = attempt.key;
-      const controller = new AbortController();
-      activeUploadController.current = controller;
-      setActiveUpload({ controller, progress: null });
-      let asset;
-
-      try {
-        asset = await client.upload(slug, file, uploadKey, {
-          signal: controller.signal,
-          onProgress: (progress) => {
-            setActiveUpload((current) =>
-              current?.controller === controller ? { controller, progress } : current,
-            );
-          },
+        const attempt = uploadAttemptTransition(uploadAttempts.current[kind], {
+          type: "select",
+          source,
+          key: crypto.randomUUID(),
         });
-      } catch (error) {
-        const failure = remoteError(error);
-        const conflicted = failure?.code === "Conflict" && !failure.retryable;
-        recordUploadFailure(kind, uploadKey, controller.signal.aborted, conflicted);
 
-        if (controller.signal.aborted) {
-          return { tone: "info", message: "Upload cancelled." };
+        if (attempt.kind !== "uploading") {
+          throw new Error("Upload is not ready.");
         }
 
-        if (conflicted) {
-          throw new Error("Upload stopped. Select the file again to start a new upload.", {
-            cause: error,
+        uploadAttempts.current[kind] = attempt;
+        const uploadKey = attempt.key;
+        const controller = new AbortController();
+        activeUploadController.current = controller;
+        setActiveUpload({ kind, controller, progress: null });
+        let asset;
+
+        try {
+          asset = await client.upload(slug, file, uploadKey, {
+            signal: controller.signal,
+            onProgress: (progress) => {
+              setActiveUpload((current) =>
+                current?.controller === controller ? { kind, controller, progress } : current,
+              );
+            },
           });
+        } catch (error) {
+          const failure = remoteError(error);
+          const conflicted = failure?.code === "Conflict" && !failure.retryable;
+          recordUploadFailure(kind, uploadKey, controller.signal.aborted, conflicted);
+
+          if (controller.signal.aborted) {
+            return { tone: "info", message: "Upload cancelled." };
+          }
+
+          if (conflicted) {
+            throw new Error("Upload stopped. Select the file again to start a new upload.", {
+              cause: error,
+            });
+          }
+
+          throw error;
+        } finally {
+          if (activeUploadController.current === controller) {
+            activeUploadController.current = null;
+          }
+
+          setActiveUpload((current) => (current?.controller === controller ? null : current));
         }
 
-        throw error;
-      } finally {
-        if (activeUploadController.current === controller) {
-          activeUploadController.current = null;
-        }
+        uploadAttempts.current[kind] = uploadAttemptTransition(uploadAttempts.current[kind], {
+          type: "completed",
+          key: uploadKey,
+        });
 
-        setActiveUpload((current) => (current?.controller === controller ? null : current));
-      }
+        attachUpload(kind, asset, replaceAt);
+        key.current = crypto.randomUUID();
 
-      uploadAttempts.current[kind] = uploadAttemptTransition(uploadAttempts.current[kind], {
-        type: "completed",
-        key: uploadKey,
-      });
-
-      if (kind === "art") {
-        sendLoad({ type: "cover-attached", request: state.request, asset });
-        setArt(undefined);
-      } else {
-        setDraft((d) => ({ ...d, audio: asset }));
-        setPreview(undefined);
-      }
-
-      key.current = crypto.randomUUID();
-
-      return { tone: "success", message: uploadNotice, followUp: uploadFollowUp(kind, asset) };
-    });
+        return { tone: "success", message: uploadNotice, followUp: uploadFollowUp(kind, asset) };
+      },
+    );
   };
 
   const retryExtras = () =>
@@ -1422,26 +1487,49 @@ function ContentTaskView({
             }}
           />
         </DisclosureRow>
+        <DisclosureRow
+          title="Transcripts"
+          open={transcriptsOpen}
+          onOpenChange={setTranscriptsOpen}
+          summary={
+            <Text variant="secondary" as="span">
+              {formatTranscripts(draft.transcripts)}
+            </Text>
+          }
+        >
+          <TranscriptEditor
+            transcripts={draft.transcripts}
+            readOnly={!canSave}
+            disabled={busy}
+            inputRef={transcriptInputRef}
+            onFile={(file, replaceAt) => void upload(file, "transcript", replaceAt)}
+            onChange={(transcripts) => setDraft({ ...draft, transcripts })}
+          />
+          {renderUploadStatus("transcript")}
+        </DisclosureRow>
       </LayerCard>
     );
   }
 
-  function renderUploadStatus() {
-    if (activeUpload) {
+  function renderUploadStatus(kind: UploadKind = "audio") {
+    const scope = kind === "transcript" ? "transcript" : "upload";
+    const input = kind === "transcript" ? transcriptInputRef : uploadInputRef;
+
+    if (activeUpload?.kind === kind) {
       return (
         <UploadProgress
           busy
           progress={activeUpload.progress}
           onCancel={() => {
-            focusUploadAfterCancel.current = true;
+            focusUploadAfterCancel.current = input;
             activeUpload.controller.abort();
           }}
         />
       );
     }
 
-    const feedback = feedbackFor("upload");
-    const retryUpload = retryFor("upload");
+    const feedback = feedbackFor(scope);
+    const retryUpload = retryFor(scope);
 
     return (
       <>
@@ -1549,7 +1637,7 @@ function ContentTaskView({
             disabled={busy || !canSave}
             onFile={(f) => void upload(f, "art")}
           />
-          {renderUploadStatus()}
+          {renderUploadStatus("art")}
         </Section>
       );
     }

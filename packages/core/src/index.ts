@@ -25,6 +25,7 @@ import type {
   Capability,
   Input,
   Manifest,
+  Transcript,
   ValidationReport,
 } from "@podstead/contracts";
 
@@ -70,7 +71,7 @@ export class Assets extends Context.Service<
     verify: (
       asset: Asset,
       slug: string,
-      kind: "audio" | "image",
+      kind: "audio" | "image" | "transcript",
     ) => Effect.Effect<void, DomainError>;
     promote: (asset: Asset) => Effect.Effect<void, DomainError>;
     publish: (
@@ -201,6 +202,16 @@ export function validateMarkers(episode: EpisodeInput) {
     seen.add(marker.id);
     previous = marker.offset;
   }
+}
+
+function verifyTranscripts(transcripts: ReadonlyArray<Transcript> | undefined, slug: string) {
+  return Effect.gen(function* () {
+    const assets = yield* Assets;
+
+    for (const transcript of transcripts ?? []) {
+      yield* assets.verify(transcript.file, slug, "transcript");
+    }
+  });
 }
 
 export function fingerprint(value: Schema.Json): string {
@@ -415,6 +426,8 @@ export function saveEpisode(input: Input<"save_episode">) {
       yield* assets.verify(input.episode.audio, input.slug, "audio");
     }
 
+    yield* verifyTranscripts(input.episode.transcripts, input.slug);
+
     return yield* mutate("save_episode", "drafts:write", input, Episode, (tx, a, now) => {
       const previous = tx.episode(input.id);
 
@@ -466,6 +479,7 @@ export function importEpisode(input: Input<"import_episode">) {
 
     const assets = yield* Assets;
     yield* assets.verify(audio, input.slug, "audio");
+    yield* verifyTranscripts(input.episode.transcripts, input.slug);
     const id = yield* importedEpisodeId(input.source.guid);
 
     return yield* mutate("import_episode", "drafts:write", input, Episode, (tx, a, now) => {
@@ -686,6 +700,8 @@ export function acceptRelease(command: ReleaseAcceptance) {
       yield* assets.verify(initial.content.episode.audio, input.slug, "audio");
     }
 
+    yield* verifyTranscripts(initial.content.episode?.transcripts, input.slug);
+
     const scheduler = yield* Scheduler;
 
     yield* scheduler.arm(runtime.now() + 1000);
@@ -861,6 +877,10 @@ export const publishDue = Effect.gen(function* () {
         for (const episode of job.episodes) {
           if (episode.audio) {
             yield* assets.promote(episode.audio);
+          }
+
+          for (const transcript of episode.transcripts) {
+            yield* assets.promote(transcript.file);
           }
         }
 

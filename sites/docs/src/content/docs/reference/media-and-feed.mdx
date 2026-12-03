@@ -14,12 +14,13 @@ Podstead stores finished media. It does not transcode it into another format.
 | Audio | MP3 (`audio/mpeg`) or M4A (`audio/mp4`) |
 | Artwork | JPG (`image/jpeg`) or PNG (`image/png`), square, 1400–3000 px |
 | Artwork size | Up to 10 MiB |
+| Transcript | SRT (`application/x-subrip`), WebVTT (`text/vtt`), JSON transcript (`application/json`), HTML (`text/html`) or plain text (`text/plain`), UTF-8, up to 5 MiB |
 | Maximum asset size | 2 GiB; artwork has the lower limit above |
 | Upload part | At most 10 MiB |
 | Private preview | Five-minute, asset-scoped URL |
 | Duration | Seconds; supplied duration is not a full server verification |
 
-Media completion checks signatures and sizes. A successful header check is not proof that every audio frame decodes correctly.
+Media completion checks signatures and sizes. A successful header check is not proof that every audio frame decodes correctly. Transcript completion reads the whole file: it must be UTF-8, SRT and WebVTT cues need valid `start --> end` times, JSON needs a [`segments`](https://github.com/Podcastindex-org/podcast-namespace/blob/main/docs/examples/transcripts/transcripts.md) list, and HTML or plain text must not be empty. These checks do not prove the text matches the audio.
 
 ## Show fields
 
@@ -31,13 +32,15 @@ The owner email appears in the public feed. Descriptions are plain text. Cover a
 
 ## Episode fields
 
-`title`, `description`, `audio`, `duration`, `durationProvenance`, `explicit`, `type`, `season`, `number`, `markers`, and `contentLinks`.
+`title`, `description`, `audio`, `duration`, `durationProvenance`, `explicit`, `type`, `season`, `number`, `markers`, `contentLinks`, and `transcripts`.
 
 The episode type is `full`, `trailer`, or `bonus`. Season and episode numbers are optional positive integers. The server maintains the episode ID, GUID, revision, and creation time.
 
 Descriptions can contain up to 20,000 characters. Chapter offsets are seconds, increase in order, and must fall within a known duration. [Chapter examples](/guides/chapters/)
 
 `contentLinks` holds the episode's [`podcast:contentLink`](https://podcastindex.org/namespace/1.0#content-link) entries, such as a “Watch on YouTube” link. Each entry is `{ "href": "https://…", "label": "Watch on YouTube" }`. The address must use HTTPS without credentials, and each address can appear once. The label is the link text apps show and can have up to 200 characters. An episode can have up to 10 links. Saving `contentLinks` replaces the whole list; save `[]` to remove them. The feed writes one `podcast:contentLink` tag per entry, with the address as its `href` attribute and the label as its text, and leaves the tag out when the list is empty. The namespace allows the tag on items and live items only, so Podstead has no show-level content links.
+
+`transcripts` holds up to five [`podcast:transcript`](https://podcastindex.org/namespace/1.0#transcript) files. Each entry is `{ "file": UPLOADED_TRANSCRIPT, "language": null, "captions": true }`. `language` is an optional tag such as `en` or `es-MX`; leave it `null` when it matches the show language. `captions: true` writes `rel="captions"`, which tells apps the file has timed captions. Each file can be attached once. Saving `transcripts` replaces the whole list: add an entry to attach, change its `file` to replace, or save `[]` to remove all. The feed writes one `podcast:transcript` tag per entry with the public file address on your media hostname and the file type.
 
 ## Public output
 
@@ -50,6 +53,8 @@ The usual paths on your media hostname are:
 /media/SHOW_SLUG/FILE
 ```
 
+Released transcripts use the same `/media/SHOW_SLUG/FILE` path as audio and artwork.
+
 The page only exists when enabled and released. Chapters only exist for episodes that have them. Use URLs returned by the server instead of guessing media keys.
 
-RSS contains podcast metadata, stable episode GUIDs, enclosure URLs, duration, episode type, optional numbering, chapter links, and content links. Public media is served directly from R2. Changing a draft does not rewrite the feed.
+RSS contains podcast metadata, stable episode GUIDs, enclosure URLs, duration, episode type, optional numbering, chapter links, content links, and transcript links. Public media is served directly from R2. Changing a draft does not rewrite the feed.

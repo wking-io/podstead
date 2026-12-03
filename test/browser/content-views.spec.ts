@@ -47,6 +47,17 @@ const baseEpisode: PublishedEpisode = {
   contentLinks: [
     { href: "https://www.youtube.com/watch?v=T_QNF44ui34", label: "Watch on YouTube" },
   ],
+  transcripts: [
+    {
+      file: {
+        key: "uploads/demo-show/transcript.srt",
+        bytes: 19_747,
+        type: "application/x-subrip",
+      },
+      language: null,
+      captions: true,
+    },
+  ],
 };
 
 const releasedEpisode: PublishedEpisode = {
@@ -56,6 +67,7 @@ const releasedEpisode: PublishedEpisode = {
   duration: 90,
   markers: [{ id: "m-1", offset: 0, title: "Intro", url: null }],
   contentLinks: [],
+  transcripts: [],
 };
 
 const baseManifest = {

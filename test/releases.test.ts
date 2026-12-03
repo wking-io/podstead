@@ -721,6 +721,85 @@ it("resumes and aborts uploads, renews access, supports private ranges and revok
   expect((await complete()).status).toBe(403);
 });
 
+it("validates transcript uploads, then promotes and links them on release", async () => {
+  const { slug, episode, release } = await setup();
+  await op("publish_release", { slug, releaseId: release.id, idempotencyKey: key() });
+  await runDurableObjectAlarm(env.PODCASTS.getByName(slug));
+
+  const uploadText = async (text: string, type = "application/x-subrip") => {
+    const body = new TextEncoder().encode(text);
+
+    const transfer = (
+      await op("prepare_upload", { slug, type, bytes: body.length, idempotencyKey: key() })
+    ).data.value;
+
+    const part = await exports.default.fetch(`${transfer.partUrl}&part=1`, {
+      method: "PUT",
+      body,
+      headers: { "Content-Length": String(body.length) },
+    });
+
+    const complete = await exports.default.fetch(transfer.completeUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify([await part.json()]),
+    });
+
+    return { transfer, complete };
+  };
+
+  const broken = await uploadText("1\n00:00:01,000 -> 00:00:02,000\nMissing arrow\n");
+  expect(broken.complete.status).toBe(400);
+  expect(await env.PRIVATE.head(broken.transfer.key)).toBeNull();
+
+  const good = await uploadText(
+    "\uFEFF1\r\n00:00:01,110 --> 00:00:04,740\r\nHello\r\n\r\n2\r\n00:00:04,800 --> 00:00:09,150\r\nThere\r\n",
+  );
+
+  expect(good.complete.status).toBe(200);
+  expect(good.transfer.key).toMatch(/\.srt$/);
+  const { key: fileKey, bytes } = good.transfer;
+  const { id, guid, revision, createdAt, ...content } = episode;
+
+  const attached = (
+    await op("save_episode", {
+      slug,
+      id,
+      revision,
+      idempotencyKey: key(),
+      episode: {
+        transcripts: [
+          { file: { key: fileKey, bytes, type: "application/x-subrip" }, captions: true },
+        ],
+      },
+    })
+  ).data.value;
+
+  expect(attached).toMatchObject({ guid, createdAt, title: content.title });
+
+  const correction = (
+    await op("prepare_release", {
+      slug,
+      episodeId: id,
+      episodeRevision: attached.revision,
+      expectedShow: release.showRevision,
+      expectedEpisode: revision,
+      idempotencyKey: key(),
+    })
+  ).data.value;
+
+  await op("publish_release", { slug, releaseId: correction.id, idempotencyKey: key() });
+  await runDurableObjectAlarm(env.PODCASTS.getByName(slug));
+  const publicKey = fileKey.replace(/^uploads\//, "media/");
+  const promoted = await env.PUBLIC.head(publicKey);
+  expect(promoted?.httpMetadata?.contentType).toBe("application/x-subrip");
+  const feed = await (await env.PUBLIC.get(`shows/${slug}/feed.xml`))?.text();
+
+  expect(feed).toContain(
+    `<podcast:transcript url="${env.PUBLIC_BASE_URL.replace(/\/$/, "")}/${publicKey}" type="application/x-subrip" rel="captions"/>`,
+  );
+});
+
 it("bounds transfer parts to the declared file without discarding valid progress", async () => {
   const { slug } = await setup();
   const input = { slug, type: "audio/mpeg", bytes: 8, idempotencyKey: key() };

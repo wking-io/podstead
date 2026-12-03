@@ -8,15 +8,21 @@ import type {
   Asset,
   ContentLink,
   EpisodeInput,
+  Transcript,
   Marker,
   Release,
   ShowInput,
   ValidationReport,
 } from "@podstead/contracts";
 import { Schema } from "effect";
-import { categories, maxContentLinks, ShowInput as ShowInputSchema } from "@podstead/contracts";
+import {
+  categories,
+  maxContentLinks,
+  maxTranscripts,
+  ShowInput as ShowInputSchema,
+} from "@podstead/contracts";
 import { EmptyState, ErrorState, StatusBadge } from "./composition";
-import { formatDuration, formatRevisionDiff } from "./content-validation";
+import { formatDuration, formatRevisionDiff, transcriptName } from "./content-validation";
 import type { EpisodeFieldErrors, ShowFieldErrors } from "./content-validation";
 import { availableTimeZones } from "./schedule";
 import type { ResolvedSchedule } from "./schedule";
@@ -436,6 +442,110 @@ export function ContentLinkEditor({
             Add video link
           </Button>
         </div>
+      )}
+    </div>
+  );
+}
+
+const transcriptAccept =
+  ".srt,.vtt,.json,.html,.htm,.txt,application/x-subrip,text/vtt,application/json,text/html,text/plain";
+
+export function TranscriptEditor({
+  transcripts,
+  onChange,
+  onFile,
+  readOnly = false,
+  disabled = false,
+  inputRef,
+}: {
+  transcripts: ReadonlyArray<Transcript>;
+  onChange: (v: Array<Transcript>) => void;
+  onFile: (file: File, replaceAt: number | null) => void;
+  readOnly?: boolean;
+  disabled?: boolean;
+  inputRef?: RefObject<HTMLInputElement | null>;
+}) {
+  const replaceRef = useRef<HTMLInputElement>(null);
+  const replaceAt = useRef<number | null>(null);
+
+  return (
+    <div className="podstead-fields">
+      {!transcripts.length && readOnly && <EmptyState message="No transcripts." />}
+      {transcripts.map((transcript, i) => (
+        <div className="podstead-transcript-row" key={transcript.file.key}>
+          <div className="podstead-text-group">
+            <Text bold as="span">
+              {transcriptName(transcript)}
+            </Text>
+            <Text variant="secondary" as="span">
+              {(transcript.file.bytes / 1024).toFixed(0)} KB
+              {transcript.language ? ` · ${transcript.language}` : ""}
+            </Text>
+          </div>
+          <label>
+            <input
+              type="checkbox"
+              checked={transcript.captions}
+              disabled={disabled || readOnly}
+              onChange={(e) =>
+                onChange(
+                  transcripts.map((t, j) => (i === j ? { ...t, captions: e.target.checked } : t)),
+                )
+              }
+            />{" "}
+            Captions
+          </label>
+          {!readOnly && (
+            <div className="podstead-actions">
+              <Button
+                variant="secondary"
+                disabled={disabled}
+                aria-label={`Replace ${transcriptName(transcript)}`}
+                onClick={() => {
+                  replaceAt.current = i;
+                  replaceRef.current?.click();
+                }}
+              >
+                Replace
+              </Button>
+              <Button
+                variant="ghost"
+                disabled={disabled}
+                aria-label={`Remove ${transcriptName(transcript)}`}
+                onClick={() => onChange(transcripts.filter((_, j) => i !== j))}
+              >
+                Remove
+              </Button>
+            </div>
+          )}
+        </div>
+      ))}
+      {!readOnly && (
+        <input
+          ref={replaceRef}
+          type="file"
+          accept={transcriptAccept}
+          className="podstead-sr-only"
+          tabIndex={-1}
+          aria-hidden="true"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+
+            if (file) {
+              e.target.value = "";
+              onFile(file, replaceAt.current);
+            }
+          }}
+        />
+      )}
+      {!readOnly && transcripts.length < maxTranscripts && (
+        <UploadControl
+          label="Transcript file"
+          accept={transcriptAccept}
+          disabled={disabled}
+          inputRef={inputRef}
+          onFile={(file) => onFile(file, null)}
+        />
       )}
     </div>
   );

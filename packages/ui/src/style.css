@@ -161,6 +161,16 @@
   padding-top: 16px;
   border-top: 1px solid var(--color-kumo-hairline);
 }
+.podstead-transcript-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 16px;
+  align-items: center;
+}
+.podstead-transcript-row + .podstead-transcript-row {
+  padding-top: 16px;
+  border-top: 1px solid var(--color-kumo-hairline);
+}
 .podstead-markers {
   display: grid;
   list-style: none;
@@ -429,6 +439,10 @@
   }
   .podstead-link-row button {
     justify-self: start;
+  }
+  .podstead-transcript-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
