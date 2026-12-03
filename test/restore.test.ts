@@ -2,6 +2,7 @@ import { env, exports } from "cloudflare:workers";
 import { reset, runDurableObjectAlarm } from "cloudflare:test";
 import { afterEach, expect, it } from "vitest";
 import type { Actor, Operation } from "@podstead/contracts";
+import legacyBackup from "./fixtures/legacy-backup.ndjson?raw";
 import { operationData } from "./operation-response";
 
 afterEach(reset);
@@ -578,4 +579,32 @@ it("refuses a re-run onto an address that holds a different show", async () => {
   expect((await op("get_podcast", { slug: exported.slug })).data.value.show.title).toBe(
     "Live Show",
   );
+});
+
+it("restores a backup written before show categories and copyright notices", async () => {
+  const slug = "legacy-show";
+  const dry = await op("restore_podcast", { slug, ndjson: legacyBackup, dryRun: true });
+
+  expect(dry.status).toBe(200);
+  expect(dry.data.value.counts).toMatchObject({ config: 1, episodes: 2, podcast_revisions: 7 });
+
+  expect((await op("restore_podcast", { slug, ndjson: legacyBackup, dryRun: false })).status).toBe(
+    200,
+  );
+
+  const revision = async (number: number) =>
+    (await op("get_revision", { slug, kind: "show", id: slug, revision: number })).data.value;
+
+  expect(await revision(1)).toMatchObject({
+    categories: [{ category: "Society & Culture" }],
+    copyrightNotice: { mode: "automatic", holder: "" },
+  });
+  expect(await revision(2)).toMatchObject({ categories: [{ category: "Comedy" }] });
+  expect((await op("get_podcast", { slug })).data.value.show).toMatchObject({
+    categories: [
+      { category: "Comedy", subcategory: "Improv" },
+      { category: "Kids & Family", subcategory: "Parenting" },
+    ],
+    copyrightNotice: { mode: "automatic", holder: "Ada Host" },
+  });
 });

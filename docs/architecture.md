@@ -53,6 +53,6 @@ Each user deploys the management Worker, Directory/Podcast objects, OAuth KV and
 
 The marketing site and docs form one separate static Worker. `sites/scripts/build.mjs` combines landing output at `/` with docs output at `/docs/`. `sites/cloudflare.config.ts` owns the production domain. Neither static site receives podcast storage bindings.
 
-The v0.1 schema initializes fresh storage. There are no earlier API adapters or data reconciliation paths. External RSS import preserves episode GUIDs and publication dates through explicit import operations.
+The v0.1 schema initializes fresh storage. There are no earlier API adapters. Documents saved by an earlier v0.1 deployment are upgraded to the current shape when read and are never rewritten (`apps/worker/storage/stored-show.ts`). External RSS import preserves episode GUIDs and publication dates through explicit import operations.
 
 Listeners use the public R2 custom domain directly. A management Worker outage leaves the last published objects available. OAuth KV is management storage, not a listener cache. See [operations](operations.md) for backups and recovery and [the task UI deep dive](task-ui.md) for browser delivery.

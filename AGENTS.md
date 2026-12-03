@@ -35,7 +35,8 @@ Before creating or changing task views, read [the UI composition guide](docs/ui-
 - Represent multi-step workflows with named states, state-specific data and explicit transition events. Derive busy/loading/error indicators from the state; do not maintain parallel lifecycle booleans.
 - Keep transition policy in the owning module. Use the existing domain machines before adding another abstraction or dependency.
 - Match async completions to their request or operation identity. A superseded completion must not change current state, and terminal states must not reopen implicitly.
-- Persist recovery information before irreversible effects. Validate correlated state fields when loading stored records against the current schema. This pre-release uses a clean v0.1 contract; do not add compatibility adapters.
+- Persist recovery information before irreversible effects. Validate correlated state fields when loading stored records against the current schema.
+- Stored records (working documents, revisions, released manifests and backup rows) are upgraded to the current shape when read, then validated. Never rewrite stored history. When a change renames, reshapes or removes a stored field, add an ordered upgrade step at the storage boundary (show documents: `apps/worker/storage/stored-show.ts`) with a test for that step; a new field with a decoding default needs no step. API inputs stay strict and never accept old shapes from callers.
 - Update [the state-machine map](docs/state-machines.md) and test forbidden transitions, replay and interruption recovery when changing a workflow.
 
 ## Performance benchmarks

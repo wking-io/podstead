@@ -402,6 +402,27 @@ export type CopyrightNotice = typeof CopyrightNotice.Type;
 
 export const automaticCopyright: CopyrightNotice = { mode: "automatic", holder: "" };
 
+const copyrightTextLine =
+  /^(?:copyright\s*(?:©|\(c\))?|©|\(c\))\s*\d{4}(?:\s*[-–—]\s*\d{4})?,?\s+(\S.*)$/iu;
+
+const uncleanCopyrightHolder = /\b\d{4}\b|©|\(c\)|copyright|rights reserved|licen[cs]e/iu;
+
+export function copyrightNoticeFromText(source: string): CopyrightNotice {
+  const line = source.trim();
+
+  if (!line) {
+    return automaticCopyright;
+  }
+
+  const holder = copyrightTextLine.exec(line)?.[1]?.trim() ?? "";
+
+  if (holder && holder.length <= copyrightHolderLimit && !uncleanCopyrightHolder.test(holder)) {
+    return { mode: "automatic", holder };
+  }
+
+  return { mode: "custom", text: line };
+}
+
 export function copyrightYear(manifest: Pick<Manifest, "episodes" | "firstPublishedAt">) {
   const times = Object.values(manifest.episodes).map((episode) => Date.parse(episode.publishedAt));
   const latest = times.length ? Math.max(...times) : Date.parse(manifest.firstPublishedAt ?? "");

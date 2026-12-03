@@ -1,16 +1,11 @@
 import { Effect } from "effect";
-import {
-  DomainError,
-  Episode as EpisodeSchema,
-  Show as ShowSchema,
-  fail,
-  ManifestSchema,
-} from "@podstead/contracts";
+import { DomainError, Episode as EpisodeSchema, fail, ManifestSchema } from "@podstead/contracts";
 import type { Show, Episode } from "@podstead/contracts";
 import { Repository, ReleaseStateSchema, isPendingRelease } from "@podstead/core";
 import type { Transaction } from "@podstead/core";
 import { Schema } from "effect";
 import { initializeRevisionHistory, recordRevision } from "./revisions";
+import { decodeStoredShow } from "./stored-show";
 
 type Row = { document: string };
 
@@ -56,7 +51,6 @@ export function releaseStore(storage: DurableObjectStorage) {
     return row ? Schema.decodeUnknownSync(Schema.Json)(JSON.parse(row.document)) : null;
   };
 
-  const show = Schema.decodeUnknownSync(ShowSchema);
   const episode = Schema.decodeUnknownSync(EpisodeSchema);
 
   function revision(kind: "show", id: string, revision: number): Show | null;
@@ -69,7 +63,7 @@ export function releaseStore(storage: DurableObjectStorage) {
       revision,
     );
 
-    return value ? (kind === "show" ? show(value) : episode(value)) : null;
+    return value ? (kind === "show" ? decodeStoredShow(value) : episode(value)) : null;
   }
 
   const readReleases = (query: string, ...params: Array<SqlStorageValue>) =>
@@ -87,7 +81,7 @@ export function releaseStore(storage: DurableObjectStorage) {
           id,
         )
         .one().n,
-    show: () => show(read("SELECT document FROM config WHERE id=1")),
+    show: () => decodeStoredShow(read("SELECT document FROM config WHERE id=1")),
     saveShow(value) {
       recordRevision(sql, "show", value.slug, value.revision, JSON.stringify(value));
       sql.exec("UPDATE config SET document=? WHERE id=1", JSON.stringify(value));

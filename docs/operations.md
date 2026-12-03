@@ -20,7 +20,7 @@ This does not back up media, OAuth KV, installation signing secrets/tokens, Alch
 
 ## Automated metadata restore
 
-Restore R2 media objects first, preserving original object keys and HTTP metadata in the target `PUBLIC` (and `PRIVATE`) buckets. `restore_podcast` is owner-only (`grants:manage`) and fails closed: it refuses to write to any non-empty podcast Durable Object, validates every `format: 3` NDJSON record against strict schemas, and verifies every `public_assets` key exists in `PUBLIC` R2 before committing.
+Restore R2 media objects first, preserving original object keys and HTTP metadata in the target `PUBLIC` (and `PRIVATE`) buckets. `restore_podcast` is owner-only (`grants:manage`) and fails closed: it refuses to write to any non-empty podcast Durable Object, validates every `format: 3` NDJSON record against strict schemas (show documents written by earlier versions are first upgraded to the current shape, the same way the Worker reads them; the backup file is not changed), and verifies every `public_assets` key exists in `PUBLIC` R2 before committing.
 
 Run a dry run first to verify schemas, empty targets, and R2 object keys without mutating state:
 

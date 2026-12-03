@@ -14,7 +14,7 @@ import {
   FeedUrl,
   automaticCopyright,
   categories,
-  copyrightHolderLimit,
+  copyrightNoticeFromText,
   copyrightTextLimit,
   importedEpisodeId,
   isSubcategoryOf,
@@ -105,17 +105,8 @@ const episodeTags = new Set([
   "podcast:transcript",
 ]);
 
-const sourceCopyright =
-  /^(?:copyright\s*(?:©|\(c\))?|©|\(c\))\s*\d{4}(?:\s*[-–—]\s*\d{4})?,?\s+(\S.*)$/iu;
-
-const uncleanHolder = /\b\d{4}\b|©|\(c\)|copyright|rights reserved|licen[cs]e/iu;
-
 function importedCopyright(source: string) {
   const line = source.trim();
-
-  if (!line) {
-    return { notice: automaticCopyright, warning: null };
-  }
 
   if (line.length > copyrightTextLimit) {
     return {
@@ -124,15 +115,14 @@ function importedCopyright(source: string) {
     };
   }
 
-  const holder = sourceCopyright.exec(line)?.[1]?.trim() ?? "";
-
-  if (holder && holder.length <= copyrightHolderLimit && !uncleanHolder.test(holder)) {
-    return { notice: { mode: "automatic", holder } satisfies CopyrightNotice, warning: null };
-  }
+  const notice = copyrightNoticeFromText(line);
 
   return {
-    notice: { mode: "custom", text: line } satisfies CopyrightNotice,
-    warning: `Show: copyright "${line}" is not in the form "© year holder", so it was kept as custom wording and its year will not update. Review before cutover.`,
+    notice,
+    warning:
+      notice.mode === "custom"
+        ? `Show: copyright "${line}" is not in the form "© year holder", so it was kept as custom wording and its year will not update. Review before cutover.`
+        : null,
   };
 }
 

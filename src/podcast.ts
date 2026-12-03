@@ -3,7 +3,6 @@ import { Effect, Schema } from "effect";
 import {
   DomainError,
   Episode as EpisodeContract,
-  Show as ShowContract,
   ShowInput,
   decodeCommand,
   fail,
@@ -70,12 +69,7 @@ export class Podcast extends DurableObject<Env> {
     });
   }
   private show(): Show {
-    return Schema.decodeUnknownSync(ShowContract)(
-      JSON.parse(
-        this.ctx.storage.sql.exec<DocumentRow>("SELECT document FROM config WHERE id=1").one()
-          .document,
-      ),
-    );
+    return this.releases.store.tx.show();
   }
   private publication(
     manifest: Manifest = this.releases.store.tx.manifest(),
