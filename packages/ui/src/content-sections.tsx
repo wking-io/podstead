@@ -9,11 +9,12 @@ import type {
   EpisodeInput,
   Marker,
   Release,
+  ShowCategory,
   ShowInput,
   ValidationReport,
 } from "@podstead/contracts";
-import { Schema } from "effect";
-import { categories, ShowInput as ShowInputSchema } from "@podstead/contracts";
+import type { Schema } from "effect";
+import { categories, isSubcategoryOf, subcategories } from "@podstead/contracts";
 import { EmptyState, ErrorState, StatusBadge } from "./composition";
 import { formatDuration, formatFileDetails, formatRevisionDiff } from "./content-validation";
 import type { EpisodeFieldErrors, ShowFieldErrors } from "./content-validation";
@@ -610,6 +611,78 @@ export const ReturnToAgent = ({ onReturn }: { onReturn: () => void }) => (
   </Button>
 );
 
+function CategoryField({
+  label,
+  subcategoryLabel,
+  value,
+  exclude,
+  onChange,
+  disabled,
+}: {
+  label: string;
+  subcategoryLabel: string;
+  value: ShowCategory | undefined;
+  exclude?: ShowCategory["category"];
+  onChange: (next: ShowCategory | undefined) => void;
+  disabled: boolean;
+}) {
+  const choices = value
+    ? subcategories.filter((name) => isSubcategoryOf(value.category, name))
+    : [];
+
+  return (
+    <>
+      <label>
+        {label}
+        <select
+          value={value?.category ?? ""}
+          disabled={disabled}
+          onChange={(e) => {
+            const category = categories.find((name) => name === e.target.value);
+
+            onChange(
+              category &&
+                (value?.subcategory && isSubcategoryOf(category, value.subcategory)
+                  ? { category, subcategory: value.subcategory }
+                  : { category }),
+            );
+          }}
+        >
+          {exclude && <option value="">None</option>}
+          {categories
+            .filter((name) => name !== exclude)
+            .map((name) => (
+              <option key={name}>{name}</option>
+            ))}
+        </select>
+      </label>
+      {value && choices.length > 0 && (
+        <label>
+          {subcategoryLabel}
+          <select
+            value={value.subcategory ?? ""}
+            disabled={disabled}
+            onChange={(e) => {
+              const subcategory = choices.find((name) => name === e.target.value);
+
+              onChange(
+                subcategory
+                  ? { category: value.category, subcategory }
+                  : { category: value.category },
+              );
+            }}
+          >
+            <option value="">None</option>
+            {choices.map((name) => (
+              <option key={name}>{name}</option>
+            ))}
+          </select>
+        </label>
+      )}
+    </>
+  );
+}
+
 function ShowSettingsFields({
   value,
   onChange,
@@ -619,25 +692,39 @@ function ShowSettingsFields({
   onChange: (v: ShowInput) => void;
   disabled: boolean;
 }) {
+  const [primary, secondary] = value.categories;
+
   return (
     <>
-      <label>
-        Category
-        <select
-          value={value.category}
-          disabled={disabled}
-          onChange={(e) =>
-            onChange({
-              ...value,
-              category: Schema.decodeUnknownSync(ShowInputSchema.fields.category)(e.target.value),
-            })
+      <CategoryField
+        label="Category"
+        subcategoryLabel="Subcategory"
+        value={primary}
+        disabled={disabled}
+        onChange={(next) => {
+          if (!next) {
+            return;
           }
-        >
-          {categories.map((c) => (
-            <option key={c}>{c}</option>
-          ))}
-        </select>
-      </label>
+
+          if (secondary?.category === next.category) {
+            onChange({ ...value, categories: [secondary, primary ?? next] });
+          } else {
+            onChange({ ...value, categories: secondary ? [next, secondary] : [next] });
+          }
+        }}
+      />
+      {primary && (
+        <CategoryField
+          label="Second category"
+          subcategoryLabel="Second subcategory"
+          value={secondary}
+          exclude={primary.category}
+          disabled={disabled}
+          onChange={(next) =>
+            onChange({ ...value, categories: next ? [primary, next] : [primary] })
+          }
+        />
+      )}
       <label>
         <input
           type="checkbox"
@@ -671,6 +758,7 @@ export function ShowFields({
   authorRef,
   emailRef,
   languageRef,
+  copyrightRef,
 }: {
   value: ShowInput;
   onChange: (v: ShowInput) => void;
@@ -682,6 +770,7 @@ export function ShowFields({
   authorRef?: RefObject<HTMLInputElement | null>;
   emailRef?: RefObject<HTMLInputElement | null>;
   languageRef?: RefObject<HTMLInputElement | null>;
+  copyrightRef?: RefObject<HTMLInputElement | null>;
 }) {
   const fieldErrors = errors ?? {};
 
@@ -737,6 +826,16 @@ export function ShowFields({
         error={fieldErrors.language}
         aria-invalid={!!fieldErrors.language}
         onChange={(e) => onChange({ ...value, language: e.target.value })}
+      />
+      <Input
+        ref={copyrightRef}
+        label="Copyright"
+        value={value.copyright}
+        readOnly={readOnly}
+        disabled={disabled}
+        error={fieldErrors.copyright}
+        aria-invalid={!!fieldErrors.copyright}
+        onChange={(e) => onChange({ ...value, copyright: e.target.value })}
       />
       <ShowSettingsFields value={value} onChange={onChange} disabled={disabled || readOnly} />
     </div>

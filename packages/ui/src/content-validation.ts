@@ -1,5 +1,5 @@
 import { Option, Schema } from "effect";
-import { Asset, Marker } from "@podstead/contracts";
+import { Asset, Marker, ShowCategories } from "@podstead/contracts";
 import type { EpisodeInput, ShowInput } from "@podstead/contracts";
 
 export type ShowFieldErrors = {
@@ -8,6 +8,7 @@ export type ShowFieldErrors = {
   author?: string;
   email?: string;
   language?: string;
+  copyright?: string;
 };
 
 export type EpisodeFieldErrors = {
@@ -53,6 +54,10 @@ export function validateShowFields(show: ShowInput): ShowFieldErrors {
 
   if (!languagePattern.test(show.language.trim())) {
     errors.language = "Use a language tag such as en or en-US.";
+  }
+
+  if (show.copyright.trim().length > 500) {
+    errors.copyright = "Copyright must be 500 characters or fewer.";
   }
 
   return errors;
@@ -125,7 +130,8 @@ const diffLabels = new Map<string, string>([
   ["author", "Author"],
   ["email", "Owner email"],
   ["language", "Language"],
-  ["category", "Category"],
+  ["categories", "Categories"],
+  ["copyright", "Copyright"],
   ["publicPages", "Public listening page"],
   ["cover", "Artwork"],
   ["website", "Website"],
@@ -134,6 +140,8 @@ const diffLabels = new Map<string, string>([
 const decodeAsset = Schema.decodeUnknownOption(Asset);
 
 const decodeMarkers = Schema.decodeUnknownOption(Schema.Array(Marker));
+
+const decodeCategories = Schema.decodeUnknownOption(ShowCategories);
 
 const mediaTypeNames: Record<Asset["type"], string> = {
   "audio/mpeg": "MP3",
@@ -194,6 +202,18 @@ function formatStructuredDiff(key: string, value: Schema.Json): string {
 
     if (Option.isSome(parsedMarkers)) {
       return formatMarkersValue(parsedMarkers.value);
+    }
+  }
+
+  if (key === "categories") {
+    const parsedCategories = decodeCategories(value);
+
+    if (Option.isSome(parsedCategories)) {
+      return parsedCategories.value
+        .map((entry) =>
+          entry.subcategory ? `${entry.category} › ${entry.subcategory}` : entry.category,
+        )
+        .join(", ");
     }
   }
 

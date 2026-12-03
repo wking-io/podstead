@@ -174,6 +174,10 @@ it("publishes original identity/date/HTML and retains them through corrections a
   );
 
   expect(compareFeeds(feed, target)).toEqual([]);
+  expect(xml).toContain(
+    '<itunes:category text="Comedy"><itunes:category text="Improv"/></itunes:category><itunes:category text="Kids &amp; Family"><itunes:category text="Parenting"/></itunes:category>',
+  );
+  expect(xml).toContain("<copyright>© 2024 Will King</copyright>");
   expect(xml).toContain('<guid isPermaLink="false">0001</guid>');
   expect(xml).toContain("<itunes:new-feed-url>");
   expect(target.show.podcastGuid).toBe(feed.show.podcastGuid);

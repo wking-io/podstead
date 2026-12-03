@@ -22,7 +22,7 @@ Ask your agent:
 1. Inspect the source feed and retain its immutable snapshot. Follow every page and confirm the previous host has included the entire archive.
 2. Check whether the feed is locked. A locked feed asks other hosts not to import it. Unlock it at your current host and inspect it again, or confirm that the show is yours with the owner email the feed lists. See [locked feeds](#locked-feeds).
 3. Download artwork and audio into the authorized upload folder, then upload them to private storage.
-4. Save the inspected show and import its episodes. Preserve original GUIDs and their `isPermaLink` values, publication dates, show GUID, HTML notes, seasons, episode numbers, and episode types.
+4. Save the inspected show and import its episodes. Preserve original GUIDs and their `isPermaLink` values, publication dates, show GUID, categories, subcategories, copyright, HTML notes, seasons, episode numbers, and episode types.
 5. Review the private replacement. Repeating an unchanged import reuses the episode; conflicting content requires deliberate resolution.
 6. After publication authorization, publish the reviewed revisions. Verify all comparison and media pages against a stable replacement snapshot.
 
@@ -43,7 +43,7 @@ Your agent must ask you for the email. It should never confirm on your behalf.
 
 Supported sources are public RSS 2.0 feeds up to 8 MiB with 1–1000 items, MP3/M4A audio, PNG/JPEG artwork, and hosts reachable through public IPv4. Private feeds, IPv6-only hosts, larger archives, and unsupported extensions need further support.
 
-Missing GUIDs, unsupported fields, incorrect enclosure lengths, and changing dynamic-ad downloads need review. Verification checks metadata and public media responses; it does not prove decoded audio identity or artwork pixel equivalence. One successful comparison page does not verify the whole archive.
+Missing GUIDs, unsupported fields, incorrect enclosure lengths, and changing dynamic-ad downloads need review. So do categories outside Apple's current list, a subcategory under the wrong category, and more than two categories; the import keeps what Apple accepts and names what it left out. Verification checks metadata and public media responses; it does not prove decoded audio identity or artwork pixel equivalence. One successful comparison page does not verify the whole archive.
 
 ## Switch only after review
 

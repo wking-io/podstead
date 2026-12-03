@@ -29,3 +29,22 @@ it("preserves canonical metadata defaults and strict agent input", () => {
     Schema.decodeUnknownSync(ShowInput)({ title: "Show", email: "person@@example.com" }),
   ).toThrow();
 });
+
+const decodeCategories = (categories: Schema.Json) =>
+  Schema.decodeUnknownSync(ShowInput)({ title: "Show", categories });
+
+it("accepts up to two different Apple categories with subcategories from their own parent", () => {
+  expect(
+    decodeCategories([{ category: "Comedy", subcategory: "Improv" }, { category: "History" }])
+      .categories,
+  ).toEqual([{ category: "Comedy", subcategory: "Improv" }, { category: "History" }]);
+  expect(() => decodeCategories([{ category: "Kids & Family", subcategory: "Improv" }])).toThrow(
+    /not a subcategory of "Kids & Family"/,
+  );
+  expect(() =>
+    decodeCategories([{ category: "Comedy" }, { category: "Comedy", subcategory: "Improv" }]),
+  ).toThrow();
+  expect(() =>
+    decodeCategories([{ category: "Arts" }, { category: "Comedy" }, { category: "News" }]),
+  ).toThrow();
+});
