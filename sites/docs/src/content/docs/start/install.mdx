@@ -16,7 +16,7 @@ Have these ready:
 - A domain whose DNS is managed in that account.
 - A Cloudflare Zero Trust organization and its team domain, such as `your-team.cloudflareaccess.com`.
 - The email address you will use to sign in.
-- Two hostnames: one for managing the podcast, one for public media.
+- Two hostnames: one for managing Podstead, one for public feeds and media.
 
 The installer does not buy a domain, enable R2 billing, or create the Zero Trust organization. See [costs](/reference/costs/) before choosing a paid plan.
 
@@ -43,9 +43,17 @@ Podstead uses Alchemy to create and update infrastructure. Authenticate Alchemy 
 cp infra/installation.example.json installation.local.json
 ```
 
-Edit the file with your two hostnames, team domain, owner email, and unique bucket names. Set `createEmailIdentityProvider` true for email PIN login. To reuse existing providers, set it false and supply their `identityProviderIds`. [Configuration reference](/reference/configuration/)
+[Choose your hostnames](#choosing-your-hostnames), then enter them with your team domain, owner email, and unique bucket names. Set `createEmailIdentityProvider` true for email PIN login. To reuse existing providers, set it false and supply their `identityProviderIds`. [Configuration reference](/reference/configuration/)
 
-The setting named `controlHost` is the management hostname. It does not create a dashboard.
+## Choosing your hostnames
+
+Use neutral names on a domain you own and plan to keep: `studio.example.com` for `controlHost` (private management with Cloudflare Access sign-in) and `media.example.com` for `mediaHost` (public feeds and audio). The hostnames must be different, and each must belong to a DNS zone in the same Cloudflare account.
+
+One installation has one media hostname for all shows. Each show gets `https://<mediaHost>/shows/<slug>/feed.xml`. A second show needs no new domain, DNS records, or installation.
+
+Use a podcast-named domain only if you might hand off or sell the show, so the domain can move with it. Other shows on the same installation share that media hostname and would be affected too. Use a separate installation if that show needs a media hostname it can take with it.
+
+The feed URL is the hardest thing to change later. Each move needs a 301 redirect from the previous feed URL and updates to your existing listings in Apple Podcasts, Spotify, Amazon Music, and Podcast Index. You can change `mediaHost` by redeploying, but Podstead removes the old hostname from the public bucket without redirecting it. Existing feed and audio URLs can stop working, and stored feeds keep their old links until Podstead regenerates them, for example on the next release. Treat the media hostname as permanent.
 
 ## Check the plan, then deploy
 

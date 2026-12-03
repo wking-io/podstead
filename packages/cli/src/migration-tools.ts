@@ -354,7 +354,7 @@ export function registerMigrationTools(server: McpServer, configuredRoot?: strin
     "verify_podcast_migration",
     {
       description:
-        "Compare a public replacement RSS feed with an immutable source snapshot. Checks all metadata/GUIDs/dates and one page of public audio byte ranges. Follow next, requiring a stable targetSnapshot and every pagePassed before cutover.",
+        "Compare a public replacement RSS feed with an immutable source snapshot. Checks all metadata/GUIDs/dates and one page of public audio byte ranges. Follow next, requiring a stable targetSnapshot and every pagePassed before cutover. Confirm with the owner that the media hostname is final before pointing the old feed’s 301 at it.",
       inputSchema: mcpSchema(VerifyInput),
       annotations,
     },

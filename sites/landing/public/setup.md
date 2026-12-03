@@ -25,6 +25,8 @@ Fetch https://podstead.wking.dev/docs/start/install/index.md before running comm
 
 For a local trial, use https://podstead.wking.dev/docs/start/local/index.md instead.
 
+Before filling in a new installation file, ask the user to confirm both hostnames. Recommend `studio` for private management and `media` for public feeds and audio on their long-term domain; do not choose silently. All shows share the media hostname. See [Choosing your hostnames](https://podstead.wking.dev/docs/start/install/#choosing-your-hostnames).
+
 For repeated deployments of v0.1, read https://podstead.wking.dev/docs/guides/upgrades/index.md and preserve its configuration and Alchemy state. Earlier experimental schemas have no adoption or conversion path; create fresh storage. Inspect the checkout and respect local changes before modifying it.
 
 Authenticate through the provider's supported flow. Do not request passwords or tokens in chat. Keep credentials and installation state in private local files or the provider's credential store. Do not commit them.
@@ -58,7 +60,7 @@ A live publication exposes its feed, media, and owner email. A local trial does 
 
 Do not register with Apple Podcasts, Spotify, Amazon Music, or Podcast Index unless the user explicitly asks. Testing the RSS and audio does not require directory registration.
 
-For an existing podcast, read https://podstead.wking.dev/docs/guides/migration/index.md and the packaged `podstead-migrate` skill. The local MCP and CLI can inspect, download, and verify a public RSS archive; `import_episode` preserves source episode identity in private drafts. Check that the installed server exposes that operation before starting. Migration is an agent-guided workflow, not one automatic whole-show command. Review the replacement before publishing, and obtain separate authorization before changing the old host, feed redirects, DNS, or directory listings.
+For an existing podcast, read https://podstead.wking.dev/docs/guides/migration/index.md and the packaged `podstead-migrate` skill. The local MCP and CLI can inspect, download, and verify a public RSS archive; `import_episode` preserves source episode identity in private drafts. Check that the installed server exposes that operation before starting. Migration is an agent-guided workflow, not one automatic whole-show command. Review the replacement before publishing. Before switching, confirm with the user that the replacement uses their final media hostname. If the feed URL changes, the old feed redirect must point to the verified URL. Obtain separate authorization before changing the old host, feed redirects, DNS, or directory listings.
 
 ## Finish with what they need
 

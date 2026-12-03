@@ -33,6 +33,8 @@ The current parser supports public RSS 2.0 feeds up to 8 MiB and 1–1000 episod
 
 Network helpers accept public HTTP(S) hostnames on standard ports, pin connections to validated public IPv4 DNS answers, revalidate every redirect, send no installation credentials, reject HTTPS downgrades, and enforce size/time bounds. IPv6-only hosts are not supported. Snapshot filenames derive from content hashes; local reads stay within the authorized folder. Snapshots and media persist for recovery and may be removed by the owner after completion.
 
+Before cutover, confirm that the verified replacement uses your [final media hostname](https://podstead.wking.dev/docs/start/install/#choosing-your-hostnames). If the feed URL changes, point the old feed’s 301 at the verified URL.
+
 No migration operation changes the old hosting account, DNS, redirect rules, or directory listings. Keep existing directory identities, retain old media URLs, and follow the [skill's cutover procedure](../skills/podstead-migrate/SKILL.md#cut-over-and-follow-through). Apple requires keeping the redirect and migration tag for at least four weeks. [Apple's RSS change instructions](https://podcasters.apple.com/support/837-change-the-rss-feed-url)
 
 Run `npm run test:migration` for parser, local MCP, snapshot, and network boundary tests; `npm test` includes import/publication/remote MCP integration. The workflow reuses the existing release state machine and durable command receipts.

@@ -35,6 +35,8 @@ Missing GUIDs, unsupported fields, incorrect enclosure lengths, and changing dyn
 
 ## Switch only after review
 
+Before cutover, confirm that the verified replacement uses your [final media hostname](/start/install/#choosing-your-hostnames). If the feed URL changes, point the old feed’s 301 at the verified URL.
+
 Keep the original feed live while staging. Obtain separate authorization before changing hosting, redirects, DNS, or listings. Preserve existing directory identities instead of creating duplicate listings. Retain the old redirect and media URLs for the required provider-specific period.
 
 The tools can inspect a redirect, but they do not modify the old host. Follow the skill's cutover procedure and verify the old URL reaches the intended replacement without loops. Keep snapshots and downloads until recovery and archive checks are complete.

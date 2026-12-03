@@ -112,7 +112,13 @@ await test("production installation refuses absent or unsafe configuration", () 
     await save(root, { ...config, controlHost: config.mediaHost });
     const result = run(root, "deploy.mjs", ["--validate"]);
     assert.equal(result.code, 1);
-    assert.match(result.output, /distinct/);
+    assert.match(result.output, /controlHost and mediaHost must be distinct/);
+    assert.match(result.output, /#choosing-your-hostnames/);
+
+    await save(root, { ...config, mediaHost: `https://${config.mediaHost}` });
+    const invalidHost = run(root, "deploy.mjs", ["--validate"]);
+    assert.equal(invalidHost.code, 1);
+    assert.match(invalidHost.output, /#choosing-your-hostnames/);
   }));
 
 await test("GitHub feedback configuration accepts a repository and rejects retired intake settings", () =>

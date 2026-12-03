@@ -59,6 +59,15 @@ await test("onboarding is linked for agents but excluded from human discovery", 
   const headers = await readFile(new URL("_headers", output), "utf8");
 
   assert.match(setup, /docs\/start\/install\/index\.md/);
+  assert.match(setup, /docs\/start\/install\/#choosing-your-hostnames/);
+  assert.match(
+    await readFile(new URL("docs/start/install/index.html", output), "utf8"),
+    /id="choosing-your-hostnames"/,
+  );
+  assert.match(
+    await readFile(new URL("docs/start/install/index.md", output), "utf8"),
+    /## Choosing your hostnames/,
+  );
   assert.match(headers, /\/setup\.md\n(?: {2}.+\n)* {2}X-Robots-Tag: noindex, nofollow/);
   assert.match(headers, /Cache-Control: no-cache/);
   assert.doesNotMatch(headers, /\/\*\n {2}X-Robots-Tag: noindex/);
