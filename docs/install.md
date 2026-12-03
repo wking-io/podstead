@@ -16,7 +16,7 @@ cp infra/installation.example.json installation.local.json
 
 Authenticate the installed Alchemy CLI for the intended account. `npx alchemy profile --help` describes its profile commands. Store credentials in its private credential store or supported environment variables.
 
-Set `name`, `stage`, `controlHost`, `mediaHost`, `teamDomain`, `ownerEmail`, `publicBucket` and `privateBucket`. Read [Choosing your hostnames](https://podstead.wking.dev/docs/start/install/#choosing-your-hostnames) before editing the example: use distinct hostnames on a domain you plan to keep. All shows share `mediaHost`. Set `createEmailIdentityProvider: true`, or set it to false and supply `identityProviderIds`. Use distinct bucket names.
+Set `name`, `stage`, `controlHost`, `mediaHost`, `teamDomain`, `ownerEmail`, `publicBucket` and `privateBucket`. Read [Choosing your hostnames](https://podstead.wking.dev/docs/start/install/#choosing-your-hostnames) before editing the example: use distinct, unused hostnames on a domain you plan to keep, such as `studio.example.com` for `controlHost` and `podcasts.example.com` for `mediaHost`. Check both for existing DNS records, R2 custom domains, and Worker routes or custom domains. All shows share `mediaHost`. Set `createEmailIdentityProvider: true`, or set it to false and supply `identityProviderIds`. Use distinct bucket names.
 
 ```sh
 npm run infra:validate -- --file installation.local.json

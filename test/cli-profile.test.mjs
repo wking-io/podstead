@@ -307,6 +307,7 @@ await test("stdio MCP gates upload_file on prepare_upload capability and omits f
   assert.equal(readOnlyOff.hasUploadFile, false);
   assert.equal(readOnlyOff.instructions.includes("prepare_ui_feedback"), false);
   assert.match(readOnlyOff.instructions, /ask the user to confirm the hostnames/);
+  assert.match(readOnlyOff.instructions, /podcasts\.example\.com for public feeds/);
   assert.match(readOnlyOff.instructions, /#choosing-your-hostnames/);
 
   const uploadReview = await checkStdioParity(true, "review");

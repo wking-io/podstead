@@ -25,11 +25,13 @@ Fetch https://podstead.wking.dev/docs/start/install/index.md before running comm
 
 For a local trial, use https://podstead.wking.dev/docs/start/local/index.md instead.
 
-Before filling in a new installation file, ask the user to confirm both hostnames. Recommend `studio` for private management and `media` for public feeds and audio on their long-term domain; do not choose silently. All shows share the media hostname. See [Choosing your hostnames](https://podstead.wking.dev/docs/start/install/#choosing-your-hostnames).
+Before filling in a new installation file, ask the user to confirm both hostnames. Recommend `studio` for private management and `podcasts` for public feeds and audio on their long-term domain; do not choose silently. All shows share the media hostname. See [Choosing your hostnames](https://podstead.wking.dev/docs/start/install/#choosing-your-hostnames).
 
 For repeated deployments of v0.1, read https://podstead.wking.dev/docs/guides/upgrades/index.md and preserve its configuration and Alchemy state. Earlier experimental schemas have no adoption or conversion path; create fresh storage. Inspect the checkout and respect local changes before modifying it.
 
 Authenticate through the provider's supported flow. Do not request passwords or tokens in chat. Keep credentials and installation state in private local files or the provider's credential store. Do not commit them.
+
+Before requesting deployment approval for a new install, check both hostnames for existing DNS records, R2 custom domains, and matching Worker routes or custom domains. Use the checks in [Choosing your hostnames](https://podstead.wking.dev/docs/start/install/#choosing-your-hostnames). Tell the user what you found and note anything you could not verify. If a hostname is taken, stop and ask for a different one. Do not take it over.
 
 Prepare the actual infrastructure plan for the chosen account before requesting deployment approval. Call out resource replacement, deletion, or new paid services. Existing authorization in the session still applies.
 

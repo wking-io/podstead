@@ -6,7 +6,7 @@ Requires Node.js `^24.22.0 || ^26.12.0`.
 
 ## Usage
 
-Start with `infra/installation.example.json` from the source checkout and [choose your hostnames](https://podstead.wking.dev/docs/start/install/#choosing-your-hostnames) before editing it. All shows share one public media hostname, so use a domain you plan to keep.
+Start with `infra/installation.example.json` from the source checkout and [choose your hostnames](https://podstead.wking.dev/docs/start/install/#choosing-your-hostnames) before editing it. Use distinct, unused hostnames such as `studio.example.com` for management and `podcasts.example.com` for public feeds. Follow the guide’s availability checks before deploying. All shows share one public media hostname, so use a domain you plan to keep.
 
 Validate an installation configuration without making remote changes:
 

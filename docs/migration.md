@@ -25,6 +25,8 @@ CLI equivalents use JSON files: `podstead migration inspect|download|verify|redi
 
 Save the inspected show with its uploaded artwork. `migrationSourceUrl` makes the renderer emit `itunes:new-feed-url` pointing at the current canonical public feed. Preserve the inspected `feedLimit`; a smaller limit can hide imported episodes. The importer accepts previously published episodes, not future releases. Ordinary episodes retain their existing publication behavior.
 
+If you need a new installation, use an unused media hostname such as `podcasts.example.com`. [Check both hostnames before installing](https://podstead.wking.dev/docs/start/install/#choosing-your-hostnames).
+
 ## Verification boundaries
 
 A comparison covers the supplied feed snapshot, not episodes omitted by the previous host. Confirm full archive coverage before cutover. All pages must pass media checks; one successful page is insufficient. The check reports unsupported source fields as unresolved preservation issues rather than calling the migration lossless. Audio checks verify public range responses, size, and MIME type; they do not decode audio or prove content identity at the public endpoint. Artwork checks verify availability/type; they do not compare pixels. Actual upload completion still runs the normal media validation.

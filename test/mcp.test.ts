@@ -70,6 +70,7 @@ it("publishes a new podcast entirely through scoped MCP and binary transfer, wit
   const grant = (await operationData("create_grant", grantResponse)).value;
   const client = await connect(grant.token);
   expect(client.getInstructions()).toContain("ask the user to confirm the hostnames");
+  expect(client.getInstructions()).toContain("podcasts.example.com for public feeds");
   expect(client.getInstructions()).toContain("#choosing-your-hostnames");
 
   const call = async <K extends Operation>(name: K, args: EncodedInput<K>) => {
