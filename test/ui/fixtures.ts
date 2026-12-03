@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { Schema } from "effect";
 import { Operation, decodeCommand } from "../../packages/contracts/src/index";
-import type { Command, Output } from "../../packages/contracts/src/index";
+import type { Command, Output, Release } from "../../packages/contracts/src/index";
 
 type FixtureControl = {
   calls: Array<Command>;
@@ -261,7 +261,7 @@ const contentShow = {
   website: null,
 };
 
-const preparedRelease = {
+const preparedRelease: Release = {
   id: "rel-2026-12-episode-14",
   slug: "fixture",
   showRevision: null,
@@ -316,9 +316,28 @@ async function holdIfRequested(control: ContentFixtureControl) {
   }
 }
 
+type ReleaseFixtureStatus = Exclude<Release["status"], "completed" | "conflicted">;
+
+const acceptedAt = { acceptedAt: time, authority: ["releases:publish"] };
+
+const releaseFixtures: Record<ReleaseFixtureStatus, Release> = {
+  prepared: preparedRelease,
+  queued: { ...preparedRelease, ...acceptedAt, status: "queued" },
+  scheduled: {
+    ...preparedRelease,
+    ...acceptedAt,
+    status: "scheduled",
+    at: "2026-12-04T15:00:00.000Z",
+  },
+  publishing: { ...preparedRelease, ...acceptedAt, status: "publishing", attempts: 1 },
+  cancelled: { ...preparedRelease, ...acceptedAt, status: "cancelled" },
+};
+
 export async function mountRelease(
   page: Page,
   view: "release-schedule" | "release-publish" = "release-schedule",
+  status: ReleaseFixtureStatus = "prepared",
+  cancelledAs: ReleaseFixtureStatus = "cancelled",
 ) {
   const control = contentControl();
   await page.clock.setFixedTime(new Date(time));
@@ -349,7 +368,11 @@ export async function mountRelease(
     }
 
     if (name === "get_release") {
-      return ok(preparedRelease);
+      return ok(releaseFixtures[status]);
+    }
+
+    if (name === "cancel_release") {
+      return ok(releaseFixtures[cancelledAs]);
     }
 
     if (name === "validate") {

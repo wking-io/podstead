@@ -161,6 +161,27 @@ const releaseOutcomes: Record<Release["status"], TaskNotice> = {
 
 const releaseOutcome = (release: Release) => releaseOutcomes[release.status];
 
+const alreadyPublishing = "Already publishing; it can't be stopped now.";
+
+const cancelOutcomes: Record<Release["status"], TaskNotice> = {
+  ...releaseOutcomes,
+  publishing: { tone: "warning", message: alreadyPublishing },
+  completed: { tone: "warning", message: "Already published." },
+  cancelled: { tone: "info", message: "Cancelled." },
+};
+
+const cancelOutcome = (release: Release) => cancelOutcomes[release.status];
+
+const releaseCancellation: Record<Release["status"], "open" | "started" | "closed"> = {
+  prepared: "open",
+  queued: "open",
+  scheduled: "open",
+  publishing: "started",
+  completed: "closed",
+  cancelled: "closed",
+  conflicted: "closed",
+};
+
 const success = (message: string) => (): TaskNotice => ({ tone: "success", message });
 
 const saved = success("Saved.");
@@ -760,7 +781,7 @@ function EpisodeReviewSections({
 
 function ContentFooter({
   feedback,
-  showSaveBeforePrepare,
+  note,
   primaryActions,
   preparedLinks,
   showRetryExtras,
@@ -770,7 +791,7 @@ function ContentFooter({
   onReturn,
 }: {
   feedback: React.ReactNode;
-  showSaveBeforePrepare: boolean;
+  note: string | null;
   primaryActions: React.ReactNode;
   preparedLinks: React.ReactNode;
   showRetryExtras: boolean;
@@ -782,9 +803,7 @@ function ContentFooter({
   return (
     <div className="podstead-fields">
       {feedback}
-      {showSaveBeforePrepare && (
-        <Text variant="secondary">Save your changes before preparing a release.</Text>
-      )}
+      {note && <Text variant="secondary">{note}</Text>}
       <ActionBar>
         {primaryActions}
         {preparedLinks}
@@ -1618,10 +1637,9 @@ function ContentTaskView({
       permissions.includes(requiredPermission) &&
       (!isSchedule || (!!resolvedSchedule && !scheduleInPast));
 
-    const canCancel =
-      !busy &&
-      permissions.includes("cancel_release") &&
-      (release.status === "prepared" || release.status === "scheduled");
+    const cancellation = releaseCancellation[release.status];
+
+    const canCancel = !busy && cancellation === "open" && permissions.includes("cancel_release");
 
     return (
       <>
@@ -1657,25 +1675,27 @@ function ContentTaskView({
         >
           {isSchedule ? "Authorize schedule" : "Publish this release"}
         </Button>
-        <Button
-          variant="secondary-destructive"
-          disabled={!canCancel}
-          onClick={() =>
-            void work(async () => {
-              const result = await client.call("cancel_release", {
-                slug,
-                releaseId: release.id,
-                idempotencyKey: key.current,
-              });
+        {cancellation !== "closed" && (
+          <Button
+            variant="secondary-destructive"
+            disabled={!canCancel}
+            onClick={() =>
+              void work(async () => {
+                const result = await client.call("cancel_release", {
+                  slug,
+                  releaseId: release.id,
+                  idempotencyKey: key.current,
+                });
 
-              setRelease(result);
+                setRelease(result);
 
-              return result;
-            }, releaseOutcome)
-          }
-        >
-          Cancel pending release
-        </Button>
+                return result;
+              }, cancelOutcome)
+            }
+          >
+            Cancel pending release
+          </Button>
+        )}
         <Button
           variant="ghost"
           disabled={busy}
@@ -1805,6 +1825,28 @@ function ContentTaskView({
     );
   }
 
+  function renderCancelPermission() {
+    return (
+      view.startsWith("release") &&
+      release &&
+      releaseCancellation[release.status] === "open" &&
+      !permissions.includes("cancel_release") && <PermissionRequired capability="releases:cancel" />
+    );
+  }
+
+  function footerNote() {
+    if (showNeedsSaveBeforePrepare(view, dirty, episode)) {
+      return "Save your changes before preparing a release.";
+    }
+
+    const publishingStarted =
+      view.startsWith("release") && release && releaseCancellation[release.status] === "started";
+
+    return publishingStarted && feedbackFor("task")?.message !== alreadyPublishing
+      ? alreadyPublishing
+      : null;
+  }
+
   if (state.kind === "missing") {
     return renderCreation();
   }
@@ -1839,9 +1881,10 @@ function ContentTaskView({
       {renderDetails()}
       {visibleReport && <ReadinessReport report={visibleReport} />}
       {renderReleasePermission()}
+      {renderCancelPermission()}
       <ContentFooter
         feedback={renderActionFeedback()}
-        showSaveBeforePrepare={showNeedsSaveBeforePrepare(view, dirty, episode)}
+        note={footerNote()}
         primaryActions={renderSaveOrRelease()}
         preparedLinks={renderPreparedLinks()}
         showRetryExtras={!!extrasWarning}
