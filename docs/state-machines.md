@@ -63,7 +63,7 @@ Each active operation has a persisted claim ID and expiry. A second request cann
 
 The public `state` field is `uploading`, `completed` or `aborted`. The persisted `activity` field distinguishes in-flight work; it is not exposed in public responses. An absent activity means no operation is in flight. A two-minute claim expiry permits recovery after a lost request or object eviction.
 
-The SDK advances through `sending → completing → completed`. It can only finish after every part has a checked receipt. UI file selection separately advances through `idle → uploading → idle/retryable/restart-required`. A retryable conflict preserves the upload key; a terminal conflict or different file starts a new attempt.
+The SDK advances through `sending → completing → completed`. It can only finish after every part has a checked receipt. UI file selection separately advances through `idle → uploading → idle/retryable/restart-required`. A retryable conflict preserves the upload key; a terminal conflict or different file starts a new attempt. The uploading state carries the file name and latest progress; progress for another key is ignored. Task views derive the upload status, media summary, save action and readiness badge from this state.
 
 ## Task actions
 

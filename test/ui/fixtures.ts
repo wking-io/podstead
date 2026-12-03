@@ -316,7 +316,10 @@ async function holdIfRequested(control: ContentFixtureControl) {
   }
 }
 
-export async function mountReleaseSchedule(page: Page) {
+export async function mountRelease(
+  page: Page,
+  view: "release-schedule" | "release-publish" = "release-schedule",
+) {
   const control = contentControl();
   await page.clock.setFixedTime(new Date(time));
 
@@ -328,6 +331,7 @@ export async function mountReleaseSchedule(page: Page) {
       return ok(
         contentCapabilities([
           ["schedule_release", "releases:schedule"],
+          ["publish_release", "releases:publish"],
           ["cancel_release", "releases:cancel"],
         ]),
       );
@@ -375,11 +379,13 @@ export async function mountReleaseSchedule(page: Page) {
       return ok({ ...preparedRelease, status: "scheduled", at });
     }
 
+    if (name === "publish_release") {
+      return ok({ ...preparedRelease, status: "queued", acceptedAt: time });
+    }
+
     throw new Error(`Fixture received unexpected operation ${name}`);
   });
-  await page.goto(
-    `/task/index.html?view=release-schedule&slug=fixture&releaseId=${preparedRelease.id}`,
-  );
+  await page.goto(`/task/index.html?view=${view}&slug=fixture&releaseId=${preparedRelease.id}`);
 
   return control;
 }

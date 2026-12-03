@@ -135,6 +135,35 @@ const decodeAsset = Schema.decodeUnknownOption(Asset);
 
 const decodeMarkers = Schema.decodeUnknownOption(Schema.Array(Marker));
 
+const mediaTypeNames: Record<Asset["type"], string> = {
+  "audio/mpeg": "MP3",
+  "audio/mp4": "M4A",
+  "image/jpeg": "JPEG",
+  "image/png": "PNG",
+};
+
+const decimalSizeUnits = [
+  [1e9, "GB"],
+  [1e6, "MB"],
+  [1e3, "kB"],
+] as const;
+
+const sizeNumber = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
+
+export function formatFileSize(bytes: number): string {
+  const unit = decimalSizeUnits.find(([size]) => bytes >= size);
+
+  if (!unit) {
+    return `${bytes} ${bytes === 1 ? "byte" : "bytes"}`;
+  }
+
+  return `${sizeNumber.format(bytes / unit[0])} ${unit[1]}`;
+}
+
+export function formatFileDetails(asset: Asset): string {
+  return `${mediaTypeNames[asset.type]} · ${formatFileSize(asset.bytes)}`;
+}
+
 export function formatDuration(seconds: number): string {
   const total = Math.max(0, Math.floor(seconds));
   const hours = Math.floor(total / 3600);
@@ -171,7 +200,7 @@ function formatStructuredDiff(key: string, value: Schema.Json): string {
   const parsedAsset = decodeAsset(value);
 
   if (Option.isSome(parsedAsset)) {
-    return `${parsedAsset.value.type} · ${(parsedAsset.value.bytes / 1024 / 1024).toFixed(2)} MiB`;
+    return formatFileDetails(parsedAsset.value);
   }
 
   if (Array.isArray(value)) {

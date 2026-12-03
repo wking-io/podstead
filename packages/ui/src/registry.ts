@@ -216,7 +216,7 @@ export const registry = {
     UploadControl: "Labeled file input for audio or image uploads.",
     UploadProgress: "Live status indicator for in-progress or completed uploads.",
     AudioPlayer: "Native HTML5 audio player with clickable chapter markers.",
-    MediaDetails: "Summary of attached audio MIME type and file size.",
+    MediaDetails: "Summary of attached audio format and file size, such as MP3 · 2.5 MB.",
     MarkerList: "Ordered list of chapter marker seek buttons.",
     MarkerEditor: "Editable timestamp markers with playhead-aware addition and removal.",
     TimecodeField: "Numeric seconds input for a chapter marker offset.",

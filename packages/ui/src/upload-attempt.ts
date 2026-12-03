@@ -26,12 +26,19 @@ export function formatUploadProgress(progress: UploadProgressEvent | null | unde
 
 export type UploadAttempt =
   | { kind: "idle" }
-  | { kind: "uploading"; source: string; key: string }
+  | {
+      kind: "uploading";
+      source: string;
+      key: string;
+      fileName: string;
+      progress: UploadProgressEvent | null;
+    }
   | { kind: "retryable"; source: string; key: string }
   | { kind: "restart-required"; source: string };
 
 export type UploadEvent =
-  | { type: "select"; source: string; key: string }
+  | { type: "select"; source: string; key: string; fileName: string }
+  | { type: "progress"; key: string; progress: UploadProgressEvent }
   | { type: "completed"; key: string }
   | { type: "interrupted"; key: string }
   | { type: "conflicted"; key: string };
@@ -46,6 +53,8 @@ export function uploadAttemptTransition(state: UploadAttempt, event: UploadEvent
       kind: "uploading",
       source: event.source,
       key: state.kind === "retryable" && state.source === event.source ? state.key : event.key,
+      fileName: event.fileName,
+      progress: null,
     };
   }
 
@@ -54,10 +63,12 @@ export function uploadAttemptTransition(state: UploadAttempt, event: UploadEvent
   }
 
   switch (event.type) {
+    case "progress":
+      return { ...state, progress: event.progress };
     case "completed":
       return { kind: "idle" };
     case "interrupted":
-      return { ...state, kind: "retryable" };
+      return { kind: "retryable", source: state.source, key: state.key };
     case "conflicted":
       return { kind: "restart-required", source: state.source };
   }

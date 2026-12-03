@@ -30,8 +30,8 @@ export const startUpload = Effect.fn(function* (
   slug: string,
   input: typeof UploadInput.Type,
 ) {
-  if (input.type.startsWith("image/") && input.bytes > 10 * 1024 ** 2) {
-    return yield* fail("Validation", "Artwork must be smaller than 10 MiB.");
+  if (input.type.startsWith("image/") && input.bytes > 10 * 1000 ** 2) {
+    return yield* fail("Validation", "Artwork must be 10 MB or smaller.");
   }
 
   const extension = {

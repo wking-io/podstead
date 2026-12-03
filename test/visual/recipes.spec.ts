@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import {
   fixtureAudio,
   mountDistribution,
-  mountReleaseSchedule,
+  mountRelease,
   mountUpload,
   stableFont,
 } from "../ui/fixtures";
@@ -88,7 +88,7 @@ for (const [width, colorScheme, state, zone, at] of [
   test(`release schedule ${state} ${width} ${colorScheme}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     await page.emulateMedia({ colorScheme });
-    await mountReleaseSchedule(page);
+    await mountRelease(page);
     await page.getByLabel("Timezone").selectOption(zone);
     await page.getByLabel("Publication date and time").fill(at);
     await page.getByLabel("Publication date and time").blur();
