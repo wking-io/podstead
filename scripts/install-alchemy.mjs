@@ -23,6 +23,8 @@ const main = Effect.gen(function* () {
       yes: args.includes("--yes"),
       noInput: args.includes("--no-input"),
       validateOnly: args.includes("--validate"),
+      confirmMediaHostChange: args.includes("--confirm-media-host-change"),
+      confirmControlHostChange: args.includes("--confirm-control-host-change"),
       stack: fileURLToPath(new URL("../alchemy.run.ts", import.meta.url)),
     }),
   );

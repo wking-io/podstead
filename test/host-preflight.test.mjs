@@ -46,12 +46,12 @@ globalThis.fetch = cloudflareApi(
   (line) => requests.push(line),
 );
 
-const check = async (value) => {
+const check = async (value, confirmations) => {
   current = value;
   requests.length = 0;
 
   const message = await Effect.runPromise(
-    checkHostnames(config).pipe(
+    checkHostnames(config, confirmations).pipe(
       Effect.provide(CloudflareApi),
       Effect.provide(NodeServices.layer),
       Effect.match({ onSuccess: () => undefined, onFailure: (error) => error.message }),
@@ -164,4 +164,32 @@ await test("a hostname outside the account's domains asks for the domain to be a
     /studio\.example\.com\n {2}- No domain in this Cloudflare account covers it\. Add the domain to the account first\./,
   );
   assert.match(message, /podcasts\.example\.com\n {2}- No domain/);
+});
+
+await test("a custom domain on an EU-jurisdiction bucket is found", async () => {
+  const message = await check(
+    world({ jurisdictions: { eu: { "eu-archive": ["podcasts.example.com"] } } }),
+  );
+
+  assert.match(
+    message,
+    /podcasts\.example\.com\n {2}- R2 bucket "eu-archive" in the EU jurisdiction uses it as a custom domain\./,
+  );
+});
+
+await test("moving an installed media host stops unless the change is confirmed", async () => {
+  const installed = world({
+    buckets: { "podstead-public": ["feeds.example.com"], "podstead-private": [] },
+  });
+
+  const message = await check(installed);
+
+  assert.match(
+    message,
+    /mediaHost would change from feeds\.example\.com to podcasts\.example\.com/,
+  );
+  assert.match(message, /no redirect/);
+  assert.match(message, /--confirm-media-host-change/);
+  assert.match(message, /#choosing-your-hostnames/);
+  assert.equal(await check(installed, { confirmMediaHostChange: true }), undefined);
 });

@@ -8,6 +8,7 @@
   "publicBucket": "podstead-public",
   "privateBucket": "podstead-private",
   "createEmailIdentityProvider": true,
+  "state": { "backend": "cloudflare" },
   "feedbackMode": "off",
   "feedbackRepository": "wking-io/podstead"
 }

@@ -129,6 +129,10 @@ const subcommands = new Map<string, CommandHelp>([
     {
       usage: "podstead install [--validate | --plan] [--file installation.local.json]",
       summary: "Run @podstead/installer when installed, or use podstead-install directly.",
+      options: [
+        "--confirm-media-host-change     Allow moving an installed mediaHost; old feed and audio URLs stop working",
+        "--confirm-control-host-change   Allow moving an installed controlHost; MCP clients must reconnect",
+      ],
     },
   ],
   [

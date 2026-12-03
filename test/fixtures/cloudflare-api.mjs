@@ -26,6 +26,15 @@ export function cloudflareApi(readWorld, record) {
     const zoneRecords = path.match(/^\/zones\/([^/]+)\/dns_records$/);
     const zoneRoutes = path.match(/^\/zones\/([^/]+)\/workers\/routes$/);
     const bucketDomains = path.match(/^\/accounts\/[^/]+\/r2\/buckets\/([^/]+)\/domains\/custom$/);
+    const jurisdiction = request.headers.get("cf-r2-jurisdiction") ?? "default";
+    const buckets = { default: world.buckets, eu: {}, ...world.jurisdictions }[jurisdiction];
+
+    if (path.includes("/r2/") && !buckets) {
+      return new Response(
+        JSON.stringify({ success: false, errors: [{ message: "Access Denied" }] }),
+        { status: 403 },
+      );
+    }
 
     if (path === "/zones") {
       return envelope(
@@ -63,12 +72,12 @@ export function cloudflareApi(readWorld, record) {
     }
 
     if (path === `/accounts/${accountId}/r2/buckets`) {
-      return envelope({ buckets: Object.keys(world.buckets).map((name) => ({ name })) });
+      return envelope({ buckets: Object.keys(buckets).map((name) => ({ name })) });
     }
 
     if (bucketDomains) {
       return envelope({
-        domains: world.buckets[bucketDomains[1]].map((domain) => ({
+        domains: buckets[bucketDomains[1]].map((domain) => ({
           domain,
           enabled: true,
           status: { ownership: "active", ssl: "active" },
@@ -80,7 +89,11 @@ export function cloudflareApi(readWorld, record) {
     if (path === `/accounts/${accountId}/workers/domains`) {
       return envelope(
         world.workerDomains
-          .filter((domain) => domain.hostname === url.searchParams.get("hostname"))
+          .filter(
+            (domain) =>
+              [...url.searchParams].length > 0 &&
+              [...url.searchParams].every(([key, value]) => domain[key] === value),
+          )
           .map((domain) => ({
             cert_id: "cert",
             enabled: true,

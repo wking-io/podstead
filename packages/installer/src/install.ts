@@ -15,6 +15,8 @@ export type InstallOptions = {
   readonly noInput?: boolean;
   readonly stack?: string;
   readonly validateOnly?: boolean;
+  readonly confirmMediaHostChange?: boolean;
+  readonly confirmControlHostChange?: boolean;
 };
 
 export type InstallResult =
@@ -142,7 +144,10 @@ export function install(
       () =>
         Effect.scoped(
           Effect.gen(function* () {
-            yield* checkHostnames(config).pipe(
+            yield* checkHostnames(config, {
+              confirmMediaHostChange: !!options.confirmMediaHostChange,
+              confirmControlHostChange: !!options.confirmControlHostChange,
+            }).pipe(
               Effect.provide(CloudflareApi),
               Effect.mapError((cause) =>
                 cause instanceof LocalError
