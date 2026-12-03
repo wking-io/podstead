@@ -1,7 +1,7 @@
 import { env, exports } from "cloudflare:workers";
 import { reset, runDurableObjectAlarm } from "cloudflare:test";
 import { afterEach, expect, it } from "vitest";
-import type { Operation } from "@podstead/contracts";
+import type { Actor, Operation } from "@podstead/contracts";
 import { operationData } from "./operation-response";
 
 afterEach(reset);
@@ -29,6 +29,14 @@ const op = async <K extends Operation, T>(name: K, input: T, token?: string) => 
 };
 
 const key = () => crypto.randomUUID();
+
+const owner: Actor = { id: "owner@example.com", kind: "owner", source: "api", grants: [] };
+
+async function backupDigest(ndjson: string) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ndjson));
+
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
 
 const stripBuildDate = (xml: string) => xml.replace(/<lastBuildDate>.*?<\/lastBuildDate>/, "");
 
@@ -450,4 +458,90 @@ it("rejects non-owner and scoped agent callers with 403", async () => {
 
   expect(denied.status).toBe(403);
   expect(denied.data.error?.code).toBe("Forbidden");
+});
+
+it("finishes a restore on re-run after it stopped between the claim and the data write", async () => {
+  const exported = await createPublishedShow("claimed-show");
+  await reset();
+  const [missing, ...present] = exported.publicAssets;
+  await seedPublicAssets(present);
+
+  const stopped = await op("restore_podcast", {
+    slug: exported.slug,
+    ndjson: exported.ndjson,
+    dryRun: false,
+    createdAt: "2026-01-01T00:00:00Z",
+  });
+
+  expect(stopped.status).toBe(412);
+
+  const taken = await op("create_podcast", {
+    slug: exported.slug,
+    title: "Other Show",
+    idempotencyKey: key(),
+  });
+
+  expect(taken.status).toBe(409);
+
+  await seedPublicAssets([missing]);
+
+  const rerun = await op("restore_podcast", {
+    slug: exported.slug,
+    ndjson: exported.ndjson,
+    dryRun: false,
+  });
+
+  expect(rerun.status).toBe(200);
+  expect((await op("list_podcasts", {})).data.value.items).toEqual([
+    { slug: exported.slug, createdAt: "2026-01-01T00:00:00Z" },
+  ]);
+});
+
+it("finishes a restore on re-run after it stopped between the data write and registration", async () => {
+  const exported = await createPublishedShow("written-show");
+  await reset();
+  await seedPublicAssets(exported.publicAssets);
+  const digest = await backupDigest(exported.ndjson);
+  const input = { slug: exported.slug, ndjson: exported.ndjson, dryRun: false };
+
+  await env.DIRECTORY.getByName("directory").claimRestore(
+    exported.slug,
+    digest,
+    "2026-01-01T00:00:00Z",
+    owner,
+  );
+
+  expect((await env.PODCASTS.getByName(exported.slug).restore(input, owner, digest)).ok).toBe(true);
+  expect((await op("list_podcasts", {})).data.value.items).toEqual([]);
+
+  const rerun = await op("restore_podcast", input);
+  expect(rerun.status).toBe(200);
+  expect(rerun.data.value.counts.episodes).toBe(2);
+
+  expect((await op("list_podcasts", {})).data.value.items).toEqual([
+    { slug: exported.slug, createdAt: "2026-01-01T00:00:00Z" },
+  ]);
+
+  const after = (await op("get_podcast", { slug: exported.slug })).data.value;
+  expect(after.manifest).toEqual(exported.originalPodcast.manifest);
+  expect((await op("restore_podcast", input)).status).toBe(200);
+});
+
+it("refuses a re-run onto an address that holds a different show", async () => {
+  const exported = await createPublishedShow("taken-show");
+  await reset();
+  await seedPublicAssets(exported.publicAssets);
+  await op("create_podcast", { slug: exported.slug, title: "Live Show", idempotencyKey: key() });
+
+  const refused = await op("restore_podcast", {
+    slug: exported.slug,
+    ndjson: exported.ndjson,
+    dryRun: false,
+  });
+
+  expect(refused.status).toBe(409);
+  expect(refused.data.error?.code).toBe("Conflict");
+  expect((await op("get_podcast", { slug: exported.slug })).data.value.show.title).toBe(
+    "Live Show",
+  );
 });

@@ -478,7 +478,29 @@ function assertEmptyShow(sql: SqlStorage) {
   }
 }
 
-function writeBackupRows(sql: SqlStorage, parsed: ParsedBackup) {
+function restoreTarget(sql: SqlStorage, digest: string) {
+  const marker = sql
+    .exec<{ digest: string }>("SELECT digest FROM restored_backup WHERE id=1")
+    .toArray()[0];
+
+  if (marker?.digest === digest) {
+    return { kind: "written" as const };
+  }
+
+  if (marker) {
+    throw fail(
+      "Conflict",
+      "This address already holds data from a different backup. Run the restore again with that backup.",
+    );
+  }
+
+  assertEmptyShow(sql);
+
+  return { kind: "empty" as const };
+}
+
+function writeBackupRows(sql: SqlStorage, parsed: ParsedBackup, digest: string) {
+  sql.exec("INSERT INTO restored_backup (id, digest) VALUES (1, ?)", digest);
   sql.exec(
     "INSERT INTO config (id, document) VALUES (?, ?)",
     parsed.config.id,
@@ -572,10 +594,11 @@ export function restorePodcast(
   env: Env,
   releases: ReleaseService,
   input: Input<"restore_podcast">,
+  digest: string,
 ): Effect.Effect<Output<"restore_podcast">, Error> {
   return Effect.gen(function* () {
     yield* Effect.try({
-      try: () => assertEmptyShow(storage.sql),
+      try: () => restoreTarget(storage.sql, digest),
       catch: storageError,
     });
 
@@ -596,8 +619,9 @@ export function restorePodcast(
       yield* Effect.try({
         try: () =>
           storage.transactionSync(() => {
-            assertEmptyShow(storage.sql);
-            writeBackupRows(storage.sql, parsed);
+            if (restoreTarget(storage.sql, digest).kind === "empty") {
+              writeBackupRows(storage.sql, parsed, digest);
+            }
           }),
         catch: storageError,
       });

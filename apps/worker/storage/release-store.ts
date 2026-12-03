@@ -29,6 +29,7 @@ export function releaseStore(storage: DurableObjectStorage) {
       CREATE TABLE IF NOT EXISTS released_manifest (id INTEGER PRIMARY KEY CHECK(id=1), document TEXT NOT NULL, published_at TEXT);
       CREATE TABLE IF NOT EXISTS releases (id TEXT PRIMARY KEY, document TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS command_receipts (key TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, document TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS restored_backup (id INTEGER PRIMARY KEY CHECK(id=1), digest TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS audit_records (seq INTEGER PRIMARY KEY AUTOINCREMENT, document TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS upload_sessions (key TEXT PRIMARY KEY, document TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS preview_tokens (hash TEXT PRIMARY KEY, key TEXT NOT NULL, principal TEXT NOT NULL, expires_at INTEGER NOT NULL);`);
