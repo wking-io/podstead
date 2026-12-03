@@ -7,7 +7,8 @@ import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { Effect, FileSystem, Option, Stream } from "effect";
 import { NodeStream } from "@effect/platform-node";
-import { mediaExtensions, normalizeMediaType } from "@podstead/contracts";
+import { formatFileSize, mediaExtensions, normalizeMediaType } from "@podstead/contracts";
+import { feedMaxBytes } from "./feed-import";
 import { checkedFile } from "./files";
 import { LocalError } from "./errors";
 
@@ -167,8 +168,8 @@ export const readPublicFeed = Effect.fn(function* (url: string) {
     Stream.runFoldEffect(
       () => 0,
       (bytes, chunk) => {
-        if (bytes + chunk.length > 8 * 1024 ** 2) {
-          return Effect.fail(failure("Feed exceeds 8 MiB."));
+        if (bytes + chunk.length > feedMaxBytes) {
+          return Effect.fail(failure(`Feed exceeds ${formatFileSize(feedMaxBytes)}.`));
         }
 
         chunks.push(chunk);

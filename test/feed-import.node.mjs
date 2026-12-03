@@ -151,7 +151,7 @@ await test("rejects malformed, ambiguous, oversized and unsupported inputs", asy
     Effect.runPromise(inspectFeed(xml.replace("Tue, 02 Jan 2018 08:30:00 -0600", "unknown"), url)),
     /publication date/,
   );
-  await assert.rejects(Effect.runPromise(inspectFeed(" ".repeat(8 * 1024 ** 2 + 1), url)), /8 MiB/);
+  await assert.rejects(Effect.runPromise(inspectFeed(" ".repeat(8 * 1000 ** 2 + 1), url)), /8 MB/);
   await assert.rejects(Effect.runPromise(inspectFeed("<rss><channel>", url)), /valid XML/);
 });
 

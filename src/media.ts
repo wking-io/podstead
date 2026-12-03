@@ -1,6 +1,8 @@
 import { Option, Schema } from "effect";
-import { fail } from "@podstead/contracts";
+import { fail, formatFileSize } from "@podstead/contracts";
 import type { MediaType, TranscriptType } from "@podstead/contracts";
+
+export const artworkHeaderBytes = 64_000;
 
 export function inspectMediaHeader(bytes: Uint8Array, type: Exclude<MediaType, TranscriptType>) {
   const tag = new TextDecoder().decode(bytes.subarray(0, 12));
@@ -22,7 +24,7 @@ export function inspectMediaHeader(bytes: Uint8Array, type: Exclude<MediaType, T
 
     throw fail(
       "Validation",
-      "Artwork must be a square 1400–3000 px PNG or JPEG with readable dimensions in its first 64 KiB.",
+      `Artwork must be a square 1400–3000 px PNG or JPEG with readable dimensions in its first ${formatFileSize(artworkHeaderBytes)}.`,
     );
   }
 

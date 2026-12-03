@@ -20,6 +20,7 @@ import type { Schema } from "effect";
 import {
   categories,
   copyrightLine,
+  formatFileSize,
   isSubcategoryOf,
   maxContentLinks,
   maxTranscripts,
@@ -29,7 +30,6 @@ import { EmptyState, ErrorState, StatusBadge } from "./composition";
 import {
   formatDuration,
   formatFileDetails,
-  formatFileSize,
   formatRevisionDiff,
   transcriptName,
 } from "./content-validation";

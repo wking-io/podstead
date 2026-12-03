@@ -289,6 +289,21 @@ function mutate<A extends Schema.Json>(
   });
 }
 
+function unchanged<A extends Schema.Json>(candidate: A, current: A) {
+  return fingerprint(candidate) === fingerprint(current);
+}
+
+function workingShow(input: Input<"save_podcast">, previous: Show): Show {
+  const { migrationSourceUrl: patchMigration, ...restPatch } = input.show;
+  const { migrationSourceUrl: previousMigration, ...restPrevious } = previous;
+  const nextMigration = patchMigration === undefined ? previousMigration : patchMigration;
+  const show: Show = { ...restPrevious, ...restPatch, slug: input.slug };
+
+  return nextMigration === undefined || nextMigration === null
+    ? show
+    : { ...show, migrationSourceUrl: nextMigration };
+}
+
 export function saveShow(input: Input<"save_podcast">) {
   return Effect.gen(function* () {
     const actor = yield* ActorContext;
@@ -316,20 +331,13 @@ export function saveShow(input: Input<"save_podcast">) {
         throw fail("Conflict", "Show changed. Reload and merge your edits.");
       }
 
-      const { migrationSourceUrl: patchMigration, ...restPatch } = input.show;
-      const { migrationSourceUrl: previousMigration, ...restPrevious } = previous;
-      const nextMigration = patchMigration === undefined ? previousMigration : patchMigration;
+      const candidate = workingShow(input, previous);
 
-      let show: Show = {
-        ...restPrevious,
-        ...restPatch,
-        slug: input.slug,
-        revision: tx.nextRevision("show", input.slug),
-      };
-
-      if (nextMigration !== undefined && nextMigration !== null) {
-        show = { ...show, migrationSourceUrl: nextMigration };
+      if (unchanged(candidate, previous)) {
+        return previous;
       }
+
+      const show: Show = { ...candidate, revision: tx.nextRevision("show", input.slug) };
 
       tx.saveShow(show);
       tx.audit({
@@ -435,6 +443,13 @@ export function saveEpisode(input: Input<"save_episode">) {
 
       if ((previous?.revision ?? 0) !== input.revision) {
         throw fail("Conflict", "Episode changed. Reload and merge your edits.");
+      }
+
+      if (
+        previous &&
+        unchanged(workingEpisode(input, previous, previous.revision, now), previous)
+      ) {
+        return previous;
       }
 
       const episode = workingEpisode(input, previous, tx.nextRevision("episode", input.id), now);

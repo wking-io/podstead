@@ -1,7 +1,10 @@
 import spawn from "cross-spawn";
 import { Deferred, Effect } from "effect";
 import { ChildProcess } from "effect/process";
+import { formatFileSize } from "@podstead/contracts";
 import { LocalError } from "./errors.ts";
+
+const npmOutputMaxBytes = 4 * 1000 ** 2;
 
 export function runNpm(directory: string, args: Array<string>) {
   return Effect.scoped(
@@ -63,10 +66,13 @@ export function runNpm(directory: string, args: Array<string>) {
           child[stream]?.on("data", (chunk: string) => {
             bytes += Buffer.byteLength(chunk);
 
-            if (bytes > 4 * 1024 * 1024) {
+            if (bytes > npmOutputMaxBytes) {
               resume(
                 Effect.fail(
-                  new LocalError({ operation: "npm", message: "npm output exceeded 4 MiB." }),
+                  new LocalError({
+                    operation: "npm",
+                    message: `npm output exceeded ${formatFileSize(npmOutputMaxBytes)}.`,
+                  }),
                 ),
               );
             } else {

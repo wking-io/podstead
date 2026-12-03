@@ -44,7 +44,29 @@ export const TranscriptType = S.Literals(transcriptTypes);
 
 export type TranscriptType = typeof TranscriptType.Type;
 
-export const transcriptMaxBytes = 5 * 1024 ** 2;
+export const transcriptMaxBytes = 5 * 1000 ** 2;
+
+export const artworkMaxBytes = 10 * 1000 ** 2;
+
+export const assetMaxBytes = 2 * 1000 ** 3;
+
+const decimalSizeUnits = [
+  [1e9, "GB"],
+  [1e6, "MB"],
+  [1e3, "kB"],
+] as const;
+
+const sizeNumber = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
+
+export function formatFileSize(bytes: number): string {
+  const unit = decimalSizeUnits.find(([size]) => bytes >= size);
+
+  if (!unit) {
+    return `${bytes} ${bytes === 1 ? "byte" : "bytes"}`;
+  }
+
+  return `${sizeNumber.format(bytes / unit[0])} ${unit[1]}`;
+}
 
 export const MediaType = S.Literals([
   "audio/mpeg",
@@ -144,7 +166,7 @@ export function normalizeMediaType(type = "", filename?: string): MediaType | nu
   return null;
 }
 
-export const Asset = S.Struct({ key: Key, bytes: integer(1, 2 * 1024 ** 3), type: MediaType });
+export const Asset = S.Struct({ key: Key, bytes: integer(1, assetMaxBytes), type: MediaType });
 
 export type Asset = typeof Asset.Type;
 
@@ -903,7 +925,7 @@ export const operations = {
   save_podcast: op(
     S.Struct({ ...mutation, revision: integer(1), show: ShowPatch }),
     "drafts:write",
-    "Save a private working show revision. Supports partial updates: omitted fields keep their current values; pass null to clear cover, website, or migrationSourceUrl, or empty string to clear description, author, or email. categories is an ordered list of one or two different Apple Podcasts categories, each { category, subcategory? }; the first is the primary category, a subcategory must belong to its category, and a new list replaces the old one. copyrightNotice is { mode: 'automatic', holder } (the default) or { mode: 'custom', text }. Automatic renders <copyright>© {year} {holder}</copyright>, where year is the UTC year of the latest released episode's publication time, or of the show's first release when no episode is released; an empty holder omits <copyright>. holder is only the name (up to 200 characters, without © or a year). Custom text (1-500 characters) is rendered as-is. A new copyrightNotice replaces the old one. podcastGuid cannot be cleared once set.",
+    "Save a private working show revision. Supports partial updates: omitted fields keep their current values, and a save that changes nothing returns the current revision; pass null to clear cover, website, or migrationSourceUrl, or empty string to clear description, author, or email. categories is an ordered list of one or two different Apple Podcasts categories, each { category, subcategory? }; the first is the primary category, a subcategory must belong to its category, and a new list replaces the old one. copyrightNotice is { mode: 'automatic', holder } (the default) or { mode: 'custom', text }. Automatic renders <copyright>© {year} {holder}</copyright>, where year is the UTC year of the latest released episode's publication time, or of the show's first release when no episode is released; an empty holder omits <copyright>. holder is only the name (up to 200 characters, without © or a year). Custom text (1-500 characters) is rendered as-is. A new copyrightNotice replaces the old one. podcastGuid cannot be cleared once set.",
     true,
   ),
   get_episode: op(
@@ -920,7 +942,7 @@ export const operations = {
       carryMarkers: defaulted(S.Boolean, false),
     }),
     "drafts:write",
-    'Create or update a private episode draft. Use revision: 0 with a new caller-generated id and a title to create; use revision: working.revision to update. Updates are partial: omitted fields keep their current values, so a patch with only contentLinks keeps an imported episode\'s GUID, date and other fields. contentLinks lists podcast:contentLink entries ({ href: https URL, label: link text such as "Watch on YouTube" }, at most 10, distinct addresses) and replaces the whole list; pass [] to clear. transcripts lists podcast:transcript files ({ file: uploaded transcript asset from prepare_upload or upload_file, language: BCP 47 tag or null for the show language, captions: true to mark it rel="captions" (timed captions) }, at most 5) and also replaces the whole list: append to attach, swap file to replace, drop the entry or pass [] to remove. Replacing audio clears previous markers unless new markers are provided or carryMarkers is true.',
+    'Create or update a private episode draft. Use revision: 0 with a new caller-generated id and a title to create; use revision: working.revision to update. Updates are partial: omitted fields keep their current values, an update that changes nothing returns the current revision, and a patch with only contentLinks keeps an imported episode\'s GUID, date and other fields. contentLinks lists podcast:contentLink entries ({ href: https URL, label: link text such as "Watch on YouTube" }, at most 10, distinct addresses) and replaces the whole list; pass [] to clear. transcripts lists podcast:transcript files ({ file: uploaded transcript asset from prepare_upload or upload_file, language: BCP 47 tag or null for the show language, captions: true to mark it rel="captions" (timed captions) }, at most 5) and also replaces the whole list: append to attach, swap file to replace, drop the entry or pass [] to remove. Replacing audio clears previous markers unless new markers are provided or carryMarkers is true.',
     true,
   ),
   import_episode: op(
@@ -988,9 +1010,9 @@ export const operations = {
     true,
   ),
   prepare_upload: op(
-    S.Struct({ ...mutation, type: MediaTypeInput, bytes: integer(1, 2 * 1024 ** 3) }),
+    S.Struct({ ...mutation, type: MediaTypeInput, bytes: integer(1, assetMaxBytes) }),
     "assets:upload",
-    "Prepare bounded binary upload outside model context. Types: MP3/M4A audio, JPEG/PNG artwork, and transcripts up to 5 MiB as SRT (application/x-subrip), WebVTT (text/vtt), JSON transcript (application/json), HTML or plain text; transcripts must be UTF-8 and SRT/WebVTT/JSON must parse. Returns signed HTTP PUT/POST/DELETE URLs for external upload. Remote agents without direct HTTP upload can call open_view (episode-create or show-setup) for browser file upload, or use the local CLI/stdio upload_file tool.",
+    `Prepare bounded binary upload outside model context. Types: MP3/M4A audio, JPEG/PNG artwork, and transcripts up to ${formatFileSize(transcriptMaxBytes)} as SRT (application/x-subrip), WebVTT (text/vtt), JSON transcript (application/json), HTML or plain text; transcripts must be UTF-8 and SRT/WebVTT/JSON must parse. Returns signed HTTP PUT/POST/DELETE URLs for external upload. Remote agents without direct HTTP upload can call open_view (episode-create or show-setup) for browser file upload, or use the local CLI/stdio upload_file tool.`,
     true,
   ),
   get_upload: op(

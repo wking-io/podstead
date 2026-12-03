@@ -25,10 +25,12 @@ import {
   installationHostnameInstructions,
   decodeCommand as decodeCommandValue,
   fail,
+  formatFileSize,
   normalizeMediaType,
   outputs,
   ReleaseSchema,
   Operation,
+  transcriptMaxBytes,
 } from "../../sdk/src/index";
 import type { EncodedInput } from "../../sdk/src/index";
 import { McpServer } from "@modelcontextprotocol/server";
@@ -473,8 +475,7 @@ const stdio = Effect.fn(function* (config: Profile) {
     server.registerTool(
       "upload_file",
       {
-        description:
-          "Upload finished audio, artwork or a transcript (.srt, .vtt, .json, .html, .txt up to 5 MiB) from the authorized local folder, with resumable binary transfer. The type comes from the file extension. Attach a returned transcript with save_episode or import_episode as episode.transcripts[] = { file, language, captions }. No audio editing.",
+        description: `Upload finished audio, artwork or a transcript (.srt, .vtt, .json, .html, .txt up to ${formatFileSize(transcriptMaxBytes)}) from the authorized local folder, with resumable binary transfer. The type comes from the file extension. Attach a returned transcript with save_episode or import_episode as episode.transcripts[] = { file, language, captions }. No audio editing.`,
         inputSchema: mcpSchema(
           Schema.Struct({
             slug: Schema.String,

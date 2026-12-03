@@ -17,7 +17,7 @@ See [workflow state machines](state-machines.md) for state diagrams, transition 
 
 ## Revision and publication model
 
-A save checks the caller's capability and expected working revision, verifies asset scope/metadata, inserts an immutable revision and advances only the working document. Receipts are scoped by actor, operation, resource and idempotency key. Different input with the same key conflicts. Authorization is evaluated before receipt replay.
+A save checks the caller's capability and expected working revision, verifies asset scope/metadata, inserts an immutable revision and advances only the working document. A save whose result equals the working revision returns that revision without inserting another. Receipts are scoped by actor, operation, resource and idempotency key. Different input with the same key conflicts. Authorization is evaluated before receipt replay.
 
 The manifest references exact released show/episode revisions and original episode publication timestamps. Preparing a release stores immutable target references and expected released state. It has no public effect. Publishing/scheduling records the authorizing principal and grant IDs, validates readiness, and durably arms the publisher. Expiry/revocation does not revoke an already accepted release.
 

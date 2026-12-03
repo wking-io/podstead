@@ -43,7 +43,7 @@ await test("multipart completion validates persisted metadata omitted from the c
   const response = await Effect.runPromise(
     uploads(request, env, "test-show", "complete", url, {
       bytes: stored.size,
-      partBytes: 10 * 1024 * 1024,
+      partBytes: 10 * 1000 ** 2,
       onCompletionReady: () => Effect.void,
       onInvalidCompletion: () =>
         Effect.sync(() => assert.fail("A valid upload must not be invalidated")),

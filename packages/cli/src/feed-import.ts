@@ -12,6 +12,7 @@ import {
   ShowInput,
   ImportedSource,
   FeedUrl,
+  formatFileSize,
   automaticCopyright,
   categories,
   copyrightHolderLimit,
@@ -22,6 +23,8 @@ import {
   subcategories,
 } from "@podstead/contracts";
 import type { CopyrightNotice, ShowCategory } from "@podstead/contracts";
+
+export const feedMaxBytes = 8 * 1000 ** 2;
 
 const object = (value: Schema.Json | undefined) =>
   Schema.is(Schema.JsonObject)(value) ? value : {};
@@ -402,9 +405,12 @@ function feedLock(channel: Schema.JsonObject) {
 export const inspectFeed = Effect.fn(function* (xml: string, feedUrl: string) {
   yield* Schema.decodeUnknownEffect(FeedUrl)(feedUrl);
 
-  if (Buffer.byteLength(xml) > 8 * 1024 ** 2) {
+  if (Buffer.byteLength(xml) > feedMaxBytes) {
     return yield* Effect.fail(
-      new LocalError({ operation: "migration.feed", message: "Feed exceeds the 8 MiB limit." }),
+      new LocalError({
+        operation: "migration.feed",
+        message: `Feed exceeds the ${formatFileSize(feedMaxBytes)} limit.`,
+      }),
     );
   }
 
