@@ -43,3 +43,5 @@ The view QA pass adds five references for release scheduling and audio upload, u
 The upload-state pass refreshes the two upload references. While a file uploads, the view keeps the chosen file name, hides the empty-media line and the save action, and shows no readiness badge for an unsaved episode. The duration field drops "(supplied)" and leaves an unset duration blank. File sizes use decimal units (MB) through one shared formatter.
 
 The release-cancel pass adds four release references: queued at 390 px light, scheduled at 1280 px dark, publishing at 320 px dark and cancelled at 390 px dark. The view offers "Cancel pending release" in every state the server cancels (prepared, queued, scheduled). While publishing, the button is disabled and the view says publishing can't be stopped. Published, cancelled and conflicted releases have nothing pending, so the button is gone. After a cancel, feedback reports the state the server returned. Existing references are unchanged.
+
+The content-link merge refreshes the same two upload references. The episode view now ends with a Video links and Transcripts card; the upload states above it are unchanged.
