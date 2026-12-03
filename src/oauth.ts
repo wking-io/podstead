@@ -154,7 +154,7 @@ export const oauthRoute = Effect.fn(function* (request: Request, env: Env, ctx: 
       error instanceof AuthorizationError || error instanceof CimdFetchError
         ? Effect.succeed(
             new Response(
-              "Authorization request expired, invalid, or could not be verified. Restart connection.",
+              "This connection request expired or could not be checked. Start connecting again from your app.",
               { status: 400 },
             ),
           )
@@ -452,7 +452,7 @@ function completeConsent(
         handle,
         selectedShows: shows,
         selectedCapabilities: selected,
-        error: "Choose at least one capability.",
+        error: "Choose at least one permission.",
       });
     }
 
@@ -481,7 +481,7 @@ function completeConsent(
           handle,
           selectedShows: shows,
           selectedCapabilities: selected,
-          error: "Unknown podcast.",
+          error: "One of the selected podcasts no longer exists. Choose again.",
         });
       }
     }

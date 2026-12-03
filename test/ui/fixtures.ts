@@ -243,3 +243,239 @@ export async function stableFont(page: Page) {
   await page.addStyleTag({ url: "/__ui-font.css" });
   await page.evaluate(() => document.fonts.ready);
 }
+
+const contentShow = {
+  slug: "fixture",
+  revision: 2,
+  title: "No One Asked Us",
+  description: "Conversations about independent audio.",
+  author: "Host Name",
+  email: "podcast@example.com",
+  language: "en",
+  category: "Technology",
+  explicit: false,
+  type: "episodic",
+  cover: null,
+  feedLimit: 200,
+  publicPages: true,
+  website: null,
+};
+
+const preparedRelease = {
+  id: "rel-2026-12-episode-14",
+  slug: "fixture",
+  showRevision: null,
+  episodeId: "ep-14",
+  episodeRevision: 3,
+  expectedShow: 2,
+  expectedEpisode: null,
+  withdraw: false,
+  status: "prepared",
+  actor: "owner",
+  authority: ["releases:schedule"],
+  acceptedAt: null,
+  at: null,
+  createdAt: time,
+  attempts: 0,
+  error: null,
+  snapshot: null,
+  completedAt: null,
+};
+
+function contentCapabilities(names: ReadonlyArray<readonly [string, string]>) {
+  return {
+    version: "0.1.0",
+    actor: { id: "fixture", kind: "owner" },
+    operations: names.map(([name, capability]) => ({
+      name,
+      description: "",
+      available: true,
+      capability,
+      mutates: true,
+    })),
+    features: {},
+    scheduleRevocationPolicy: "Explicit cancellation",
+  };
+}
+
+export type ContentFixtureControl = {
+  fail: boolean;
+  hold: boolean;
+  release: () => void;
+};
+
+function contentControl(): ContentFixtureControl {
+  return { fail: false, hold: false, release: () => {} };
+}
+
+async function holdIfRequested(control: ContentFixtureControl) {
+  if (control.hold) {
+    await new Promise<void>((resolve) => {
+      control.release = resolve;
+    });
+  }
+}
+
+export async function mountReleaseSchedule(page: Page) {
+  const control = contentControl();
+  await page.clock.setFixedTime(new Date(time));
+
+  await page.route("**/api/v1/*", async (route) => {
+    const name = route.request().url().split("/").at(-1);
+    const ok = <T>(value: T) => route.fulfill({ json: { value } });
+
+    if (name === "capabilities") {
+      return ok(
+        contentCapabilities([
+          ["schedule_release", "releases:schedule"],
+          ["cancel_release", "releases:cancel"],
+        ]),
+      );
+    }
+
+    if (name === "get_podcast") {
+      return ok({
+        show: contentShow,
+        releasedShow: contentShow,
+        manifest: { generation: 1, show: 2, episodes: {} },
+        episodes: [],
+        releases: [],
+        next: null,
+      });
+    }
+
+    if (name === "get_release") {
+      return ok(preparedRelease);
+    }
+
+    if (name === "validate") {
+      return ok({ valid: true, checks: [] });
+    }
+
+    if (name === "schedule_release") {
+      await holdIfRequested(control);
+
+      if (control.fail) {
+        return route.fulfill({
+          status: 503,
+          json: {
+            error: {
+              code: "Transport",
+              message: "The connection was interrupted. Try again.",
+              retryable: true,
+            },
+          },
+        });
+      }
+
+      const { at } = Schema.decodeUnknownSync(Schema.Struct({ at: Schema.String }))(
+        route.request().postDataJSON(),
+      );
+
+      return ok({ ...preparedRelease, status: "scheduled", at });
+    }
+
+    throw new Error(`Fixture received unexpected operation ${name}`);
+  });
+  await page.goto(
+    `/task/index.html?view=release-schedule&slug=fixture&releaseId=${preparedRelease.id}`,
+  );
+
+  return control;
+}
+
+export async function mountUpload(page: Page) {
+  const control = contentControl();
+  const transfers = "http://localhost:8788/api/transfers/fixture";
+
+  await page.route("**/api/v1/*", async (route) => {
+    const name = route.request().url().split("/").at(-1);
+    const ok = <T>(value: T) => route.fulfill({ json: { value } });
+
+    if (name === "capabilities") {
+      return ok(
+        contentCapabilities([
+          ["save_episode", "drafts:write"],
+          ["prepare_upload", "assets:upload"],
+          ["preview_asset", "assets:preview"],
+        ]),
+      );
+    }
+
+    if (name === "get_podcast") {
+      return ok({
+        show: contentShow,
+        releasedShow: null,
+        manifest: { generation: 0, show: null, episodes: {} },
+        episodes: [],
+        releases: [],
+        next: null,
+      });
+    }
+
+    if (name === "validate") {
+      return ok({ valid: true, checks: [] });
+    }
+
+    if (name === "preview_asset") {
+      return ok({ url: "/__fixture-audio.mp3", expiresAt: "2026-11-26T13:00:00.000Z" });
+    }
+
+    if (name === "prepare_upload") {
+      return ok({
+        key: "audio/episode-14.mp3",
+        uploadId: "upload-1",
+        type: "audio/mpeg",
+        bytes: 16,
+        partBytes: 8,
+        state: "uploading",
+        parts: [],
+        partUrl: `${transfers}/part?id=u1`,
+        completeUrl: `${transfers}/complete?id=u1`,
+        abortUrl: `${transfers}?id=u1`,
+      });
+    }
+
+    throw new Error(`Fixture received unexpected operation ${name}`);
+  });
+
+  await page.route(`${transfers}/part?*`, async (route) => {
+    if (new URL(route.request().url()).searchParams.get("part") === "2") {
+      await holdIfRequested(control);
+
+      if (control.fail) {
+        return route.fulfill({
+          status: 409,
+          json: {
+            error: {
+              code: "Conflict",
+              message: "The upload session expired. Select the file again.",
+              retryable: false,
+            },
+          },
+        });
+      }
+    }
+
+    return route.fulfill({
+      json: {
+        partNumber: Number(new URL(route.request().url()).searchParams.get("part")),
+        etag: "etag",
+      },
+    });
+  });
+
+  await page.route(`${transfers}/complete?*`, (route) =>
+    route.fulfill({ json: { key: "audio/episode-14.mp3", bytes: 16, type: "audio/mpeg" } }),
+  );
+
+  await page.goto("/task/index.html?view=episode-create&slug=fixture");
+
+  return control;
+}
+
+export const fixtureAudio = {
+  name: "episode-14.mp3",
+  mimeType: "audio/mpeg",
+  buffer: Buffer.from("0123456789abcdef"),
+};

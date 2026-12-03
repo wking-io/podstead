@@ -398,7 +398,7 @@ test("upload shows live part progress and cancels cleanly without losing edits",
   });
 
   await part2Entered.promise;
-  await expect(page.getByText("Uploading part 1 of 2 (50%)… Keep this view open.")).toBeVisible();
+  await expect(page.getByText("Uploading 50%… Keep this view open.")).toBeVisible();
   const cancelButton = page.getByRole("button", { name: "Cancel upload" });
   await expect(cancelButton).toBeVisible();
   await cancelButton.click();
@@ -407,4 +407,5 @@ test("upload shows live part progress and cancels cleanly without losing edits",
   await expect(page.getByRole("status").filter({ hasText: "Upload cancelled." })).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(page.getByLabel("Episode title")).toHaveValue("Keep title after cancel");
+  await expect(page.getByLabel("Finished audio")).toBeFocused();
 });

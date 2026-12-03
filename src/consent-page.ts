@@ -31,7 +31,7 @@ export const capabilityDescriptions: Record<Capability, CapabilityCopy> = {
     consequence: "Removes episodes from the public feed.",
   },
   "distribution:write": { label: "Track directory listings" },
-  "grants:manage": { label: "Manage access grants" },
+  "grants:manage": { label: "Manage who has access" },
 };
 
 export type ConsentPageInput = {
@@ -275,10 +275,10 @@ export function renderConsentPage(input: ConsentPageInput): string {
 <body>
 <main>
 <header>
-  <div class="context"><span>Podstead</span><span aria-hidden="true">/</span><span>Connect application</span></div>
+  <div class="context"><span>Podstead</span><span aria-hidden="true">/</span><span>Connect app</span></div>
   <div class="title-group">
     <h1>Allow ${escape(input.clientName)} to use Podstead?</h1>
-    <p class="secondary">${input.clientDomain ? `Client domain: ${escape(input.clientDomain)}` : "This client name is self-reported."}</p>
+    <p class="secondary">${input.clientDomain ? `From ${escape(input.clientDomain)}` : "This app name is not verified."}</p>
   </div>
 </header>
 <section class="meta" aria-label="Connection destination">
@@ -296,7 +296,7 @@ ${input.error ? `<div class="banner" role="alert">${escape(input.error)}</div>` 
     <legend>Permissions</legend>
     <div class="card">${capabilitiesMarkup}</div>
   </fieldset>
-  <p class="secondary">Publishing is off by default. Scheduled releases remain active if you revoke this connection; cancel them explicitly.</p>
+  <p class="secondary">Publishing is off by default. Scheduled releases still publish if you disconnect this app later. Cancel them separately.</p>
   <div class="actions">
     <button class="btn-primary" type="submit" name="decision" value="approve">Allow selected access</button>
     <button class="btn-secondary" type="submit" name="decision" value="deny">Deny</button>

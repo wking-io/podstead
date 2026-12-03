@@ -542,6 +542,7 @@ test("release-schedule uses datetime-local with timezone preview and gates butto
 
   await page.getByLabel("Publication date and time").fill("2020-01-01T09:00");
   await expect(page.getByText("Choose a future date and time.")).toBeVisible();
+  await expect(page.getByText(/^Scheduled for/)).toHaveCount(0);
   await expect(page.getByLabel("Publication date and time")).toHaveAttribute(
     "aria-invalid",
     "true",
@@ -550,12 +551,11 @@ test("release-schedule uses datetime-local with timezone preview and gates butto
 
   await page.getByLabel("Timezone").selectOption("America/Chicago");
   await page.getByLabel("Publication date and time").fill("2027-03-14T02:30");
-  await expect(page.getByText("2027-03-14T03:30:00-05:00")).toBeVisible();
+  await expect(page.getByText("2027-03-14 08:30 UTC")).toBeVisible();
   await expect(page.getByText("Adjusted forward for daylight saving time.")).toBeVisible();
   await expect(authorize).toBeEnabled();
 
   await page.getByLabel("Publication date and time").fill("2026-12-04T09:00");
-  await expect(page.getByText("2026-12-04T09:00:00-06:00")).toBeVisible();
   await expect(page.getByText("2026-12-04 15:00 UTC")).toBeVisible();
   await expect(page.getByText("Adjusted forward for daylight saving time.")).toHaveCount(0);
   await expect(authorize).toBeEnabled();
@@ -567,7 +567,8 @@ test("release-schedule uses datetime-local with timezone preview and gates butto
   });
 
   await authorize.click();
-  await expect(page.getByRole("status").filter({ hasText: "Saved." })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Scheduled." })).toBeVisible();
+  await expect(page.getByLabel("Publication date and time")).toHaveCount(0);
   expect(scheduledAt).toBe("2026-12-04T09:00:00-06:00");
 });
 

@@ -171,16 +171,19 @@ export function UploadControl({
   onFile,
   disabled = false,
   label = "Finished audio",
+  inputRef,
 }: {
   accept: string;
   onFile: (f: File) => void;
   disabled?: boolean;
   label?: string;
+  inputRef?: RefObject<HTMLInputElement | null>;
 }) {
   return (
     <label>
       {label}
       <input
+        ref={inputRef}
         type="file"
         accept={accept}
         disabled={disabled}
@@ -200,15 +203,18 @@ export function UploadControl({
 export const ArtworkPicker = ({
   onFile,
   disabled,
+  inputRef,
 }: {
   onFile: (f: File) => void;
   disabled?: boolean;
+  inputRef?: RefObject<HTMLInputElement | null>;
 }) => (
   <UploadControl
     label="Square artwork"
     accept="image/png,image/jpeg"
     onFile={onFile}
     disabled={disabled}
+    inputRef={inputRef}
   />
 );
 
@@ -499,6 +505,15 @@ export const ReleaseSummary = ({ release }: { release: Release }) => (
   </dl>
 );
 
+const releaseTime = new Intl.DateTimeFormat(undefined, {
+  year: "numeric",
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+  timeZoneName: "short",
+});
+
 export const PublicationStatus = ({ release }: { release: Release }) => (
   <div className="podstead-row-status" role="status">
     <StatusBadge
@@ -507,7 +522,7 @@ export const PublicationStatus = ({ release }: { release: Release }) => (
     />
     {release.at && (
       <Text variant="secondary" as="span">
-        {release.at}
+        {releaseTime.format(new Date(release.at))}
       </Text>
     )}
     {release.error && (
@@ -579,7 +594,7 @@ export function SchedulePreview({ schedule }: { schedule: ResolvedSchedule | nul
         Scheduled for {schedule.localPreview}
       </Text>
       <Text variant="secondary" as="span">
-        {schedule.iso} · {schedule.utcPreview}
+        {schedule.utcPreview}
       </Text>
       {schedule.dstAdjusted && (
         <Text variant="secondary" as="span">

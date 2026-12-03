@@ -172,7 +172,7 @@ it("completes OAuth PKCE consent with publishing unchecked, and revocation inval
 it("returns a recoverable error for an invalid consent request", async () => {
   const response = await exports.default.fetch("https://localhost:8787/authorize");
   expect(response.status).toBe(400);
-  expect(await response.text()).toContain("Restart connection");
+  expect(await response.text()).toContain("Start connecting again from your app.");
 });
 
 it("rejects OAuth consent approval with zero capabilities", async () => {
@@ -248,7 +248,7 @@ it("rejects OAuth consent approval with zero capabilities", async () => {
   expect(approved.headers.get("content-type")).toContain("text/html");
   const errorHtml = await approved.text();
   expect(errorHtml).toContain('role="alert"');
-  expect(errorHtml).toContain("at least one capability");
+  expect(errorHtml).toContain("Choose at least one permission.");
   expect(errorHtml).toContain('value="empty-cap-show" checked');
   expect(await env.DIRECTORY.getByName("directory").listGrants()).toHaveLength(0);
 });
