@@ -39,7 +39,7 @@ Local workspace preparation and recovery are covered by `test/workspace.node.mjs
 
 JSON and Markdown reports are written to `test-results/benchmarks/`. Each result includes median, p95, minimum, maximum, sample count and operations per sample. Reports record the commit, working-tree status, OS, CPU, architecture, Node version and browser version where applicable.
 
-State benchmarks warm up, calibrate batches to amortize timer overhead, then collect 25 samples by default. Their percentiles describe **batch-average operation time**, not individual request tail latency. Inputs are prepared outside the timed loops; every result is consumed and checked. Rejection cases include checking the expected error.
+State benchmarks warm up, calibrate batches to amortize timer overhead, then collect 25 samples by default. A batch holds at least 16 operations and runs for at least 2 ms, judged by the fastest of three trial batches. A single scheduler or garbage-collection stall is then spread across the batch and cannot shrink the calibrated size. Their percentiles describe **batch-average operation time**, not individual request tail latency. Inputs are prepared outside the timed loops; every result is consumed and checked. Rejection cases include checking the expected error.
 
 SDK cases use actual SDK serialization, validation, Effect execution and Blob slicing with an in-memory HTTP responder. They exclude network and R2 latency. SDK samples cover small 1-KiB parts to isolate per-part overhead, not broadband throughput.
 

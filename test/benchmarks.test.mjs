@@ -2,14 +2,17 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { tsImport } from "tsx/esm/api";
 
-const { summarize, coverage, measure } = await tsImport("../bench/harness.ts", import.meta.url);
+const { summarize, coverage, measure, batchIterations } = await tsImport(
+  "../bench/harness.ts",
+  import.meta.url,
+);
 
 const { compare } = await tsImport("../bench/report.ts", import.meta.url);
 
 const { suites } = await tsImport("../bench/catalog.ts", import.meta.url);
 
 await test("every registered state benchmark exercises its production outcome", () => {
-  assert.equal(coverage(suites).length, 121);
+  assert.equal(coverage(suites).length, 122);
 
   for (const suite of suites) {
     for (const [state, cases] of Object.entries(suite.states)) {
@@ -39,6 +42,25 @@ await test("timing summaries retain units and reject invalid observations", () =
   assert.throws(() => summarize("nan", [1, 2, 3, 4, Number.NaN]), /Invalid/);
   assert.throws(() => summarize("negative", [1, 2, 3, 4, -1]), /Invalid/);
   assert.throws(() => measure("bad", { name: "bad", expected: "ready", run: () => "failed" }, 5));
+});
+
+const busy = (ms) => {
+  const until = performance.now() + ms;
+
+  while (performance.now() < until) {
+    continue;
+  }
+
+  return "ready";
+};
+
+await test("batch calibration resists a stalled trial and spreads slow operations", () => {
+  let calls = 0;
+
+  const stallOnce = { name: "stall-once", expected: "ready", run: () => busy(calls++ ? 0 : 10) };
+
+  assert.ok(batchIterations(stallOnce) >= 1024);
+  assert.equal(batchIterations({ name: "slow", expected: "ready", run: () => busy(1) }), 16);
 });
 
 const report = (p95Ms) => ({
