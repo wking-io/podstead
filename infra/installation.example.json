@@ -2,7 +2,7 @@
   "name": "podstead",
   "stage": "production",
   "controlHost": "studio.example.com",
-  "mediaHost": "media.example.com",
+  "mediaHost": "podcasts.example.com",
   "teamDomain": "your-team.cloudflareaccess.com",
   "ownerEmail": "owner@example.com",
   "publicBucket": "podstead-public",

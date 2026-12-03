@@ -9,7 +9,7 @@ const Host = Schema.String.check(
 const hostnameGuide = "https://podstead.wking.dev/docs/start/install/#choosing-your-hostnames";
 
 const InstallationHost = Host.annotate({
-  message: `Use a lowercase hostname without a scheme or path. See ${hostnameGuide}`,
+  message: `Use a lowercase hostname such as studio.example.com or podcasts.example.com without a scheme or path. See ${hostnameGuide}`,
 });
 
 const StateWorkerName = Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9_-]{0,53}$/));

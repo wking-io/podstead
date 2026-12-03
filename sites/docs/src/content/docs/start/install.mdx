@@ -47,11 +47,13 @@ cp infra/installation.example.json installation.local.json
 
 ## Choosing your hostnames
 
-Use neutral names on a domain you own and plan to keep: `studio.example.com` for `controlHost` (private management with Cloudflare Access sign-in) and `media.example.com` for `mediaHost` (public feeds and audio). The hostnames must be different, and each must belong to a DNS zone in the same Cloudflare account.
+Use names on a domain you own and plan to keep: `studio.example.com` for `controlHost` (private management with Cloudflare Access sign-in) and `podcasts.example.com` for `mediaHost` (public feeds and audio). The hostnames must be different, and each must belong to a DNS zone in the same Cloudflare account.
+
+Before a new install, check that both hostnames are free. Do not reuse a hostname with a DNS record, an R2 custom domain, or a matching Worker route or custom domain. Check DNS with `cf dns records list --zone <zone-id> --name <hostname>`. In the selected account, list buckets with `cf r2 buckets list`, then check each with `cf r2 buckets domains custom list --bucket-name <name>`. In the Cloudflare dashboard, check the zone’s **Workers Routes** for matching patterns, including wildcards, and Workers’ **Domains & Routes** for custom domains. `cf` 1.0.0-rc.7 does not list Worker routes or custom domains.
 
 One installation has one media hostname for all shows. Each show gets `https://<mediaHost>/shows/<slug>/feed.xml`. A second show needs no new domain, DNS records, or installation.
 
-Use a podcast-named domain only if you might hand off or sell the show, so the domain can move with it. Other shows on the same installation share that media hostname and would be affected too. Use a separate installation if that show needs a media hostname it can take with it.
+Use a domain named after a specific show only if you might hand off or sell the show, so the domain can move with it. Other shows on the same installation share that media hostname and would be affected too. Use a separate installation if that show needs a media hostname it can take with it.
 
 The feed URL is the hardest thing to change later. Each move needs a 301 redirect from the previous feed URL and updates to your existing listings in Apple Podcasts, Spotify, Amazon Music, and Podcast Index. You can change `mediaHost` by redeploying, but Podstead removes the old hostname from the public bucket without redirecting it. Existing feed and audio URLs can stop working, and stored feeds keep their old links until Podstead regenerates them, for example on the next release. Treat the media hostname as permanent.
 
