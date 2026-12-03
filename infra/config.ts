@@ -6,6 +6,12 @@ const Host = Schema.String.check(
   Schema.isPattern(/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/),
 );
 
+const hostnameGuide = "https://podstead.wking.dev/docs/start/install/#choosing-your-hostnames";
+
+const InstallationHost = Host.annotate({
+  message: `Use a lowercase hostname without a scheme or path. See ${hostnameGuide}`,
+});
+
 const StateWorkerName = Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9_-]{0,53}$/));
 
 const StateConfig = Schema.Union([
@@ -21,8 +27,8 @@ const StateConfig = Schema.Union([
 export const Installation = Schema.Struct({
   name: Name,
   stage: Name,
-  controlHost: Host,
-  mediaHost: Host,
+  controlHost: InstallationHost,
+  mediaHost: InstallationHost,
   teamDomain: Schema.String.check(Schema.isPattern(/^[a-z0-9-]+\.cloudflareaccess\.com$/)),
   ownerEmail: Schema.String.check(Schema.isPattern(/^[^\s@]+@[^\s@]+\.[^\s@]+$/)),
   publicBucket: Name,
@@ -46,11 +52,17 @@ export const readInstallation = Effect.fn(function* (path: string) {
     onExcessProperty: "error",
   })(yield* fs.readFileString(path));
 
-  if (input.controlHost === input.mediaHost || input.publicBucket === input.privateBucket) {
+  if (input.controlHost === input.mediaHost) {
     return yield* Effect.fail(
       new ConfigurationError({
-        message: "Management/media hosts and public/private buckets must be distinct.",
+        message: `controlHost and mediaHost must be distinct. See ${hostnameGuide}`,
       }),
+    );
+  }
+
+  if (input.publicBucket === input.privateBucket) {
+    return yield* Effect.fail(
+      new ConfigurationError({ message: "publicBucket and privateBucket must be distinct." }),
     );
   }
 
