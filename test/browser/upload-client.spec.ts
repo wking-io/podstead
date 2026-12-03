@@ -259,17 +259,17 @@ test("episode review uploads, rejects, replaces and removes a transcript", async
   page,
   request,
 }) => {
-  const slug = `transcript-${Date.now()}`;
+  const slug = uniqueSlug("transcript");
 
   const created = await request.post("/api/v1/create_podcast", {
-    headers: { Origin: "http://localhost:8788" },
+    headers: { Origin: origin },
     data: { slug, title: "Transcripts", idempotencyKey: crypto.randomUUID() },
   });
 
   expect(created.ok()).toBe(true);
 
   const episode = await request.post("/api/v1/save_episode", {
-    headers: { Origin: "http://localhost:8788" },
+    headers: { Origin: origin },
     data: {
       slug,
       id: crypto.randomUUID(),
@@ -305,7 +305,7 @@ test("episode review uploads, rejects, replaces and removes a transcript", async
   await expect(page.getByText("Saved.")).toBeVisible();
 
   const stored = await request.post("/api/v1/get_episode", {
-    headers: { Origin: "http://localhost:8788" },
+    headers: { Origin: origin },
     data: { slug, id: saved.id },
   });
 
