@@ -4,6 +4,7 @@ import { access, mkdtemp, cp, readFile, writeFile, rm, symlink, mkdir } from "no
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { spawnSync } from "node:child_process";
+import { tsImport } from "tsx/esm/api";
 
 async function fixture(task) {
   const root = await mkdtemp(join(tmpdir(), "podstead-installer-"));
@@ -209,6 +210,18 @@ await test("installation supports local and remote cloudflare state backends and
     await save(root, { ...config, state: { backend: "s3" } });
     assert.equal(run(root, "deploy.mjs", ["--validate"]).code, 1);
   }));
+
+await test("cloudflare state uses an installation-specific Worker unless workerName is set", async () => {
+  const { cloudflareStateOptions } = await tsImport("../infra/config.ts", import.meta.url);
+
+  assert.deepEqual(cloudflareStateOptions("studio", { backend: "cloudflare" }), {
+    workerName: "studio-state",
+  });
+  assert.deepEqual(
+    cloudflareStateOptions("studio", { backend: "cloudflare", workerName: "podstead-state" }),
+    { workerName: "podstead-state" },
+  );
+});
 
 await test("metadata backup is consistent, exports Directory metadata, includes release history, and does not print or save credentials", () =>
   fixture(async (root) => {

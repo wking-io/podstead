@@ -15,7 +15,24 @@ type InstallationConfig = typeof Installation.Type;
 
 type HostRole = "control" | "media";
 
-type BucketDomain = { readonly bucket: string; readonly domain: string };
+type BucketDomain = {
+  readonly bucket: string;
+  readonly jurisdiction: string;
+  readonly domain: string;
+};
+
+export type HostChangeConfirmations = {
+  readonly confirmMediaHostChange?: boolean;
+  readonly confirmControlHostChange?: boolean;
+};
+
+type HostChange = {
+  readonly role: HostRole;
+  readonly current: ReadonlyArray<string>;
+  readonly next: string;
+};
+
+const jurisdictions = ["default", "eu", "fedramp"];
 
 type HostFinding =
   | { readonly host: string; readonly status: "free" }
@@ -29,7 +46,10 @@ const ManagedRecordMeta = Schema.Struct({
 
 const blockingRecordTypes = new Set(["A", "AAAA", "CNAME"]);
 
-const bucketUse = (bucket: string) => `R2 bucket "${bucket}" uses it as a custom domain.`;
+const bucketUse = (bucket: string, jurisdiction = "default") =>
+  jurisdiction === "default"
+    ? `R2 bucket "${bucket}" uses it as a custom domain.`
+    : `R2 bucket "${bucket}" in the ${jurisdiction.toUpperCase()} jurisdiction uses it as a custom domain.`;
 
 const workerDomainUse = (service: string) => `Worker "${service}" uses it as a custom domain.`;
 
@@ -43,23 +63,78 @@ const routeMatches = (pattern: string, host: string) =>
       .join(".*")}$`,
   ).test(host);
 
-const listBucketDomains = Effect.fn(function* (accountId: string) {
-  const { buckets } = yield* listBuckets({ accountId, perPage: 1000 });
+const listJurisdictionBucketDomains = Effect.fn(function* (
+  accountId: string,
+  jurisdiction: string,
+) {
+  const listed = yield* listBuckets({ accountId, jurisdiction, perPage: 1000 }).pipe(
+    Effect.map(Option.some),
+    Effect.catchTag("Forbidden", (error) =>
+      jurisdiction === "default" ? Effect.fail(error) : Effect.succeed(Option.none()),
+    ),
+  );
 
-  const names = buckets.flatMap((bucket) => (bucket.name ? [bucket.name] : []));
+  const names = Option.match(listed, {
+    onNone: () => [],
+    onSome: ({ buckets }) => buckets.flatMap((bucket) => (bucket.name ? [bucket.name] : [])),
+  });
 
   const domains = yield* Effect.forEach(
     names,
     (bucketName) =>
-      listBucketDomainCustoms({ accountId, bucketName }).pipe(
+      listBucketDomainCustoms({ accountId, bucketName, jurisdiction }).pipe(
         Effect.map(({ domains }) =>
-          domains.map((domain): BucketDomain => ({ bucket: bucketName, domain: domain.domain })),
+          domains.map((domain): BucketDomain => ({
+            bucket: bucketName,
+            jurisdiction,
+            domain: domain.domain,
+          })),
         ),
       ),
     { concurrency: 8 },
   );
 
   return domains.flat();
+});
+
+const listBucketDomains = Effect.fn(function* (accountId: string) {
+  const domains = yield* Effect.forEach(
+    jurisdictions,
+    (jurisdiction) => listJurisdictionBucketDomains(accountId, jurisdiction),
+    { concurrency: "unbounded" },
+  );
+
+  return domains.flat();
+});
+
+const isOwnPublicBucket = (config: InstallationConfig, { bucket, jurisdiction }: BucketDomain) =>
+  bucket === config.publicBucket && jurisdiction === "default";
+
+const findHostChanges = Effect.fn(function* (
+  config: InstallationConfig,
+  accountId: string,
+  bucketDomains: ReadonlyArray<BucketDomain>,
+) {
+  const workerDomains = yield* listDomains({ accountId, service: config.name });
+
+  const changes: ReadonlyArray<HostChange> = [
+    {
+      role: "media",
+      next: config.mediaHost,
+      current: bucketDomains.flatMap((domain) =>
+        isOwnPublicBucket(config, domain) ? [domain.domain] : [],
+      ),
+    },
+    {
+      role: "control",
+      next: config.controlHost,
+      current: workerDomains.result.flatMap((domain) =>
+        domain.service === config.name ? [domain.hostname] : [],
+      ),
+    },
+  ];
+
+  return changes.filter(({ current, next }) => current.length > 0 && !current.includes(next));
 });
 
 const findHostUses = Effect.fn(function* (
@@ -89,6 +164,10 @@ const findHostUses = Effect.fn(function* (
   );
 
   const ownBucket = (bucket: string) => role === "media" && bucket === config.publicBucket;
+
+  const ownBucketDomain = (domain: BucketDomain) =>
+    role === "media" && isOwnPublicBucket(config, domain);
+
   const ownWorker = (service: string) => role === "control" && service === config.name;
   const workerDomains = domains.result.filter((domain) => domain.hostname === host);
 
@@ -119,8 +198,10 @@ const findHostUses = Effect.fn(function* (
   };
 
   const uses = [
-    ...bucketDomains.flatMap(({ bucket, domain }) =>
-      domain === host && !ownBucket(bucket) ? [bucketUse(bucket)] : [],
+    ...bucketDomains.flatMap((domain) =>
+      domain.domain === host && !ownBucketDomain(domain)
+        ? [bucketUse(domain.bucket, domain.jurisdiction)]
+        : [],
     ),
     ...workerDomains.flatMap((domain) =>
       ownWorker(domain.service) ? [] : [workerDomainUse(domain.service)],
@@ -152,19 +233,47 @@ const describeFinding = (finding: HostFinding) => {
   }
 };
 
-const findHostnameConflicts = Effect.fn(function* (config: InstallationConfig, accountId: string) {
+const describeChange = ({ role, current, next }: HostChange) => {
+  const previous = current.join(", ");
+
+  return role === "media"
+    ? [
+        `mediaHost would change from ${previous} to ${next}.`,
+        `Deploying removes ${previous} from the public bucket with no redirect. Podcast apps and directories that use the old feed URL stop getting episodes, and every audio and artwork link under ${previous} breaks.`,
+        `To keep the current address, set mediaHost back to ${previous}. To move anyway, run again with --confirm-media-host-change.`,
+      ]
+    : [
+        `controlHost would change from ${previous} to ${next}.`,
+        `Deploying moves the studio, sign-in and MCP server to ${next}. MCP clients set up with https://${previous}/mcp stop working and must be connected and signed in again at https://${next}/mcp.`,
+        `To keep the current address, set controlHost back to ${previous}. To move anyway, run again with --confirm-control-host-change.`,
+      ];
+};
+
+const findHostnameProblems = Effect.fn(function* (config: InstallationConfig, accountId: string) {
   const bucketDomains = yield* listBucketDomains(accountId);
 
-  const findings = yield* Effect.forEach(
-    ["control", "media"] satisfies ReadonlyArray<HostRole>,
-    (role) => findHostUses(config, accountId, bucketDomains, role),
+  const [changes, findings] = yield* Effect.all(
+    [
+      findHostChanges(config, accountId, bucketDomains),
+      Effect.forEach(
+        ["control", "media"] satisfies ReadonlyArray<HostRole>,
+        (role) => findHostUses(config, accountId, bucketDomains, role),
+        { concurrency: "unbounded" },
+      ),
+    ],
     { concurrency: "unbounded" },
   );
 
-  return findings.filter((finding) => finding.status !== "free");
+  return { changes, conflicts: findings.filter((finding) => finding.status !== "free") };
 });
 
-export const checkHostnames = Effect.fn(function* (config: InstallationConfig) {
+const hostsError = (lines: ReadonlyArray<string>) =>
+  new LocalError({ operation: "installation.hosts", message: lines.join("\n") });
+
+export const checkHostnames = Effect.fn(function* (
+  config: InstallationConfig,
+  confirmations: HostChangeConfirmations = {},
+) {
   const { accountId } = yield* (yield* CloudflareEnvironment).pipe(
     Effect.catchDefect((defect) =>
       Effect.fail(
@@ -177,7 +286,7 @@ export const checkHostnames = Effect.fn(function* (config: InstallationConfig) {
     ),
   );
 
-  const conflicts = yield* findHostnameConflicts(config, accountId).pipe(
+  const { changes, conflicts } = yield* findHostnameProblems(config, accountId).pipe(
     Effect.mapError(
       (cause) =>
         new LocalError({
@@ -188,18 +297,32 @@ export const checkHostnames = Effect.fn(function* (config: InstallationConfig) {
     ),
   );
 
+  const unconfirmed = changes.filter(({ role }) =>
+    role === "media"
+      ? !confirmations.confirmMediaHostChange
+      : !confirmations.confirmControlHostChange,
+  );
+
+  if (unconfirmed.length) {
+    return yield* Effect.fail(
+      hostsError([
+        "This installation already uses another hostname. Nothing was changed.",
+        ...unconfirmed.flatMap((change) => ["", ...describeChange(change)]),
+        "",
+        `See ${hostnameGuide}`,
+      ]),
+    );
+  }
+
   if (conflicts.length) {
     return yield* Effect.fail(
-      new LocalError({
-        operation: "installation.hosts",
-        message: [
-          `${conflicts.length === 1 ? "This hostname is" : "These hostnames are"} not free. Nothing was created.`,
-          "",
-          ...conflicts.flatMap(describeFinding),
-          "",
-          `Pick another hostname in the installation file (${hostnameGuide}), or free it yourself in Cloudflare. Podstead does not remove or take over what is already there. Then run the plan again.`,
-        ].join("\n"),
-      }),
+      hostsError([
+        `${conflicts.length === 1 ? "This hostname is" : "These hostnames are"} not free. Nothing was created.`,
+        "",
+        ...conflicts.flatMap(describeFinding),
+        "",
+        `Pick another hostname in the installation file (${hostnameGuide}), or free it yourself in Cloudflare. Podstead does not remove or take over what is already there. Then run the plan again.`,
+      ]),
     );
   }
 });

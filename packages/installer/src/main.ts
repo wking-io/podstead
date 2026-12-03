@@ -5,7 +5,17 @@ import pkg from "../package.json" with { type: "json" };
 import { LocalError } from "./errors";
 import { install } from "./install";
 
-const booleanFlags = new Set(["help", "version", "json", "plan", "yes", "no-input", "validate"]);
+const booleanFlags = new Set([
+  "help",
+  "version",
+  "json",
+  "plan",
+  "yes",
+  "no-input",
+  "validate",
+  "confirm-media-host-change",
+  "confirm-control-host-change",
+]);
 
 const valueFlags = new Set(["file"]);
 
@@ -92,6 +102,10 @@ const helpText = [
   "  --plan          Preview infrastructure changes without applying",
   "  --yes           Accept reviewed apply confirmation non-interactively",
   "  --no-input      Disable interactive prompts",
+  "  --confirm-media-host-change",
+  "                  Allow moving an installed mediaHost; old feed and audio URLs stop working",
+  "  --confirm-control-host-change",
+  "                  Allow moving an installed controlHost; MCP clients must reconnect",
   "  --json          Format output as compact JSON",
   "  -v, --version   Print version",
   "  -h, --help      Show this help message",
@@ -134,6 +148,8 @@ const main = Effect.gen(function* () {
       yes: !!flags.yes,
       noInput: !!flags["no-input"],
       validateOnly: !!flags.validate,
+      confirmMediaHostChange: !!flags["confirm-media-host-change"],
+      confirmControlHostChange: !!flags["confirm-control-host-change"],
     }),
   );
 });

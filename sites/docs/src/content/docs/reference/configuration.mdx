@@ -21,6 +21,7 @@ The installer reads `installation.local.json`. It is local deployment configurat
 | `createEmailIdentityProvider` | Whether to create email PIN sign-in |
 | `feedbackMode` | `off`, `review`, or `automatic`; defaults to off |
 | `feedbackRepository` | GitHub `owner/repository` for opt-in UI feedback |
+| `state` | `{ "backend": "cloudflare" }` keeps state in a Worker named `<name>-state`; set `workerName` to choose another. `{ "backend": "local" }` keeps it in `.alchemy/state` |
 
 [Choose distinct, unused hostnames](/start/install/#choosing-your-hostnames) in DNS zones owned by the selected account. For example, use `studio.example.com` for `controlHost` and `podcasts.example.com` for `mediaHost`. Use distinct bucket names. Reuse an existing sign-in provider unless you intend to create another.
 

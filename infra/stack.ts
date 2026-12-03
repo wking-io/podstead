@@ -1,4 +1,4 @@
-import { readInstallation } from "./config";
+import { cloudflareStateOptions, readInstallation } from "./config";
 import pkg from "../package.json" with { type: "json" };
 import type { Output } from "alchemy/Output";
 import { Effect } from "effect";
@@ -16,33 +16,10 @@ import {
 } from "@alchemy.run/cloudflare";
 import type { ApplicationProps } from "@alchemy.run/cloudflare/Access/Application";
 
-type MutableCloudflareStateOptions = {
-  accountId?: string;
-  domain?: string;
-  workerName?: string;
-};
-
-const stackState = (config: Effect.Success<ReturnType<typeof readInstallation>>) => {
-  if (config.state?.backend === "cloudflare") {
-    const options: MutableCloudflareStateOptions = {};
-
-    if (config.state.accountId) {
-      options.accountId = config.state.accountId;
-    }
-
-    if (config.state.domain) {
-      options.domain = config.state.domain;
-    }
-
-    if (config.state.workerName) {
-      options.workerName = config.state.workerName;
-    }
-
-    return cloudflareState(options);
-  }
-
-  return localState();
-};
+const stackState = (config: Effect.Success<ReturnType<typeof readInstallation>>) =>
+  config.state?.backend === "cloudflare"
+    ? cloudflareState(cloudflareStateOptions(config.name, config.state))
+    : localState();
 
 export const podcastStack = Effect.fn(function* (
   configPath: string,

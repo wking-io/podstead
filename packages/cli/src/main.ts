@@ -51,6 +51,8 @@ const booleanFlags = new Set([
   "stdio",
   "skip-install",
   "local",
+  "confirm-media-host-change",
+  "confirm-control-host-change",
 ]);
 
 const valueFlags = new Set([
@@ -751,6 +753,8 @@ const runInstaller = Effect.fn(function* () {
       yes: !!flags.yes,
       noInput: !!flags["no-input"],
       validateOnly: !!flags.validate,
+      confirmMediaHostChange: !!flags["confirm-media-host-change"],
+      confirmControlHostChange: !!flags["confirm-control-host-change"],
     }),
   );
 });
