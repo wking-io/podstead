@@ -4,11 +4,11 @@ import { defineConfig } from "vite";
 export default defineConfig(({ mode }) => ({
   plugins: [
     cloudflare({
-      persistState: {
-        path:
-          process.env.PODSTEAD_STATE_DIR ??
-          (mode === "browser" ? "../../.cloudflare/browser-tests" : "../../.cloudflare/state"),
-      },
+      persistState: process.env.PODSTEAD_STATE_DIR
+        ? { path: process.env.PODSTEAD_STATE_DIR }
+        : mode === "browser"
+          ? false
+          : { path: "../../.cloudflare/state" },
     }),
   ],
   publicDir: "../../.podstead/assets",

@@ -13,11 +13,31 @@ npm run dev
 
 Preview: http://127.0.0.1:5180
 
+## Verification
+
+For an ordinary landing-page change, build once and run the five essential smoke checks:
+
 ```sh
 npm run build
 npm test
-npm run test:production
 ```
+
+These check responsive/accessibility and footer layout at 320, 390 and 1512 px (including dark system appearance), actual setup-prompt copying, and footer links with hover/keyboard behavior. They run in Chromium against the built page, with no Worker database or development hot reload. Phone and desktop visual review still matters for artwork quality.
+
+The responsive checks also cover footer placement, matching drawing ink and touch-sized targets; there is no separate duplicate footer viewport matrix. Light and dark appearance share the same palette, so every viewport is not repeated in both modes.
+
+Run additional checks only for the code being changed:
+
+| Change                                    | Additional check                                                                      |
+| ----------------------------------------- | ------------------------------------------------------------------------------------- |
+| Copy-button or other interaction behavior | `npm run test:all -- test/button-copy.spec.ts` (or the affected spec)                 |
+| Frame loading or playback                 | `npm run test:all -- test/prepared-artwork.spec.ts` and `npm run test:production`     |
+| Drawing geometry                          | `npm run test:artwork`                                                                |
+| Animation hot paths or lifecycle          | The affected browser spec and `bench/landing-sketch.spec.ts` from the repository root |
+
+`test:all` retains the Chromium/WebKit regression suite for broader runtime work. If the development server is already running, use `LANDING_BASE_URL=http://127.0.0.1:5180 npm run test:all -- test/<name>.spec.ts`. Do not rebuild while browser tests are running. `test:production` reuses the existing build for the two-browser first-loop rendering regression; it does not build a second time. Website CI retains this release check.
+
+Do not run the root task-app visual suite, Worker tests or performance benchmarks for landing copy, color, spacing or stroke-weight edits. Reuse passing checks until a relevant change needs another run.
 
 ## Design and assets
 
@@ -102,3 +122,11 @@ Use `npm run render:social -- --still` for just the PNG. `scripts/social/scene.t
 From the repository root, run `npm ci`, then `npm --prefix sites/landing ci`. Verify with `npm --prefix sites/landing run check:deploy` and publish with `npm --prefix sites/landing run deploy:preview`. The `cf` CLI builds the page before uploading static assets to the dedicated `podstead-landing-preview` Worker; no production routes or podcast storage are used. The preview includes a no-index header. It uses the same permanent design without editor panels. The unused trial font from the earlier local prototype is excluded from Git and Worker uploads.
 
 The preview Worker is defined in `cloudflare.config.ts` and built with the Cloudflare Vite plugin. Authenticate with `npx cf auth login` from this directory. Build output lives in `.cloudflare/output/v1/`; the build also exports `dist/` for the combined website.
+
+## Source and docs links
+
+The footer follows the full-height landing section, so it is revealed by scrolling on desktop and mobile. A drawn divider separates the footer from the landing section. “Podstead ©” with the current browser year is drawn on the left. Two small sketch icons form a horizontal row on the right: the open book comes first and links to `https://podstead.wking.dev/docs/`, followed by GitHub linking to `https://github.com/wking-io/podstead`. A small “Docs” label appears to the left on hover or keyboard focus; GitHub has no visible label. Touch keeps the Docs label hidden at rest. The label is authored pen strokes, not font text.
+
+`vendor/inkfield/src/art/navigation.js` uses the same seeded dry-media renderer and three-pass boil as the illustrations. The GitHub silhouette is based on the [official GitHub logo artwork](https://brand.github.com/foundations/logo); the book and lettering are authored geometry. Build-time masks preserve transparent backgrounds and follow the selected theme ink. Navigation reuses the existing playback cache, including reduced motion and page suspension.
+
+The footer divider and copyright use the same dry-media renderer and three-pass, 6 fps boil as the illustrations. The divider uses prepared masks; copyright draws three cached masks from the current browser year on page load. Accessible text carries the same wording. Reduced motion and suspension use the existing playback lifecycle.

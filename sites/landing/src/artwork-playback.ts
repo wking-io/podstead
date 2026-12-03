@@ -1,4 +1,14 @@
-import { renderCloud, renderReaper, renderRunningSink } from "@podstead/inkfield";
+import {
+  renderCloud,
+  renderReaper,
+  renderRunningSink,
+  renderGithubIcon,
+  renderDocsIcon,
+  renderSourceLabel,
+  renderDocsLabel,
+  renderFooterCopyright,
+  renderFooterDivider,
+} from "@podstead/inkfield";
 import { createAgentPreview } from "./agent-preview";
 import { createReaperSlash } from "./reaper-slash";
 import { createSketchPreview } from "./sketch-preview";
@@ -21,6 +31,23 @@ export function initializeArtworkPlayback() {
   const prepared = prepareArtworkFrames();
 
   for (const drawing of [
+    { name: "github", selector: ".github-icon", render: renderGithubIcon, frames: 3, rate: 1 },
+    { name: "docs", selector: ".docs-icon", render: renderDocsIcon, frames: 3, rate: 1 },
+    {
+      name: "sourceLabel",
+      selector: ".source-label",
+      render: renderSourceLabel,
+      frames: 3,
+      rate: 1,
+    },
+    { name: "docsLabel", selector: ".docs-label", render: renderDocsLabel, frames: 3, rate: 1 },
+    {
+      name: "footerDivider",
+      selector: ".footer-divider",
+      render: renderFooterDivider,
+      frames: 3,
+      rate: 1,
+    },
     { name: "reaper", selector: ".reaper-art", render: renderReaper, frames: 3, rate: 1 },
     { name: "sink", selector: ".sink-art", render: renderRunningSink, frames: 12, rate: 2 },
     { name: "cloud", selector: ".cloud-art", render: renderCloud, frames: 3, rate: 1 },
@@ -41,6 +68,19 @@ export function initializeArtworkPlayback() {
       preview.update(recipe.settings, recipe.boil, frames?.[drawing.name]),
     );
   }
+
+  const copyright = artwork(".footer-lettering");
+
+  const copyrightPreview = createSketchPreview(
+    document.querySelectorAll<HTMLElement>(".footer-lettering"),
+    copyright,
+    (seed) => {
+      copyright.dataset.seed = seed;
+    },
+    renderFooterCopyright,
+  );
+
+  copyrightPreview.update(recipe.settings, recipe.boil);
 
   const slash = createReaperSlash(
     artwork(".reaper-art"),

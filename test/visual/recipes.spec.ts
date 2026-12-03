@@ -40,7 +40,9 @@ for (const [width, colorScheme] of [
       },
     });
 
-    expect(response.ok()).toBe(true);
+    expect(response.ok(), `Create podcast: ${response.status()} ${await response.text()}`).toBe(
+      true,
+    );
     await page.setViewportSize({ width, height: 844 });
     await page.emulateMedia({ colorScheme });
     await page.goto(`/task/index.html?view=show-setup&slug=${slug}`);

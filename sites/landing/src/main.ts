@@ -1,4 +1,5 @@
 import "./style.css";
+import { resourceNavigation } from "./navigation";
 import { startButton, wordmark } from "./artwork";
 import { initializeButtonDepth } from "./button-depth";
 import { initializePromptCopy } from "./button-copy";
@@ -17,7 +18,9 @@ app.innerHTML = `
       <canvas class="agent-art" role="img" aria-label="Hand-drawn robot with lettering: Agent first."></canvas>
     <div class="sink-art" role="img" aria-label="Hand-drawn kitchen sink with running water and lettering: Every feature you need."></div>
     </div>
-    <h1 class="wordmark-heading"><span class="sr-only">Podstead</span>${wordmark}</h1>
+    <div class="brand-lockup">
+      <h1 class="wordmark-heading"><span class="sr-only">Podstead</span>${wordmark}</h1>
+    </div>
     <div class="start-wrap">${startButton}</div>
     <div class="bottom-artworks">
       <button type="button" class="reaper-trigger" aria-label="Swing the scythe — Slash your hosting costs"><span class="reaper-art" aria-hidden="true"></span></button>
@@ -25,6 +28,11 @@ app.innerHTML = `
     </div>
     <p class="sr-only" id="start-help">Copy a setup prompt to use with your coding agent.</p>
   </main>
+  <footer class="site-footer">
+    <span class="footer-divider" aria-hidden="true"></span>
+    <p class="footer-copyright"><span class="sr-only">Podstead © ${new Date().getFullYear()}</span><span class="footer-lettering" aria-hidden="true"></span></p>
+    ${resourceNavigation}
+  </footer>
   <span class="sr-only" id="copy-status" role="status" aria-atomic="true"></span>
 `;
 

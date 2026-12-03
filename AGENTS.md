@@ -9,10 +9,17 @@ Before creating or changing task views, read [the UI composition guide](docs/ui-
 - Treat an ad hoc view as a continuation of the requesting agent task/session. Use that context to remove repeated explanations. Descriptions and helper text are absent by default; keep only identity, labels, state, necessary decisions and action consequences. Use plain language and offer detailed help on demand. Apply the copy review in the UI guide.
 - A passing interaction test is not visual acceptance. Render and inspect the changed view at 320 px, 390 px and a desktop width, including dark mode. Inspect a representative sibling when changing shared styles. Resolve hierarchy, spacing, clipping, focus and empty/error-state problems before delivery.
 - For shared UI changes run build, type checks and the browser suite. For registry contract changes also run the Worker tests. Keep the public package usable without a Tailwind build in the consuming app.
-- Run `npm run check:ui` for source guardrails and `npm run test:visual` for reviewed screenshot comparisons. Follow [the verification workflow](docs/ui-verification.md); never automatically bless a failing image by updating references without inspecting it.
+- For task views and shared task UI, run `npm run check:ui` and the affected `npm run test:visual` cases. Run the full visual suite only when shared task styles change. These checks do not cover the independent landing page. Follow [the verification workflow](docs/ui-verification.md); never automatically bless a failing image by updating references without inspecting it.
 - Use `DistributionRecipe` and `TaskActions` for distribution composition. Record new recipe scope, maturity and evidence in the registry; do not label advisory recipes as tested implementations.
 
 `list_views` exposes the same composition guidance and recipes to connected agents. Keep that guidance, the implementation and the guide in sync. The distribution view is the reference for summary-first, progressively disclosed tasks.
+
+## Landing-page verification
+
+- For changes confined to `sites/landing`, run its build once and `npm --prefix sites/landing test`: five Chromium smoke checks against that production build. Inspect the changed appearance at phone and desktop sizes. Do not run root task-UI tests, Worker suites or benchmarks for landing copy, color, spacing or stroke-weight changes.
+- Add only the affected spec through `npm --prefix sites/landing run test:all -- test/<name>.spec.ts` when changing interaction or animation behavior. Use `LANDING_BASE_URL=http://127.0.0.1:5180` to reuse an already-running landing dev server. Keep build commands and browser checks sequential so HMR cannot reload tests.
+- Changes to frame preparation, renderer geometry or playback lifecycle additionally need the relevant artwork tests, `test:production`, or affected benchmark. The full browser matrix is opt-in through `test:all`, not the default for a visual tweak. See [landing verification](sites/landing/README.md#verification).
+- Reuse passing results until a new edit affects them. Do not rerun unrelated suites or create tests that merely restate styling constants.
 
 ## Effect architecture
 

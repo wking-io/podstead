@@ -501,6 +501,27 @@ const GLYPHS = {
       [2.6, 2.2],
     ],
   ],
+  "©": [
+    [
+      [3, 0],
+      [0.8, 1.2],
+      [0, 5],
+      [0.8, 8.7],
+      [3.2, 10],
+      [5.5, 8.7],
+      [6.3, 5],
+      [5.3, 1.2],
+      [3, 0],
+    ],
+    [
+      [4.6, 3],
+      [3.4, 2.5],
+      [1.8, 3.5],
+      [1.6, 5.7],
+      [2.8, 7.5],
+      [4.5, 7],
+    ],
+  ],
   "&": [
     [
       [5.8, 10],
@@ -518,7 +539,7 @@ const GLYPHS = {
   ],
 };
 
-const ROUNDED = new Set("BCDGJOPQRSU0235689?&");
+const ROUNDED = new Set("BCDGJOPQRSU0235689?&©");
 
 export function normalizeText(text) {
   return String(text)

@@ -53,7 +53,7 @@ test("permanent drawings prepare their caches and reuse them after page suspensi
     const started = await page.evaluate(() => {
       document.documentElement.style.setProperty("--theme-artwork", "#A60079");
       document.body.innerHTML =
-        '<canvas class="agent-art"></canvas><button class="reaper-trigger"><span class="reaper-art"></span></button><div class="sink-art"></div><div class="cloud-art"></div>';
+        '<span class="github-icon"></span><span class="docs-icon"></span><span class="source-label"></span><span class="docs-label"></span><span class="footer-divider"></span><span class="footer-lettering"></span><canvas class="agent-art"></canvas><button class="reaper-trigger"><span class="reaper-art"></span></button><div class="sink-art"></div><div class="cloud-art"></div>';
       const start = performance.now();
       window.lineBoilBenchmark.initializeArtworkPlayback();
 
@@ -61,16 +61,35 @@ test("permanent drawings prepare their caches and reuse them after page suspensi
     });
 
     for (const [drawing, frames] of [
+      ["github", 3],
+      ["docs", 3],
+      ["sourceLabel", 3],
+      ["docsLabel", 3],
+      ["footerDivider", 3],
       ["reaper", 3],
       ["sink", 12],
       ["cloud", 3],
     ] as const) {
-      const art = page.locator(`.${drawing}-art`);
+      const selectors = {
+        github: ".github-icon",
+        docs: ".docs-icon",
+        sourceLabel: ".source-label",
+        docsLabel: ".docs-label",
+        footerDivider: ".footer-divider",
+        reaper: ".reaper-art",
+        sink: ".sink-art",
+        cloud: ".cloud-art",
+      };
+
+      const art = page.locator(selectors[drawing]);
       await expect(art).toHaveAttribute("data-boil-state", "playing");
       await expect(art).toHaveAttribute("data-boil-frames", String(frames));
       await expect(art).toHaveAttribute("data-rendered-frames", "0");
     }
 
+    await expect(page.locator(".footer-lettering")).toHaveAttribute("data-boil-state", "playing");
+    await expect(page.locator(".footer-lettering")).toHaveAttribute("data-boil-frames", "3");
+    await expect(page.locator(".footer-lettering")).toHaveAttribute("data-rendered-frames", "3");
     await expect(page.locator(".agent-art")).toHaveAttribute("data-ready", "true");
     await expect(page.locator(".reaper-art")).toHaveAttribute("data-slash-state", "ready");
     await expect(page.locator(".reaper-art")).toHaveAttribute("data-slash-frames", "16");
@@ -79,7 +98,9 @@ test("permanent drawings prepare their caches and reuse them after page suspensi
 
     const playback = await page.evaluate(() => {
       const drawings = [
-        ...document.querySelectorAll<HTMLElement>(".reaper-art, .sink-art, .cloud-art"),
+        ...document.querySelectorAll<HTMLElement>(
+          ".reaper-art, .sink-art, .cloud-art, .footer-divider, .footer-lettering",
+        ),
       ];
 
       const before = drawings.map((art) => art.dataset.renderedFrames);
@@ -107,7 +128,7 @@ test("permanent drawings prepare their caches and reuse them after page suspensi
   }
 
   const results: Array<Result> = [
-    summarize("landing-artwork/building/permanent-four-drawings", prepared),
+    summarize("landing-artwork/building/drawings-navigation-footer", prepared),
     summarize("landing-artwork/ready/suspend-resume", cached, 20, "batch-average"),
   ];
 
