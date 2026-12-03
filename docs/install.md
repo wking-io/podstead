@@ -16,7 +16,7 @@ cp infra/installation.example.json installation.local.json
 
 Authenticate the installed Alchemy CLI for the intended account. `npx alchemy profile --help` describes its profile commands. Store credentials in its private credential store or supported environment variables.
 
-Set `name`, `stage`, `controlHost`, `mediaHost`, `teamDomain`, `ownerEmail`, `publicBucket` and `privateBucket`. Read [Choosing your hostnames](https://podstead.wking.dev/docs/start/install/#choosing-your-hostnames) before editing the example: use distinct, unused hostnames on a domain you plan to keep, such as `studio.example.com` for `controlHost` and `podcasts.example.com` for `mediaHost`. Check both for existing DNS records, R2 custom domains, and Worker routes or custom domains. All shows share `mediaHost`. Set `createEmailIdentityProvider: true`, or set it to false and supply `identityProviderIds`. Use distinct bucket names.
+Set `name`, `stage`, `controlHost`, `mediaHost`, `teamDomain`, `ownerEmail`, `publicBucket` and `privateBucket`. Read [Choosing your hostnames](https://podstead.wking.dev/docs/start/install/#choosing-your-hostnames) before editing the example: use distinct, unused hostnames on a domain you plan to keep, such as `studio.example.com` for `controlHost` and `podcasts.example.com` for `mediaHost`. `infra:plan` and `deploy` check both for existing DNS records, R2 custom domains, and Worker routes or custom domains before creating anything, and stop with what uses a taken hostname. All shows share `mediaHost`. Set `createEmailIdentityProvider: true`, or set it to false and supply `identityProviderIds`. Use distinct bucket names.
 
 ```sh
 npm run infra:validate -- --file installation.local.json
@@ -24,7 +24,7 @@ npm run infra:plan -- --file installation.local.json
 npm run deploy -- --file installation.local.json
 ```
 
-Validation checks local configuration. Planning uses the chosen account; review it before applying. The stack creates a Worker, Directory and Podcast SQLite Durable Objects, two R2 buckets, OAuth KV, Access applications and optionally an email PIN provider. It disables `workers.dev` and preview URLs, protects managed resources from accidental removal, and checks discovery and authenticated API protection after deployment.
+Validation checks local configuration only. Planning uses the chosen account: it first checks that the domain of each hostname is in the account and that nothing else uses either hostname, then shows the plan. It recognizes this installation's own public bucket (`publicBucket`) and Worker (`name`), so re-running it on an existing install passes. Review the plan before applying. The stack creates a Worker, Directory and Podcast SQLite Durable Objects, two R2 buckets, OAuth KV, Access applications and optionally an email PIN provider. It disables `workers.dev` and preview URLs, protects managed resources from accidental removal, and checks discovery and authenticated API protection after deployment.
 
 Inspect the plan before applying. Alchemy performs the apply confirmation; `--yes` accepts it for an already reviewed noninteractive apply. `--no-input` prevents prompts. Both flags concern infrastructure only, never publishing authority. The equivalent packed commands are `podstead-install --plan --file installation.local.json`, followed by `podstead-install --file installation.local.json` (from `@podstead/installer`; `podstead install` also delegates to it when installed).
 

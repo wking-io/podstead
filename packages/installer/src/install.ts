@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 import { URL, fileURLToPath } from "node:url";
 import { readInstallation } from "../../../infra/config";
 import { verifyInstallationHealth } from "./health";
+import { CloudflareApi, checkHostnames } from "./hosts";
 import { LocalError } from "./errors";
 
 export type InstallOptions = {
@@ -141,6 +142,19 @@ export function install(
       () =>
         Effect.scoped(
           Effect.gen(function* () {
+            yield* checkHostnames(config).pipe(
+              Effect.provide(CloudflareApi),
+              Effect.mapError((cause) =>
+                cause instanceof LocalError
+                  ? cause
+                  : new LocalError({
+                      operation: "installation.hosts",
+                      message: "Cannot load the Cloudflare credentials.",
+                      cause,
+                    }),
+              ),
+            );
+
             const alchemy = fileURLToPath(new URL("../bin/cli.js", import.meta.resolve("alchemy")));
 
             const stack =

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, cp, readFile, writeFile, rm, symlink, mkdir } from "node:fs/promises";
+import { access, mkdtemp, cp, readFile, writeFile, rm, symlink, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -166,6 +166,32 @@ await test("an existing apply lock prevents even a concurrent live plan", () =>
     assert.equal(result.code, 1);
     assert.match(result.output, /Another installation/);
     assert.equal(await readFile(join(root, ".podstead/install.lock"), "utf8"), "12345\n");
+  }));
+
+await test("a live plan stops at a hostname conflict before Alchemy starts", () =>
+  fixture(async (root) => {
+    await save(root);
+    const requests = join(root, "requests.log");
+
+    const result = run(root, "install-alchemy.mjs", ["--plan", "--no-input"], {
+      NODE_OPTIONS: `--import ${join(process.cwd(), "test/fixtures/cloudflare-api.mjs")}`,
+      CLOUDFLARE_ACCOUNT_ID: "0123456789abcdef0123456789abcdef",
+      CLOUDFLARE_API_TOKEN: "test-token",
+      PODSTEAD_TEST_REQUESTS: requests,
+      PODSTEAD_TEST_CLOUDFLARE: JSON.stringify({
+        zones: [{ id: "a1b2c3d4e5f60718293a4b5c6d7e8f90", name: "example.com" }],
+        records: [],
+        buckets: { wking: [config.mediaHost] },
+        workerDomains: [],
+        routes: [],
+      }),
+    });
+
+    assert.equal(result.code, 1, result.output);
+    assert.match(result.output, /R2 bucket "wking" uses it as a custom domain/);
+    assert.match((await readFile(requests, "utf8")).trim(), /^(GET [^\n]+\n?)+$/);
+    await assert.rejects(access(join(root, ".alchemy")));
+    await assert.rejects(access(join(root, ".podstead/install.lock")));
   }));
 
 await test("installation supports local and remote cloudflare state backends and rejects unknown backends", () =>
