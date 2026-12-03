@@ -49,7 +49,9 @@ cp infra/installation.example.json installation.local.json
 
 Use names on a domain you own and plan to keep: `studio.example.com` for `controlHost` (private management with Cloudflare Access sign-in) and `podcasts.example.com` for `mediaHost` (public feeds and audio). The hostnames must be different, and each must belong to a DNS zone in the same Cloudflare account.
 
-Before a new install, check that both hostnames are free. Do not reuse a hostname with a DNS record, an R2 custom domain, or a matching Worker route or custom domain. Check DNS with `cf dns records list --zone <zone-id> --name <hostname>`. In the selected account, list buckets with `cf r2 buckets list`, then check each with `cf r2 buckets domains custom list --bucket-name <name>`. In the Cloudflare dashboard, check the zone’s **Workers Routes** for matching patterns, including wildcards, and Workers’ **Domains & Routes** for custom domains. `cf` 1.0.0-rc.7 does not list Worker routes or custom domains.
+Both hostnames must be free. `infra:plan` and `deploy` check this before anything is created. They stop if the domain is not in the account, or if a hostname already has an A, AAAA, or CNAME record, an R2 custom domain on any bucket, or a matching Worker route or custom domain. The message names the record type, bucket, or Worker that uses it. Your own installation's bucket and Worker don't count, so you can re-run the plan on an existing install. Podstead never removes or takes over an existing use: pick another hostname, or remove that use yourself.
+
+To check by hand, for example before Alchemy is set up: check DNS with `cf dns records list --zone <zone-id> --name <hostname>`. In the selected account, list buckets with `cf r2 buckets list`, then check each with `cf r2 buckets domains custom list --bucket-name <name>`. In the Cloudflare dashboard, check the zone’s **Workers Routes** for matching patterns, including wildcards, and Workers’ **Domains & Routes** for custom domains. `cf` 1.0.0-rc.7 does not list Worker routes or custom domains.
 
 One installation has one media hostname for all shows. Each show gets `https://<mediaHost>/shows/<slug>/feed.xml`. A second show needs no new domain, DNS records, or installation.
 
@@ -64,7 +66,7 @@ npm run infra:validate -- --file installation.local.json
 npm run infra:plan -- --file installation.local.json
 ```
 
-Check the selected account, hostnames, buckets, and proposed changes. Stop if an existing bucket or Durable Object would be replaced or deleted. Once the plan is approved:
+The plan first checks that both hostnames are free. Check the selected account, hostnames, buckets, and proposed changes. Stop if an existing bucket or Durable Object would be replaced or deleted. Once the plan is approved:
 
 ```sh
 npm run deploy -- --file installation.local.json

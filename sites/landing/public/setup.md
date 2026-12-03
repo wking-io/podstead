@@ -31,7 +31,7 @@ For repeated deployments of v0.1, read https://podstead.wking.dev/docs/guides/up
 
 Authenticate through the provider's supported flow. Do not request passwords or tokens in chat. Keep credentials and installation state in private local files or the provider's credential store. Do not commit them.
 
-Before requesting deployment approval for a new install, check both hostnames for existing DNS records, R2 custom domains, and matching Worker routes or custom domains. Use the checks in [Choosing your hostnames](https://podstead.wking.dev/docs/start/install/#choosing-your-hostnames). Tell the user what you found and note anything you could not verify. If a hostname is taken, stop and ask for a different one. Do not take it over.
+Before requesting deployment approval for a new install, run `infra:plan`. It checks both hostnames for existing DNS records, R2 custom domains, and matching Worker routes or custom domains, and stops before creating anything if one is taken. Tell the user what it found. If you cannot run the plan yet, use the manual checks in [Choosing your hostnames](https://podstead.wking.dev/docs/start/install/#choosing-your-hostnames) and note anything you could not verify. If a hostname is taken, stop and ask for a different one. Do not take it over.
 
 Prepare the actual infrastructure plan for the chosen account before requesting deployment approval. Call out resource replacement, deletion, or new paid services. Existing authorization in the session still applies.
 

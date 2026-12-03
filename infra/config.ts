@@ -6,7 +6,8 @@ const Host = Schema.String.check(
   Schema.isPattern(/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/),
 );
 
-const hostnameGuide = "https://podstead.wking.dev/docs/start/install/#choosing-your-hostnames";
+export const hostnameGuide =
+  "https://podstead.wking.dev/docs/start/install/#choosing-your-hostnames";
 
 const InstallationHost = Host.annotate({
   message: `Use a lowercase hostname such as studio.example.com or podcasts.example.com without a scheme or path. See ${hostnameGuide}`,
