@@ -25,7 +25,7 @@ export const capabilityDescriptions: Record<Capability, CapabilityCopy> = {
     label: "Schedule releases",
     consequence: "Publishes automatically at the scheduled time.",
   },
-  "releases:cancel": { label: "Cancel scheduled releases" },
+  "releases:cancel": { label: "Cancel pending releases" },
   "releases:withdraw": {
     label: "Withdraw published episodes",
     consequence: "Removes episodes from the public feed.",
