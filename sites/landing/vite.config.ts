@@ -56,6 +56,6 @@ function productionDocument(): Plugin {
   };
 }
 
-export default defineConfig({
-  plugins: [landingDocument(), productionDocument(), cloudflare()],
-});
+export default defineConfig(({ mode }) => ({
+  plugins: [landingDocument(), productionDocument(), cloudflare({ persistState: mode !== "browser" })],
+}));

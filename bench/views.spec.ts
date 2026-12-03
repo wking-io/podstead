@@ -29,6 +29,13 @@ for (const width of [390, 1280]) {
           await expect(
             page.getByRole("heading", { name: headings[view], exact: true }),
           ).toBeVisible();
+
+          if (view === "distribution") {
+            await expect(
+              page.getByRole("heading", { name: "Platforms", exact: true }),
+            ).toBeVisible();
+          }
+
           await expect(page.getByRole("alert")).toHaveCount(0);
           await paint(page);
         }),

@@ -1,18 +1,25 @@
 import { build } from "esbuild";
 import { chromium } from "@playwright/test";
 import { createHash } from "node:crypto";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { maskPng } from "./mask-png.mjs";
+import { writeGeneratedAsset } from "./write-generated-asset.mjs";
 
-await build({
+const inkfield = await build({
   entryPoints: [fileURLToPath(new URL("../vendor/inkfield/src/landing/index.js", import.meta.url))],
   outfile: fileURLToPath(new URL("../vendor/inkfield/dist/index.js", import.meta.url)),
   bundle: true,
   format: "esm",
   platform: "browser",
   minify: true,
+  write: false,
 });
+
+await writeGeneratedAsset(
+  new URL("../vendor/inkfield/dist/index.js", import.meta.url),
+  inkfield.outputFiles[0].contents,
+);
 
 const bundle = await build({
   entryPoints: [fileURLToPath(new URL("../src/artwork-frames.ts", import.meta.url))],
@@ -95,7 +102,11 @@ try {
 
   const output = new URL("../public/artwork/frames/", import.meta.url);
   const generated = new URL("../src/generated/", import.meta.url);
-  await rm(output, { recursive: true, force: true });
+
+  if (process.env.PODSTEAD_KEEP_ARTWORK_FRAMES !== "1") {
+    await rm(output, { recursive: true, force: true });
+  }
+
   await mkdir(output, { recursive: true });
   await mkdir(generated, { recursive: true });
   const manifest = {};
@@ -103,7 +114,7 @@ try {
   async function writeMask(name, bytes) {
     const hash = createHash("sha256").update(bytes).digest("hex").slice(0, 16);
     const filename = `${name}-${hash}.png`;
-    await writeFile(new URL(filename, output), bytes);
+    await writeGeneratedAsset(new URL(filename, output), bytes);
 
     return `/artwork/frames/${filename}`;
   }
@@ -124,8 +135,8 @@ try {
     ]),
   );
 
-  await writeFile(new URL("artwork-frames.json", generated), JSON.stringify(manifest));
-  await writeFile(new URL("artwork-stills.json", generated), JSON.stringify(stillUrls));
+  await writeGeneratedAsset(new URL("artwork-frames.json", generated), JSON.stringify(manifest));
+  await writeGeneratedAsset(new URL("artwork-stills.json", generated), JSON.stringify(stillUrls));
 } finally {
   await browser.close();
 }

@@ -1,6 +1,7 @@
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile } from "node:fs/promises";
 import { themes } from "../src/themes.ts";
 import { applyTheme, initializeTheme } from "../src/theme-bootstrap.ts";
+import { writeGeneratedAsset } from "./write-generated-asset.mjs";
 
 const assets = new URL("../public/figma/", import.meta.url);
 
@@ -91,7 +92,7 @@ for (const theme of themes) {
         },
       );
 
-      await writeFile(new URL(file, directory), recolored);
+      await writeGeneratedAsset(new URL(file, directory), recolored);
     }),
   );
 
@@ -112,12 +113,12 @@ for (const theme of themes) {
 </svg>
 `;
 
-  await writeFile(new URL("favicon.svg", directory), favicon);
+  await writeGeneratedAsset(new URL("favicon.svg", directory), favicon);
 }
 
 await mkdir(generated, { recursive: true });
 
-await writeFile(
+await writeGeneratedAsset(
   new URL("figma-layers.json", generated),
   JSON.stringify(
     Object.fromEntries(
@@ -126,7 +127,7 @@ await writeFile(
   ),
 );
 
-await writeFile(
+await writeGeneratedAsset(
   new URL("theme-init.js", generated),
   `(() => { const applyTheme = ${applyTheme.toString()}; const initializeTheme = ${initializeTheme.toString()}; initializeTheme(${JSON.stringify(themes)}); })();\n`,
 );
