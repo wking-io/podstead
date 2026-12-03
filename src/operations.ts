@@ -189,6 +189,32 @@ export function execute(
 
       case "list_podcasts":
         return yield* listPodcasts(directory, command.input.after, actor);
+      case "restore_podcast": {
+        if (actor.kind !== "owner") {
+          return yield* Effect.fail(fail("Forbidden", "Only the owner can restore a podcast."));
+        }
+
+        const d = command.input;
+        const podcast = env.PODCASTS.getByName(d.slug);
+        const restoredResult = yield* rpc(() => podcast.restore(d, actor));
+
+        const restored = yield* Effect.try({
+          try: () => unwrap(restoredResult),
+          catch: integrationError,
+        });
+
+        if (!d.dryRun) {
+          yield* rpc(() =>
+            directory.registerShow(d.slug, d.createdAt ?? new Date().toISOString(), actor),
+          );
+        }
+
+        return yield* Effect.try({
+          try: () => Schema.decodeUnknownSync(outputs.restore_podcast)(restored),
+          catch: integrationError,
+        });
+      }
+
       case "create_podcast": {
         const d = command.input;
 
@@ -641,10 +667,12 @@ export function operationRoute(request: Request, env: Env, operation: string) {
       catch: integrationError,
     });
 
+    const bodyLimit = operation === "restore_podcast" ? 16 * 1024 * 1024 : 128 * 1024;
+
     return json({
       value: yield* execute(
         operation,
-        yield* body(request),
+        yield* body(request, bodyLimit),
         actor,
         env,
         new URL(request.url).origin,

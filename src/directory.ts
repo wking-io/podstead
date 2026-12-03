@@ -309,6 +309,19 @@ export class Directory extends DurableObject<Env> {
       this.ctx.storage.sql.exec("SELECT slug FROM shows WHERE slug = ?", slug).toArray().length > 0
     );
   }
+  registerShow(slug: string, createdAt: string, actor: Actor) {
+    return rpcSync(() => {
+      if (actor.kind !== "owner") {
+        throw fail("Forbidden", "Only the owner can restore a podcast.");
+      }
+
+      this.ctx.storage.sql.exec(
+        "INSERT OR IGNORE INTO shows (slug, createdAt) VALUES (?, ?)",
+        slug,
+        createdAt,
+      );
+    });
+  }
   listForShows(slugs: ReadonlyArray<string>, after = "") {
     if (!slugs.length) {
       return { items: [], next: null };

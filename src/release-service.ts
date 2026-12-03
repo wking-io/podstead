@@ -20,10 +20,11 @@ import {
 } from "@podstead/core";
 import type { ReleaseAcceptance, AcceptanceState, PublisherRunState } from "@podstead/core";
 import { fail } from "@podstead/contracts";
-import type { Actor, DomainError, Input } from "@podstead/contracts";
+import type { Actor, DomainError, Input, Show } from "@podstead/contracts";
 import { releaseStore, storageError } from "@podstead/worker/storage/release-store";
 import { publicKey } from "./model";
 import { renderFeed, renderPage } from "./render";
+import type { PublishedEpisode } from "./render";
 
 export class ReleaseService {
   readonly store;
@@ -169,85 +170,93 @@ export class ReleaseService {
             });
           }).pipe(Effect.scoped),
         publish: (show, episodes, generation, at) =>
-          Effect.gen({ self: this }, function* () {
-            const prefix = `shows/${show.slug}`;
-            const metadata = { cacheControl: "public, max-age=60, must-revalidate" };
-
-            for (const episode of episodes) {
-              if (episode.markers.length) {
-                yield* Effect.uninterruptible(
-                  Effect.tryPromise({
-                    try: () =>
-                      this.env.PUBLIC.put(
-                        `${prefix}/chapters/${episode.id}-${episode.revision}.json`,
-                        JSON.stringify({
-                          version: "1.2.0",
-                          chapters: episode.markers.map((m) => ({
-                            startTime: m.offset,
-                            title: m.title,
-                            url: m.url || undefined,
-                          })),
-                        }),
-                        {
-                          httpMetadata: {
-                            contentType: "application/json",
-                            cacheControl: "public, max-age=31536000, immutable",
-                          },
-                        },
-                      ),
-                    catch: storageError,
-                  }),
-                );
-              }
-            }
-
-            if (show.publicPages) {
-              yield* Effect.uninterruptible(
-                Effect.tryPromise({
-                  try: () =>
-                    this.env.PUBLIC.put(
-                      `${prefix}/index.html`,
-                      renderPage(show, episodes, this.env.PUBLIC_BASE_URL),
-                      { httpMetadata: { ...metadata, contentType: "text/html; charset=utf-8" } },
-                    ),
-                  catch: storageError,
-                }),
-              );
-            }
-
-            yield* Effect.uninterruptible(
-              Effect.tryPromise({
-                try: () =>
-                  this.env.PUBLIC.put(
-                    `${prefix}/feed.xml`,
-                    renderFeed(show, episodes, this.env.PUBLIC_BASE_URL, new Date(at)),
-                    {
-                      httpMetadata: {
-                        ...metadata,
-                        contentType: "application/rss+xml; charset=utf-8",
-                      },
-                      customMetadata: {
-                        revision: String(generation),
-                        feedUrl: `${this.env.PUBLIC_BASE_URL.replace(/\/$/, "")}/${prefix}/feed.xml`,
-                        latestEpisodeId: episodes[0]?.id ?? "",
-                      },
-                    },
-                  ),
-                catch: storageError,
-              }),
-            );
-
-            if (!show.publicPages) {
-              yield* Effect.uninterruptible(
-                Effect.tryPromise({
-                  try: () => this.env.PUBLIC.delete(`${prefix}/index.html`),
-                  catch: storageError,
-                }),
-              );
-            }
-          }),
+          this.publishArtifacts(show, episodes, generation, at),
       }),
     );
+  }
+  publishArtifacts(
+    show: Show,
+    episodes: ReadonlyArray<PublishedEpisode>,
+    generation: number,
+    at: string,
+  ) {
+    return Effect.gen({ self: this }, function* () {
+      const prefix = `shows/${show.slug}`;
+      const metadata = { cacheControl: "public, max-age=60, must-revalidate" };
+
+      for (const episode of episodes) {
+        if (episode.markers.length) {
+          yield* Effect.uninterruptible(
+            Effect.tryPromise({
+              try: () =>
+                this.env.PUBLIC.put(
+                  `${prefix}/chapters/${episode.id}-${episode.revision}.json`,
+                  JSON.stringify({
+                    version: "1.2.0",
+                    chapters: episode.markers.map((m) => ({
+                      startTime: m.offset,
+                      title: m.title,
+                      url: m.url || undefined,
+                    })),
+                  }),
+                  {
+                    httpMetadata: {
+                      contentType: "application/json",
+                      cacheControl: "public, max-age=31536000, immutable",
+                    },
+                  },
+                ),
+              catch: storageError,
+            }),
+          );
+        }
+      }
+
+      if (show.publicPages) {
+        yield* Effect.uninterruptible(
+          Effect.tryPromise({
+            try: () =>
+              this.env.PUBLIC.put(
+                `${prefix}/index.html`,
+                renderPage(show, episodes, this.env.PUBLIC_BASE_URL),
+                { httpMetadata: { ...metadata, contentType: "text/html; charset=utf-8" } },
+              ),
+            catch: storageError,
+          }),
+        );
+      }
+
+      yield* Effect.uninterruptible(
+        Effect.tryPromise({
+          try: () =>
+            this.env.PUBLIC.put(
+              `${prefix}/feed.xml`,
+              renderFeed(show, episodes, this.env.PUBLIC_BASE_URL, new Date(at)),
+              {
+                httpMetadata: {
+                  ...metadata,
+                  contentType: "application/rss+xml; charset=utf-8",
+                },
+                customMetadata: {
+                  revision: String(generation),
+                  feedUrl: `${this.env.PUBLIC_BASE_URL.replace(/\/$/, "")}/${prefix}/feed.xml`,
+                  latestEpisodeId: episodes[0]?.id ?? "",
+                },
+              },
+            ),
+          catch: storageError,
+        }),
+      );
+
+      if (!show.publicPages) {
+        yield* Effect.uninterruptible(
+          Effect.tryPromise({
+            try: () => this.env.PUBLIC.delete(`${prefix}/index.html`),
+            catch: storageError,
+          }),
+        );
+      }
+    });
   }
   saveShow(input: Input<"save_podcast">, actor: Actor) {
     return this.provide(saveShow(input), actor);

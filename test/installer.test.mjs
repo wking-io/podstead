@@ -217,3 +217,166 @@ await test("metadata backup is consistent, exports Directory metadata, includes 
     assert.equal(directoryBackup.grants[0].id, "grant-1");
     assert.equal(JSON.stringify(directoryBackup).includes(secret), false);
   }));
+
+await test("metadata backup --out writes directly to requested directory and refuses to overwrite", () =>
+  fixture(async (root) => {
+    const mock = join(root, "mock.mjs");
+    await writeFile(
+      mock,
+      `globalThis.fetch=async(url)=>{const s=String(url);if(s.endsWith('list_podcasts'))return Response.json({value:{items:[{slug:'out-show',createdAt:'2026-01-01T00:00:00Z'}],next:null}});if(s.endsWith('list_collaborators')||s.endsWith('list_grants'))return Response.json({value:[]});return Response.json({value:{version:'v1',next:null,records:[{table:'config',values:{id:1,document:'{}'}}]}});};`,
+    );
+
+    const outA = join(root, "custom-out");
+
+    const first = run(root, "backup.mjs", ["http://localhost:8787", "--out", outA], {
+      PODSTEAD_MCP_TOKEN_FILE: "",
+      NODE_OPTIONS: `--import ${mock}`,
+    });
+
+    assert.equal(first.code, 0, first.output);
+    assert.match(await readFile(join(outA, "out-show.ndjson"), "utf8"), /out-show/);
+    assert.match(await readFile(join(outA, "directory.json"), "utf8"), /out-show/);
+
+    const overwriteDirectory = run(root, "backup.mjs", ["http://localhost:8787", `--out=${outA}`], {
+      PODSTEAD_MCP_TOKEN_FILE: "",
+      NODE_OPTIONS: `--import ${mock}`,
+    });
+
+    assert.equal(overwriteDirectory.code, 1);
+    assert.match(overwriteDirectory.output, /Refusing to overwrite existing backup file/);
+
+    const outB = join(root, "custom-out-equals");
+
+    const second = run(root, "backup.mjs", ["http://localhost:8787", `--out=${outB}`], {
+      PODSTEAD_MCP_TOKEN_FILE: "",
+      NODE_OPTIONS: `--import ${mock}`,
+    });
+
+    assert.equal(second.code, 0, second.output);
+    assert.match(await readFile(join(outB, "out-show.ndjson"), "utf8"), /out-show/);
+
+    const outC = join(root, "existing-show-only");
+    await mkdir(outC, { recursive: true });
+    await writeFile(join(outC, "out-show.ndjson"), "existing\n");
+
+    const overwriteShow = run(root, "backup.mjs", ["http://localhost:8787", "--out", outC], {
+      PODSTEAD_MCP_TOKEN_FILE: "",
+      NODE_OPTIONS: `--import ${mock}`,
+    });
+
+    assert.equal(overwriteShow.code, 1);
+    assert.match(overwriteShow.output, /Refusing to overwrite existing backup file/);
+    assert.equal(await readFile(join(outC, "out-show.ndjson"), "utf8"), "existing\n");
+  }));
+
+await test("restore script supports --dry-run, --show, full restore with collaborators, and fails non-zero on errors", () =>
+  fixture(async (root) => {
+    const missingArgs = run(root, "restore.mjs");
+    assert.equal(missingArgs.code, 2);
+    assert.match(missingArgs.output, /Usage:/);
+
+    const backupDir = join(root, "saved-backup");
+    await mkdir(backupDir, { recursive: true });
+    await writeFile(
+      join(backupDir, "alpha.ndjson"),
+      `${JSON.stringify({ format: 3, slug: "alpha" })}\n`,
+    );
+    await writeFile(
+      join(backupDir, "beta.ndjson"),
+      `${JSON.stringify({ format: 3, slug: "beta" })}\n`,
+    );
+    await writeFile(
+      join(backupDir, "directory.json"),
+      JSON.stringify({
+        format: 1,
+        exportedAt: "2026-01-02T00:00:00Z",
+        shows: [
+          { slug: "alpha", createdAt: "2026-01-01T00:00:00Z" },
+          { slug: "beta", createdAt: "2026-01-01T00:00:00Z" },
+        ],
+        collaborators: [
+          {
+            id: "collab-active",
+            email: "editor@example.com",
+            shows: ["alpha"],
+            capabilities: ["podcasts:read", "drafts:write"],
+            expiresAt: null,
+            revokedAt: null,
+          },
+          {
+            id: "collab-revoked",
+            email: "revoked@example.com",
+            shows: ["alpha"],
+            capabilities: ["podcasts:read"],
+            expiresAt: null,
+            revokedAt: "2026-01-01T12:00:00Z",
+          },
+        ],
+        grants: [],
+      }),
+    );
+
+    const logFile = join(root, "calls.ndjson");
+    const mock = join(root, "mock-restore.mjs");
+    await writeFile(
+      mock,
+      `import { appendFileSync } from "node:fs";globalThis.fetch=async(url,options)=>{const op=String(url).split("/").pop();const body=JSON.parse(options.body);appendFileSync(${JSON.stringify(logFile)},JSON.stringify({op,body})+"\\n");if(op==="restore_podcast"){if(body.slug==="beta"&&process.env.FAIL_BETA==="1"){return Response.json({error:{code:"Conflict",message:"Target podcast is not empty.",retryable:false}},{status:409});}return Response.json({value:{slug:body.slug,dryRun:Boolean(body.dryRun),counts:{config:1,episodes:2,podcast_revisions:3,released_manifest:1,releases:1,command_receipts:1,audit_records:1,public_assets:1,distribution:0},verifiedAssets:["media/"+body.slug+"/cover.png"],feedRegenerated:true,pageRegenerated:false}});}if(op==="add_collaborator"){return Response.json({value:{id:"new-id",email:body.email,shows:body.shows,capabilities:body.capabilities,expiresAt:body.expiresAt,revokedAt:null}});}throw new Error("Unexpected op: "+op);};`,
+    );
+
+    const dry = run(
+      root,
+      "restore.mjs",
+      ["http://localhost:8787", backupDir, "--dry-run", "--show", "alpha"],
+      {
+        PODSTEAD_MCP_TOKEN_FILE: "",
+        NODE_OPTIONS: `--import ${mock}`,
+      },
+    );
+
+    assert.equal(dry.code, 0, dry.output);
+    assert.match(dry.output, /\[dry-run\] alpha:/);
+    assert.match(dry.output, /Would re-register collaborator editor@example\.com/);
+    assert.match(dry.output, /re-authorize/);
+
+    const dryCalls = (await readFile(logFile, "utf8"))
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+
+    assert.equal(dryCalls.length, 1);
+    assert.equal(dryCalls[0].op, "restore_podcast");
+    assert.equal(dryCalls[0].body.slug, "alpha");
+    assert.equal(dryCalls[0].body.dryRun, true);
+    assert.equal(dryCalls[0].body.createdAt, "2026-01-01T00:00:00Z");
+
+    await writeFile(logFile, "");
+
+    const live = run(root, "restore.mjs", ["http://localhost:8787", backupDir], {
+      PODSTEAD_MCP_TOKEN_FILE: "",
+      NODE_OPTIONS: `--import ${mock}`,
+    });
+
+    assert.equal(live.code, 0, live.output);
+    assert.match(live.output, /Restored alpha:/);
+    assert.match(live.output, /Restored beta:/);
+    assert.match(live.output, /Re-registered collaborator editor@example\.com/);
+
+    const liveCalls = (await readFile(logFile, "utf8"))
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+
+    assert.deepEqual(
+      liveCalls.map((c) => `${c.op}:${c.body.slug ?? c.body.email}`),
+      ["restore_podcast:alpha", "restore_podcast:beta", "add_collaborator:editor@example.com"],
+    );
+
+    const failed = run(root, "restore.mjs", ["http://localhost:8787", backupDir], {
+      PODSTEAD_MCP_TOKEN_FILE: "",
+      FAIL_BETA: "1",
+      NODE_OPTIONS: `--import ${mock}`,
+    });
+
+    assert.equal(failed.code, 1);
+    assert.match(failed.output, /Failed to restore "beta"/);
+  }));

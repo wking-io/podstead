@@ -1,10 +1,38 @@
 import { resolve } from "node:path";
+import { parseArgs as parseNodeArgs } from "node:util";
 import { Effect, FileSystem, Schema, Stream } from "effect";
 import { ChildProcess } from "effect/process";
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import { createClient } from "../packages/sdk/dist/index.js";
 
-const usage = "Usage: npm run backup -- <CONTROL_PLANE_URL>";
+const usage = "Usage: npm run backup -- <CONTROL_PLANE_URL> [--out <dir>]";
+
+function parseArgs(argv) {
+  let parsed;
+
+  try {
+    parsed = parseNodeArgs({
+      args: argv,
+      allowPositionals: true,
+      options: {
+        out: { type: "string" },
+        help: { type: "boolean", short: "h" },
+      },
+    });
+  } catch {
+    throw new Error(usage);
+  }
+
+  if (parsed.values.help || parsed.positionals.length !== 1) {
+    throw new Error(usage);
+  }
+
+  if (parsed.values.out !== undefined && !parsed.values.out) {
+    throw new Error(usage);
+  }
+
+  return { rawUrl: parsed.positionals[0], outDir: parsed.values.out ?? null };
+}
 
 const accessToken = Effect.fn(function* (origin) {
   const child = yield* ChildProcess.make("cloudflared", ["access", "token", `-app=${origin}`], {
@@ -39,8 +67,27 @@ const optionalDirectoryList = (client, operation) =>
     }),
   );
 
+const assertNotExists = Effect.fn(function* (target) {
+  const fs = yield* FileSystem.FileSystem;
+
+  if (yield* fs.exists(target)) {
+    return yield* Effect.fail(new Error(`Refusing to overwrite existing backup file: ${target}`));
+  }
+});
+
+const commitExclusive = Effect.fn(function* (temporary, target) {
+  const fs = yield* FileSystem.FileSystem;
+  yield* fs
+    .link(temporary, target)
+    .pipe(
+      Effect.mapError(() => new Error(`Refusing to overwrite existing backup file: ${target}`)),
+    );
+});
+
 const writeDirectoryBackup = Effect.fn(function* (directory, shows, collaborators, grants) {
   const fs = yield* FileSystem.FileSystem;
+  const target = `${directory}/directory.json`;
+  yield* assertNotExists(target);
   yield* Effect.scoped(
     Effect.gen(function* () {
       const staging = yield* fs.makeTempDirectoryScoped({ directory, prefix: ".partial-" });
@@ -58,25 +105,13 @@ const writeDirectoryBackup = Effect.fn(function* (directory, shows, collaborator
         mode: 0o600,
         flag: "wx",
       });
-      yield* fs.rename(temporary, `${directory}/directory.json`);
+      yield* commitExclusive(temporary, target);
     }),
   );
 });
 
-const main = Effect.gen(function* () {
-  const rawUrl = process.argv[2];
-
-  if (!rawUrl || rawUrl === "--help" || rawUrl === "-h") {
-    return yield* Effect.fail(new Error(usage));
-  }
-
+const resolveHeaders = Effect.fn(function* (url) {
   const fs = yield* FileSystem.FileSystem;
-
-  const url = yield* Effect.try({
-    try: () => new URL(rawUrl),
-    catch: () => new Error(`Invalid URL: ${rawUrl}\n${usage}`),
-  });
-
   const headers = {};
 
   if (process.env.PODSTEAD_MCP_TOKEN_FILE) {
@@ -99,9 +134,70 @@ const main = Effect.gen(function* () {
     );
   }
 
+  return headers;
+});
+
+const exportShow = Effect.fn(function* (client, directory, slug) {
+  const fs = yield* FileSystem.FileSystem;
+  const target = `${directory}/${slug}.ndjson`;
+  yield* assertNotExists(target);
+  yield* Effect.scoped(
+    Effect.gen(function* () {
+      const staging = yield* fs.makeTempDirectoryScoped({ directory, prefix: ".partial-" });
+      const temporary = `${staging}/${slug}.ndjson`;
+      yield* fs.writeFileString(temporary, JSON.stringify({ format: 3, slug }) + "\n", {
+        mode: 0o600,
+        flag: "wx",
+      });
+      let cursor = 0;
+      let version;
+
+      do {
+        const input = { slug, after: cursor };
+
+        if (version) {
+          input.version = version;
+        }
+
+        const page = yield* client.call("export_metadata", input);
+        version = page.version;
+        yield* fs.writeFileString(
+          temporary,
+          page.records.map((record) => JSON.stringify(record)).join("\n") + "\n",
+          { flag: "a" },
+        );
+        cursor = page.next;
+      } while (cursor !== null);
+
+      yield* client.call("export_metadata", { slug, after: 0, version });
+      yield* commitExclusive(temporary, target);
+      console.log(`Exported ${slug}`);
+    }),
+  );
+});
+
+const main = Effect.gen(function* () {
+  const { rawUrl, outDir } = yield* Effect.try({
+    try: () => parseArgs(process.argv.slice(2)),
+    catch: (error) => (error instanceof Error ? error : new Error(usage)),
+  });
+
+  const fs = yield* FileSystem.FileSystem;
+
+  const url = yield* Effect.try({
+    try: () => new URL(rawUrl),
+    catch: () => new Error(`Invalid URL: ${rawUrl}\n${usage}`),
+  });
+
+  const headers = yield* resolveHeaders(url);
   const client = createClient({ url: url.href, headers });
-  const directory = resolve("backups", new Date().toISOString().replaceAll(/[:.]/g, "-"));
+
+  const directory = outDir
+    ? resolve(outDir)
+    : resolve("backups", new Date().toISOString().replaceAll(/[:.]/g, "-"));
+
   yield* fs.makeDirectory(directory, { recursive: true, mode: 0o700 });
+  yield* assertNotExists(`${directory}/directory.json`);
   const allShows = [];
   let after = "";
 
@@ -110,39 +206,7 @@ const main = Effect.gen(function* () {
     allShows.push(...shows.items);
 
     for (const { slug } of shows.items) {
-      yield* Effect.scoped(
-        Effect.gen(function* () {
-          const staging = yield* fs.makeTempDirectoryScoped({ directory, prefix: ".partial-" });
-          const temporary = `${staging}/${slug}.ndjson`;
-          yield* fs.writeFileString(temporary, JSON.stringify({ format: 3, slug }) + "\n", {
-            mode: 0o600,
-            flag: "wx",
-          });
-          let cursor = 0;
-          let version;
-
-          do {
-            const input = { slug, after: cursor };
-
-            if (version) {
-              input.version = version;
-            }
-
-            const page = yield* client.call("export_metadata", input);
-            version = page.version;
-            yield* fs.writeFileString(
-              temporary,
-              page.records.map((record) => JSON.stringify(record)).join("\n") + "\n",
-              { flag: "a" },
-            );
-            cursor = page.next;
-          } while (cursor !== null);
-
-          yield* client.call("export_metadata", { slug, after: 0, version });
-          yield* fs.rename(temporary, `${directory}/${slug}.ndjson`);
-          console.log(`Exported ${slug}`);
-        }),
-      );
+      yield* exportShow(client, directory, slug);
     }
 
     after = shows.next ?? "";

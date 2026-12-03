@@ -17,6 +17,7 @@
     "deploy": "node scripts/deploy.mjs",
     "dry-run": "npm run build && npm --workspace @podstead/worker run check:deploy",
     "backup": "node scripts/backup.mjs",
+    "restore": "node scripts/restore.mjs",
     "test:browser": "playwright test",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

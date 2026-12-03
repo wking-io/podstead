@@ -11,11 +11,26 @@ Revoking a collaborator or grant prevents new commands, transfer access and prev
 ```sh
 npm run build
 npm run backup -- https://studio.example.com
+npm run backup -- https://studio.example.com --out /path/to/backup-dir
 ```
 
-The backup uses a human token from `cloudflared access token` (requires `cloudflared` on `PATH`), or `PODSTEAD_MCP_TOKEN_FILE` for a suitably scoped reader. It writes private NDJSON files for each podcast plus `directory.json` (non-secret show registry, collaborator list, and grant metadata when permitted by `grants:manage`) under `backups/`. Per-show exports cover working documents, immutable revisions, released manifest, jobs, command receipts, audit records, distribution and public asset promotion records. Pagination carries a consistency token; changed metadata rejects the export and removes the partial file.
+The backup uses a human token from `cloudflared access token` (requires `cloudflared` on `PATH`), or `PODSTEAD_MCP_TOKEN_FILE` for a suitably scoped reader. By default it writes private NDJSON files for each podcast plus `directory.json` (non-secret show registry, collaborator list, and grant metadata when permitted by `grants:manage`) under `backups/<timestamp>/`. Pass `--out <dir>` to write directly to a chosen directory (created with mode `0700`); existing `directory.json` or `<slug>.ndjson` files are never overwritten. Per-show exports cover working documents, immutable revisions, released manifest, jobs, command receipts, audit records, distribution and public asset promotion records. Pagination carries a consistency token; changed metadata rejects the export and removes the partial file.
 
-This does not back up media, OAuth KV, installation signing secrets/tokens, Alchemy state, or Cloudflare configuration. Copy both R2 buckets separately using your own authorized backup process, preserving object keys and metadata. Independently secure OAuth KV and Alchemy state (or configure `"state": { "backend": "cloudflare" }` in `installation.local.json`) for installation recovery. A metadata file alone cannot restore an installation. Automated full restore is deferred; test your manual recovery before relying on a backup.
+This does not back up media, OAuth KV, installation signing secrets/tokens, Alchemy state, or Cloudflare configuration. Copy both R2 buckets separately using your own authorized backup process, preserving object keys and metadata. Independently secure OAuth KV and Alchemy state (or configure `"state": { "backend": "cloudflare" }` in `installation.local.json`) for installation recovery. A metadata file alone cannot restore an installation.
+
+## Automated metadata restore
+
+Restore R2 media objects first, preserving original object keys and HTTP metadata in the target `PUBLIC` (and `PRIVATE`) buckets. `restore_podcast` is owner-only (`grants:manage`) and fails closed: it refuses to write to any non-empty podcast Durable Object, validates every `format: 3` NDJSON record against strict schemas, and verifies every `public_assets` key exists in `PUBLIC` R2 before committing.
+
+Run a dry run first to verify schemas, empty targets, and R2 object keys without mutating state:
+
+```sh
+npm run build
+npm run restore -- https://studio.example.com /path/to/backup-dir --dry-run
+npm run restore -- https://studio.example.com /path/to/backup-dir
+```
+
+Pass `--show <slug>` to restore a single show. For each show, `restore_podcast` commits all tables in a single SQLite transaction (preserving `podcastGuid`, episode `guid`, `guidIsPermaLink`, `publishedAt`, revisions, releases, distribution, and audit history), registers the show in `Directory`, and regenerates public `feed.xml` (and `index.html` / chapter JSON when applicable) from `released_manifest`. When `directory.json` includes active collaborators, `npm run restore` re-registers them; grant secrets and OAuth tokens are excluded from backups, so collaborators and agents must re-authorize after recovery.
 
 Published media is immutable and retained even after withdrawal. Private originals are retained as well. The private-bucket lifecycle aborts incomplete multipart sessions; it does not delete completed media. There is no automatic orphan-media garbage collector.
 

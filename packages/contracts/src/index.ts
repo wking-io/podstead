@@ -604,6 +604,17 @@ export const operations = {
     "podcasts:read",
     "Export consistent paginated metadata, immutable revisions and recovery mappings. R2 media requires a separate backup.",
   ),
+  restore_podcast: op(
+    S.Struct({
+      ...scope,
+      ndjson: S.String.check(S.isMinLength(1)),
+      dryRun: defaulted(S.Boolean, false),
+      createdAt: S.optionalKey(Timestamp),
+    }),
+    "grants:manage",
+    "Owner restores a podcast from a format 3 metadata backup NDJSON into an empty show after verifying public R2 assets.",
+    true,
+  ),
   save_podcast: op(
     S.Struct({ ...mutation, revision: integer(1), show: ShowPatch }),
     "drafts:write",
@@ -934,6 +945,24 @@ export const outputs = {
     version: S.String,
     next: S.NullOr(integer()),
     records: S.Array(S.Struct({ table: S.String, values: S.Record(S.String, S.Json) })),
+  }),
+  restore_podcast: S.Struct({
+    slug: Slug,
+    dryRun: S.Boolean,
+    counts: S.Struct({
+      config: integer(),
+      episodes: integer(),
+      podcast_revisions: integer(),
+      released_manifest: integer(),
+      releases: integer(),
+      command_receipts: integer(),
+      audit_records: integer(),
+      public_assets: integer(),
+      distribution: integer(),
+    }),
+    verifiedAssets: S.Array(S.String),
+    feedRegenerated: S.Boolean,
+    pageRegenerated: S.Boolean,
   }),
   get_episode: S.Struct({
     working: Episode,

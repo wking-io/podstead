@@ -102,7 +102,7 @@ export default defineConfig({
       rules: { "no-console": ["error", { allow: ["error"] }] },
     },
     {
-      files: ["scripts/{backup,build,check-ui,install-alchemy,setup,smoke-packages}.mjs"],
+      files: ["scripts/{backup,build,check-ui,install-alchemy,restore,setup,smoke-packages}.mjs"],
       rules: { "no-console": ["error", { allow: ["log", "error"] }] },
     },
     {

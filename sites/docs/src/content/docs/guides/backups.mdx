@@ -14,9 +14,10 @@ From the source checkout:
 ```sh
 npm run build
 npm run backup -- https://YOUR_MANAGEMENT_HOST
+npm run backup -- https://YOUR_MANAGEMENT_HOST --out /path/to/backup-dir
 ```
 
-The script uses an owner token from `cloudflared access token`, or `PODSTEAD_MCP_TOKEN_FILE` for a suitably scoped reader. It writes private NDJSON files for each podcast plus `directory.json` (non-secret show registry, collaborator list, and grant metadata when permitted by `grants:manage`) under `backups/`.
+The script uses an owner token from `cloudflared access token`, or `PODSTEAD_MCP_TOKEN_FILE` for a suitably scoped reader. By default it writes private NDJSON files for each podcast plus `directory.json` (non-secret show registry, collaborator list, and grant metadata when permitted by `grants:manage`) under `backups/`. Pass `--out <dir>` to write directly to a specific directory; existing backup files are never overwritten.
 
 The per-show export includes working documents, revisions, released content references, release jobs, command receipts, audit records, distribution records, and migration data. If metadata changes during pagination, the export is rejected and the partial file is removed. Retry when the show is not being changed.
 
@@ -34,6 +35,14 @@ Use your own authorized, private backup process for these. The metadata script d
 
 ## Recovery
 
-Automated full restore is not implemented. Test a manual recovery using matching metadata, media, state, and code before relying on a backup.
+Restore your R2 media objects first, preserving original object keys and HTTP metadata in the target buckets. Then run an owner dry run to validate the backup files, confirm target shows are empty, and verify that every `public_assets` key exists in the public R2 bucket before writing any data:
+
+```sh
+npm run build
+npm run restore -- https://YOUR_MANAGEMENT_HOST /path/to/backup-dir --dry-run
+npm run restore -- https://YOUR_MANAGEMENT_HOST /path/to/backup-dir
+```
+
+Pass `--show <slug>` to restore a single show. Live restore writes each show's metadata in a single SQLite transaction, registers the show in the directory, regenerates `feed.xml` (and public pages or chapter files when enabled), and re-registers active collaborators from `directory.json`. Grant secrets and OAuth tokens are excluded from backups, so collaborators and agents must re-authorize after recovery.
 
 Do not roll an old publisher back over a newer release database. It may not understand which revisions are public. [Upgrade and rollback notes](/guides/upgrades/)
