@@ -1,5 +1,8 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "@playwright/test";
+import { browserOrigin, reserveBrowserPort } from "../test/browser-server";
+
+const port = await reserveBrowserPort();
 
 export default defineConfig({
   testDir: ".",
@@ -8,7 +11,7 @@ export default defineConfig({
   workers: 1,
   retries: 0,
   use: {
-    baseURL: "http://localhost:8788",
+    baseURL: browserOrigin(),
     browserName: "chromium",
     viewport: { width: 1280, height: 900 },
     trace: "off",
@@ -20,7 +23,8 @@ export default defineConfig({
     gracefulShutdown: { signal: "SIGTERM", timeout: 5000 },
     cwd: fileURLToPath(new URL("..", import.meta.url)),
     command: "node bench/server.mjs",
-    url: "http://localhost:8788",
+    url: browserOrigin(),
+    env: { PODSTEAD_BROWSER_PORT: port },
     reuseExistingServer: false,
     timeout: 30_000,
   },

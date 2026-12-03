@@ -19,14 +19,15 @@ import { operationData } from "../operation-response";
 import { test, expect } from "@playwright/test";
 import { build } from "esbuild";
 import { readFile } from "node:fs/promises";
+import { browserOrigin, uniqueSlug } from "../browser-server";
 
-const origin = "http://localhost:8788";
+const origin = browserOrigin();
 
 test("distribution task tracks progress, preserves conflicts, and fits a phone without submitting", async ({
   page,
   request,
 }) => {
-  const slug = `distribution-task-${Date.now()}`;
+  const slug = uniqueSlug("distribution-task");
 
   const op = async <K extends Operation, T>(name: K, data: T) => {
     const response = await request.post(`/api/v1/${name}`, { headers: { Origin: origin }, data });
@@ -184,7 +185,7 @@ test("a read-only agent can inspect distribution but cannot save progress", asyn
   page,
   request,
 }) => {
-  const slug = `distribution-read-${Date.now()}`;
+  const slug = uniqueSlug("distribution-read");
 
   const op = async <K extends Operation, T>(name: K, data: T) => {
     const response = await request.post(`/api/v1/${name}`, { headers: { Origin: origin }, data });
@@ -205,43 +206,39 @@ test("a read-only agent can inspect distribution but cannot save progress", asyn
     idempotencyKey: crypto.randomUUID(),
   });
 
-  try {
-    await page.route("**/api/v1/*", (route) =>
-      route.continue({
-        headers: { ...route.request().headers(), Authorization: `Bearer ${grant.token}` },
-      }),
-    );
-    await page.goto(`/task/index.html?view=distribution&slug=${slug}`);
-    await expect(page.getByRole("heading", { name: "Readiness checks" })).toBeVisible();
-    await expect(page.getByRole("status").filter({ hasText: "Read-only" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Save progress", exact: true })).toHaveCount(0);
-    await page.getByRole("button", { name: /^Spotify\b/ }).click();
-    await expect(
-      page.getByRole("region", { name: "Spotify", exact: true }).getByLabel("Status"),
-    ).toBeDisabled();
+  await page.route("**/api/v1/*", (route) =>
+    route.continue({
+      headers: { ...route.request().headers(), Authorization: `Bearer ${grant.token}` },
+    }),
+  );
+  await page.goto(`/task/index.html?view=distribution&slug=${slug}`);
+  await expect(page.getByRole("heading", { name: "Readiness checks" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Read-only" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save progress", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: /^Spotify\b/ }).click();
+  await expect(
+    page.getByRole("region", { name: "Spotify", exact: true }).getByLabel("Status"),
+  ).toBeDisabled();
 
-    const forbidden = await request.post("/api/v1/save_distribution", {
-      headers: { Origin: origin, Authorization: `Bearer ${grant.token}` },
-      data: {
-        slug,
-        provider: "apple",
-        revision: 0,
-        record: { status: "not_submitted" },
-        idempotencyKey: crypto.randomUUID(),
-      },
-    });
+  const forbidden = await request.post("/api/v1/save_distribution", {
+    headers: { Origin: origin, Authorization: `Bearer ${grant.token}` },
+    data: {
+      slug,
+      provider: "apple",
+      revision: 0,
+      record: { status: "not_submitted" },
+      idempotencyKey: crypto.randomUUID(),
+    },
+  });
 
-    expect(forbidden.status()).toBe(403);
-  } finally {
-    await op("revoke_grant", { id: grant.grant.id, idempotencyKey: crypto.randomUUID() });
-  }
+  expect(forbidden.status()).toBe(403);
 });
 
 test("inline distribution uses the MCP Apps bridge for tools, links and saved results", async ({
   page,
   request,
 }) => {
-  const slug = `distribution-inline-${Date.now()}`;
+  const slug = uniqueSlug("distribution-inline");
 
   const created = await request.post("/api/v1/create_podcast", {
     headers: { Origin: origin },

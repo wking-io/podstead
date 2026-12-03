@@ -4,15 +4,18 @@ import { readFile, writeFile } from "node:fs/promises";
 import { operationData } from "../operation-response";
 import { Schema } from "effect";
 import { operations } from "../../packages/contracts/src/index";
+import { browserOrigin, uniqueSlug } from "../browser-server";
+
+const origin = browserOrigin();
 
 test("inline upload recovers a lost acknowledgement after metadata edits without retransferring", async ({
   page,
   request,
 }, testInfo) => {
-  const slug = `inline-upload-${Date.now()}`;
+  const slug = uniqueSlug("inline-upload");
 
   const created = await request.post("/api/v1/create_podcast", {
-    headers: { Origin: "http://localhost:8788" },
+    headers: { Origin: origin },
     data: { slug, title: "Inline upload", idempotencyKey: crypto.randomUUID() },
   });
 
@@ -101,10 +104,10 @@ test("inline upload recovers a lost acknowledgement after metadata edits without
 
 for (const recovery of ["different-file", "aborted-session", "busy-session"]) {
   test(`upload can restart after ${recovery}`, async ({ page, request }, testInfo) => {
-    const slug = `restart-${Date.now()}`;
+    const slug = uniqueSlug("restart");
 
     const created = await request.post("/api/v1/create_podcast", {
-      headers: { Origin: "http://localhost:8788" },
+      headers: { Origin: origin },
       data: { slug, title: "Upload recovery", idempotencyKey: crypto.randomUUID() },
     });
 
@@ -126,7 +129,7 @@ for (const recovery of ["different-file", "aborted-session", "busy-session"]) {
         abort.searchParams.delete("part");
 
         const result = await request.delete(abort.href, {
-          headers: { Origin: "http://localhost:8788" },
+          headers: { Origin: origin },
         });
 
         expect(result.ok()).toBe(true);
@@ -180,10 +183,10 @@ for (const recovery of ["retry", "save-and-upload"]) {
     page,
     request,
   }) => {
-    const slug = `preview-failure-${Date.now()}`;
+    const slug = uniqueSlug("preview-failure");
 
     const created = await request.post("/api/v1/create_podcast", {
-      headers: { Origin: "http://localhost:8788" },
+      headers: { Origin: origin },
       data: { slug, title: "Preview failure", idempotencyKey: crypto.randomUUID() },
     });
 
@@ -254,10 +257,10 @@ test("initial metadata load can retry in place without an agent-return action in
   page,
   request,
 }) => {
-  const slug = `load-retry-${Date.now()}`;
+  const slug = uniqueSlug("load-retry");
 
   const created = await request.post("/api/v1/create_podcast", {
-    headers: { Origin: "http://localhost:8788" },
+    headers: { Origin: origin },
     data: { slug, title: "Retry loaded show", idempotencyKey: crypto.randomUUID() },
   });
 
@@ -362,9 +365,9 @@ test("upload shows live part progress and cancels cleanly without losing edits",
             partBytes: 8,
             state: "uploading",
             parts: [],
-            partUrl: "http://localhost:8788/api/transfers/progress-show/part?id=u1",
-            completeUrl: "http://localhost:8788/api/transfers/progress-show/complete?id=u1",
-            abortUrl: "http://localhost:8788/api/transfers/progress-show?id=u1",
+            partUrl: `${origin}/api/transfers/progress-show/part?id=u1`,
+            completeUrl: `${origin}/api/transfers/progress-show/complete?id=u1`,
+            abortUrl: `${origin}/api/transfers/progress-show?id=u1`,
           },
         },
       });

@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { Schema } from "effect";
 import { Operation, decodeCommand } from "../../packages/contracts/src/index";
 import type { Command, Output } from "../../packages/contracts/src/index";
+import { browserOrigin } from "../browser-server";
 
 type FixtureControl = {
   calls: Array<Command>;
@@ -392,7 +393,7 @@ export async function mountRelease(
 
 export async function mountUpload(page: Page) {
   const control = contentControl();
-  const transfers = "http://localhost:8788/api/transfers/fixture";
+  const transfers = `${browserOrigin()}/api/transfers/fixture`;
 
   await page.route("**/api/v1/*", async (route) => {
     const name = route.request().url().split("/").at(-1);
