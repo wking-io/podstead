@@ -19,6 +19,7 @@ jobs:
       - run: npm --prefix sites/landing ci
       - run: npx playwright install --with-deps chromium
       - run: npm --prefix sites/landing run build:artwork
+      - run: npm --prefix sites/landing run generate:themes
       - run: npm --prefix sites/docs run typecheck
       - run: npm run setup -- --local
       - run: npm run types
