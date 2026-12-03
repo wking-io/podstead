@@ -71,13 +71,28 @@ function batch(item: Scenario, iterations: number) {
   return elapsed;
 }
 
-export function measure(id: string, item: Scenario, samples: number) {
-  assert.equal(item.run(), item.expected, id);
-  let iterations = 1;
+const calibration = { minimumMs: 2, minimumIterations: 16, maximumIterations: 65_536, trials: 3 };
 
-  while (batch(item, iterations) < 2 && iterations < 65_536) {
+function fastestBatch(item: Scenario, iterations: number) {
+  return Math.min(...Array.from({ length: calibration.trials }, () => batch(item, iterations)));
+}
+
+export function batchIterations(item: Scenario) {
+  let iterations = calibration.minimumIterations;
+
+  while (
+    iterations < calibration.maximumIterations &&
+    fastestBatch(item, iterations) < calibration.minimumMs
+  ) {
     iterations *= 2;
   }
+
+  return iterations;
+}
+
+export function measure(id: string, item: Scenario, samples: number) {
+  assert.equal(item.run(), item.expected, id);
+  const iterations = batchIterations(item);
 
   for (let i = 0; i < 5; i++) {
     batch(item, iterations);
