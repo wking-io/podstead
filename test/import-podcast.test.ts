@@ -1,7 +1,7 @@
 import { Effect } from "effect";
 import { afterEach, expect, it, assert } from "vitest";
 import { env, exports } from "cloudflare:workers";
-import { reset, runDurableObjectAlarm } from "cloudflare:test";
+import { reset, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { Schema } from "effect";
 import type { Operation } from "@podstead/contracts";
@@ -12,6 +12,11 @@ import { mcpData } from "./mcp-response";
 import sourceXml from "./fixtures/migration.xml?raw";
 
 const origin = "http://localhost:8787";
+
+const ImportAudit = Schema.Struct({
+  operation: Schema.String,
+  ownerConfirmation: Schema.optionalKey(Schema.Json),
+});
 
 const key = () => crypto.randomUUID();
 
@@ -97,6 +102,48 @@ it("imports private drafts idempotently and rejects conflicting GUID reimports",
       })
     ).status,
   ).toBe(400);
+});
+
+it("refuses locked sources until the owner confirms, and audits the confirmation", async () => {
+  const { slug, input } = await fixture();
+  const snapshot = "a".repeat(64);
+
+  const locked = {
+    ...input,
+    source: { ...input.source, lock: { ownerEmail: "owner@example.com" } },
+  };
+
+  const refused = await op("import_episode", locked);
+  expect(refused.status).toBe(412);
+  expect(refused.data.error?.message).toMatch(/Unlock it at the current host.*confirm ownership/);
+
+  const confirmed = (email: string) => ({
+    ...locked,
+    idempotencyKey: key(),
+    source: {
+      ...locked.source,
+      lock: { ownerEmail: "owner@example.com", confirmedOwner: { email, snapshot } },
+    },
+  });
+
+  expect((await op("import_episode", confirmed("someone@example.com"))).status).toBe(403);
+
+  const imported = (await op("import_episode", confirmed("Owner@Example.com"))).data.value;
+  expect(imported.importedSource).toEqual(input.source);
+
+  const audits = await runInDurableObject(env.PODCASTS.getByName(slug), (_, state) =>
+    state.storage.sql
+      .exec<{ document: string }>("SELECT document FROM audit_records")
+      .toArray()
+      .map((row) => Schema.decodeUnknownSync(Schema.fromJsonString(ImportAudit))(row.document))
+      .filter((audit) => audit.operation === "import_episode"),
+  );
+
+  expect(audits[0]?.ownerConfirmation).toEqual({
+    email: "Owner@Example.com",
+    snapshot,
+    feedUrl: input.source.feedUrl,
+  });
 });
 
 it("publishes original identity/date/HTML and retains them through corrections and retries", async () => {

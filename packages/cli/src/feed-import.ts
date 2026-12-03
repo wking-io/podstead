@@ -71,6 +71,7 @@ const channelTags = new Set([
   "itunes:image",
   "itunes:new-feed-url",
   "podcast:guid",
+  "podcast:locked",
 ]);
 
 const episodeTags = new Set([
@@ -175,6 +176,17 @@ const episodeMetadata = Effect.fn(function* (
   return { index, id: yield* importedEpisodeId(guid), source, episode, warnings };
 });
 
+function feedLock(channel: Schema.JsonObject) {
+  const tag = channel["podcast:locked"];
+  const owner = string(object(tag)["@_owner"]).trim();
+  const fallback = string(object(channel["itunes:owner"])["itunes:email"]).trim();
+
+  return {
+    locked: string(tag).trim().toLowerCase() === "yes",
+    ownerEmail: owner || fallback || null,
+  };
+}
+
 export const inspectFeed = Effect.fn(function* (xml: string, feedUrl: string) {
   yield* Schema.decodeUnknownEffect(FeedUrl)(feedUrl);
 
@@ -259,6 +271,7 @@ export const inspectFeed = Effect.fn(function* (xml: string, feedUrl: string) {
     episodes,
     warnings: [...warnings, ...episodes.flatMap((episode) => episode.warnings)],
     newFeedUrl: string(channel["itunes:new-feed-url"]),
+    lock: feedLock(channel),
   };
 });
 

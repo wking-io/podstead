@@ -112,6 +112,22 @@ export const ImportedSource = S.Struct({
 
 export type ImportedSource = typeof ImportedSource.Type;
 
+const OwnerEmail = text(320, 3).check(S.isPattern(/^[^\s@]+@[^\s@]+$/));
+
+export const FeedLock = S.Struct({
+  ownerEmail: S.NullOr(OwnerEmail),
+  confirmedOwner: S.optionalKey(
+    S.Struct({
+      email: OwnerEmail,
+      snapshot: text(64, 64).check(S.isPattern(/^[a-f0-9]{64}$/)),
+    }),
+  ),
+});
+
+export type FeedLock = typeof FeedLock.Type;
+
+export const ImportSource = S.Struct({ ...ImportedSource.fields, lock: S.optionalKey(FeedLock) });
+
 export const importedEpisodeId = Effect.fn(function* (guid: string) {
   const digest = yield* Effect.tryPromise({
     try: () => crypto.subtle.digest("SHA-256", new TextEncoder().encode(guid)),
@@ -642,9 +658,9 @@ export const operations = {
     true,
   ),
   import_episode: op(
-    S.Struct({ ...mutation, source: ImportedSource, episode: EpisodeInput }),
+    S.Struct({ ...mutation, source: ImportSource, episode: EpisodeInput }),
     "drafts:write",
-    "Import one private episode with its original GUID and publication date. Upload audio first. Deterministic identity prevents duplicates; conflicting reimports fail. Does not publish or redirect feeds.",
+    "Import one private episode with its original GUID and publication date. Upload audio first. Deterministic identity prevents duplicates; conflicting reimports fail. A locked source feed needs the owner's confirmation in source.lock.confirmedOwner, which inspect_podcast_feed adds after the owner confirms. Does not publish or redirect feeds.",
     true,
   ),
   get_revision: op(

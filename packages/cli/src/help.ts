@@ -118,6 +118,9 @@ const subcommands = new Map<string, CommandHelp>([
     {
       usage: "podstead migration inspect|download|verify|redirect --file FILE|- --upload-root DIR",
       summary: "Inspect, download, verify, or redirect an existing podcast RSS feed.",
+      options: [
+        "--confirm-owner EMAIL   With inspect and a snapshot: the owner confirms a locked feed is theirs",
+      ],
     },
   ],
   [
