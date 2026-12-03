@@ -19,15 +19,16 @@ import { join, resolve } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { build } from "esbuild";
+import { browserOrigin, uniqueSlug } from "../browser-server";
 
-const origin = "http://localhost:8788";
+const origin = browserOrigin();
 
 test("CLI publishes without a studio; task edits stay private and run in an MCP Apps host", async ({
   page,
   request,
 }) => {
   const directory = await mkdtemp(join(tmpdir(), "podstead-cli-flow-"));
-  const slug = `cli-${Date.now()}`;
+  const slug = uniqueSlug("cli");
 
   const run = async <A>(schema: Schema.Codec<A>, ...args: Array<string>) =>
     Schema.decodeUnknownSync(schema)(
@@ -347,11 +348,13 @@ test("show task creates private metadata and reports conflicts without losing fo
   page,
   request,
 }) => {
-  const slug = `task-${Date.now()}`;
+  const slug = uniqueSlug("task");
   await page.goto(`/task/index.html?view=show-setup&slug=${slug}`);
   await page.getByLabel("Show title").fill("Task show");
   const create = page.getByRole("button", { name: "Create podcast" });
+  await expect(create).toBeEnabled();
   await create.focus();
+  await expect(create).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("button", { name: "Save private revision" })).toBeVisible();
   await request.post("/api/v1/save_podcast", {
@@ -365,7 +368,9 @@ test("show task creates private metadata and reports conflicts without losing fo
   });
   await page.getByLabel("Show title").fill("My unsaved changes");
   const save = page.getByRole("button", { name: "Save private revision" });
+  await expect(save).toBeEnabled();
   await save.focus();
+  await expect(save).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("alert")).toContainText("changed");
   await expect(page.getByLabel("Show title")).toHaveValue("My unsaved changes");
@@ -376,7 +381,7 @@ for (const view of ["show-setup", "episode-review"] as const) {
     page,
     request,
   }) => {
-    const slug = `outcome-${view}-${Date.now()}`;
+    const slug = uniqueSlug(`outcome-${view}`);
 
     const call = async <K extends Operation, T>(operation: K, data: T) => {
       const response = await request.post(`/api/v1/${operation}`, {
@@ -462,7 +467,7 @@ for (const view of ["show-setup", "episode-review"] as const) {
 }
 
 test("creation refresh preserves edits made after the podcast was created", async ({ page }) => {
-  const slug = `creation-edits-${Date.now()}`;
+  const slug = uniqueSlug("creation-edits");
   const entered = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
   let reads = 0;

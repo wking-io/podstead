@@ -25,7 +25,7 @@ export default defineConfig(({ mode }) => ({
     },
     env: {
       PUBLIC_BASE_URL: bindings.text<string>(
-        `http://localhost:${mode === "browser" ? 8788 : 8787}/local`,
+        `http://localhost:${mode === "browser" ? (process.env.PODSTEAD_BROWSER_PORT ?? "8788") : "8787"}/local`,
       ),
       LOCAL_MEDIA: bindings.text<string>("true"),
       AUTH_MODE: bindings.text<string>("local"),

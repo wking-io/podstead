@@ -4,12 +4,13 @@ import { expect } from "@playwright/test";
 import type { Page, APIRequestContext } from "@playwright/test";
 import { performance } from "node:perf_hooks";
 import { operationData } from "../test/operation-response";
+import { browserOrigin } from "../test/browser-server";
 import type { Operation } from "../packages/contracts/src/index";
 import { summarize } from "./harness";
 import type { Result } from "./harness";
 import { benchmarkReport, writeReport } from "./report";
 
-export const origin = "http://localhost:8788";
+export const origin = browserOrigin();
 
 export const samples = 20;
 

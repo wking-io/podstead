@@ -8,6 +8,9 @@ import { renderPage } from "../../src/render";
 import type { PublishedEpisode } from "../../src/render";
 import type { Show } from "../../packages/contracts/src/index";
 import { fixtureAudio, mountRelease, mountUpload } from "../ui/fixtures";
+import { browserOrigin, uniqueSlug } from "../browser-server";
+
+const origin = browserOrigin();
 
 const baseShow: Show = {
   slug: "demo-show",
@@ -608,10 +611,10 @@ test("replacing audio with .m4a (audio/x-m4a) preserves existing markers and pla
   page,
   request,
 }) => {
-  const slug = `m4a-markers-${Date.now()}`;
+  const slug = uniqueSlug("m4a-markers");
 
   await request.post("/api/v1/create_podcast", {
-    headers: { Origin: "http://localhost:8788" },
+    headers: { Origin: origin },
     data: { slug, title: "Marker test", idempotencyKey: crypto.randomUUID() },
   });
 
@@ -651,10 +654,10 @@ test("embedded content view routes Review publication through client.openLink an
   page,
   request,
 }) => {
-  const slug = `inline-links-${Date.now()}`;
+  const slug = uniqueSlug("inline-links");
 
   await request.post("/api/v1/create_podcast", {
-    headers: { Origin: "http://localhost:8788" },
+    headers: { Origin: origin },
     data: { slug, title: "Inline links show", idempotencyKey: crypto.randomUUID() },
   });
 

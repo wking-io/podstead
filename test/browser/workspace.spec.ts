@@ -8,22 +8,23 @@ import { once } from "node:events";
 import { promisify } from "node:util";
 import { Schema } from "effect";
 import { outputs } from "../../packages/contracts/src/index";
+import { browserOrigin, freePort, uniqueSlug } from "../browser-server";
 
 const exec = promisify(execFile);
 
-const worker = "http://localhost:8788";
-
-const preview = "http://127.0.0.1:5239";
+const worker = browserOrigin();
 
 test("a clean workspace previews and saves a real private revision, then renders an authored view", async ({
   page,
   request,
 }, testInfo) => {
   test.setTimeout(180_000);
+  const previewPort = await freePort();
+  const preview = `http://127.0.0.1:${previewPort}`;
   const directory = await mkdtemp(join(tmpdir(), "podstead-workspace-browser-"));
   const workspace = join(directory, "workspace");
   const profile = join(directory, "connection.json");
-  const slug = `workspace-${Date.now()}`;
+  const slug = uniqueSlug("workspace");
   const errors: Array<string> = [];
   page.on("pageerror", (error) => errors.push(error.message));
 
@@ -51,7 +52,7 @@ test("a clean workspace previews and saves a real private revision, then renders
 
     const child = spawn(
       process.execPath,
-      [cli, "workspace", "dev", workspace, "--profile", profile, "--port", "5239"],
+      [cli, "workspace", "dev", workspace, "--profile", profile, "--port", String(previewPort)],
       { env: environment, stdio: ["ignore", "pipe", "pipe"] },
     );
 

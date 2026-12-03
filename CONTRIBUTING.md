@@ -18,7 +18,7 @@ npm run test:consumer
 npm run dry-run
 ```
 
-For UI or upload changes, install Chromium and WebKit with `npx playwright install chromium webkit`, then run `npm run check:ui`, `npm run test:browser` and `npm run test:visual`. Follow [the visual verification workflow](docs/ui-verification.md) before changing screenshot references. The browser suite starts an isolated local server on port 8788 and persists its state under `.cloudflare/browser-tests/`.
+For UI or upload changes, install Chromium and WebKit with `npx playwright install chromium webkit`, then run `npm run check:ui`, `npm run test:browser` and `npm run test:visual`. Follow [the visual verification workflow](docs/ui-verification.md) before changing screenshot references. The browser, visual and benchmark suites each start an isolated local server on a free port, so parallel worktrees do not collide. Set `PODSTEAD_BROWSER_PORT` to choose the port. The browser suite persists its state under `.cloudflare/browser-tests/`.
 
 Keep public listening requests independent of the studio Worker. Add a regression test when changing publication order, scheduling, authentication, upload completion, or episode identity. Preserve GUIDs and immutable enclosure URLs. Do not add a paid service or an always-running job without explaining the cost and failure behavior.
 

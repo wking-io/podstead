@@ -13,5 +13,9 @@ export default defineConfig(({ mode }) => ({
   ],
   publicDir: "../../.podstead/assets",
   envDir: "../..",
-  server: { host: "127.0.0.1", port: mode === "browser" ? 8788 : 8787, strictPort: true },
+  server: {
+    host: "127.0.0.1",
+    port: mode === "browser" ? Number(process.env.PODSTEAD_BROWSER_PORT ?? 8788) : 8787,
+    strictPort: true,
+  },
 }));

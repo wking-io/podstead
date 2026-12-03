@@ -6,6 +6,9 @@ import {
   mountUpload,
   stableFont,
 } from "../ui/fixtures";
+import { browserOrigin } from "../browser-server";
+
+const origin = browserOrigin();
 
 for (const width of [320, 390, 1280]) {
   for (const colorScheme of ["light", "dark"] as const) {
@@ -32,7 +35,7 @@ for (const [width, colorScheme] of [
     const slug = "visual-show-setup-v1";
 
     const response = await request.post("/api/v1/create_podcast", {
-      headers: { Origin: "http://localhost:8788" },
+      headers: { Origin: origin },
       data: {
         slug,
         title: "A podcast with a long name about creative work and learning together",

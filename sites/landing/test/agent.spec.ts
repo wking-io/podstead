@@ -108,40 +108,35 @@ test("agent uses approved boil settings, tracks the pointer, and resumes safely 
 });
 
 test("agent eyes blink autonomously without pointer activity", async ({ page }) => {
+  await page.clock.install();
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/");
-  await expect(page.locator(".agent-art")).toHaveAttribute("data-ready", "true");
+  const art = page.locator(".agent-art");
+  await expect(art).toHaveAttribute("data-ready", "true");
 
-  const observed = await page.locator(".agent-art").evaluate(
-    (element) =>
-      new Promise<{ peak: number; reopened: boolean }>((resolve) => {
-        let peak = Number(element.getAttribute("data-blink") ?? 0);
+  const recorded = await art.evaluateHandle((element) => {
+    const blinks = [Number(element.getAttribute("data-blink") ?? 0)];
 
-        const finish = (reopened: boolean) => {
-          observer.disconnect();
-          clearTimeout(timer);
-          resolve({ peak, reopened });
-        };
+    new MutationObserver((records) => {
+      for (const record of records) {
+        blinks.push(Number(record.oldValue ?? 0));
+      }
 
-        const check = () => {
-          const current = Number(element.getAttribute("data-blink") ?? 0);
+      blinks.push(Number(element.getAttribute("data-blink") ?? 0));
+    }).observe(element, {
+      attributes: true,
+      attributeFilter: ["data-blink"],
+      attributeOldValue: true,
+    });
 
-          if (current > peak) {
-            peak = current;
-          }
+    return blinks;
+  });
 
-          if (peak > 0.7 && current === 0) {
-            finish(true);
-          }
-        };
+  await page.clock.runFor(8000);
 
-        const observer = new MutationObserver(check);
-        observer.observe(element, { attributes: true, attributeFilter: ["data-blink"] });
-        const timer = setTimeout(() => finish(false), 8000);
-        check();
-      }),
-  );
+  const blinks = await recorded.jsonValue();
+  const closed = blinks.findIndex((value) => value > 0.7);
 
-  expect(observed.peak).toBeGreaterThan(0.7);
-  expect(observed.reopened).toBe(true);
+  expect(closed).toBeGreaterThan(-1);
+  expect(blinks.slice(closed)).toContain(0);
 });
