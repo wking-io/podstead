@@ -10,8 +10,6 @@ export function applyTheme(theme: Theme) {
     root.style.setProperty(`--theme-${role}`, color);
   }
 
-  root.style.setProperty("--theme-wordmark-shadow", theme.wordmarkShadow ?? theme.colors.shadow);
-
   document
     .querySelector('meta[name="theme-color"]')
     ?.setAttribute("content", theme.colors.background);

@@ -1,14 +1,12 @@
 export type Theme = {
   id: string;
   name: string;
-  wordmarkShadow?: string;
   colors: {
     background: string;
     artwork: string;
     face: string;
     highlight: string;
     underside: string;
-    shadow: string;
     outline: string;
   };
 };
@@ -23,7 +21,6 @@ export const themes: Array<Theme> = [
       face: "#FFF521",
       highlight: "#44D3FF",
       underside: "#02A52E",
-      shadow: "#1E1E1E",
       outline: "#1E1E1E",
     },
   },
@@ -36,7 +33,6 @@ export const themes: Array<Theme> = [
       face: "#F6F1E3",
       highlight: "#9FC2FF",
       underside: "#FF7C50",
-      shadow: "#131D4D",
       outline: "#131D4D",
     },
   },
@@ -49,7 +45,6 @@ export const themes: Array<Theme> = [
       face: "#FFF3CA",
       highlight: "#5EC4CA",
       underside: "#8C2341",
-      shadow: "#35223A",
       outline: "#35223A",
     },
   },
@@ -62,7 +57,6 @@ export const themes: Array<Theme> = [
       face: "#C7FF5B",
       highlight: "#A79AFF",
       underside: "#EA6ECC",
-      shadow: "#171127",
       outline: "#171127",
     },
   },
@@ -75,7 +69,6 @@ export const themes: Array<Theme> = [
       face: "#FF92AD",
       highlight: "#7B8DFA",
       underside: "#7950BD",
-      shadow: "#30203F",
       outline: "#30203F",
     },
   },
@@ -88,10 +81,8 @@ export const themes: Array<Theme> = [
       face: "#F0FF51",
       highlight: "#6FE4E6",
       underside: "#D44EBF",
-      shadow: "#06392F",
       outline: "#092521",
     },
-    wordmarkShadow: "#090D1F",
   },
   {
     id: "purple-haze",
@@ -102,10 +93,8 @@ export const themes: Array<Theme> = [
       face: "#FFC279",
       highlight: "#D0A4FF",
       underside: "#F04C91",
-      shadow: "#29143D",
       outline: "#1B102B",
     },
-    wordmarkShadow: "#1B102B",
   },
   {
     id: "azure-cream",
@@ -116,10 +105,8 @@ export const themes: Array<Theme> = [
       face: "#FFF0BE",
       highlight: "#A8DCE8",
       underside: "#E27B8D",
-      shadow: "#1E3566",
       outline: "#172743",
     },
-    wordmarkShadow: "#172743",
   },
   {
     id: "violet-fizz",
@@ -130,7 +117,6 @@ export const themes: Array<Theme> = [
       face: "#FFDD79",
       highlight: "#5FE3C1",
       underside: "#FF6688",
-      shadow: "#B23177",
       outline: "#B23177",
     },
   },
@@ -143,10 +129,8 @@ export const themes: Array<Theme> = [
       face: "#FFF6D3",
       highlight: "#47C9F5",
       underside: "#144CCB",
-      shadow: "#25213C",
       outline: "#1E1B29",
     },
-    wordmarkShadow: "#241B42",
   },
   {
     id: "turquoise-fizz",
@@ -157,7 +141,6 @@ export const themes: Array<Theme> = [
       face: "#FFF3C5",
       highlight: "#38D9BC",
       underside: "#F35C7E",
-      shadow: "#6B36D8",
       outline: "#6B36D8",
     },
   },

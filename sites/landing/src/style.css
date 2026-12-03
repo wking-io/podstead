@@ -15,10 +15,8 @@
   --theme-face: #fff521;
   --theme-highlight: #44d3ff;
   --theme-underside: #02a52e;
-  --theme-shadow: #1e1e1e;
   --theme-outline: #1e1e1e;
   --theme-artwork: #a60079;
-  --theme-wordmark-shadow: #1e1e1e;
 }
 
 * {
@@ -290,10 +288,10 @@ dialog {
   border-radius: 8px;
   color: var(--theme-outline);
   background: var(--theme-highlight);
-  box-shadow: -9px 9px 0 var(--theme-shadow);
+  box-shadow: -9px 9px 0 var(--theme-outline);
 }
 dialog::backdrop {
-  background: color-mix(in srgb, var(--theme-shadow) 45%, transparent);
+  background: color-mix(in srgb, var(--theme-outline) 45%, transparent);
 }
 dialog h2 {
   margin: 24px 0 16px;

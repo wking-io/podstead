@@ -25,7 +25,7 @@ test("the first visit shows Original and each reload shows a different theme", a
     expect(theme).toBeDefined();
     const letter = page.locator('[data-node-id="2308:656"] path');
     await expect(letter.first()).toHaveCSS("fill", hexToRgb(theme?.colors.face));
-    await expect(letter.last()).toHaveCSS("fill", hexToRgb(theme?.wordmarkShadow ?? theme?.colors.shadow));
+    await expect(letter.last()).toHaveCSS("fill", hexToRgb(theme?.colors.outline));
     previous = current ?? "";
   }
 });
@@ -64,6 +64,42 @@ test("the palette, wordmark, button and still drawings render without the applic
   expect(requested).toBe(false);
 });
 
+test("every theme paints the dark faces of the wordmark, button and icons in the stroke color", async ({ page }) => {
+  await page.goto("/");
+  const cloud = page.getByRole("button", { name: /Change the colour theme/ });
+
+  for (const [index, theme] of themes.entries()) {
+    if (index > 0) {
+      await cloud.click();
+    }
+
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme.id);
+
+    const paint = await page.evaluate(() => {
+      const layers = [
+        ...document.querySelectorAll(
+          ":is(.wordmark-heading, #start-button) svg :is(path, rect, circle, ellipse, polygon, line, polyline)",
+        ),
+      ];
+
+      const used = (property: "fill" | "stroke") =>
+        [...new Set(layers.map((node) => getComputedStyle(node)[property]))].filter(
+          (color) => color !== "none" && !color.endsWith(", 0)"),
+        );
+
+      return { fills: used("fill"), strokes: used("stroke") };
+    });
+
+    const { face, highlight, underside, outline } = theme.colors;
+
+    expect(paint.strokes).toEqual([hexToRgb(outline)]);
+    expect(paint.fills).toContain(hexToRgb(outline));
+    expect(
+      paint.fills.filter((color) => ![face, highlight, underside, outline, "#FFFFFF"].map(hexToRgb).includes(color)),
+    ).toEqual([]);
+  }
+});
+
 for (const method of ["getItem", "setItem"] as const) {
   test(`unavailable storage (${method}) keeps the permanent design usable`, async ({ page }) => {
     await page.addInitScript((blockedMethod) => {
@@ -84,12 +120,11 @@ for (const theme of themes) {
     const stroke = await request.get(`/themes/${theme.id}/p-stroke.svg`);
     const corner = await request.get(`/themes/${theme.id}/button-corner.svg`);
 
-    for (const role of ["face", "highlight", "underside", "shadow"] as const) {
-      const color = role === "shadow" ? (theme.wordmarkShadow ?? theme.colors.shadow) : theme.colors[role];
-      expect(await fill.text()).toContain(`fill="${color}"`);
+    for (const role of ["face", "highlight", "underside", "outline"] as const) {
+      expect(await fill.text()).toContain(`fill="${theme.colors[role]}"`);
     }
 
     expect(await stroke.text()).toContain(`stroke="${theme.colors.outline}"`);
-    expect(await corner.text()).toContain(`fill="${theme.colors.shadow}"`);
+    expect(await corner.text()).toContain(`fill="${theme.colors.outline}"`);
   });
 }

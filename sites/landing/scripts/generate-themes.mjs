@@ -12,17 +12,13 @@ const inlineColors = {
   "#FFF521": "var(--theme-face, #FFF521)",
   "#44D3FF": "var(--theme-highlight, #44D3FF)",
   "#02A52E": "var(--theme-underside, #02A52E)",
-  "#1E1E1E": "var(--theme-wordmark-shadow, #1E1E1E)",
+  "#1E1E1E": "var(--theme-outline, #1E1E1E)",
   black: "var(--theme-outline, #1E1E1E)",
 };
 
 function inlineColor(file, attribute, color) {
   if (attribute === "stroke") {
     return inlineColors.black;
-  }
-
-  if (file === "button-corner.svg" && color === "black") {
-    return "var(--theme-shadow, #1E1E1E)";
   }
 
   const replacement = inlineColors[color];
@@ -74,7 +70,7 @@ for (const theme of themes) {
     "#FFF521": theme.colors.face,
     "#44D3FF": theme.colors.highlight,
     "#02A52E": theme.colors.underside,
-    "#1E1E1E": theme.wordmarkShadow ?? theme.colors.shadow,
+    "#1E1E1E": theme.colors.outline,
   };
 
   await mkdir(directory, { recursive: true });
@@ -88,10 +84,7 @@ for (const theme of themes) {
           }
 
           if (color === "black") {
-            const replacement =
-              file === "button-corner.svg" ? theme.colors.shadow : theme.colors.outline;
-
-            return `fill="${replacement}"`;
+            return `fill="${theme.colors.outline}"`;
           }
 
           return `fill="${fills[color] ?? color}"`;

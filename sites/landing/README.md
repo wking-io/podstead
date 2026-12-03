@@ -49,7 +49,7 @@ Tests cover native copying, fallback, failure and retry, single-flight requests,
 
 The website drawing runtime is a private local dependency in `vendor/inkfield`. It contains only the source needed by the landing page and rebuilds before development and production builds. The standalone Inkfield tool is not included. Run `npm run test:artwork` for its geometry and motion checks.
 
-Colors match the finalized artwork layers in [Paper](https://app.paper.design/file/01M8SV5JCMS32MMAHQVKNZ4B1Y/p-1-0). Illustration ink uses each frame's final fill, including direct layer overrides. `wordmarkShadow` preserves the separate logo shading in Jungle Rave, Purple Haze, Azure Cream, and Cream Heat; the button keeps `colors.shadow`.
+Colors match the finalized artwork layers in [Paper](https://app.paper.design/file/01M8SV5JCMS32MMAHQVKNZ4B1Y/p-1-0). Illustration ink uses each frame's final fill, including direct layer overrides. The dark faces of the wordmark, the button's side and the agent icons always use the theme's `outline` color, the same as every stroke; there is no separate shadow color. `test/themes.spec.ts` checks this in every theme.
 
 | Theme          | Background | Artwork |
 | -------------- | ---------- | ------- |
