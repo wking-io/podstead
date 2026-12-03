@@ -2,7 +2,16 @@
 
 ## Publication and permissions
 
-Inspect releases through `get_release`, `list_releases` or `podstead release get --show SLUG --id ID`. Only `completed` confirms all public writes and the released manifest committed. `publishing` with an error retains its frozen snapshot and retries after a minute. Use `retry_release` to rearm an accepted job. A `conflicted` release needs new preparation against current released references. Do not edit a job's pinned references directly.
+Inspect releases through `get_release`, `list_releases` or `podstead release get --show SLUG --id ID`. Only `completed` confirms all public writes and the released manifest committed. `publishing` with an error retains its frozen snapshot and retries after a minute. The error names the failed attempt, the R2 step and object that failed or stalled, and the UTC time of the next automatic try, for example `Attempt 1 failed: Reading private audio uploads/show/ID.mp3 did not respond within 30 seconds. Podstead tries again automatically at 2026-12-03 16:02:00 UTC.` Use `retry_release` to try sooner. A `publishing` release without an error is the attempt in progress; an attempt stops at the first R2 call that exceeds its limit.
+
+| R2 call during publication, restore or upload completion                      | Limit                     |
+| ----------------------------------------------------------------------------- | ------------------------- |
+| Object check (`head`), opening a private read (`get`), closing a stopped copy | 10 seconds                |
+| Feed, page, chapters, page removal, upload abort and invalid-upload removal   | 30 seconds                |
+| Media copy from private to public R2                                          | 30 seconds for each chunk |
+| Saving the copied media after its last byte, finishing a multipart upload     | 60 seconds                |
+
+A media copy streams chunk by chunk. It fails only when one read or write makes no progress within its limit, so a large file on a slow connection keeps copying. The feed and page writes only replace an object uploaded before the attempt started. A write that timed out and lands later cannot overwrite a newer feed or page. Copied media and chapters use immutable keys, so a late copy writes the same bytes. A late page removal is not guarded; the next publication with pages enabled writes the page again. A `conflicted` release needs new preparation against current released references. Do not edit a job's pinned references directly.
 
 Revoking a collaborator or grant prevents new commands, transfer access and previews, including replay with old credentials. Accepted schedules survive revocation by policy. Owners can cancel queued/scheduled jobs explicitly. Cancellation after activation reports the real status; it does not pretend publication was prevented. Keep grant credentials, owner sessions, installation state and media backups private.
 

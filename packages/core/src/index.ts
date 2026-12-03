@@ -906,12 +906,22 @@ function startPublication(tx: Transaction, now: number) {
   return { release: current, show, episodes };
 }
 
+const publicationRetryMs = 60_000;
+
+function retryTime(at: number) {
+  return `${new Date(at).toISOString().slice(0, 19).replace("T", " ")} UTC`;
+}
+
+function publicationFailure(error: DomainError, attempt: number, retryAt: number) {
+  return `Attempt ${attempt} failed: ${error.message} Podstead tries again automatically at ${retryTime(retryAt)}. Listeners keep the previously published feed and files until then.`;
+}
+
 export const publishDue = Effect.gen(function* () {
   const repo = yield* Repository;
   const runtime = yield* Runtime;
   const scheduler = yield* Scheduler;
   const assets = yield* Assets;
-  yield* scheduler.arm(runtime.now() + 60_000);
+  yield* scheduler.arm(runtime.now() + publicationRetryMs);
 
   const job = yield* repo.transaction((tx) => startPublication(tx, runtime.now()));
 
@@ -935,11 +945,15 @@ export const publishDue = Effect.gen(function* () {
         yield* assets.publish(job.show, job.episodes, job.release.snapshot, job.release.at);
       }),
       {
-        onFailure: () => ({
-          type: "publication-failed" as const,
-          message:
-            "Publication failed; retry scheduled. Previously public objects remain available.",
-        }),
+        onFailure: (error) => {
+          const retryAt = runtime.now() + publicationRetryMs;
+
+          return {
+            type: "publication-failed" as const,
+            retryAt,
+            message: publicationFailure(error, job.release.attempts, retryAt),
+          };
+        },
         onSuccess: () => ({
           type: "publication-completed" as const,
           at: new Date(runtime.now()).toISOString(),
@@ -947,14 +961,15 @@ export const publishDue = Effect.gen(function* () {
       },
     );
 
-    const nextRelease = transitionRelease(job.release, result);
-
-    if (nextRelease.status === "publishing") {
-      yield* repo.transaction((tx) => tx.saveRelease(nextRelease));
-      yield* scheduler.arm(runtime.now() + 60_000);
+    if (result.type === "publication-failed") {
+      const failed = transitionRelease(job.release, result);
+      yield* repo.transaction((tx) => tx.saveRelease(failed));
+      yield* scheduler.arm(result.retryAt);
 
       return;
     }
+
+    const nextRelease = transitionRelease(job.release, result);
 
     yield* repo.transaction((tx) => {
       tx.saveManifest(nextRelease.snapshot);

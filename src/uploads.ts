@@ -13,6 +13,7 @@ import {
   uploadKeyPattern,
 } from "@podstead/contracts";
 import { integrationError } from "./errors";
+import { r2Limits, timedR2 } from "./r2-timeouts";
 
 const partBytes = 10 * 1000 ** 2;
 
@@ -101,7 +102,7 @@ export const uploads = Effect.fn(function* (
 
   if (action === "" && request.method === "DELETE") {
     yield* Effect.uninterruptible(
-      Effect.tryPromise({ try: () => upload.abort(), catch: integrationError }),
+      timedR2(`Cancelling upload ${key}`, r2Limits.writeMs, () => upload.abort()),
     );
 
     return json({ aborted: true });
@@ -189,19 +190,17 @@ const completeUpload = Effect.fn(function* (
 
   yield* session.onCompletionReady();
 
-  let object = yield* Effect.tryPromise({
-    try: () => env.PRIVATE.head(key),
-    catch: integrationError,
-  });
+  let object = yield* timedR2(`Checking upload ${key}`, r2Limits.lookupMs, () =>
+    env.PRIVATE.head(key),
+  );
 
   if (!object) {
     yield* Effect.uninterruptible(
-      Effect.tryPromise({ try: () => upload.complete(parts), catch: integrationError }),
+      timedR2(`Finishing upload ${key}`, r2Limits.commitMs, () => upload.complete(parts)),
     );
-    object = yield* Effect.tryPromise({
-      try: () => env.PRIVATE.head(key),
-      catch: integrationError,
-    });
+    object = yield* timedR2(`Checking upload ${key}`, r2Limits.lookupMs, () =>
+      env.PRIVATE.head(key),
+    );
   }
 
   if (!object) {
@@ -214,7 +213,7 @@ const completeUpload = Effect.fn(function* (
     yield* session.onInvalidCompletion();
 
     yield* Effect.uninterruptible(
-      Effect.tryPromise({ try: () => env.PRIVATE.delete(key), catch: integrationError }),
+      timedR2(`Removing upload ${key}`, r2Limits.writeMs, () => env.PRIVATE.delete(key)),
     );
 
     return yield* fail(
