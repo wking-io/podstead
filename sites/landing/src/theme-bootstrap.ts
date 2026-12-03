@@ -29,5 +29,20 @@ export function applyTheme(theme: Theme) {
 }
 
 export function initializeTheme(themes: Array<Theme>) {
-  applyTheme(themes[0]);
+  let theme = themes[0];
+
+  try {
+    const previous = localStorage.getItem("podstead:theme");
+
+    if (previous !== null) {
+      const others = themes.slice(1).filter((candidate) => candidate.id !== previous);
+      theme = others[Math.floor(Math.random() * others.length)];
+    }
+
+    localStorage.setItem("podstead:theme", theme.id);
+  } catch {
+    theme = themes[0];
+  }
+
+  applyTheme(theme);
 }

@@ -4,6 +4,7 @@ test("agent stays transparent, follows theme ink, and fits the upper-left artwor
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() => localStorage.clear());
 
   for (const width of [1512, 390, 320]) {
     await page.setViewportSize({ width, height: 982 });

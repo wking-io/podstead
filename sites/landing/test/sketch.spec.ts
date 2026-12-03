@@ -37,6 +37,7 @@ test("the approved recipe is fixed and the published page has no design panels",
   ).toHaveCount(0);
   await expect(page.locator(".reaper-art")).toHaveCSS("background-color", "rgb(166, 0, 121)");
   const before = await page.locator(".reaper-art").screenshot();
+  await page.evaluate(() => localStorage.clear());
   await page.reload();
   await expect(page.locator(".reaper-art")).toHaveAttribute("data-seed", recipe.settings.seed);
   expect(await page.locator(".reaper-art").screenshot()).toEqual(before);

@@ -1,18 +1,23 @@
 import { expect, test } from "@playwright/test";
 import { themes } from "../src/themes";
 
-test("Original is permanent even when a previous browser theme was saved", async ({ page }) => {
-  await page.addInitScript(() => {
-    localStorage.setItem("podstead:theme-choice", "cobalt-club");
-    localStorage.setItem("podstead:theme", "after-hours");
-  });
+test("the first visit shows Original and each reload shows a different theme", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "original");
   await expect(page.locator("html")).toHaveCSS("background-color", "rgb(255, 78, 207)");
   await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#FF4ECF");
   await expect(page.locator('link[rel="icon"]')).toHaveAttribute("href", "/themes/original/favicon.svg");
-  await page.reload();
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "original");
+
+  let previous = "original";
+
+  for (let reload = 0; reload < 3; reload += 1) {
+    await page.reload();
+    const current = await page.locator("html").getAttribute("data-theme");
+    expect(current).not.toBe(previous);
+    expect(current).not.toBe("original");
+    expect(themes.map((theme) => theme.id)).toContain(current);
+    previous = current ?? "";
+  }
 });
 
 test("the permanent palette is applied before the application starts rendering", async ({ page }) => {
