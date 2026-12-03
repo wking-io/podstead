@@ -208,7 +208,9 @@ const success = (message: string) => (): TaskNotice => ({ tone: "success", messa
 const saved = success("Saved.");
 
 function uploadInFlight(attempts: UploadAttempts) {
-  return [attempts.audio, attempts.art, attempts.transcript].find((attempt) => attempt.kind === "uploading");
+  return [attempts.audio, attempts.art, attempts.transcript].find(
+    (attempt) => attempt.kind === "uploading",
+  );
 }
 
 function readinessToShow(
