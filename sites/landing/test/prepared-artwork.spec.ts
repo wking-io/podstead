@@ -1,7 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { build } from "esbuild";
 import frames from "../src/generated/artwork-frames.json" with { type: "json" };
-import stills from "../src/generated/artwork-stills.json" with { type: "json" };
 import type { artworkFrames, drawArtworkFrame } from "../src/artwork-frames";
 import type { Page } from "@playwright/test";
 import { defaultRecipe } from "../src/sketch-settings";
@@ -300,10 +299,7 @@ async function holdArtwork(page: Page) {
   });
 
   await page.route("**/artwork/frames/*.png", async (route) => {
-    if (!Object.values(stills).includes(new URL(route.request().url()).pathname)) {
-      await held;
-    }
-
+    await held;
     await route.continue();
   });
   await page.goto("/");

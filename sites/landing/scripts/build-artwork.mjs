@@ -23,7 +23,12 @@ const bundle = await build({
   write: false,
 });
 
-const agentStill = { size: 520, levels: 16 };
+const stillFormats = {
+  agent: { size: 520, levels: 16 },
+  sink: { size: 450, levels: 8 },
+  reaper: { size: 450, levels: 8 },
+  cloud: { size: 450, levels: 8 },
+};
 
 const browser = await chromium.launch();
 
@@ -31,7 +36,7 @@ try {
   const page = await browser.newPage();
   await page.addScriptTag({ content: bundle.outputFiles[0].text });
 
-  const { drawings, agent } = await page.evaluate((agentStill) => {
+  const { drawings, stills } = await page.evaluate((stillFormats) => {
     const canvas = document.createElement("canvas");
 
     function alphaMask(source = canvas, levels = 256) {
@@ -56,25 +61,37 @@ try {
       return { width: source.width, height: source.height, alpha: btoa(bytes) };
     }
 
+    function stillMask({ size, levels }) {
+      const still = document.createElement("canvas");
+      still.width = size;
+      still.height = Math.round((size * canvas.height) / canvas.width);
+      const context = still.getContext("2d");
+      context.imageSmoothingQuality = "high";
+      context.drawImage(canvas, 0, 0, still.width, still.height);
+
+      return { ...alphaMask(still, levels), levels };
+    }
+
+    const stills = {};
+
     const frames = Object.entries(window.preparedArtwork.artworkFrames).map(([name, drawing]) => ({
       name,
       frames: Array.from({ length: drawing.frames }, (_, frame) => {
         window.preparedArtwork.drawArtworkFrame(canvas, name, frame);
+
+        if (frame === 0 && stillFormats[name]) {
+          stills[name] = stillMask(stillFormats[name]);
+        }
 
         return alphaMask();
       }),
     }));
 
     window.preparedArtwork.drawAgentStill(canvas);
-    const still = document.createElement("canvas");
-    still.width = agentStill.size;
-    still.height = Math.round((agentStill.size * canvas.height) / canvas.width);
-    const context = still.getContext("2d");
-    context.imageSmoothingQuality = "high";
-    context.drawImage(canvas, 0, 0, still.width, still.height);
+    stills.agent = stillMask(stillFormats.agent);
 
-    return { drawings: frames, agent: alphaMask(still, agentStill.levels) };
-  }, agentStill);
+    return { drawings: frames, stills };
+  }, stillFormats);
 
   const output = new URL("../public/artwork/frames/", import.meta.url);
   const generated = new URL("../src/generated/", import.meta.url);
@@ -100,15 +117,15 @@ try {
     }
   }
 
-  const stills = {
-    agent: `data:image/png;base64,${maskPng(agent).toString("base64")}`,
-    sink: manifest.sink[0],
-    reaper: manifest.reaper[0],
-    cloud: manifest.cloud[0],
-  };
+  const stillUrls = Object.fromEntries(
+    Object.keys(stillFormats).map((name) => [
+      name,
+      `data:image/png;base64,${maskPng(stills[name], stills[name].levels).toString("base64")}`,
+    ]),
+  );
 
   await writeFile(new URL("artwork-frames.json", generated), JSON.stringify(manifest));
-  await writeFile(new URL("artwork-stills.json", generated), JSON.stringify(stills));
+  await writeFile(new URL("artwork-stills.json", generated), JSON.stringify(stillUrls));
 } finally {
   await browser.close();
 }

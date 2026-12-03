@@ -44,7 +44,7 @@ test("press keeps the outline joined and moves the curved shading with a fixed b
     context.drawImage(picture, 0, 0);
 
     return [
-      [378, 13],
+      [377, 13],
       [5, 50],
     ].map(([x, y]) =>
       Array.from(context.getImageData(x * 3 + 1, y * 3 + 1, 1, 1).data).slice(0, 3),

@@ -43,19 +43,37 @@ a {
 }
 
 .landing {
+  --stage-min-scale: 0.62;
+  --stage-scale: round(
+    nearest,
+    min(
+      1,
+      tan(atan2(100vw, calc(var(--stage-width) * 1px))),
+      max(tan(atan2(100svh, calc(var(--stage-height) * 1px))), var(--stage-min-scale))
+    ),
+    0.0001
+  );
   position: relative;
   overflow: clip;
   min-height: 100svh;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: clamp(100px, 33.2994svh, 327px) 24px max(72px, 17.8208svh);
-  gap: clamp(72px, 13.9511svh, 137px);
+  display: grid;
+  place-items: center;
 }
 
-.top-artworks,
-.bottom-artworks {
-  display: contents;
+.landing-stage {
+  position: relative;
+  width: calc(var(--stage-width) * var(--stage-scale) * 1px);
+  height: calc(var(--stage-height) * var(--stage-scale) * 1px);
+}
+
+.landing-design {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc(var(--stage-width) * 1px);
+  height: calc(var(--stage-height) * 1px);
+  transform-origin: 0 0;
+  scale: var(--stage-scale);
 }
 
 .agent-art {
@@ -87,24 +105,11 @@ a {
   aspect-ratio: 900 / 990;
 }
 
-@media (min-width: 761px) {
-  .landing :is(.agent-art, .sink-art, .reaper-trigger, .cloud-trigger) {
-    position: absolute;
-    left: var(--art-left);
-    top: var(--art-top);
-    width: var(--art-width);
-    transform: translate(-50%, -50%) rotate(var(--art-rotation));
-  }
-}
-
-.landing .artwork-fixed {
+.landing-design :is(.agent-art, .sink-art, .reaper-trigger, .cloud-trigger) {
   position: absolute;
   left: var(--art-left);
   top: var(--art-top);
-  right: auto;
-  bottom: auto;
   width: var(--art-width);
-  max-width: none;
   margin: 0;
   transform: translate(-50%, -50%) rotate(var(--art-rotation));
   transform-origin: center;
@@ -147,10 +152,12 @@ a {
 }
 
 .wordmark-heading {
+  position: absolute;
+  left: 316px;
+  top: 270px;
+  width: 879px;
   margin: 0;
-  width: min(58.1349vw, 879px);
   line-height: 0;
-  transform: translateX(-0.5px);
 }
 
 .wordmark {
@@ -160,9 +167,12 @@ a {
   overflow: hidden;
 }
 .start-wrap {
+  position: absolute;
+  z-index: 1;
+  left: 548px;
+  top: 679px;
   width: 389px;
   height: 71px;
-  transform: translateX(-13.5px);
 }
 .start-button {
   --button-press: 0px;
@@ -338,68 +348,17 @@ dialog :is(button, a, textarea):focus-visible {
 }
 
 @media (max-width: 760px) {
-  .bottom-artworks {
-    display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
-    width: 100%;
-    gap: 12px;
-  }
-  .cloud-trigger {
-    position: relative;
-    width: calc(50% - 6px);
-    max-width: 210px;
-    flex-shrink: 0;
-  }
-  .top-artworks {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    width: 100%;
-    gap: 12px;
-  }
-  .agent-art {
-    position: static;
-    width: calc(50% - 6px);
-    max-width: 210px;
-    flex-shrink: 0;
-  }
-
-  .sink-art {
-    position: static;
-    align-self: flex-end;
-    width: calc(50% - 6px);
-    max-width: 210px;
-    flex-shrink: 0;
-    margin-bottom: -16px;
-  }
-  .reaper-trigger {
-    position: relative;
-    left: auto;
-    bottom: auto;
-    width: calc(50% - 6px);
-    max-width: 210px;
-    flex-shrink: 0;
-    margin-top: 0;
-  }
   .landing {
-    padding-top: max(24px, 5svh);
-    gap: clamp(40px, 6svh, 60px);
+    --stage-min-scale: 0.775;
   }
   .wordmark-heading {
-    width: min(100%, 580px);
-    transform: none;
+    left: 20px;
+    top: 292.2px;
+    width: 350px;
   }
   .start-wrap {
-    transform: none;
-  }
-}
-
-@media (max-width: 440px) {
-  .landing {
-    padding-inline: 20px;
-  }
-  .start-wrap {
+    left: 39.4px;
+    top: 451.145px;
     width: 311.2px;
     height: 56.8px;
   }
@@ -409,13 +368,6 @@ dialog :is(button, a, textarea):focus-visible {
 }
 
 @media (max-width: 350px) {
-  .start-wrap {
-    width: 280.08px;
-    height: 51.12px;
-  }
-  .button-art {
-    transform: scale(0.72);
-  }
   dialog {
     padding: 24px;
   }

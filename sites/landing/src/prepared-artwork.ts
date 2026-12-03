@@ -1,25 +1,8 @@
 import frames from "./generated/artwork-frames.json" with { type: "json" };
-import stills from "./generated/artwork-stills.json" with { type: "json" };
 
 const decodedFrames = new Map<string, HTMLImageElement>();
 
-const pageStills = new Set<string>(Object.values(stills));
-
-async function decodeStill(src: string) {
-  const image = new Image();
-  image.crossOrigin = "anonymous";
-  image.src = src;
-  decodedFrames.set(src, image);
-  await image.decode();
-}
-
 async function decodeFrame(src: string) {
-  if (pageStills.has(src)) {
-    await decodeStill(src);
-
-    return;
-  }
-
   const response = await fetch(src);
 
   if (!response.ok) {

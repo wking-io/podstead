@@ -71,7 +71,7 @@ export function initializeLayoutControls() {
     const id = ++request;
     copyState = { status: "copying", request: id };
     const savedRevision = revision;
-    const text = `Make this Podstead design permanent in sites/landing. Set defaultLayout in src/layout-settings.ts from layout below; retain separate desktop (over 760px) and mobile profiles. Positions are drawing centers as percentages of the landing element; width is a percentage of its width, and rotation is degrees. Also apply the included theme and sketch settings as defaults.\n\n${JSON.stringify(handoff(), null, 2)}`;
+    const text = `Make this Podstead design permanent in sites/landing. Set defaultLayout in src/layout-settings.ts from layout below; retain separate desktop (over 760px) and mobile profiles. Positions are drawing centers as percentages of the design frame; width is a percentage of its width, and rotation is degrees. Also apply the included theme and sketch settings as defaults.\n\n${JSON.stringify(handoff(), null, 2)}`;
     saveLayout(stage.snapshot());
     copyButton.disabled = true;
     copyButton.textContent = "Copying…";

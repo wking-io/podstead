@@ -107,12 +107,12 @@ test("mobile tap target contains the drawing after viewport changes", async ({ p
     throw new Error("Reaper is missing");
   }
 
-  expect(initial.width).toBeLessThan(200);
+  expect(initial.width).toBeCloseTo(220, 0);
   expect(await trigger.boundingBox()).toEqual(initial);
   await page.setViewportSize({ width: 1512, height: 982 });
-  await expect(trigger).toHaveClass(/artwork-fixed/);
+  await expect.poll(async () => (await trigger.boundingBox())?.width).toBeCloseTo(341.2, 0);
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(trigger).not.toHaveClass(/artwork-fixed/);
+  await expect.poll(async () => (await trigger.boundingBox())?.width).toBeCloseTo(220, 0);
   expect(await trigger.boundingBox()).toEqual(await art.boundingBox());
   await trigger.dispatchEvent("click", { pointerType: "touch" });
   await expect(art).toHaveAttribute("data-slash-state", "playing");

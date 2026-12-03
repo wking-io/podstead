@@ -20,11 +20,11 @@ test("matches the Figma frame geometry and inlines its asset layers", async ({ p
   }
 
   expect(heading.x).toBeCloseTo(316, 0);
-  expect(heading.y).toBeCloseTo(327, 0);
+  expect(heading.y).toBeCloseTo(270, 0);
   expect(heading.width).toBeCloseTo(879, 0);
   expect(heading.height).toBeCloseTo(272, 0);
   expect(button.x).toBeCloseTo(548, 0);
-  expect(button.y).toBeCloseTo(736, 0);
+  expect(button.y).toBeCloseTo(679, 0);
   expect(button.width).toBe(389);
   expect(button.height).toBe(71);
   await expect(page.locator(".wordmark > svg[data-node-id]")).toHaveCount(16);

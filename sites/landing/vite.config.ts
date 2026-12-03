@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { cloudflare } from "@cloudflare/vite-plugin";
 import { defineConfig } from "vite";
 import type { Plugin } from "vite";
-import { landingMarkup, landingStills } from "./src/landing-markup.ts";
+import { landingLayout, landingMarkup, landingStills } from "./src/landing-markup.ts";
 
 const themeInit = new URL("src/generated/theme-init.js", import.meta.url);
 
@@ -16,6 +16,7 @@ function landingDocument(): Plugin {
 
         return html
           .replace("<!-- theme-init -->", `<script>${script}</script>`)
+          .replace("<!-- landing-layout -->", landingLayout)
           .replace("<!-- landing-markup -->", landingMarkup)
           .replace("<!-- landing-stills -->", landingStills);
       },

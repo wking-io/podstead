@@ -1,10 +1,7 @@
 import { initializeButtonDepth } from "./button-depth";
 import { initializePromptCopy } from "./button-copy";
 import { initializeArtworkPlayback } from "./artwork-playback";
-import { initializeArtworkLayout } from "./artwork-layout";
 import { initializeThemeSwitch } from "./theme-switch";
-
-initializeArtworkLayout();
 
 initializeArtworkPlayback();
 
