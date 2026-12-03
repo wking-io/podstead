@@ -17,7 +17,7 @@ Workflow state lives in a named union. Events describe what happened; transition
 | Podcast creation                 | `creationState`, `claimCreate` and `completeCreate` in [`src/podcast.ts`](../src/podcast.ts)                                                                     |
 | Podcast restore                  | `restoreState`, `claimRestore` and `completeRestore` in [`src/directory.ts`](../src/directory.ts); `restoreTarget` in [`src/restore.ts`](../src/restore.ts)      |
 | Grant and consent                | [`src/grants.ts`](../src/grants.ts), [`src/consent-state.ts`](../src/consent-state.ts), executed by [`src/oauth.ts`](../src/oauth.ts)                            |
-| CLI deployment and health        | [`packages/cli/src/install.ts`](../packages/cli/src/install.ts), [`health.ts`](../packages/cli/src/health.ts)                                                    |
+| CLI deployment and health        | [`packages/installer/src/install.ts`](../packages/installer/src/install.ts), [`health.ts`](../packages/installer/src/health.ts)                                  |
 
 ## Releases
 
