@@ -15,6 +15,7 @@ import {
 import type { Input, Output } from "@podstead/contracts";
 import { ReleaseStateSchema } from "@podstead/core";
 import { storageError } from "@podstead/worker/storage/release-store";
+import { timedR2 } from "./r2-timeouts";
 import type { ReleaseService } from "./release-service";
 import type { PublishedEpisode } from "./render";
 
@@ -565,15 +566,14 @@ function writeBackupRows(sql: SqlStorage, parsed: ParsedBackup, digest: string) 
   }
 }
 
-function verifyPublicAssets(bucket: R2Bucket, keys: ReadonlyArray<string>) {
+function verifyPublicAssets(bucket: R2Bucket, keys: ReadonlyArray<string>, lookupMs: number) {
   return Effect.gen(function* () {
     const checks = yield* Effect.forEach(
       keys,
       (key) =>
-        Effect.tryPromise({
-          try: () => bucket.head(key),
-          catch: storageError,
-        }).pipe(Effect.map((head) => ({ key, exists: head !== null }))),
+        timedR2(`Checking public ${key}`, lookupMs, () => bucket.head(key)).pipe(
+          Effect.map((head) => ({ key, exists: head !== null })),
+        ),
       { concurrency: 8 },
     );
 
@@ -610,6 +610,7 @@ export function restorePodcast(
     const verifiedAssets = yield* verifyPublicAssets(
       env.PUBLIC,
       parsed.publicAssets.map((row) => row.key),
+      releases.limits.lookupMs,
     );
 
     const willRegenerateFeed = parsed.releasedShow !== null;

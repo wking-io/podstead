@@ -355,6 +355,177 @@ it("retries a frozen generation after the feed write succeeded but its acknowled
   });
 });
 
+type LateWrite = { write?: Promise<R2Object> };
+
+const fastR2 = { lookupMs: 100, writeMs: 100, chunkMs: 100, commitMs: 100 };
+
+function withBody(object: R2ObjectBody, body: ReadableStream<Uint8Array>) {
+  return Object.defineProperty(object, "body", { value: body });
+}
+
+function trickle(bytes: Uint8Array, delayMs: number) {
+  let offset = 0;
+
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      await new Promise((resolve) => {
+        setTimeout(resolve, delayMs);
+      });
+
+      if (offset >= bytes.length) {
+        controller.close();
+
+        return;
+      }
+
+      controller.enqueue(bytes.slice(offset, offset + 1));
+      offset++;
+    },
+  });
+}
+
+it("times out a stalled private media read and completes the same generation on the next alarm", async () => {
+  const { slug, release } = await setup();
+  const stub = env.PODCASTS.getByName(slug);
+  await op("publish_release", { slug, releaseId: release.id, idempotencyKey: key() });
+
+  const retryAt = await runInDurableObject(stub, async (instance, state) => {
+    const bucket = instance["env"].PRIVATE;
+    const get = bucket.get.bind(bucket);
+
+    const stall = vi.spyOn(bucket, "get").mockImplementation(async (...args) => {
+      const object = await get(...args);
+
+      return object && withBody(object, new ReadableStream({ pull: () => new Promise(() => {}) }));
+    });
+
+    try {
+      await Effect.runPromise(new ReleaseService(state.storage, instance["env"], fastR2).alarm());
+    } finally {
+      stall.mockRestore();
+    }
+
+    return state.storage.getAlarm();
+  });
+
+  assert(retryAt);
+  const failed = (await op("get_release", { slug, releaseId: release.id })).data.value;
+  expect(failed).toMatchObject({ status: "publishing", attempts: 1 });
+  expect(failed.error).toMatch(
+    /^Attempt 1 failed: Reading private artwork \S+ did not respond within 100 ms\./,
+  );
+  expect(failed.error).toContain(
+    `tries again automatically at ${new Date(retryAt).toISOString().slice(0, 19).replace("T", " ")} UTC`,
+  );
+  expect(await env.PUBLIC.head(`shows/${slug}/feed.xml`)).toBeNull();
+  await runDurableObjectAlarm(stub);
+
+  expect((await op("get_release", { slug, releaseId: release.id })).data.value).toMatchObject({
+    status: "completed",
+    attempts: 2,
+    error: null,
+  });
+});
+
+it("keeps copying media that is slow but still making progress", async () => {
+  const { slug, release, episode } = await setup();
+  const stub = env.PODCASTS.getByName(slug);
+  await op("publish_release", { slug, releaseId: release.id, idempotencyKey: key() });
+  await runInDurableObject(stub, async (instance, state) => {
+    const bucket = instance["env"].PRIVATE;
+    const get = bucket.get.bind(bucket);
+
+    const slow = vi.spyOn(bucket, "get").mockImplementation(async (...args) => {
+      const object = await get(...args);
+
+      return object && withBody(object, trickle(new Uint8Array(await object.arrayBuffer()), 60));
+    });
+
+    try {
+      await Effect.runPromise(new ReleaseService(state.storage, instance["env"], fastR2).alarm());
+    } finally {
+      slow.mockRestore();
+    }
+  });
+
+  expect((await op("get_release", { slug, releaseId: release.id })).data.value).toMatchObject({
+    status: "completed",
+    attempts: 1,
+  });
+  assert(episode.audio);
+  const media = await env.PUBLIC.get(episode.audio.key.replace("uploads/", "media/"));
+  expect(await media?.text()).toBe("ID3xx");
+});
+
+it("ignores a timed-out feed write that lands after a newer generation", async () => {
+  const { slug, show, release } = await setup();
+  const stub = env.PODCASTS.getByName(slug);
+  await op("publish_release", { slug, releaseId: release.id, idempotencyKey: key() });
+  const late = signal();
+  const stale: LateWrite = {};
+
+  await runInDurableObject(stub, async (instance, state) => {
+    const bucket = instance["env"].PUBLIC;
+    const put = bucket.put.bind(bucket);
+
+    const hang = vi.spyOn(bucket, "put").mockImplementation((...args) => {
+      if (!args[0].endsWith("feed.xml")) {
+        return put(...args);
+      }
+
+      stale.write = late.promise.then(() => put(...args));
+
+      return stale.write;
+    });
+
+    try {
+      await Effect.runPromise(new ReleaseService(state.storage, instance["env"], fastR2).alarm());
+    } finally {
+      hang.mockRestore();
+    }
+  });
+
+  expect((await op("get_release", { slug, releaseId: release.id })).data.value.error).toContain(
+    "Writing public shows/release-show/feed.xml did not respond within 100 ms.",
+  );
+  await runDurableObjectAlarm(stub);
+
+  expect((await op("get_release", { slug, releaseId: release.id })).data.value).toMatchObject({
+    status: "completed",
+    attempts: 2,
+  });
+
+  const newer = (
+    await op("save_podcast", {
+      slug,
+      revision: show.revision,
+      idempotencyKey: key(),
+      show: { ...show, title: "Newer show", slug: undefined, revision: undefined },
+    })
+  ).data.value;
+
+  const next = (
+    await op("prepare_release", {
+      slug,
+      showRevision: newer.revision,
+      expectedShow: show.revision,
+      expectedEpisode: null,
+      idempotencyKey: key(),
+    })
+  ).data.value;
+
+  await op("publish_release", { slug, releaseId: next.id, idempotencyKey: key() });
+  await runDurableObjectAlarm(stub);
+
+  expect((await op("get_release", { slug, releaseId: next.id })).data.value.status).toBe(
+    "completed",
+  );
+
+  late.resolve();
+  expect(await stale.write).toBeNull();
+  expect(await (await env.PUBLIC.get(`shows/${slug}/feed.xml`))?.text()).toContain("Newer show");
+});
+
 it("retries accepted work without changing its authority, and authorizes receipt replays", async () => {
   const { slug, release } = await setup();
   const stub = env.PODCASTS.getByName(slug);
