@@ -21,7 +21,7 @@ export function formatUploadProgress(progress: UploadProgressEvent | null | unde
       ? Math.min(100, Math.round((progress.uploadedBytes / progress.totalBytes) * 100))
       : 0;
 
-  return `Uploading part ${progress.completedParts} of ${progress.totalParts} (${percent}%)… Keep this view open.`;
+  return `Uploading ${percent}%… Keep this view open.`;
 }
 
 export type UploadAttempt =

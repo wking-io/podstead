@@ -22,6 +22,7 @@ import {
   ArtworkPreview,
   ArtworkPicker,
   UploadControl,
+  UploadProgress,
   MediaDetails,
   MarkerEditor,
   AudioPlayer,
@@ -66,7 +67,7 @@ import type {
   DistributionLoadState,
   DistributionLoadEvent,
 } from "./task-load-state";
-import { formatUploadProgress, uploadAttemptTransition } from "./upload-attempt";
+import { uploadAttemptTransition } from "./upload-attempt";
 import type { UploadAttempt, UploadOptions, UploadProgressEvent } from "./upload-attempt";
 import { validateEpisodeFields, validateShowFields } from "./content-validation";
 import type { EpisodeFieldErrors, ShowFieldErrors } from "./content-validation";
@@ -591,30 +592,22 @@ function focusFirstEpisodeError(
 function EpisodeCreateSections({
   draft,
   preview,
-  busy,
-  canSave,
   audioRef,
-  onUpload,
+  upload,
   fields,
   markers,
 }: {
   draft: EpisodeInput;
   preview?: string;
-  busy: boolean;
-  canSave: boolean;
   audioRef: React.RefObject<HTMLAudioElement | null>;
-  onUpload: (file: File) => void;
+  upload: React.ReactNode;
   fields: React.ReactNode;
   markers: React.ReactNode;
 }) {
   return (
     <>
       <Section title="Audio">
-        <UploadControl
-          disabled={busy || !canSave}
-          accept="audio/mpeg,audio/mp4,.mp3,.m4a"
-          onFile={onUpload}
-        />
+        {upload}
         <MediaDetails asset={draft.audio} />
         {draft.audio && <AudioPlayer url={preview} markers={draft.markers} audioRef={audioRef} />}
       </Section>
@@ -629,10 +622,8 @@ function EpisodeCorrectSections({
   live,
   draft,
   preview,
-  busy,
-  canSave,
   audioRef,
-  onUpload,
+  upload,
   fields,
   markers,
 }: {
@@ -640,10 +631,8 @@ function EpisodeCorrectSections({
   live: Episode | null;
   draft: EpisodeInput;
   preview?: string;
-  busy: boolean;
-  canSave: boolean;
   audioRef: React.RefObject<HTMLAudioElement | null>;
-  onUpload: (file: File) => void;
+  upload: React.ReactNode;
   fields: React.ReactNode;
   markers: React.ReactNode;
 }) {
@@ -657,11 +646,7 @@ function EpisodeCorrectSections({
       )}
       <Section title="Episode">
         {fields}
-        <UploadControl
-          disabled={busy || !canSave}
-          accept="audio/mpeg,audio/mp4,.mp3,.m4a"
-          onFile={onUpload}
-        />
+        {upload}
         <MediaDetails asset={draft.audio} />
         {draft.audio && <AudioPlayer url={preview} markers={draft.markers} audioRef={audioRef} />}
       </Section>
@@ -675,12 +660,10 @@ function EpisodeReviewSections({
   live,
   draft,
   preview,
-  busy,
-  canSave,
   diffOpen,
   onDiffOpenChange,
   audioRef,
-  onUpload,
+  upload,
   fields,
   markers,
 }: {
@@ -688,12 +671,10 @@ function EpisodeReviewSections({
   live: Episode | null;
   draft: EpisodeInput;
   preview?: string;
-  busy: boolean;
-  canSave: boolean;
   diffOpen: boolean;
   onDiffOpenChange: (open: boolean) => void;
   audioRef: React.RefObject<HTMLAudioElement | null>;
-  onUpload: (file: File) => void;
+  upload: React.ReactNode;
   fields: React.ReactNode;
   markers: React.ReactNode;
 }) {
@@ -708,11 +689,7 @@ function EpisodeReviewSections({
       </Section>
       <Section title="Episode">
         {fields}
-        <UploadControl
-          disabled={busy || !canSave}
-          accept="audio/mpeg,audio/mp4,.mp3,.m4a"
-          onFile={onUpload}
-        />
+        {upload}
       </Section>
       {markers}
       {episode && (
@@ -740,7 +717,6 @@ function ContentFooter({
   showSaveBeforePrepare,
   primaryActions,
   preparedLinks,
-  onCancelUpload,
   showRetryExtras,
   onRetryExtras,
   retryFollowUp,
@@ -751,7 +727,6 @@ function ContentFooter({
   showSaveBeforePrepare: boolean;
   primaryActions: React.ReactNode;
   preparedLinks: React.ReactNode;
-  onCancelUpload?: () => void;
   showRetryExtras: boolean;
   onRetryExtras: () => void;
   retryFollowUp?: () => Promise<void>;
@@ -766,11 +741,6 @@ function ContentFooter({
       )}
       <ActionBar>
         {primaryActions}
-        {onCancelUpload && (
-          <Button variant="secondary" onClick={onCancelUpload}>
-            Cancel upload
-          </Button>
-        )}
         {preparedLinks}
         {showRetryExtras && (
           <Button variant="ghost" disabled={busy} onClick={onRetryExtras}>
@@ -906,6 +876,7 @@ function ContentTaskView({
   } | null>(null);
 
   const activeUploadController = useRef<AbortController | null>(null);
+  const uploadInputRef = useRef<HTMLInputElement>(null);
 
   const uploadAttempts = useRef<Record<"audio" | "art", UploadAttempt>>({
     audio: { kind: "idle" },
@@ -931,6 +902,14 @@ function ContentTaskView({
   }, [episodeErrors]);
 
   const { busy, run, feedbackFor, retryFor } = useTaskAction();
+  const focusUploadAfterCancel = useRef(false);
+
+  useEffect(() => {
+    if (!busy && focusUploadAfterCancel.current) {
+      focusUploadAfterCancel.current = false;
+      uploadInputRef.current?.focus();
+    }
+  }, [busy]);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [at, setAt] = useState("");
   const [zone, setZone] = useState(Intl.DateTimeFormat().resolvedOptions().timeZone);
@@ -1103,7 +1082,7 @@ function ContentTaskView({
       ? "Upload ready. Existing markers were kept; review their timestamps and save a private revision."
       : "Upload ready. Save a private revision to keep these changes.";
 
-    return run("task", "Uploading… Keep this view open.", async () => {
+    return run("upload", "Uploading… Keep this view open.", async () => {
       if (!client.upload) {
         throw new Error(
           "This host cannot transfer local files. Use the CLI upload command, then attach the returned asset via your agent or CLI.",
@@ -1390,7 +1369,48 @@ function ContentTaskView({
     );
   }
 
-  const uploadAudio = (file: File) => void upload(file, "audio");
+  function renderUploadStatus() {
+    if (activeUpload) {
+      return (
+        <UploadProgress
+          busy
+          progress={activeUpload.progress}
+          onCancel={() => {
+            focusUploadAfterCancel.current = true;
+            activeUpload.controller.abort();
+          }}
+        />
+      );
+    }
+
+    const feedback = feedbackFor("upload");
+    const retryUpload = retryFor("upload");
+
+    return (
+      <>
+        {feedback && <TaskFeedbackRegion feedback={feedback} />}
+        {retryUpload && (
+          <ActionBar>
+            <Button variant="ghost" disabled={busy} onClick={() => void retryUpload()}>
+              Retry follow-up
+            </Button>
+          </ActionBar>
+        )}
+      </>
+    );
+  }
+
+  const audioUpload = (
+    <>
+      <UploadControl
+        inputRef={uploadInputRef}
+        disabled={busy || !canSave}
+        accept="audio/mpeg,audio/mp4,.mp3,.m4a"
+        onFile={(file) => void upload(file, "audio")}
+      />
+      {renderUploadStatus()}
+    </>
+  );
 
   function renderEpisodeView() {
     const fields = renderEpisodeEditFields();
@@ -1401,10 +1421,8 @@ function ContentTaskView({
         <EpisodeCreateSections
           draft={draft}
           preview={preview}
-          busy={busy}
-          canSave={canSave}
           audioRef={audioRef}
-          onUpload={uploadAudio}
+          upload={audioUpload}
           fields={fields}
           markers={markers}
         />
@@ -1418,10 +1436,8 @@ function ContentTaskView({
           live={live}
           draft={draft}
           preview={preview}
-          busy={busy}
-          canSave={canSave}
           audioRef={audioRef}
-          onUpload={uploadAudio}
+          upload={audioUpload}
           fields={fields}
           markers={markers}
         />
@@ -1434,12 +1450,10 @@ function ContentTaskView({
         live={live}
         draft={draft}
         preview={preview}
-        busy={busy}
-        canSave={canSave}
         diffOpen={diffOpen}
         onDiffOpenChange={setDiffOpen}
         audioRef={audioRef}
-        onUpload={uploadAudio}
+        upload={audioUpload}
         fields={fields}
         markers={markers}
       />
@@ -1469,23 +1483,28 @@ function ContentTaskView({
             }}
           />
           <ArtworkPreview url={art} />
-          <ArtworkPicker disabled={busy || !canSave} onFile={(f) => void upload(f, "art")} />
+          <ArtworkPicker
+            inputRef={uploadInputRef}
+            disabled={busy || !canSave}
+            onFile={(f) => void upload(f, "art")}
+          />
+          {renderUploadStatus()}
         </Section>
       );
     }
 
     if (view.startsWith("release")) {
       return (
-        <Section title="Frozen release">
+        <Section title="Release contents">
           {release ? (
             <>
               <ReleaseSummary release={release} />
               <PublicationStatus release={release} />
-              {view === "release-schedule" && (
+              {view === "release-schedule" && release.status === "prepared" && (
                 <div className="podstead-fields">
                   <ScheduleField
                     value={at}
-                    disabled={busy || release.status !== "prepared"}
+                    disabled={busy}
                     error={scheduleInPast ? "Choose a future date and time." : undefined}
                     onChange={(next) => {
                       setScheduleNow(Date.now());
@@ -1494,13 +1513,13 @@ function ContentTaskView({
                   />
                   <TimezoneSelect
                     value={zone}
-                    disabled={busy || release.status !== "prepared"}
+                    disabled={busy}
                     onChange={(next) => {
                       setScheduleNow(Date.now());
                       setZone(next);
                     }}
                   />
-                  <SchedulePreview schedule={resolvedSchedule} />
+                  <SchedulePreview schedule={scheduleInPast ? null : resolvedSchedule} />
                 </div>
               )}
             </>
@@ -1539,25 +1558,30 @@ function ContentTaskView({
           variant="primary"
           disabled={!canAuthorize}
           onClick={() =>
-            void work(async () => {
-              const result =
-                isSchedule && resolvedSchedule
-                  ? await client.call("schedule_release", {
-                      slug,
-                      releaseId: release.id,
-                      at: resolvedSchedule.iso,
-                      idempotencyKey: key.current,
-                    })
-                  : await client.call("publish_release", {
-                      slug,
-                      releaseId: release.id,
-                      idempotencyKey: key.current,
-                    });
+            void work(
+              async () => {
+                const result =
+                  isSchedule && resolvedSchedule
+                    ? await client.call("schedule_release", {
+                        slug,
+                        releaseId: release.id,
+                        at: resolvedSchedule.iso,
+                        idempotencyKey: key.current,
+                      })
+                    : await client.call("publish_release", {
+                        slug,
+                        releaseId: release.id,
+                        idempotencyKey: key.current,
+                      });
 
-              setRelease(result);
+                setRelease(result);
 
-              return result;
-            })
+                return result;
+              },
+              isSchedule ? "Scheduled." : "Saved.",
+              undefined,
+              isSchedule ? "Scheduling…" : undefined,
+            )
           }
         >
           {isSchedule ? "Authorize schedule" : "Publish this release"}
@@ -1625,14 +1649,6 @@ function ContentTaskView({
 
   function renderActionFeedback() {
     const feedback = feedbackFor("task");
-
-    if (activeUpload && feedback?.kind === "pending") {
-      return (
-        <TaskFeedbackRegion
-          feedback={{ kind: "pending", message: formatUploadProgress(activeUpload.progress) }}
-        />
-      );
-    }
 
     return feedback ? <TaskFeedbackRegion feedback={feedback} /> : <TaskStatus message="" />;
   }
@@ -1757,7 +1773,6 @@ function ContentTaskView({
         showSaveBeforePrepare={showNeedsSaveBeforePrepare(view, dirty, episode)}
         primaryActions={renderSaveOrRelease()}
         preparedLinks={renderPreparedLinks()}
-        onCancelUpload={activeUpload ? () => activeUpload.controller.abort() : undefined}
         showRetryExtras={!!extrasWarning}
         onRetryExtras={() => void retryExtras()}
         retryFollowUp={retryFor("task")}

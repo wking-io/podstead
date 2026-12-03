@@ -1,5 +1,11 @@
 import { test, expect } from "@playwright/test";
-import { mountDistribution, stableFont } from "../ui/fixtures";
+import {
+  fixtureAudio,
+  mountDistribution,
+  mountReleaseSchedule,
+  mountUpload,
+  stableFont,
+} from "../ui/fixtures";
 
 for (const width of [320, 390, 1280]) {
   for (const colorScheme of ["light", "dark"] as const) {
@@ -71,5 +77,54 @@ for (const state of ["blocked", "read-only", "conflict", "unavailable"] as const
     await stableFont(page);
     await page.mouse.move(0, 0);
     await expect(page).toHaveScreenshot(`distribution-${state}.png`, { fullPage: true });
+  });
+}
+
+for (const [width, colorScheme, state, zone, at] of [
+  [390, "dark", "dst", "America/Chicago", "2027-03-14T02:30"],
+  [320, "light", "past", "America/Chicago", "2026-11-01T09:00"],
+  [1280, "light", "future", "Europe/London", "2026-12-04T09:00"],
+] as const) {
+  test(`release schedule ${state} ${width} ${colorScheme}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.emulateMedia({ colorScheme });
+    await mountReleaseSchedule(page);
+    await page.getByLabel("Timezone").selectOption(zone);
+    await page.getByLabel("Publication date and time").fill(at);
+    await page.getByLabel("Publication date and time").blur();
+    await stableFont(page);
+    await page.mouse.move(0, 0);
+    await expect(page).toHaveScreenshot(`release-schedule-${state}-${width}-${colorScheme}.png`, {
+      fullPage: true,
+    });
+  });
+}
+
+for (const [width, colorScheme, state] of [
+  [390, "light", "progress"],
+  [320, "dark", "failed"],
+] as const) {
+  test(`upload ${state} ${width} ${colorScheme}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.emulateMedia({ colorScheme });
+    const control = await mountUpload(page);
+    await page.getByLabel("Episode title").fill("Episode 14: Listener questions");
+    control.hold = state === "progress";
+    control.fail = state === "failed";
+    await page.getByLabel("Finished audio").setInputFiles(fixtureAudio);
+
+    if (state === "progress") {
+      await expect(page.getByRole("button", { name: "Cancel upload" })).toBeVisible();
+    } else {
+      await expect(page.getByRole("alert")).toBeVisible();
+    }
+
+    await page.getByLabel("Episode title").blur();
+    await stableFont(page);
+    await page.mouse.move(0, 0);
+    await expect(page).toHaveScreenshot(`upload-${state}-${width}-${colorScheme}.png`, {
+      fullPage: true,
+    });
+    control.release();
   });
 }

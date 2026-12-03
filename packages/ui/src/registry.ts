@@ -24,7 +24,7 @@ export const designSystem = {
     "Use one primary action in the active task, secondary for supporting actions, ghost for refresh/reload, and LinkButton for navigation. Badge communicates status; Banner explains a problem.",
     "Group related content in one LayerCard; use rows and dividers inside it. Do not nest cards or turn every paragraph into a panel.",
     "Distribution keeps one platform form open and preserves other drafts. Other recipes must choose disclosure for their task; never hide required decisions or blockers.",
-    "A completed save stays successful if refresh, preview or host delivery fails. Show a warning and retry only unfinished follow-up work. Preserve edits made during requests, keep upload recovery separate from form edits, and retain the specific conflict message.",
+    "A completed save stays successful if refresh, preview or host delivery fails. Show a warning and retry only unfinished follow-up work. Preserve edits made during requests, keep upload recovery separate from form edits, and retain the specific conflict message. Show upload progress, Cancel and the upload result beside the file control.",
     "At phone widths use one column, 16px page gutters, 44px interactive targets and 16px form input text. Preserve browser zoom and keyboard focus.",
     "Verify screenshots at 320px, 390px and desktop in light and dark modes. Check hierarchy, first-screen usefulness, long text, keyboard behavior and errors, not just overflow.",
   ],
@@ -230,8 +230,7 @@ export const registry = {
     ReleaseSummary: "Definition list showing frozen release ID, revisions and status.",
     ScheduleField: "Native datetime-local picker for scheduled publication.",
     TimezoneSelect: "IANA timezone selector paired with ScheduleField.",
-    SchedulePreview:
-      "Resolved local time, explicit ISO offset and UTC preview for a scheduled release.",
+    SchedulePreview: "Resolved local time and UTC preview for a future scheduled release.",
     PublicationStatus: "Live status line for a release state, scheduled time and error.",
     TaskFrame: "Centered 760px max-width task container with responsive gutters.",
     Section: "Semantic 16px/600 h2 section wrapper with consistent field spacing.",
