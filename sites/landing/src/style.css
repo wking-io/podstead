@@ -72,15 +72,23 @@ a {
   mask-repeat: no-repeat;
 }
 
-.reaper-trigger {
-  aspect-ratio: 900 / 1113;
+.reaper-trigger,
+.cloud-trigger {
   border: 0;
   padding: 0;
   background: transparent;
 }
 
+.reaper-trigger {
+  aspect-ratio: 900 / 1113;
+}
+
+.cloud-trigger {
+  aspect-ratio: 900 / 990;
+}
+
 @media (min-width: 761px) {
-  .landing :is(.agent-art, .sink-art, .reaper-trigger, .cloud-art) {
+  .landing :is(.agent-art, .sink-art, .reaper-trigger, .cloud-trigger) {
     position: absolute;
     left: var(--art-left);
     top: var(--art-top);
@@ -106,13 +114,15 @@ a {
   z-index: 2;
 }
 
-.reaper-trigger:focus-visible {
+.reaper-trigger:focus-visible,
+.cloud-trigger:focus-visible {
   outline: 3px solid var(--theme-face);
   outline-offset: 8px;
   border-radius: 8px;
 }
 
-.reaper-art {
+.reaper-art,
+.cloud-art {
   position: absolute;
   inset: 0;
   display: block;
@@ -143,16 +153,6 @@ a {
   transform: translateX(-0.5px);
 }
 
-.cloud-art {
-  aspect-ratio: 900 / 990;
-  background-color: var(--sketch-ink, var(--theme-artwork));
-  mask-image: var(--still, linear-gradient(transparent, transparent));
-  mask-mode: alpha;
-  mask-size: contain;
-  mask-position: center;
-  mask-repeat: no-repeat;
-  pointer-events: none;
-}
 .wordmark {
   display: block;
   width: 100%;
@@ -345,8 +345,8 @@ dialog :is(button, a, textarea):focus-visible {
     width: 100%;
     gap: 12px;
   }
-  .cloud-art {
-    position: static;
+  .cloud-trigger {
+    position: relative;
     width: calc(50% - 6px);
     max-width: 210px;
     flex-shrink: 0;

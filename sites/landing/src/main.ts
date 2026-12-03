@@ -2,6 +2,7 @@ import { initializeButtonDepth } from "./button-depth";
 import { initializePromptCopy } from "./button-copy";
 import { initializeArtworkPlayback } from "./artwork-playback";
 import { initializeArtworkLayout } from "./artwork-layout";
+import { initializeThemeSwitch } from "./theme-switch";
 
 initializeArtworkLayout();
 
@@ -15,9 +16,13 @@ const button = document.querySelector<HTMLButtonElement>("#start-button");
 
 const status = document.querySelector<HTMLSpanElement>("#copy-status");
 
-if (!button || !status) {
+const cloud = document.querySelector<HTMLButtonElement>(".cloud-trigger");
+
+if (!button || !status || !cloud) {
   throw new Error("Setup controls are missing.");
 }
+
+initializeThemeSwitch(cloud);
 
 initializeButtonDepth(button);
 

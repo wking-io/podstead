@@ -15,7 +15,7 @@ const stillTargets: Array<[ArtworkId, string]> = [
   ["agent", ".agent-art"],
   ["sink", ".sink-art"],
   ["reaper", ".reaper-trigger"],
-  ["cloud", ".cloud-art"],
+  ["cloud", ".cloud-trigger"],
 ];
 
 export const landingStills = `<style>${stillTargets
@@ -32,7 +32,7 @@ export const landingMarkup = `
     <div class="start-wrap">${startButton}</div>
     <div class="bottom-artworks">
       <button type="button" class="reaper-trigger" aria-label="Swing the scythe — Slash your hosting costs" ${artworkStyle("reaper")}><span class="reaper-art" aria-hidden="true"></span></button>
-      <div class="cloud-art" role="img" aria-label="Hand-drawn cloud listening to a cassette player: Your podcast, your control." ${artworkStyle("cloud")}></div>
+      <button type="button" class="cloud-trigger" aria-label="Change the colour theme — Your podcast, your control" ${artworkStyle("cloud")}><span class="cloud-art" aria-hidden="true"></span></button>
     </div>
     <p class="sr-only" id="start-help">Copy a setup prompt to use with your coding agent.</p>
   </main>

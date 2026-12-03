@@ -31,6 +31,20 @@ test("the first visit shows Original and each reload shows a different theme", a
   }
 });
 
+test("clicking the cloud switches to the next theme without a reload", async ({ page }) => {
+  await page.goto("/");
+  let navigations = 0;
+  page.on("framenavigated", () => navigations++);
+  const next = themes[1];
+  await page.getByRole("button", { name: /Change the colour theme/ }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", next.id);
+  await expect(page.locator("html")).toHaveCSS("background-color", hexToRgb(next.colors.background));
+  await expect(page.locator(".sink-art")).toHaveCSS("background-color", hexToRgb(next.colors.artwork));
+  await expect(page.locator('[data-node-id="2308:656"] path').first()).toHaveCSS("fill", hexToRgb(next.colors.face));
+  expect(await page.evaluate(() => localStorage.getItem("podstead:theme"))).toBe(next.id);
+  expect(navigations).toBe(0);
+});
+
 test("the palette, wordmark, button and still drawings render without the application script", async ({ page }) => {
   await page.route(/\/src\/main\.ts(?:\?|$)|\/assets\/index-[^/]+\.js$/, (route) => route.abort());
   await page.goto("/");

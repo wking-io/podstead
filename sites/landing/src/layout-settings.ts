@@ -4,7 +4,7 @@ export const artworks = [
   { id: "agent", label: "Robot", selector: ".agent-art", ratio: 1 },
   { id: "sink", label: "Sink", selector: ".sink-art", ratio: 900 / 990 },
   { id: "reaper", label: "Reaper", selector: ".reaper-trigger", ratio: 900 / 1113 },
-  { id: "cloud", label: "Cloud", selector: ".cloud-art", ratio: 900 / 990 },
+  { id: "cloud", label: "Cloud", selector: ".cloud-trigger", ratio: 900 / 990 },
 ] satisfies Array<{
   id: ArtworkId;
   label: string;
