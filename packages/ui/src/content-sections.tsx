@@ -15,7 +15,7 @@ import type {
 import { Schema } from "effect";
 import { categories, ShowInput as ShowInputSchema } from "@podstead/contracts";
 import { EmptyState, ErrorState, StatusBadge } from "./composition";
-import { formatDuration, formatRevisionDiff } from "./content-validation";
+import { formatDuration, formatFileDetails, formatRevisionDiff } from "./content-validation";
 import type { EpisodeFieldErrors, ShowFieldErrors } from "./content-validation";
 import { availableTimeZones } from "./schedule";
 import type { ResolvedSchedule } from "./schedule";
@@ -191,7 +191,6 @@ export function UploadControl({
           const file = e.target.files?.[0];
 
           if (file) {
-            e.target.value = "";
             onFile(file);
           }
         }}
@@ -220,7 +219,7 @@ export const ArtworkPicker = ({
 
 export const MediaDetails = ({ asset }: { asset: Asset | null }) => (
   <Text variant="secondary" as="p">
-    {asset ? `${asset.type} · ${(asset.bytes / 1024 / 1024).toFixed(2)} MiB` : "No media attached"}
+    {asset ? formatFileDetails(asset) : "No media attached"}
   </Text>
 );
 
@@ -785,10 +784,10 @@ export function EpisodeFields({
       />
       <Input
         ref={durationRef}
-        label="Duration in seconds (supplied)"
+        label="Duration in seconds"
         type="number"
         min={0}
-        value={value.duration}
+        value={value.duration || ""}
         readOnly={readOnly}
         disabled={disabled}
         error={errors?.duration}

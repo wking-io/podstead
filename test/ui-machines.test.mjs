@@ -233,9 +233,20 @@ await test("distribution readiness refresh retains saved revisions and rejects o
 });
 
 await test("uploads reuse interrupted attempts, restart terminal failures, and reject stale completions", () => {
-  const uploading = uploadAttemptTransition(idle, { type: "select", source: "file-a", key: "one" });
+  const uploading = uploadAttemptTransition(idle, {
+    type: "select",
+    source: "file-a",
+    key: "one",
+    fileName: "a.mp3",
+  });
+
   assert.equal(
-    uploadAttemptTransition(uploading, { type: "select", source: "file-b", key: "two" }),
+    uploadAttemptTransition(uploading, {
+      type: "select",
+      source: "file-b",
+      key: "two",
+      fileName: "b.mp3",
+    }),
     uploading,
   );
   const interrupted = uploadAttemptTransition(uploading, { type: "interrupted", key: "one" });
@@ -244,6 +255,7 @@ await test("uploads reuse interrupted attempts, restart terminal failures, and r
     type: "select",
     source: "file-a",
     key: "ignored",
+    fileName: "a.mp3",
   });
 
   assert.equal(retry.key, "one");
@@ -253,6 +265,7 @@ await test("uploads reuse interrupted attempts, restart terminal failures, and r
     type: "select",
     source: "file-a",
     key: "two",
+    fileName: "a.mp3",
   });
 
   assert.equal(restarted.key, "two");
@@ -263,9 +276,36 @@ await test("uploads reuse interrupted attempts, restart terminal failures, and r
     type: "select",
     source: "file-b",
     key: "three",
+    fileName: "b.mp3",
   });
 
   assert.equal(different.key, "three");
+
+  const halfway = {
+    completedParts: 1,
+    totalParts: 2,
+    uploadedBytes: 8,
+    totalBytes: 16,
+    partNumber: 1,
+  };
+
+  const progressed = uploadAttemptTransition(uploading, {
+    type: "progress",
+    key: "one",
+    progress: halfway,
+  });
+
+  assert.equal(progressed.fileName, "a.mp3");
+  assert.equal(progressed.progress, halfway);
+  assert.equal(
+    uploadAttemptTransition(progressed, { type: "progress", key: "stale", progress: halfway }),
+    progressed,
+  );
+  assert.deepEqual(uploadAttemptTransition(progressed, { type: "interrupted", key: "one" }), {
+    kind: "retryable",
+    source: "file-a",
+    key: "one",
+  });
 });
 
 await test("inline host preserves early context and makes connection failure terminal", () => {

@@ -7,6 +7,7 @@ import { renderConsentPage } from "../../src/consent-page";
 import { renderPage } from "../../src/render";
 import type { PublishedEpisode } from "../../src/render";
 import type { Show } from "../../packages/contracts/src/index";
+import { fixtureAudio, mountRelease, mountUpload } from "../ui/fixtures";
 
 const baseShow: Show = {
   slug: "demo-show",
@@ -693,4 +694,27 @@ test("embedded content view routes Review publication through client.openLink an
   await expect
     .poll(() => page.evaluate(() => window.requestedLink))
     .toContain("view=release-publish");
+});
+
+test("publishing reports the release state, not a save", async ({ page }) => {
+  await mountRelease(page, "release-publish");
+  await page.getByRole("button", { name: "Publish this release" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Queued to publish." })).toBeVisible();
+  await expect(page.getByText("Saved.")).toHaveCount(0);
+});
+
+test("an in-flight upload shows its file and offers no save or readiness", async ({ page }) => {
+  const control = await mountUpload(page);
+  control.hold = true;
+  await page.getByLabel("Finished audio").setInputFiles(fixtureAudio);
+  await expect(page.getByRole("button", { name: "Cancel upload" })).toBeVisible();
+  await expect(page.getByLabel("Finished audio")).toHaveJSProperty(
+    "files.0.name",
+    "episode-14.mp3",
+  );
+  await expect(page.getByText("No media attached")).toHaveCount(0);
+  await expect(page.getByText("Ready for release")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Save private revision" })).toHaveCount(0);
+  control.release();
+  await expect(page.getByText("MP3 · 16 bytes")).toBeVisible();
 });

@@ -34,7 +34,13 @@ const loading = { kind: "loading" as const, request: 1 };
 
 const ready = content(loading, { type: "loaded", request: 1, show, permissions: [] });
 
-const source = { kind: "uploading" as const, key: "one", source: "audio" };
+const source = {
+  kind: "uploading" as const,
+  key: "one",
+  source: "audio",
+  fileName: "audio.mp3",
+  progress: null,
+};
 
 const context = { slug: "benchmark-show", view: "show-setup" as const };
 
@@ -205,7 +211,27 @@ export const uiSuites: Array<Suite> = [
         c(
           "select",
           "uploading",
-          () => upload({ kind: "idle" }, { type: "select", source: "audio", key: "one" }).kind,
+          () =>
+            upload(
+              { kind: "idle" },
+              { type: "select", source: "audio", key: "one", fileName: "audio.mp3" },
+            ).kind,
+        ),
+        c(
+          "progress",
+          "uploading",
+          () =>
+            upload(source, {
+              type: "progress",
+              key: "one",
+              progress: {
+                completedParts: 1,
+                totalParts: 2,
+                uploadedBytes: 8,
+                totalBytes: 16,
+                partNumber: 1,
+              },
+            }).kind,
         ),
         c(
           "retry",
@@ -213,7 +239,7 @@ export const uiSuites: Array<Suite> = [
           () =>
             upload(
               { kind: "retryable", source: "audio", key: "one" },
-              { type: "select", source: "audio", key: "two" },
+              { type: "select", source: "audio", key: "two", fileName: "audio.mp3" },
             ).kind,
         ),
       ],
