@@ -79,6 +79,9 @@ for (const width of [390, 1280]) {
         async () => {
           await page.reload();
           await expect(page.getByLabel("Show title")).toBeVisible();
+          await page
+            .getByLabel("Show title")
+            .fill(`Benchmark podcast ${crypto.randomUUID().slice(0, 8)}`);
         },
       ),
     );
@@ -94,6 +97,9 @@ for (const width of [390, 1280]) {
         async () => {
           await page.reload();
           await expect(page.getByLabel("Show title")).toBeVisible();
+          await page
+            .getByLabel("Show title")
+            .fill(`Benchmark podcast ${crypto.randomUUID().slice(0, 8)}`);
         },
       ),
     );
@@ -135,7 +141,7 @@ test("distribution empty, blocked, read-only, loading, failure and conflict rend
   }
 
   const control = await mountDistribution(page);
-  await page.getByRole("button", { name: "Spotify details", exact: true }).click();
+  await page.getByRole("button", { name: /^Spotify\b/ }).click();
   control.failure = "Conflict";
   results.push(
     await repeated(

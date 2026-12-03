@@ -110,16 +110,37 @@ test("agent eyes blink autonomously without pointer activity", async ({ page }) 
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/");
   await expect(page.locator(".agent-art")).toHaveAttribute("data-ready", "true");
-  await expect
-    .poll(async () => Number(await page.locator(".agent-art").getAttribute("data-blink")), {
-      intervals: [50],
-      timeout: 7000,
-    })
-    .toBeGreaterThan(0.7);
-  await expect
-    .poll(async () => Number(await page.locator(".agent-art").getAttribute("data-blink")), {
-      intervals: [50],
-      timeout: 1000,
-    })
-    .toBe(0);
+
+  const observed = await page.locator(".agent-art").evaluate(
+    (element) =>
+      new Promise<{ peak: number; reopened: boolean }>((resolve) => {
+        let peak = Number(element.getAttribute("data-blink") ?? 0);
+
+        const finish = (reopened: boolean) => {
+          observer.disconnect();
+          clearTimeout(timer);
+          resolve({ peak, reopened });
+        };
+
+        const check = () => {
+          const current = Number(element.getAttribute("data-blink") ?? 0);
+
+          if (current > peak) {
+            peak = current;
+          }
+
+          if (peak > 0.7 && current === 0) {
+            finish(true);
+          }
+        };
+
+        const observer = new MutationObserver(check);
+        observer.observe(element, { attributes: true, attributeFilter: ["data-blink"] });
+        const timer = setTimeout(() => finish(false), 8000);
+        check();
+      }),
+  );
+
+  expect(observed.peak).toBeGreaterThan(0.7);
+  expect(observed.reopened).toBe(true);
 });
