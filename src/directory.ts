@@ -17,6 +17,24 @@ function creationState(document: string) {
   return result === null ? { kind: "initializing" as const } : { kind: "ready" as const, result };
 }
 
+type RestoreRecord = { digest: string; createdAt: string; document: string };
+
+function restoreState(record: RestoreRecord) {
+  const { result } = Schema.decodeUnknownSync(createReceipt)(JSON.parse(record.document));
+
+  return result === null ? { kind: "claimed" as const } : { kind: "registered" as const, result };
+}
+
+function restoreConflict(message: string) {
+  return { kind: "conflict" as const, message };
+}
+
+function authorizeRestore(actor: Actor) {
+  if (actor.kind !== "owner") {
+    throw fail("Forbidden", "Only the owner can restore a podcast.");
+  }
+}
+
 export class Directory extends DurableObject<Env> {
   private grants: GrantStore;
   private feedback: FeedbackStore;
@@ -24,6 +42,9 @@ export class Directory extends DurableObject<Env> {
     super(ctx, env);
     ctx.storage.sql.exec(
       "CREATE TABLE IF NOT EXISTS shows (slug TEXT PRIMARY KEY, createdAt TEXT NOT NULL)",
+    );
+    ctx.storage.sql.exec(
+      "CREATE TABLE IF NOT EXISTS restore_claims (slug TEXT PRIMARY KEY, digest TEXT NOT NULL, createdAt TEXT NOT NULL, document TEXT NOT NULL)",
     );
     this.grants = new GrantStore(ctx.storage.sql);
     this.feedback = new FeedbackStore(ctx.storage);
@@ -258,6 +279,13 @@ export class Directory extends DurableObject<Env> {
         };
       }
 
+      if (this.restoreRecord(input.slug)) {
+        return {
+          kind: "conflict" as const,
+          message: "An unfinished restore holds this address. Run the restore again to finish it.",
+        };
+      }
+
       this.ctx.storage.sql.exec(
         "INSERT INTO shows VALUES (?, ?)",
         input.slug,
@@ -309,18 +337,90 @@ export class Directory extends DurableObject<Env> {
       this.ctx.storage.sql.exec("SELECT slug FROM shows WHERE slug = ?", slug).toArray().length > 0
     );
   }
-  registerShow(slug: string, createdAt: string, actor: Actor) {
+  checkRestore(slug: string, digest: string, actor: Actor) {
     return rpcSync(() => {
-      if (actor.kind !== "owner") {
-        throw fail("Forbidden", "Only the owner can restore a podcast.");
-      }
+      authorizeRestore(actor);
 
-      this.ctx.storage.sql.exec(
-        "INSERT OR IGNORE INTO shows (slug, createdAt) VALUES (?, ?)",
-        slug,
-        createdAt,
-      );
+      return this.restoreDecision(slug, digest);
     });
+  }
+  claimRestore(slug: string, digest: string, createdAt: string | undefined, actor: Actor) {
+    return rpcSync(() =>
+      this.ctx.storage.transactionSync(() => {
+        authorizeRestore(actor);
+        const decision = this.restoreDecision(slug, digest);
+
+        if (decision.kind === "conflict" || decision.kind === "registered") {
+          return decision;
+        }
+
+        this.ctx.storage.sql.exec(
+          "INSERT OR REPLACE INTO restore_claims VALUES (?, ?, ?, ?)",
+          slug,
+          digest,
+          createdAt ?? this.restoreRecord(slug)?.createdAt ?? new Date().toISOString(),
+          JSON.stringify({ result: null }),
+        );
+
+        return { kind: "claimed" as const };
+      }),
+    );
+  }
+  completeRestore(slug: string, digest: string, actor: Actor, result: string) {
+    return rpcSync(() =>
+      this.ctx.storage.transactionSync(() => {
+        authorizeRestore(actor);
+        const record = this.restoreRecord(slug);
+
+        if (record?.digest !== digest) {
+          throw fail("Conflict", "This restore was replaced. Run the restore again.");
+        }
+
+        const saved = restoreState(record);
+
+        if (saved.kind === "registered") {
+          return saved.result;
+        }
+
+        this.ctx.storage.sql.exec(
+          "INSERT INTO shows (slug, createdAt) SELECT slug, createdAt FROM restore_claims WHERE slug=?",
+          slug,
+        );
+
+        this.ctx.storage.sql.exec(
+          "UPDATE restore_claims SET document=? WHERE slug=?",
+          JSON.stringify({ result }),
+          slug,
+        );
+
+        return result;
+      }),
+    );
+  }
+  private restoreRecord(slug: string): RestoreRecord | undefined {
+    return this.ctx.storage.sql
+      .exec<RestoreRecord>(
+        "SELECT digest, createdAt, document FROM restore_claims WHERE slug=?",
+        slug,
+      )
+      .toArray()[0];
+  }
+  private restoreDecision(slug: string, digest: string) {
+    const record = this.restoreRecord(slug);
+
+    if (!record) {
+      return this.exists(slug)
+        ? restoreConflict("A podcast with this address already exists.")
+        : { kind: "absent" as const };
+    }
+
+    const saved = restoreState(record);
+
+    if (saved.kind === "registered" && record.digest !== digest) {
+      return restoreConflict("A podcast with this address already exists.");
+    }
+
+    return saved;
   }
   listForShows(slugs: ReadonlyArray<string>, after = "") {
     if (!slugs.length) {

@@ -12,7 +12,7 @@ import {
   fail,
   Operation,
 } from "@podstead/contracts";
-import type { Output, Actor } from "@podstead/contracts";
+import type { Output, Actor, Input } from "@podstead/contracts";
 import { allowed, authorize, readableShows } from "@podstead/core";
 import { identity, localAuth, checkOrigin } from "./auth";
 import { body, json, readBytes, serveObject, RequestBodyError } from "./http";
@@ -72,6 +72,71 @@ function listPodcasts(
   }
 
   return rpc(() => directory.listForShows(readableShows(actor), after));
+}
+
+function backupDigest(ndjson: string) {
+  return Effect.tryPromise({
+    try: () => crypto.subtle.digest("SHA-256", new TextEncoder().encode(ndjson)),
+    catch: integrationError,
+  }).pipe(
+    Effect.map((digest) =>
+      Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join(""),
+    ),
+  );
+}
+
+function claimRestore(
+  directory: ReturnType<Env["DIRECTORY"]["getByName"]>,
+  input: Input<"restore_podcast">,
+  digest: string,
+  actor: Actor,
+) {
+  if (input.dryRun) {
+    return rpc(() => directory.checkRestore(input.slug, digest, actor));
+  }
+
+  return rpc(() => directory.claimRestore(input.slug, digest, input.createdAt, actor));
+}
+
+function restoreShow(
+  env: Env,
+  directory: ReturnType<Env["DIRECTORY"]["getByName"]>,
+  input: Input<"restore_podcast">,
+  actor: Actor,
+) {
+  return Effect.gen(function* () {
+    const decodeResult = Schema.decodeUnknownEffect(Schema.fromJsonString(outputs.restore_podcast));
+    const digest = yield* backupDigest(input.ndjson);
+    const claim = yield* claimRestore(directory, input, digest, actor);
+
+    if (claim.kind === "conflict") {
+      return yield* Effect.fail(fail("Conflict", claim.message));
+    }
+
+    if (claim.kind === "registered") {
+      const saved = yield* decodeResult(claim.result);
+
+      return { ...saved, dryRun: input.dryRun };
+    }
+
+    const podcast = env.PODCASTS.getByName(input.slug);
+    const restoredResult = yield* rpc(() => podcast.restore(input, actor, digest));
+
+    const restored = yield* Effect.try({
+      try: () => Schema.decodeUnknownSync(outputs.restore_podcast)(unwrap(restoredResult)),
+      catch: integrationError,
+    });
+
+    if (input.dryRun) {
+      return restored;
+    }
+
+    const completed = yield* rpc(() =>
+      directory.completeRestore(input.slug, digest, actor, JSON.stringify(restored)),
+    );
+
+    return yield* decodeResult(completed);
+  });
 }
 
 export function execute(
@@ -194,25 +259,7 @@ export function execute(
           return yield* Effect.fail(fail("Forbidden", "Only the owner can restore a podcast."));
         }
 
-        const d = command.input;
-        const podcast = env.PODCASTS.getByName(d.slug);
-        const restoredResult = yield* rpc(() => podcast.restore(d, actor));
-
-        const restored = yield* Effect.try({
-          try: () => unwrap(restoredResult),
-          catch: integrationError,
-        });
-
-        if (!d.dryRun) {
-          yield* rpc(() =>
-            directory.registerShow(d.slug, d.createdAt ?? new Date().toISOString(), actor),
-          );
-        }
-
-        return yield* Effect.try({
-          try: () => Schema.decodeUnknownSync(outputs.restore_podcast)(restored),
-          catch: integrationError,
-        });
+        return yield* restoreShow(env, directory, command.input, actor);
       }
 
       case "create_podcast": {

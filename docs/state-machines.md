@@ -15,6 +15,7 @@ Workflow state lives in a named union. Events describe what happened; transition
 | Inline host connection           | [`apps/task-ui/src/host-state.ts`](../apps/task-ui/src/host-state.ts)                                                                                            |
 | Directory provider request       | [`src/distribution-state.ts`](../src/distribution-state.ts)                                                                                                      |
 | Podcast creation                 | `creationState`, `claimCreate` and `completeCreate` in [`src/podcast.ts`](../src/podcast.ts)                                                                     |
+| Podcast restore                  | `restoreState`, `claimRestore` and `completeRestore` in [`src/directory.ts`](../src/directory.ts); `restoreTarget` in [`src/restore.ts`](../src/restore.ts)      |
 | Grant and consent                | [`src/grants.ts`](../src/grants.ts), [`src/consent-state.ts`](../src/consent-state.ts), executed by [`src/oauth.ts`](../src/oauth.ts)                            |
 | CLI deployment and health        | [`packages/cli/src/install.ts`](../packages/cli/src/install.ts), [`health.ts`](../packages/cli/src/health.ts)                                                    |
 
@@ -87,6 +88,7 @@ Content loading uses `loading`, `missing`, `ready`, `failed` and `inactive`; dis
 
 - **Directory requests:** `idle → requesting → idle`; expired requests become `retryable`. Owner saves deliberately supersede pending requests. Provider responses must match their original revision.
 - **Creation:** `initializing → ready`, with idempotent replay of the ready result. A conflicting claim is an explicit result, not an optional error beside a nullable result.
+- **Restore:** `claimed → registered` in `Directory`, and `empty → written` in the podcast Durable Object. The claim, keyed by slug and the SHA-256 of the backup, is saved before any data is written; the show stays unlisted until registration, so nothing else can change its data. Data rows and the backup digest commit in one transaction. A re-run with the same backup resumes from any point: a written target skips the write and republishes the public files, and a registered claim returns its saved result. A claim that holds no data can be replaced by a different backup. A written target refuses a different backup, and a registered or created show refuses any restore. A completion whose digest no longer matches the claim cannot register the show. `dryRun` reads the claim without saving one. `test/restore.test.ts` covers interruption after the claim and after the write, and refusal of an existing show; this is a persisted recovery workflow case rather than a browser timing benchmark.
 - **Grants:** `active → expired/revoked`; revocation cannot reactivate an expired credential. Authorization evaluates the current lifecycle.
 - **Consent:** `reviewing → approved → granted → redirected`, or `reviewing → denied`. The OAuth provider continues to own one-use consent and token protocol state.
 

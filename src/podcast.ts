@@ -355,7 +355,7 @@ export class Podcast extends DurableObject<Env> {
   previewAccess(token: string) {
     return this.transfers.previewAccess(token);
   }
-  restore(input: Input<"restore_podcast">, actor: Actor) {
+  restore(input: Input<"restore_podcast">, actor: Actor, digest: string) {
     return Effect.runPromise(
       Effect.gen({ self: this }, function* () {
         if (actor.kind !== "owner") {
@@ -367,7 +367,7 @@ export class Podcast extends DurableObject<Env> {
           catch: integrationError,
         });
 
-        return yield* restorePodcast(this.ctx.storage, this.env, this.releases, decoded);
+        return yield* restorePodcast(this.ctx.storage, this.env, this.releases, decoded, digest);
       }).pipe(
         Effect.match({
           onSuccess: (value) => ({ ok: true as const, value }),
