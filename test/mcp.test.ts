@@ -11,6 +11,7 @@ import { reset, runDurableObjectAlarm } from "cloudflare:test";
 import { afterEach, expect, it } from "vitest";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { publicKey } from "../src/model";
+import worker from "../apps/worker/package.json" with { type: "json" };
 
 const key = () => crypto.randomUUID();
 
@@ -49,6 +50,26 @@ async function connect(token: string) {
 
   return client;
 }
+
+it("reports the worker package version in discovery, MCP and capabilities", async () => {
+  const discovery: unknown = await (await request("/")).json();
+  expect(discovery).toMatchObject({ version: worker.version });
+
+  const capabilities = await operationData(
+    "capabilities",
+    await request("/api/v1/capabilities", "POST", {}),
+  );
+
+  expect(capabilities.value.version).toBe(worker.version);
+
+  const grantResponse = await request("/api/v1/create_grant", "POST", {
+    shows: ["version-show"],
+    idempotencyKey: key(),
+  });
+
+  const client = await connect((await operationData("create_grant", grantResponse)).value.token);
+  expect(client.getServerVersion()?.version).toBe(worker.version);
+});
 
 it("publishes a new podcast entirely through scoped MCP and binary transfer, with no studio", async () => {
   const slug = "mcp-headless";

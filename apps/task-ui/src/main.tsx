@@ -11,6 +11,7 @@ import { mcpTransport } from "./mcp-transport";
 import { hostTransition } from "./host-state";
 import type { HostState, HostEvent } from "./host-state";
 import { resolveMediaType } from "./media-type";
+import ui from "../../../packages/ui/package.json" with { type: "json" };
 import "../../../packages/ui/src/style.css";
 
 document.documentElement.dataset.delivery = window.parent === window ? "standalone" : "embedded";
@@ -64,7 +65,7 @@ if (window.parent === window) {
       <LoadingState />
     </TaskFrame>,
   );
-  const app = new App({ name: "Podstead task", version: "0.1.0" }, {});
+  const app = new App({ name: "Podstead task", version: ui.version }, {});
   app.onhostcontextchanged = (context) => {
     if (context.theme) {
       hostTheme = context.theme;

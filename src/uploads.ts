@@ -7,13 +7,14 @@ import {
   mediaExtensions,
   mediaKind,
   transcriptMaxBytes,
+  artworkMaxBytes,
+  assetMaxBytes,
+  formatFileSize,
   uploadKeyPattern,
 } from "@podstead/contracts";
 import { integrationError } from "./errors";
 
-const partBytes = 10 * 1024 * 1024;
-
-const maxBytes = 2 * 1024 ** 3;
+const partBytes = 10 * 1000 ** 2;
 
 type UploadSession = {
   bytes: number;
@@ -22,7 +23,7 @@ type UploadSession = {
   onCompletionReady: () => Effect.Effect<void, Error>;
 };
 
-const UploadInput = Schema.Struct({ type: MediaType, bytes: integer(1, maxBytes) });
+const UploadInput = Schema.Struct({ type: MediaType, bytes: integer(1, assetMaxBytes) });
 
 const Parts = Schema.mutable(
   Schema.Array(
@@ -30,7 +31,7 @@ const Parts = Schema.mutable(
       partNumber: integer(1),
       etag: Schema.String.check(Schema.isBetweenLength(1, 200)),
     }),
-  ).check(Schema.isBetweenLength(1, Math.ceil(maxBytes / partBytes))),
+  ).check(Schema.isBetweenLength(1, Math.ceil(assetMaxBytes / partBytes))),
 );
 
 export const startUpload = Effect.fn(function* (
@@ -40,12 +41,18 @@ export const startUpload = Effect.fn(function* (
 ) {
   const kind = mediaKind(input.type);
 
-  if (kind === "image" && input.bytes > 10 * 1000 ** 2) {
-    return yield* fail("Validation", "Artwork must be 10 MB or smaller.");
+  if (kind === "image" && input.bytes > artworkMaxBytes) {
+    return yield* fail(
+      "Validation",
+      `Artwork must be ${formatFileSize(artworkMaxBytes)} or smaller.`,
+    );
   }
 
   if (kind === "transcript" && input.bytes > transcriptMaxBytes) {
-    return yield* fail("Validation", "Transcripts must be 5 MiB or smaller.");
+    return yield* fail(
+      "Validation",
+      `Transcripts must be ${formatFileSize(transcriptMaxBytes)} or smaller.`,
+    );
   }
 
   const key = `uploads/${slug}/${crypto.randomUUID()}.${mediaExtensions[input.type]}`;
@@ -119,7 +126,7 @@ const uploadPart = Effect.fn(function* (
     return yield* Effect.fail(
       new RequestBodyError({
         status: 413,
-        message: "Send a nonempty part of at most 10 MiB with Content-Length.",
+        message: `Send a nonempty part of at most ${formatFileSize(partBytes)} with Content-Length.`,
       }),
     );
   }
@@ -203,7 +210,7 @@ const completeUpload = Effect.fn(function* (
 
   const declaredBytes = session.bytes;
 
-  if (object.size > maxBytes || object.size !== declaredBytes) {
+  if (object.size > assetMaxBytes || object.size !== declaredBytes) {
     yield* session.onInvalidCompletion();
 
     yield* Effect.uninterruptible(

@@ -4,6 +4,7 @@ import { authorize, fingerprint } from "@podstead/core";
 import { fail, GitHubRepository, feedbackInstructions, FeedbackPayload } from "@podstead/contracts";
 import type { Actor, FeedbackDraft, Input } from "@podstead/contracts";
 import { registry } from "../packages/ui/src/registry";
+import ui from "../packages/ui/package.json" with { type: "json" };
 
 const day = 86_400_000;
 
@@ -199,7 +200,7 @@ export class FeedbackStore {
               : input.view === "episode-review" || input.view === "episode-correct"
                 ? "review"
                 : "edit",
-        packageVersion: "0.1.0",
+        packageVersion: ui.version,
         designVersion: registry.design.version,
       },
     };

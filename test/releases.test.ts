@@ -615,6 +615,38 @@ it("validates markers, clears them on replacement, and rejects stale edits", asy
   ).toBe("Conflict");
 });
 
+it("returns the current revision when a save repeats the working content", async () => {
+  const { slug, show, episode } = await setup();
+  const { id, guid, revision, createdAt, ...content } = episode;
+  const showInput = { slug, revision: show.revision, show: { title: show.title } };
+  const episodeInput = { slug, id, revision, episode: content };
+  const repeatShow = { ...showInput, idempotencyKey: key() };
+  const repeatEpisode = { ...episodeInput, idempotencyKey: key() };
+
+  expect((await op("save_podcast", repeatShow)).data.value).toEqual(show);
+  expect((await op("save_podcast", repeatShow)).data.value).toEqual(show);
+  expect((await op("save_episode", repeatEpisode)).data.value).toEqual(episode);
+  expect((await op("save_episode", repeatEpisode)).data.value).toEqual(episode);
+  expect(
+    (await op("save_podcast", { ...repeatShow, show: { title: "Renamed" } })).data.error?.code,
+  ).toBe("Conflict");
+
+  const renamed = await op("save_podcast", {
+    ...showInput,
+    show: { title: "Renamed" },
+    idempotencyKey: key(),
+  });
+
+  const retitled = await op("save_episode", {
+    ...episodeInput,
+    episode: { title: "Retitled" },
+    idempotencyKey: key(),
+  });
+
+  expect(renamed.data.value.revision).toBe(show.revision + 1);
+  expect(retitled.data.value.revision).toBe(episode.revision + 1);
+});
+
 it("allows clearing migrationSourceUrl via ShowPatch while keeping podcastGuid locked", async () => {
   const { slug, show } = await setup();
   const guid = crypto.randomUUID();

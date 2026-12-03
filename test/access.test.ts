@@ -7,6 +7,7 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import type { JWTPayload } from "jose";
 import worker from "../src/index";
+import workerPackage from "../apps/worker/package.json" with { type: "json" };
 
 let signing: Awaited<ReturnType<typeof generateKeyPair>>;
 
@@ -95,7 +96,7 @@ it("serves machine-readable discovery at the control-plane root, without a dashb
   expect(response.headers.get("Content-Type")).toContain("application/json");
   expect(await response.json()).toEqual({
     name: "Podstead",
-    version: "0.1.0",
+    version: workerPackage.version,
     mcp: `${origin}/mcp`,
     ui: "on-demand task views",
   });

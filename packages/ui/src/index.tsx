@@ -57,6 +57,7 @@ import {
   remoteError,
   normalizeMediaType,
   transcriptMaxBytes,
+  formatFileSize,
   TranscriptType,
   EpisodeInput as EpisodeInputSchema,
 } from "@podstead/contracts";
@@ -246,7 +247,7 @@ function checkTranscriptFile(file: File) {
   }
 
   if (file.size > transcriptMaxBytes) {
-    throw new Error("Transcripts must be 5 MiB or smaller.");
+    throw new Error(`Transcripts must be ${formatFileSize(transcriptMaxBytes)} or smaller.`);
   }
 }
 

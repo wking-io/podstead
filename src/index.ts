@@ -5,6 +5,7 @@ import { operationRoute, transferRoute, previewRoute, errorStatus } from "./oper
 import { DomainError, remoteError } from "@podstead/contracts";
 import { oauthRoute } from "./oauth";
 import { json, serveObject, RequestBodyError } from "./http";
+import worker from "../apps/worker/package.json" with { type: "json" };
 
 export { Directory } from "./directory";
 
@@ -68,7 +69,7 @@ function localMedia(url: URL, env: Env) {
 function serviceInformation(request: Request, url: URL) {
   const response = json({
     name: "Podstead",
-    version: "0.1.0",
+    version: worker.version,
     mcp: `${url.origin}/mcp`,
     ui: "on-demand task views",
   });

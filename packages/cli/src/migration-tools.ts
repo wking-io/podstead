@@ -2,11 +2,11 @@ import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { Clock, Effect, FileSystem, Option, Schema } from "effect";
 import { NodeServices } from "@effect/platform-node";
-import { defaulted, integer, transcriptMaxBytes } from "@podstead/contracts";
+import { defaulted, formatFileSize, integer, transcriptMaxBytes } from "@podstead/contracts";
 import type { FeedLock } from "@podstead/contracts";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { checkedFile } from "./files";
-import { inspectFeed, compareFeeds } from "./feed-import";
+import { inspectFeed, compareFeeds, feedMaxBytes } from "./feed-import";
 import {
   readPublicFeed,
   downloadAsset,
@@ -19,7 +19,7 @@ import { LocalError } from "./errors";
 
 const Snapshot = Schema.Struct({
   url: Schema.String,
-  xml: Schema.String.check(Schema.isMaxLength(8 * 1024 ** 2)),
+  xml: Schema.String.check(Schema.isMaxLength(feedMaxBytes)),
 });
 
 const snapshotId = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/));
@@ -506,8 +506,7 @@ export function registerMigrationTools(server: McpServer, configuredRoot?: strin
   server.registerTool(
     "download_feed_asset",
     {
-      description:
-        "Download an inspected episode (zero-based index), one of its transcripts (episode plus zero-based transcript index from episodes[].transcripts), or show artwork (omit episode) into PODSTEAD_UPLOAD_ROOT. Checks length and stable bytes; transcripts are limited to 5 MiB and return their language and captions flags. Returns a local path for upload_file; never returns media bytes or publishes. Attach an uploaded transcript as episode.transcripts[] = { file, language, captions } in import_episode.",
+      description: `Download an inspected episode (zero-based index), one of its transcripts (episode plus zero-based transcript index from episodes[].transcripts), or show artwork (omit episode) into PODSTEAD_UPLOAD_ROOT. Checks length and stable bytes; transcripts are limited to ${formatFileSize(transcriptMaxBytes)} and return their language and captions flags. Returns a local path for upload_file; never returns media bytes or publishes. Attach an uploaded transcript as episode.transcripts[] = { file, language, captions } in import_episode.`,
       inputSchema: mcpSchema(DownloadInput),
       annotations: { ...annotations, readOnlyHint: false },
     },

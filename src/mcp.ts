@@ -23,6 +23,7 @@ import { createMcpHandler } from "agents/mcp/server";
 import { checkOrigin } from "./auth";
 import { integrationError } from "./errors";
 import { feedbackPolicy } from "./feedback";
+import worker from "../apps/worker/package.json" with { type: "json" };
 
 const result = <T>(value: T): CallToolResult => ({
   content: [{ type: "text", text: JSON.stringify(value) }],
@@ -71,7 +72,7 @@ function createServer(env: Env, origin: string, actor: Actor) {
       ? baseInstructions
       : `${baseInstructions} ${feedbackInstructions}`;
 
-  const server = new McpServer({ name: "podstead", version: "0.1.0" }, { instructions });
+  const server = new McpServer({ name: "podstead", version: worker.version }, { instructions });
 
   for (const name of operationNames) {
     const definition = operations[name];

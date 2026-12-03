@@ -4,6 +4,7 @@ import {
   ContentLink,
   copyrightHolderLimit,
   copyrightTextLimit,
+  formatFileSize,
   CopyrightNotice as CopyrightNoticeSchema,
   HttpsUrl,
   isBareCopyrightHolder,
@@ -253,24 +254,6 @@ const mediaTypeNames: Record<Asset["type"], string> = {
   "image/png": "PNG",
   ...transcriptFormats,
 };
-
-const decimalSizeUnits = [
-  [1e9, "GB"],
-  [1e6, "MB"],
-  [1e3, "kB"],
-] as const;
-
-const sizeNumber = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
-
-export function formatFileSize(bytes: number): string {
-  const unit = decimalSizeUnits.find(([size]) => bytes >= size);
-
-  if (!unit) {
-    return `${bytes} ${bytes === 1 ? "byte" : "bytes"}`;
-  }
-
-  return `${sizeNumber.format(bytes / unit[0])} ${unit[1]}`;
-}
 
 export function formatFileDetails(asset: Asset): string {
   return `${mediaTypeNames[asset.type]} · ${formatFileSize(asset.bytes)}`;

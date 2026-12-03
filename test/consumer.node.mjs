@@ -53,7 +53,7 @@ await test("SDK accepts production R2 multipart IDs in preparation and recovery"
   const transfer = {
     key: "uploads/test-show/audio.mp3",
     uploadId: "opaque-r2-" + "a".repeat(333),
-    partBytes: 10 * 1024 ** 2,
+    partBytes: 10 * 1000 ** 2,
     bytes: 12,
     type: "audio/mpeg",
     state: "uploading",

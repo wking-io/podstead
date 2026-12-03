@@ -22,9 +22,10 @@ import { body, json, readBytes, serveObject, RequestBodyError } from "./http";
 import { uploads } from "./uploads";
 import { publicKey } from "./model";
 import { registry } from "../packages/ui/src/registry";
+import worker from "../apps/worker/package.json" with { type: "json" };
 import { oauthActor } from "./oauth";
 import { feedbackPolicy } from "./feedback";
-import { inspectMediaHeader, inspectTranscript } from "./media";
+import { artworkHeaderBytes, inspectMediaHeader, inspectTranscript } from "./media";
 
 export function actorFor(request: Request, env: Env): Effect.Effect<Actor | null, Error> {
   return Effect.gen(function* () {
@@ -215,7 +216,7 @@ export function execute(
 
       case "capabilities": {
         return {
-          version: "0.1.0",
+          version: worker.version,
           actor: { id: actor.id, kind: actor.kind },
           operations: operationNames.map((name) => ({
             name,
@@ -597,7 +598,7 @@ const recordUploadResult = Effect.fn(function* (
 
   if (action === "complete") {
     const type = transfer.type;
-    const limit = mediaKind(type) === "transcript" ? transcriptMaxBytes : 65_536;
+    const limit = mediaKind(type) === "transcript" ? transcriptMaxBytes : artworkHeaderBytes;
 
     const object = yield* Effect.acquireRelease(
       rpc(() => env.PRIVATE.get(key, { range: { offset: 0, length: limit } })),
