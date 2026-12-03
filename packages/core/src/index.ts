@@ -23,6 +23,7 @@ import type {
   Actor,
   Asset,
   Capability,
+  FeedLock,
   Input,
   Manifest,
   ValidationReport,
@@ -37,6 +38,7 @@ export type Audit = {
   before: number | null;
   after: number | null;
   releaseId: string | null;
+  ownerConfirmation?: { email: string; feedUrl: string; snapshot: string };
 };
 
 export interface Transaction {
@@ -441,6 +443,29 @@ export function saveEpisode(input: Input<"save_episode">) {
   });
 }
 
+function confirmedOwner(lock: FeedLock | undefined, feedUrl: string) {
+  if (!lock) {
+    return Effect.succeed(null);
+  }
+
+  if (!lock.confirmedOwner) {
+    return Effect.fail(
+      fail(
+        "Precondition",
+        "This feed is locked by its owner. Unlock it at the current host and inspect it again, or have the owner confirm ownership with inspect_podcast_feed.",
+      ),
+    );
+  }
+
+  if (lock.confirmedOwner.email.toLowerCase() !== lock.ownerEmail?.toLowerCase()) {
+    return Effect.fail(
+      fail("Forbidden", "The confirmed email does not match the feed's owner email."),
+    );
+  }
+
+  return Effect.succeed({ ...lock.confirmedOwner, feedUrl });
+}
+
 export function importEpisode(input: Input<"import_episode">) {
   return Effect.gen(function* () {
     const actor = yield* ActorContext;
@@ -464,16 +489,18 @@ export function importEpisode(input: Input<"import_episode">) {
       );
     }
 
+    const { lock, ...imported } = input.source;
+    const ownerConfirmation = yield* confirmedOwner(lock, imported.feedUrl);
     const assets = yield* Assets;
     yield* assets.verify(audio, input.slug, "audio");
-    const id = yield* importedEpisodeId(input.source.guid);
+    const id = yield* importedEpisodeId(imported.guid);
 
     return yield* mutate("import_episode", "drafts:write", input, Episode, (tx, a, now) => {
       const previous = tx.episode(id);
 
       const source = {
-        ...input.source,
-        publishedAt: new Date(input.source.publishedAt).toISOString(),
+        ...imported,
+        publishedAt: new Date(imported.publishedAt).toISOString(),
       };
 
       if (previous) {
@@ -501,8 +528,7 @@ export function importEpisode(input: Input<"import_episode">) {
         createdAt: now,
       };
 
-      tx.saveEpisode(episode);
-      tx.audit({
+      const audit: Audit = {
         actor: a.id,
         source: a.source,
         operation: "import_episode",
@@ -511,7 +537,14 @@ export function importEpisode(input: Input<"import_episode">) {
         before: null,
         after: episode.revision,
         releaseId: null,
-      });
+      };
+
+      if (ownerConfirmation) {
+        audit.ownerConfirmation = ownerConfirmation;
+      }
+
+      tx.saveEpisode(episode);
+      tx.audit(audit);
 
       return episode;
     });

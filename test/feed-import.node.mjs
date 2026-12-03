@@ -16,6 +16,8 @@ const xml = await readFile(new URL("./fixtures/migration.xml", import.meta.url),
 
 const url = "https://old.example.com/feed.xml";
 
+const run = (effect) => Effect.runPromise(effect.pipe(Effect.provide(NodeServices.layer)));
+
 await test("preserves original GUID text, dates and HTML, and reports lossy fields", async () => {
   const feed = await Effect.runPromise(inspectFeed(xml, url));
   assert.equal(feed.episodes[0].source.guid, "0001");
@@ -302,6 +304,61 @@ await test("snapshot creation is replayable and exposes only complete documents"
       "0001",
     );
     assert.equal((await readdir(root)).length, 1);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+await test("locked feeds need the owner's confirmation before download or import", async () => {
+  const { saveSnapshot, inspectPodcastFeed, downloadFeedAsset } =
+    await import("../packages/cli/src/migration-tools.ts");
+
+  const root = await mkdtemp(join(tmpdir(), "podstead-lock-test-"));
+  const lockedXml = xml.replace("</channel>", "<podcast:locked>yes</podcast:locked></channel>");
+
+  try {
+    const snapshot = await run(saveSnapshot(root, { url, xml: lockedXml }));
+    const inspected = await run(inspectPodcastFeed(root, { snapshot, after: 0 }));
+    assert.equal(inspected.lock.ownerEmail, "owner@example.com");
+    assert.match(inspected.lock.status, /^Locked\..*Unlock it at the current host/);
+    assert.deepEqual(inspected.episodes[0].source.lock, { ownerEmail: "owner@example.com" });
+    assert.equal(
+      (
+        await Effect.runPromise(
+          inspectFeed(
+            lockedXml.replace("<podcast:locked>", '<podcast:locked owner="lock@example.com">'),
+            url,
+          ),
+        )
+      ).lock.ownerEmail,
+      "lock@example.com",
+    );
+    await assert.rejects(
+      run(downloadFeedAsset(root, { snapshot })),
+      /Unlock it at the current host.*--confirm-owner/,
+    );
+    await assert.rejects(
+      run(inspectPodcastFeed(root, { snapshot, after: 0, confirmOwner: "someone@example.com" })),
+      /doesn't match/,
+    );
+
+    const confirmed = await run(
+      inspectPodcastFeed(root, { snapshot, after: 0, confirmOwner: "owner@example.com" }),
+    );
+
+    assert.deepEqual(confirmed.episodes[0].source.lock.confirmedOwner, {
+      email: "owner@example.com",
+      snapshot,
+    });
+    assert.equal(
+      (await run(inspectPodcastFeed(root, { snapshot, after: 0 }))).lock.confirmedOwner.feedUrl,
+      url,
+    );
+
+    const open = await run(saveSnapshot(root, { url, xml }));
+    const unlocked = await run(inspectPodcastFeed(root, { snapshot: open, after: 0 }));
+    assert.equal(unlocked.lock.locked, false);
+    assert.equal(unlocked.episodes[0].source.lock, undefined);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

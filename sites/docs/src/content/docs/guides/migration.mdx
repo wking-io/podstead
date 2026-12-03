@@ -20,14 +20,24 @@ Ask your agent:
 ## Stage and review the archive
 
 1. Inspect the source feed and retain its immutable snapshot. Follow every page and confirm the previous host has included the entire archive.
-2. Download artwork and audio into the authorized upload folder, then upload them to private storage.
-3. Save the inspected show and import its episodes. Preserve original GUIDs and their `isPermaLink` values, publication dates, show GUID, HTML notes, seasons, episode numbers, and episode types.
-4. Review the private replacement. Repeating an unchanged import reuses the episode; conflicting content requires deliberate resolution.
-5. After publication authorization, publish the reviewed revisions. Verify all comparison and media pages against a stable replacement snapshot.
+2. Check whether the feed is locked. A locked feed asks other hosts not to import it. Unlock it at your current host and inspect it again, or confirm that the show is yours with the owner email the feed lists. See [locked feeds](#locked-feeds).
+3. Download artwork and audio into the authorized upload folder, then upload them to private storage.
+4. Save the inspected show and import its episodes. Preserve original GUIDs and their `isPermaLink` values, publication dates, show GUID, HTML notes, seasons, episode numbers, and episode types.
+5. Review the private replacement. Repeating an unchanged import reuses the episode; conflicting content requires deliberate resolution.
+6. After publication authorization, publish the reviewed revisions. Verify all comparison and media pages against a stable replacement snapshot.
 
 The local tools are `inspect_podcast_feed`, `download_feed_asset`, `verify_podcast_migration`, and `check_feed_redirect`. The existing `upload_file` transfers local files; `import_episode` creates private drafts through local or remote MCP. Import requires `drafts:write` and does not grant publishing permission.
 
 CLI equivalents are `podstead migration inspect|download|verify|redirect --file input.json --upload-root DIR`. The [source migration reference](https://github.com/wking-io/podstead/blob/main/docs/migration.md) describes input fields and retry behavior.
+
+## Locked feeds
+
+Some hosts add `<podcast:locked>yes</podcast:locked>` to a feed. It asks other hosts not to import the show unless its owner agrees, so nobody can copy your public feed and claim it. Podstead won't download or import a locked feed until one of these happens:
+
+- You unlock the feed at your current host and inspect it again. This is the usual path when you move your own show.
+- You confirm the show is yours. Type the owner email the feed lists when your agent asks, or run `podstead migration inspect --file input.json --confirm-owner EMAIL` with the snapshot in the input. The confirmation covers that snapshot, and each import records it in the show's audit log.
+
+Your agent must ask you for the email. It should never confirm on your behalf.
 
 ## Current limits
 

@@ -73,6 +73,7 @@ const valueFlags = new Set([
   "access-jwt-file",
   "port",
   "output-credential",
+  "confirm-owner",
 ]);
 
 const validationError = (operation: string, message: string) =>
@@ -818,7 +819,14 @@ const main = Effect.fn(function* () {
   const config = yield* profile();
 
   if (family === "migration") {
-    output(yield* migrationCommand(action ?? "", config.uploadRoot, yield* fileInput()));
+    output(
+      yield* migrationCommand(
+        action ?? "",
+        config.uploadRoot,
+        yield* fileInput(),
+        option("confirm-owner"),
+      ),
+    );
 
     return;
   }

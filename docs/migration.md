@@ -21,7 +21,18 @@ Example request:
 
 CLI equivalents use JSON files: `podstead migration inspect|download|verify|redirect --file input.json --upload-root DIR`. Inputs match their local MCP tool. The canonical importer also works with `podstead call import_episode --file input.json` and the SDK. Local inspection does not require a running Podstead installation.
 
-`import_episode` takes `{slug, source, episode, idempotencyKey}`. Use `source` and `episode` from inspection, replacing `episode.audio` with the uploaded asset. `source` contains `feedUrl`, `guid`, `guidIsPermaLink`, `publishedAt`, `enclosureUrl`, `bytes`, and `type`. The GUID determines a stable destination ID within the show. Retry with the original key and unchanged input. A second key with identical content reuses the episode; different source or content returns a conflict. A later correction uses the existing episode's `save_episode` operation, preserving its import identity.
+## Locked feeds
+
+A feed with `<podcast:locked>yes</podcast:locked>` asks other hosts not to import it unless the owner agrees. It protects podcasters from someone copying their public feed and claiming the show. Inspection reports `lock.locked`, the owner email (the tag's `owner` attribute, or else the `itunes:owner` email), and a plain `lock.status`.
+
+A locked snapshot can't be downloaded or imported. There are two ways forward:
+
+- Unlock the feed at the current host, then inspect the URL again. This is the usual path when you move your own show.
+- Confirm ownership. With the snapshot from a locked inspection, pass the owner email as `confirmOwner` to `inspect_podcast_feed`, or run `podstead migration inspect --file input.json --confirm-owner EMAIL`. The email must match the feed's owner email. Agents must ask the human to type it and never fill it in themselves.
+
+Podstead saves the confirmation next to the snapshot (`podstead-feed-SNAPSHOT.owner.json`). It covers every episode in that snapshot. Inspected sources then carry `lock.confirmedOwner`, and each `import_episode` writes the email, feed URL and snapshot hash to the show's audit log. A new snapshot needs a new confirmation. Podstead doesn't email the owner a code; it has no mail service for that, so the confirmation is the human's own statement.
+
+`import_episode` takes `{slug, source, episode, idempotencyKey}`. Use `source` and `episode` from inspection, replacing `episode.audio` with the uploaded asset. `source` contains `feedUrl`, `guid`, `guidIsPermaLink`, `publishedAt`, `enclosureUrl`, `bytes`, `type`, and `lock` for a locked feed. The stored `importedSource` leaves out `lock`. The GUID determines a stable destination ID within the show. Retry with the original key and unchanged input. A second key with identical content reuses the episode; different source or content returns a conflict. A later correction uses the existing episode's `save_episode` operation, preserving its import identity.
 
 Save the inspected show with its uploaded artwork. `migrationSourceUrl` makes the renderer emit `itunes:new-feed-url` pointing at the current canonical public feed. Preserve the inspected `feedLimit`; a smaller limit can hide imported episodes. The importer accepts previously published episodes, not future releases. Ordinary episodes retain their existing publication behavior.
 
