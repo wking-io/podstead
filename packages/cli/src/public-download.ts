@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { Effect, FileSystem, Option, Stream } from "effect";
 import { NodeStream } from "@effect/platform-node";
+import { mediaExtensions, normalizeMediaType } from "@podstead/contracts";
 import { checkedFile } from "./files";
 import { LocalError } from "./errors";
 
@@ -184,22 +185,27 @@ export const readPublicFeed = Effect.fn(function* (url: string) {
   };
 }, Effect.scoped);
 
+export type DownloadLimits = {
+  expectedBytes?: number;
+  expectedType?: string;
+  maxBytes?: number;
+};
+
 export const downloadAsset = Effect.fn(function* (
   root: string,
   url: string,
   identity: string,
-  expectedBytes?: number,
-  expectedType?: string,
+  limits: DownloadLimits = {},
 ) {
   const result = yield* openPublic(url);
 
-  return yield* storeAsset(root, result.response, identity, expectedBytes, expectedType);
+  return yield* storeAsset(root, result.response, identity, limits);
 }, Effect.scoped);
 
 const writeAsset = Effect.fn(function* (
   temporary: string,
   response: IncomingMessage,
-  expectedBytes?: number,
+  { expectedBytes, maxBytes = 20 * 1024 ** 2 }: DownloadLimits,
 ) {
   const fs = yield* FileSystem.FileSystem;
 
@@ -219,7 +225,7 @@ const writeAsset = Effect.fn(function* (
       () => 0,
       (total, chunk) =>
         Effect.gen(function* () {
-          if (total + chunk.length > (expectedBytes ?? 20 * 1024 ** 2)) {
+          if (total + chunk.length > (expectedBytes ?? maxBytes)) {
             return yield* Effect.fail(failure("Downloaded asset exceeds its declared limit."));
           }
 
@@ -248,8 +254,7 @@ export const storeAsset = Effect.fn(function* (
   root: string,
   response: IncomingMessage,
   identity: string,
-  expectedBytes?: number,
-  expectedType?: string,
+  limits: DownloadLimits = {},
 ) {
   yield* Effect.addFinalizer(() =>
     Effect.sync(() => {
@@ -261,18 +266,17 @@ export const storeAsset = Effect.fn(function* (
     return yield* Effect.fail(failure(`Asset returned HTTP ${response.statusCode ?? 0}.`));
   }
 
-  const type = expectedType ?? response.headers["content-type"]?.split(";")[0];
+  const type = normalizeMediaType(limits.expectedType ?? response.headers["content-type"]);
 
-  const extension = new Map([
-    ["audio/mpeg", "mp3"],
-    ["audio/mp4", "m4a"],
-    ["image/png", "png"],
-    ["image/jpeg", "jpg"],
-  ]).get(type ?? "");
-
-  if (!extension) {
-    return yield* Effect.fail(failure("Asset must be MP3, M4A, PNG or JPEG."));
+  if (!type) {
+    return yield* Effect.fail(
+      failure(
+        "Asset must be MP3, M4A, PNG, JPEG or an SRT, WebVTT, JSON, HTML or text transcript.",
+      ),
+    );
   }
+
+  const extension = mediaExtensions[type];
 
   const fs = yield* FileSystem.FileSystem;
   const boundary = yield* fs.realPath(root);
@@ -284,7 +288,7 @@ export const storeAsset = Effect.fn(function* (
   });
 
   const temporary = join(temporaryDirectory, "asset.part");
-  const { bytes, sha256 } = yield* writeAsset(temporary, response, expectedBytes);
+  const { bytes, sha256 } = yield* writeAsset(temporary, response, limits);
   yield* publishDownload(root, temporary, name, sha256);
 
   return { path: join(boundary, name), bytes, type, sha256 };

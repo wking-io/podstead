@@ -12,4 +12,6 @@
 <guid isPermaLink="false">0001</guid><pubDate>Tue, 02 Jan 2018 08:30:00 -0600</pubDate>
 <enclosure url="https://old.example.com/episode.mp3" length="5" type="audio/mpeg"/>
 <itunes:duration>01:02:03</itunes:duration><itunes:explicit>false</itunes:explicit><itunes:episodeType>full</itunes:episodeType><itunes:season>1</itunes:season><itunes:episode>1</itunes:episode>
+<podcast:contentLink href="https://www.youtube.com/watch?v=T_QNF44ui34&amp;t=5">Watch on YouTube</podcast:contentLink>
+<podcast:transcript url="https://old.example.com/transcript.srt" type="application/x-subrip" rel="captions"/>
 </item></channel></rss>

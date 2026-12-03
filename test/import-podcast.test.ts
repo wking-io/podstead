@@ -4,7 +4,7 @@ import { env, exports } from "cloudflare:workers";
 import { reset, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { Schema } from "effect";
-import type { Operation } from "@podstead/contracts";
+import type { EncodedInput, Operation } from "@podstead/contracts";
 import { Episode, EpisodeInput, outputs, importedEpisodeId } from "@podstead/contracts";
 import { inspectFeed, compareFeeds } from "../packages/cli/src/feed-import";
 import { operationData } from "./operation-response";
@@ -52,6 +52,22 @@ async function fixture() {
   await env.PRIVATE.put(cover.key, "image", { httpMetadata: { contentType: cover.type } });
   await env.PRIVATE.put(audio.key, "ID3xx", { httpMetadata: { contentType: audio.type } });
 
+  const transcriptFile = {
+    key: `uploads/${slug}/${key()}.srt`,
+    type: "application/x-subrip" as const,
+    bytes: 31,
+  };
+
+  await env.PRIVATE.put(transcriptFile.key, "1\n00:00:00,000 --> 00:00:01,000", {
+    httpMetadata: { contentType: transcriptFile.type },
+  });
+
+  const transcripts = feed.episodes[0].transcripts.map(({ language, captions }) => ({
+    file: transcriptFile,
+    language,
+    captions,
+  }));
+
   const show = (
     await op("save_podcast", {
       slug,
@@ -64,11 +80,11 @@ async function fixture() {
   const input = {
     slug,
     source: feed.episodes[0].source,
-    episode: { ...feed.episodes[0].episode, audio },
+    episode: { ...feed.episodes[0].episode, audio, transcripts },
     idempotencyKey: key(),
   };
 
-  return { slug, feed, show, input };
+  return { slug, feed, show, input, transcripts };
 }
 
 it("imports private drafts idempotently and rejects conflicting GUID reimports", async () => {
@@ -180,6 +196,9 @@ it("publishes original identity/date/HTML and retains them through corrections a
   expect(xml).toContain("<copyright>© 2024 Will King</copyright>");
   expect(xml).toContain('<guid isPermaLink="false">0001</guid>');
   expect(xml).toContain("<itunes:new-feed-url>");
+  expect(xml).toContain(
+    '<podcast:contentLink href="https://www.youtube.com/watch?v=T_QNF44ui34&amp;t=5">Watch on YouTube</podcast:contentLink>',
+  );
   expect(target.show.podcastGuid).toBe(feed.show.podcastGuid);
   await op("publish_release", publish);
 
@@ -211,6 +230,40 @@ it("publishes original identity/date/HTML and retains them through corrections a
   expect((await op("get_episode", { slug, id: episode.id })).data.value.publishedAt).toBe(
     input.source.publishedAt,
   );
+});
+
+it("adds content links and transcripts to an imported draft without changing its GUID or date", async () => {
+  const { slug, feed, input, transcripts } = await fixture();
+
+  const imported = (
+    await op("import_episode", {
+      ...input,
+      episode: { ...input.episode, contentLinks: [], transcripts: [] },
+    })
+  ).data.value;
+
+  const patch = (revision: number, episode: EncodedInput<"save_episode">["episode"]) =>
+    op("save_episode", { slug, id: imported.id, revision, episode, idempotencyKey: key() });
+
+  const rejected = await patch(imported.revision, {
+    contentLinks: [{ href: "http://www.youtube.com/watch?v=x", label: "" }],
+  });
+
+  expect(rejected.status).toBe(400);
+
+  const links = feed.episodes[0].episode.contentLinks;
+  const linked = (await patch(imported.revision, { contentLinks: links })).data.value;
+  const transcribed = (await patch(linked.revision, { transcripts })).data.value;
+
+  expect(transcribed).toMatchObject({
+    guid: imported.guid,
+    createdAt: imported.createdAt,
+    importedSource: imported.importedSource,
+    title: imported.title,
+    audio: imported.audio,
+    contentLinks: links,
+    transcripts,
+  });
 });
 
 it("exposes import through remote MCP without granting publication", async () => {

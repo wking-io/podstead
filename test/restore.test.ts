@@ -90,6 +90,17 @@ async function createPublishedShow(slug = "restore-show") {
   const cover = { key: coverKey, type: "image/png" as const, bytes: 5 };
   const nativeAudio = { key: nativeAudioKey, type: "audio/mpeg" as const, bytes: 5 };
   const importedAudio = { key: importedAudioKey, type: "audio/mpeg" as const, bytes: 5 };
+  const transcriptBody = "WEBVTT\n\n00:00.000 --> 00:01.000\nIntro\n";
+
+  const transcript = {
+    key: `uploads/${slug}/${key()}.vtt`,
+    type: "text/vtt" as const,
+    bytes: transcriptBody.length,
+  };
+
+  await env.PRIVATE.put(transcript.key, transcriptBody, {
+    httpMetadata: { contentType: transcript.type },
+  });
 
   await env.PRIVATE.put(cover.key, "image", { httpMetadata: { contentType: cover.type } });
   await env.PRIVATE.put(nativeAudio.key, "ID3aa", {
@@ -133,6 +144,8 @@ async function createPublishedShow(slug = "restore-show") {
         audio: nativeAudio,
         duration: 120,
         markers: [{ id: "intro", offset: 0, title: "Intro" }],
+        contentLinks: [{ href: "https://video.example.com/native?a=1&b=2", label: "Watch <live>" }],
+        transcripts: [{ file: transcript, language: "en-US", captions: true }],
       },
     })
   ).data.value;
@@ -206,6 +219,11 @@ async function createPublishedShow(slug = "restore-show") {
       body: "ID3bb",
       type: importedAudio.type,
     },
+    {
+      key: transcript.key.replace(/^uploads\//, "media/"),
+      body: transcriptBody,
+      type: transcript.type,
+    },
   ];
 
   return {
@@ -270,6 +288,8 @@ it("round-trips a published show through export_metadata and restore_podcast", a
   const restoredNative = after.episodes.find((ep) => ep.id === exported.nativeEpisode.id);
   const restoredImported = after.episodes.find((ep) => ep.id === exported.importedEpisode.id);
   expect(restoredNative?.guid).toBe(exported.nativeEpisode.guid);
+  expect(restoredNative?.contentLinks).toEqual(exported.nativeEpisode.contentLinks);
+  expect(restoredNative?.transcripts).toEqual(exported.nativeEpisode.transcripts);
   expect(restoredImported?.guid).toBe(exported.importedEpisode.guid);
   expect(restoredImported?.importedSource?.guidIsPermaLink).toBe(true);
   expect(restoredImported?.importedSource?.publishedAt).toBe(
@@ -289,6 +309,12 @@ it("round-trips a published show through export_metadata and restore_podcast", a
   expect(regeneratedFeedObject).not.toBeNull();
   const regeneratedFeed = regeneratedFeedObject ? await regeneratedFeedObject.text() : "";
   expect(regeneratedFeed).toContain(`<podcast:guid>${exported.podcastGuid}</podcast:guid>`);
+  expect(regeneratedFeed).toContain(
+    '<podcast:contentLink href="https://video.example.com/native?a=1&amp;b=2">Watch &lt;live&gt;</podcast:contentLink>',
+  );
+  expect(regeneratedFeed).toMatch(
+    /<podcast:transcript url="[^"]+\/media\/roundtrip-show\/[a-f0-9-]{36}\.vtt" type="text\/vtt" language="en-US" rel="captions"\/>/,
+  );
   expect(regeneratedFeed).toContain(
     `<guid isPermaLink="false">${exported.nativeEpisode.guid}</guid>`,
   );

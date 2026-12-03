@@ -1,6 +1,14 @@
 import { Effect, Exit, Schema } from "effect";
 import { body, json, RequestBodyError } from "./http";
-import { fail, integer, MediaType } from "@podstead/contracts";
+import {
+  fail,
+  integer,
+  MediaType,
+  mediaExtensions,
+  mediaKind,
+  transcriptMaxBytes,
+  uploadKeyPattern,
+} from "@podstead/contracts";
 import { integrationError } from "./errors";
 
 const partBytes = 10 * 1024 * 1024;
@@ -30,18 +38,17 @@ export const startUpload = Effect.fn(function* (
   slug: string,
   input: typeof UploadInput.Type,
 ) {
-  if (input.type.startsWith("image/") && input.bytes > 10 * 1000 ** 2) {
+  const kind = mediaKind(input.type);
+
+  if (kind === "image" && input.bytes > 10 * 1000 ** 2) {
     return yield* fail("Validation", "Artwork must be 10 MB or smaller.");
   }
 
-  const extension = {
-    "audio/mpeg": "mp3",
-    "audio/mp4": "m4a",
-    "image/jpeg": "jpg",
-    "image/png": "png",
-  }[input.type];
+  if (kind === "transcript" && input.bytes > transcriptMaxBytes) {
+    return yield* fail("Validation", "Transcripts must be 5 MiB or smaller.");
+  }
 
-  const key = `uploads/${slug}/${crypto.randomUUID()}.${extension}`;
+  const key = `uploads/${slug}/${crypto.randomUUID()}.${mediaExtensions[input.type]}`;
 
   return yield* Effect.acquireUseRelease(
     Effect.tryPromise({
@@ -233,11 +240,7 @@ function uploadAddress(url: URL, slug: string) {
   const key = url.searchParams.get("key") ?? "";
   const uploadId = url.searchParams.get("uploadId") ?? "";
 
-  if (
-    !new RegExp(`^uploads/${slug}/[a-f0-9-]{36}\\.(mp3|m4a|jpg|png)$`).test(key) ||
-    !uploadId ||
-    uploadId.length > 4096
-  ) {
+  if (!uploadKeyPattern(slug).test(key) || !uploadId || uploadId.length > 4096) {
     throw fail("Validation", "Invalid upload.");
   }
 

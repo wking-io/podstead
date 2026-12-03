@@ -58,7 +58,8 @@ const subcommands = new Map<string, CommandHelp>([
     "upload",
     {
       usage: "podstead upload [--show] SHOW FILE --upload-root DIR [--key KEY]",
-      summary: "Upload finished MP3, M4A, PNG, or JPEG from the authorized local folder.",
+      summary:
+        "Upload finished MP3, M4A, PNG, JPEG, or a .srt, .vtt, .json, .html or .txt transcript from the authorized local folder.",
       options: [
         "--show SHOW             Podcast slug",
         "--upload-root DIR       Authorized local upload folder",

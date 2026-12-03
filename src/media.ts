@@ -1,7 +1,8 @@
+import { Option, Schema } from "effect";
 import { fail } from "@podstead/contracts";
-import type { Asset } from "@podstead/contracts";
+import type { MediaType, TranscriptType } from "@podstead/contracts";
 
-export function inspectMediaHeader(bytes: Uint8Array, type: Asset["type"]) {
+export function inspectMediaHeader(bytes: Uint8Array, type: Exclude<MediaType, TranscriptType>) {
   const tag = new TextDecoder().decode(bytes.subarray(0, 12));
 
   if (type === "audio/mpeg") {
@@ -74,4 +75,115 @@ function jpegDimensions(bytes: Uint8Array, view: DataView) {
   }
 
   return { width: 0, height: 0 };
+}
+
+const srtTime = String.raw`\d{1,3}:\d\d:\d\d[,.]\d{1,3}`;
+
+const vttTime = String.raw`(?:\d{1,3}:)?\d\d:\d\d\.\d{3}`;
+
+const srtTiming = new RegExp(`^(${srtTime}) --> (${srtTime})(?:\\s.*)?$`);
+
+const vttTiming = new RegExp(`^(${vttTime}) --> (${vttTime})(?:\\s.*)?$`);
+
+function seconds(value: string) {
+  return value
+    .replace(",", ".")
+    .split(":")
+    .reduce((total, part) => total * 60 + Number(part), 0);
+}
+
+function cueBlocks(text: string) {
+  return text
+    .replaceAll("\r\n", "\n")
+    .replaceAll("\r", "\n")
+    .replaceAll(/^[ \t]+$/gm, "")
+    .split(/\n{2,}/)
+    .map((block) => block.split("\n").filter((line) => line.trim()))
+    .filter((lines) => lines.length);
+}
+
+function validTiming(line: string | undefined, pattern: RegExp) {
+  const match = line === undefined ? null : pattern.exec(line.trim());
+
+  return !!match && seconds(match[1]) <= seconds(match[2]);
+}
+
+function srtCues(text: string) {
+  const blocks = cueBlocks(text);
+
+  return (
+    blocks.length > 0 &&
+    blocks.every((lines) => {
+      const timing = /^\d+$/.test(lines[0].trim()) ? lines[1] : lines[0];
+
+      return validTiming(timing, srtTiming);
+    })
+  );
+}
+
+function vttCues(text: string) {
+  const [header, ...blocks] = cueBlocks(text);
+
+  if (!header || !/^WEBVTT(?:[ \t].*)?$/.test(header[0])) {
+    return false;
+  }
+
+  const cues = blocks.filter((lines) => !/^(?:NOTE|STYLE|REGION)(?:\s|$)/.test(lines[0]));
+
+  return (
+    cues.length > 0 &&
+    cues.every((lines) =>
+      validTiming(
+        lines.find((line) => line.includes("-->")),
+        vttTiming,
+      ),
+    )
+  );
+}
+
+const JsonTranscript = Schema.Struct({
+  segments: Schema.Array(
+    Schema.Struct({
+      startTime: Schema.Number.check(Schema.isFinite(), Schema.isGreaterThanOrEqualTo(0)),
+      endTime: Schema.Number.check(Schema.isFinite(), Schema.isGreaterThanOrEqualTo(0)),
+      body: Schema.String,
+    }),
+  ).check(Schema.isMinLength(1)),
+});
+
+function jsonSegments(text: string) {
+  return Option.isSome(Schema.decodeUnknownOption(Schema.fromJsonString(JsonTranscript))(text));
+}
+
+const transcriptChecks: Record<TranscriptType, (text: string) => boolean> = {
+  "application/x-subrip": srtCues,
+  "text/vtt": vttCues,
+  "application/json": jsonSegments,
+  "text/html": (text) => text.trim().length > 0,
+  "text/plain": (text) => text.trim().length > 0,
+};
+
+const transcriptProblems: Record<TranscriptType, string> = {
+  "application/x-subrip":
+    "This SRT file has no readable cues. Each cue needs a start --> end time line such as 00:00:01,000 --> 00:00:04,000.",
+  "text/vtt":
+    "This WebVTT file is not readable. It must start with WEBVTT and contain cues with start --> end times.",
+  "application/json":
+    "This JSON transcript is not readable. It needs a segments list with startTime, endTime and body.",
+  "text/html": "This transcript is empty.",
+  "text/plain": "This transcript is empty.",
+};
+
+export function inspectTranscript(bytes: Uint8Array, type: TranscriptType) {
+  let text: string;
+
+  try {
+    text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes);
+  } catch {
+    throw fail("Validation", "Transcripts must be UTF-8 text.");
+  }
+
+  if (!transcriptChecks[type](text)) {
+    throw fail("Validation", transcriptProblems[type]);
+  }
 }

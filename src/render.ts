@@ -32,6 +32,24 @@ function renderCategories(categories: Show["categories"]): string {
     .join("");
 }
 
+function renderContentLinks(episode: Episode): string {
+  return episode.contentLinks
+    .map(
+      (link) =>
+        `\n<podcast:contentLink href="${escape(link.href)}">${escape(link.label)}</podcast:contentLink>`,
+    )
+    .join("");
+}
+
+function renderTranscripts(base: string, episode: Episode): string {
+  return episode.transcripts
+    .map(
+      (transcript) =>
+        `\n<podcast:transcript url="${escape(assetUrl(base, transcript.file))}" type="${transcript.file.type}"${transcript.language ? ` language="${escape(transcript.language)}"` : ""}${transcript.captions ? ' rel="captions"' : ""}/>`,
+    )
+    .join("");
+}
+
 export function renderFeed(
   show: Show,
   episodes: ReadonlyArray<Episode>,
@@ -65,7 +83,7 @@ ${e.contentEncoded ? `<content:encoded>${escape(e.contentEncoded)}</content:enco
 <guid isPermaLink="${e.importedSource?.guidIsPermaLink ?? false}">${escape(e.guid)}</guid><link>${escape(page)}#${e.id}</link><pubDate>${new Date(e.publishAt).toUTCString()}</pubDate>
 <enclosure url="${escape(assetUrl(base, e.audio))}" length="${e.audio.bytes}" type="${e.audio.type}"/>
 <itunes:duration>${e.duration}</itunes:duration><itunes:explicit>${e.explicit}</itunes:explicit><itunes:episodeType>${e.type}</itunes:episodeType>
-${e.number ? `<itunes:episode>${e.number}</itunes:episode>` : ""}${e.season ? `<itunes:season>${e.season}</itunes:season>` : ""}${e.markers?.length ? `<podcast:chapters url="${escape(publicUrl(base, show.slug, `chapters/${e.id}-${e.revision}.json`))}" type="application/json+chapters"/>` : ""}</item>`,
+${e.number ? `<itunes:episode>${e.number}</itunes:episode>` : ""}${e.season ? `<itunes:season>${e.season}</itunes:season>` : ""}${e.markers?.length ? `<podcast:chapters url="${escape(publicUrl(base, show.slug, `chapters/${e.id}-${e.revision}.json`))}" type="application/json+chapters"/>` : ""}${renderContentLinks(e)}${renderTranscripts(base, e)}</item>`,
   )
   .join("\n")}
 </channel></rss>`;

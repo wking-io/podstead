@@ -10,7 +10,10 @@ import {
   outputs,
   operationNames,
   fail,
+  mediaKind,
   Operation,
+  transcriptMaxBytes,
+  TranscriptType,
 } from "@podstead/contracts";
 import type { Output, Actor, Input } from "@podstead/contracts";
 import { allowed, authorize, readableShows } from "@podstead/core";
@@ -21,7 +24,7 @@ import { publicKey } from "./model";
 import { registry } from "../packages/ui/src/registry";
 import { oauthActor } from "./oauth";
 import { feedbackPolicy } from "./feedback";
-import { inspectMediaHeader } from "./media";
+import { inspectMediaHeader, inspectTranscript } from "./media";
 
 export function actorFor(request: Request, env: Env): Effect.Effect<Actor | null, Error> {
   return Effect.gen(function* () {
@@ -226,6 +229,8 @@ export function execute(
             releases: true,
             markers: true,
             chapters: true,
+            contentLinks: true,
+            transcripts: true,
             audioEditing: false,
             taskUI: true,
           },
@@ -591,8 +596,11 @@ const recordUploadResult = Effect.fn(function* (
   }
 
   if (action === "complete") {
+    const type = transfer.type;
+    const limit = mediaKind(type) === "transcript" ? transcriptMaxBytes : 65_536;
+
     const object = yield* Effect.acquireRelease(
-      rpc(() => env.PRIVATE.get(key, { range: { offset: 0, length: 65_536 } })),
+      rpc(() => env.PRIVATE.get(key, { range: { offset: 0, length: limit } })),
       (object) => (object ? rpc(() => object.body.cancel()).pipe(Effect.ignore) : Effect.void),
     );
 
@@ -600,10 +608,13 @@ const recordUploadResult = Effect.fn(function* (
       return yield* fail("Precondition", "Completed asset missing.");
     }
 
-    const buffer = (yield* readBytes(object.body, 65_536)) ?? new Uint8Array();
+    const buffer = (yield* readBytes(object.body, limit)) ?? new Uint8Array();
 
     yield* Effect.try({
-      try: () => inspectMediaHeader(buffer, transfer.type),
+      try: () =>
+        Schema.is(TranscriptType)(type)
+          ? inspectTranscript(buffer, type)
+          : inspectMediaHeader(buffer, type),
       catch: integrationError,
     }).pipe(
       Effect.catch((error) =>

@@ -25,6 +25,8 @@ import {
   UploadProgress,
   MediaDetails,
   MarkerEditor,
+  ContentLinkEditor,
+  TranscriptEditor,
   AudioPlayer,
   WorkingLiveIndicator,
   RevisionDiff,
@@ -50,7 +52,13 @@ import type {
   Operation,
 } from "@podstead/contracts";
 import { Result, Schema } from "effect";
-import { remoteError, EpisodeInput as EpisodeInputSchema } from "@podstead/contracts";
+import {
+  remoteError,
+  normalizeMediaType,
+  transcriptMaxBytes,
+  TranscriptType,
+  EpisodeInput as EpisodeInputSchema,
+} from "@podstead/contracts";
 import type { ViewId } from "./registry";
 import type { DistributionReport, DistributionDraft, Destination } from "./distribution";
 import { DistributionRecipe } from "./recipes";
@@ -69,7 +77,12 @@ import type {
 } from "./task-load-state";
 import { uploadAttemptTransition } from "./upload-attempt";
 import type { UploadAttempt, UploadEvent, UploadOptions } from "./upload-attempt";
-import { validateEpisodeFields, validateShowFields } from "./content-validation";
+import {
+  formatContentLinks,
+  formatTranscripts,
+  validateEpisodeFields,
+  validateShowFields,
+} from "./content-validation";
 import type { EpisodeFieldErrors, ShowFieldErrors } from "./content-validation";
 import { resolveScheduledTimestamp } from "./schedule";
 
@@ -108,6 +121,8 @@ export {
   TimecodeField,
   MarkerList,
   MarkerEditor,
+  ContentLinkEditor,
+  TranscriptEditor,
   AudioPlayer,
   WorkingLiveIndicator,
   RevisionSummary,
@@ -140,11 +155,17 @@ export type OperationClient = {
   openLink?: (url: string) => Promise<void>;
 };
 
-type UploadKind = "audio" | "art";
+type UploadKind = "audio" | "art" | "transcript";
 
 type UploadAttempts = Readonly<Record<UploadKind, UploadAttempt>>;
 
-const idleUploads: UploadAttempts = { audio: { kind: "idle" }, art: { kind: "idle" } };
+const idleUploads: UploadAttempts = {
+  audio: { kind: "idle" },
+  art: { kind: "idle" },
+  transcript: { kind: "idle" },
+};
+
+const uploadScope = (kind: UploadKind) => (kind === "transcript" ? "transcript" : "upload");
 
 const releaseOutcomes: Record<Release["status"], TaskNotice> = {
   prepared: { tone: "info", message: "Not published yet." },
@@ -187,7 +208,7 @@ const success = (message: string) => (): TaskNotice => ({ tone: "success", messa
 const saved = success("Saved.");
 
 function uploadInFlight(attempts: UploadAttempts) {
-  return [attempts.audio, attempts.art].find((attempt) => attempt.kind === "uploading");
+  return [attempts.audio, attempts.art, attempts.transcript].find((attempt) => attempt.kind === "uploading");
 }
 
 function readinessToShow(
@@ -212,7 +233,49 @@ const blankEpisode: EpisodeInput = {
   season: null,
   number: null,
   markers: [],
+  contentLinks: [],
+  transcripts: [],
 };
+
+function checkTranscriptFile(file: File) {
+  if (!Schema.is(TranscriptType)(normalizeMediaType(file.type, file.name))) {
+    throw new Error("Choose an SRT, WebVTT, JSON, HTML or text transcript.");
+  }
+
+  if (file.size > transcriptMaxBytes) {
+    throw new Error("Transcripts must be 5 MiB or smaller.");
+  }
+}
+
+async function checkUploadFile(file: File, kind: UploadKind) {
+  if (kind === "art") {
+    await validateArtwork(file);
+  } else if (kind === "transcript") {
+    checkTranscriptFile(file);
+  }
+}
+
+function withTranscript(episode: EpisodeInput, asset: Asset, replaceAt: number | null) {
+  if (!Schema.is(TranscriptType)(asset.type)) {
+    throw new Error("This file is not a transcript.");
+  }
+
+  const current = replaceAt === null ? undefined : episode.transcripts[replaceAt];
+
+  const next = {
+    file: { key: asset.key, bytes: asset.bytes, type: asset.type },
+    language: current?.language ?? null,
+    captions:
+      current?.captions ?? (asset.type === "application/x-subrip" || asset.type === "text/vtt"),
+  };
+
+  return {
+    ...episode,
+    transcripts: current
+      ? episode.transcripts.map((transcript, index) => (index === replaceAt ? next : transcript))
+      : [...episode.transcripts, next],
+  };
+}
 
 export type TaskViewProps = {
   view: ViewId;
@@ -649,7 +712,7 @@ function focusFirstEpisodeError(
     return false;
   }
 
-  return !errors.markers;
+  return !errors.markers && !errors.contentLinks;
 }
 
 function EpisodeCreateSections({
@@ -660,6 +723,7 @@ function EpisodeCreateSections({
   uploading,
   fields,
   markers,
+  extras,
 }: {
   draft: EpisodeInput;
   preview?: string;
@@ -668,6 +732,7 @@ function EpisodeCreateSections({
   uploading: boolean;
   fields: React.ReactNode;
   markers: React.ReactNode;
+  extras: React.ReactNode;
 }) {
   return (
     <>
@@ -678,6 +743,7 @@ function EpisodeCreateSections({
       </Section>
       <Section title="Episode">{fields}</Section>
       {(draft.audio || draft.markers.length > 0) && markers}
+      {extras}
     </>
   );
 }
@@ -692,6 +758,7 @@ function EpisodeCorrectSections({
   uploading,
   fields,
   markers,
+  extras,
 }: {
   episode: Episode | null;
   live: Episode | null;
@@ -702,6 +769,7 @@ function EpisodeCorrectSections({
   uploading: boolean;
   fields: React.ReactNode;
   markers: React.ReactNode;
+  extras: React.ReactNode;
 }) {
   return (
     <>
@@ -718,6 +786,7 @@ function EpisodeCorrectSections({
         {draft.audio && <AudioPlayer url={preview} markers={draft.markers} audioRef={audioRef} />}
       </Section>
       {markers}
+      {extras}
     </>
   );
 }
@@ -734,6 +803,7 @@ function EpisodeReviewSections({
   uploading,
   fields,
   markers,
+  extras,
 }: {
   episode: Episode | null;
   live: Episode | null;
@@ -746,6 +816,7 @@ function EpisodeReviewSections({
   uploading: boolean;
   fields: React.ReactNode;
   markers: React.ReactNode;
+  extras: React.ReactNode;
 }) {
   return (
     <>
@@ -761,6 +832,7 @@ function EpisodeReviewSections({
         {upload}
       </Section>
       {markers}
+      {extras}
       {episode && (
         <LayerCard>
           <DisclosureRow
@@ -911,6 +983,8 @@ function ContentTaskView({
   const [showErrors, setShowErrors] = useState<ShowFieldErrors>({});
   const [episodeErrors, setEpisodeErrors] = useState<EpisodeFieldErrors>({});
   const [diffOpen, setDiffOpen] = useState(false);
+  const [linksOpen, setLinksOpen] = useState(false);
+  const [transcriptsOpen, setTranscriptsOpen] = useState(false);
 
   const [releaseLinks, setReleaseLinks] = useState<{ publish: string; schedule?: string } | null>(
     null,
@@ -937,9 +1011,11 @@ function ContentTaskView({
   const episodeDescriptionRef = useRef<HTMLTextAreaElement>(null);
   const episodeDurationRef = useRef<HTMLInputElement>(null);
   const episodeMarkersErrorRef = useRef<HTMLDivElement>(null);
+  const episodeLinksErrorRef = useRef<HTMLDivElement>(null);
 
   const activeUploadController = useRef<AbortController | null>(null);
   const uploadInputRef = useRef<HTMLInputElement>(null);
+  const transcriptInputRef = useRef<HTMLInputElement>(null);
 
   const uploadAttempts = useRef<UploadAttempts>(idleUploads);
   const [uploadState, setUploadState] = useState<UploadAttempts>(idleUploads);
@@ -965,23 +1041,26 @@ function ContentTaskView({
   );
 
   useEffect(() => {
-    if (
-      episodeErrors.markers &&
-      !episodeErrors.title &&
-      !episodeErrors.description &&
-      !episodeErrors.duration
-    ) {
+    const fieldError = episodeErrors.title || episodeErrors.description || episodeErrors.duration;
+
+    if (fieldError) {
+      return;
+    }
+
+    if (episodeErrors.markers) {
       episodeMarkersErrorRef.current?.focus();
+    } else if (episodeErrors.contentLinks) {
+      episodeLinksErrorRef.current?.focus();
     }
   }, [episodeErrors]);
 
   const { busy, run, feedbackFor, retryFor } = useTaskAction();
-  const focusUploadAfterCancel = useRef(false);
+  const focusUploadAfterCancel = useRef<React.RefObject<HTMLInputElement | null> | null>(null);
 
   useEffect(() => {
     if (!busy && focusUploadAfterCancel.current) {
-      focusUploadAfterCancel.current = false;
-      uploadInputRef.current?.focus();
+      focusUploadAfterCancel.current.current?.focus();
+      focusUploadAfterCancel.current = null;
     }
   }, [busy]);
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -1112,9 +1191,11 @@ function ContentTaskView({
       return { ...notice(value), followUp: steps };
     });
 
-  const uploadFollowUp = (kind: "audio" | "art", asset: Asset) => {
-    const steps: Array<TaskFollowUp> = [
-      {
+  const uploadFollowUp = (kind: UploadKind, asset: Asset) => {
+    const steps: Array<TaskFollowUp> = [];
+
+    if (kind !== "transcript") {
+      steps.push({
         run: async () => {
           const { url } = await client.call("preview_asset", { slug, key: asset.key });
 
@@ -1127,8 +1208,8 @@ function ContentTaskView({
           setUnavailable((current) => current.filter((extra) => extra !== kind));
         },
         failure: "Preview is unavailable.",
-      },
-    ];
+      });
+    }
 
     const deliver = client.result;
 
@@ -1142,9 +1223,14 @@ function ContentTaskView({
     return steps;
   };
 
-  const clearFileSelection = () => {
-    if (uploadInputRef.current) {
-      uploadInputRef.current.value = "";
+  const uploadInput = (kind: UploadKind) =>
+    kind === "transcript" ? transcriptInputRef : uploadInputRef;
+
+  const clearFileSelection = (kind: UploadKind) => {
+    const input = uploadInput(kind).current;
+
+    if (input) {
+      input.value = "";
     }
   };
 
@@ -1154,7 +1240,7 @@ function ContentTaskView({
     aborted: boolean,
     conflicted: boolean,
   ) => {
-    clearFileSelection();
+    clearFileSelection(kind);
     sendUpload(kind, {
       type: !aborted && conflicted ? "conflicted" : "interrupted",
       key: uploadKey,
@@ -1168,9 +1254,7 @@ function ContentTaskView({
       );
     }
 
-    if (kind === "art") {
-      await validateArtwork(file);
-    }
+    await checkUploadFile(file, kind);
 
     const attempt = sendUpload(kind, {
       type: "select",
@@ -1186,20 +1270,32 @@ function ContentTaskView({
     return { send: client.upload, uploadKey: attempt.key };
   };
 
-  const upload = async (file: File, kind: "audio" | "art") => {
+  const attachUpload = (kind: UploadKind, asset: Asset, replaceAt: number | null) => {
+    if (kind === "art") {
+      sendLoad({ type: "cover-attached", request: state.request, asset });
+      setArt(undefined);
+    } else if (kind === "audio") {
+      setDraft((d) => ({ ...d, audio: asset }));
+      setPreview(undefined);
+    } else {
+      setDraft((d) => withTranscript(d, asset, replaceAt));
+    }
+  };
+
+  const upload = async (file: File, kind: UploadKind, replaceAt: number | null = null) => {
     const replacingWithMarkers = kind === "audio" && !!draft.audio && draft.markers.length > 0;
 
     const uploadNotice = replacingWithMarkers
       ? "Upload ready. Existing markers were kept; review their timestamps and save a private revision."
       : "Upload ready. Save a private revision to keep these changes.";
 
-    return run("upload", "Uploading… Keep this view open.", async () => {
+    return run(uploadScope(kind), "Uploading… Keep this view open.", async () => {
       let started;
 
       try {
         started = await beginUpload(file, kind);
       } catch (error) {
-        clearFileSelection();
+        clearFileSelection(kind);
         throw error;
       }
 
@@ -1239,15 +1335,7 @@ function ContentTaskView({
       }
 
       sendUpload(kind, { type: "completed", key: uploadKey });
-
-      if (kind === "art") {
-        sendLoad({ type: "cover-attached", request: state.request, asset });
-        setArt(undefined);
-      } else {
-        setDraft((d) => ({ ...d, audio: asset }));
-        setPreview(undefined);
-      }
-
+      attachUpload(kind, asset, replaceAt);
       key.current = crypto.randomUUID();
 
       return { tone: "success", message: uploadNotice, followUp: uploadFollowUp(kind, asset) };
@@ -1293,6 +1381,10 @@ function ContentTaskView({
     const errors = validateEpisodeFields(draft);
     setEpisodeErrors(errors);
 
+    if (errors.contentLinks) {
+      setLinksOpen(true);
+    }
+
     return focusFirstEpisodeError(errors, {
       title: episodeTitleRef,
       description: episodeDescriptionRef,
@@ -1333,6 +1425,10 @@ function ContentTaskView({
         const decoded = Schema.decodeUnknownResult(EpisodeInputSchema)({
           ...draft,
           title: draft.title.trim(),
+          contentLinks: draft.contentLinks.map((link) => ({
+            href: link.href.trim(),
+            label: link.label.trim(),
+          })),
         });
 
         if (Result.isFailure(decoded)) {
@@ -1461,22 +1557,73 @@ function ContentTaskView({
     );
   }
 
-  function renderUploadStatus() {
-    if (inFlightUpload) {
+  function renderEpisodeExtras() {
+    return (
+      <LayerCard>
+        <DisclosureRow
+          title="Video links"
+          open={linksOpen || !!episodeErrors.contentLinks}
+          onOpenChange={setLinksOpen}
+          summary={
+            <Text variant="secondary" as="span">
+              {formatContentLinks(draft.contentLinks)}
+            </Text>
+          }
+        >
+          <ContentLinkEditor
+            links={draft.contentLinks}
+            readOnly={!canSave}
+            error={episodeErrors.contentLinks}
+            errorRef={episodeLinksErrorRef}
+            onChange={(contentLinks) => {
+              setEpisodeErrors((current) => ({ ...current, contentLinks: undefined }));
+              setDraft({ ...draft, contentLinks });
+            }}
+          />
+        </DisclosureRow>
+        <DisclosureRow
+          title="Transcripts"
+          open={transcriptsOpen}
+          onOpenChange={setTranscriptsOpen}
+          summary={
+            <Text variant="secondary" as="span">
+              {formatTranscripts(draft.transcripts)}
+            </Text>
+          }
+        >
+          <TranscriptEditor
+            transcripts={draft.transcripts}
+            readOnly={!canSave}
+            disabled={busy}
+            inputRef={transcriptInputRef}
+            onFile={(file, replaceAt) => void upload(file, "transcript", replaceAt)}
+            onChange={(transcripts) => setDraft({ ...draft, transcripts })}
+          />
+          {renderUploadStatus("transcript")}
+        </DisclosureRow>
+      </LayerCard>
+    );
+  }
+
+  function renderUploadStatus(kind: UploadKind = "audio") {
+    const scope = uploadScope(kind);
+    const attempt = uploadState[kind];
+
+    if (attempt.kind === "uploading") {
       return (
         <UploadProgress
           busy
-          progress={inFlightUpload.progress}
+          progress={attempt.progress}
           onCancel={() => {
-            focusUploadAfterCancel.current = true;
+            focusUploadAfterCancel.current = uploadInput(kind);
             activeUploadController.current?.abort();
           }}
         />
       );
     }
 
-    const feedback = feedbackFor("upload");
-    const retryUpload = retryFor("upload");
+    const feedback = feedbackFor(scope);
+    const retryUpload = retryFor(scope);
 
     return (
       <>
@@ -1507,6 +1654,7 @@ function ContentTaskView({
   function renderEpisodeView() {
     const fields = renderEpisodeEditFields();
     const markers = renderEpisodeMarkers();
+    const extras = renderEpisodeExtras();
 
     if (view === "episode-create") {
       return (
@@ -1518,6 +1666,7 @@ function ContentTaskView({
           uploading={uploadState.audio.kind === "uploading"}
           fields={fields}
           markers={markers}
+          extras={extras}
         />
       );
     }
@@ -1534,6 +1683,7 @@ function ContentTaskView({
           uploading={uploadState.audio.kind === "uploading"}
           fields={fields}
           markers={markers}
+          extras={extras}
         />
       );
     }
@@ -1551,6 +1701,7 @@ function ContentTaskView({
         uploading={uploadState.audio.kind === "uploading"}
         fields={fields}
         markers={markers}
+        extras={extras}
       />
     );
   }
@@ -1584,7 +1735,7 @@ function ContentTaskView({
             disabled={busy || !canSave}
             onFile={(f) => void upload(f, "art")}
           />
-          {renderUploadStatus()}
+          {renderUploadStatus("art")}
         </Section>
       );
     }

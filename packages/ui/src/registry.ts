@@ -57,8 +57,11 @@ export const designSystem = {
         "Section",
         "MarkerEditor",
         "DisclosureRow",
+        "ContentLinkEditor",
+        "TranscriptEditor",
       ],
-      responsive: "Playback and revision state first; detailed differences below a disclosure.",
+      responsive:
+        "Playback and revision state first; video links, transcripts and detailed differences below disclosures that summarize their current value.",
     },
     {
       id: "release",
@@ -158,7 +161,8 @@ export const registry = {
     purpose: {
       "show-setup": "Create and configure private show metadata and artwork.",
       "episode-create": "Upload finished audio and save a private draft.",
-      "episode-review": "Listen, inspect revisions and edit timestamp markers.",
+      "episode-review":
+        "Listen, inspect revisions and edit timestamp markers, video links and transcripts.",
       "release-publish": "Review exact frozen revisions and authorize publication.",
       "release-schedule": "Schedule or cancel a pinned episode release.",
       "episode-correct": "Compare working and released content; prepare a correction.",
@@ -219,6 +223,10 @@ export const registry = {
     MediaDetails: "Summary of attached audio format and file size, such as MP3 · 2.5 MB.",
     MarkerList: "Ordered list of chapter marker seek buttons.",
     MarkerEditor: "Editable timestamp markers with playhead-aware addition and removal.",
+    ContentLinkEditor:
+      "Editable podcast:contentLink rows (Video link https address and Link text), at most 10.",
+    TranscriptEditor:
+      "podcast:transcript files with upload, replace, remove and a Captions toggle; at most 5.",
     TimecodeField: "Numeric seconds input for a chapter marker offset.",
     WorkingLiveIndicator:
       "Badge and revision numbers comparing working draft against released content.",

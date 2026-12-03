@@ -230,7 +230,12 @@ export function toOperationClient(client: ReturnType<typeof createClient>) {
       const type = resolveMediaType(file);
 
       if (!type) {
-        return Promise.reject(fail("Validation", "Use MP3, M4A, PNG, or JPEG."));
+        return Promise.reject(
+          fail(
+            "Validation",
+            "Use MP3, M4A, PNG, JPEG, or an SRT, WebVTT, JSON, HTML or text transcript.",
+          ),
+        );
       }
 
       return Effect.runPromise(client.upload(slug, file, type, key, options));

@@ -293,7 +293,12 @@ const uploadFile = Effect.fn(function* (
       const type = normalizeMediaType("", checked.path);
 
       if (!type) {
-        return yield* Effect.fail(validationError("upload", "Use MP3, M4A, PNG, or JPEG."));
+        return yield* Effect.fail(
+          validationError(
+            "upload",
+            "Use MP3, M4A, PNG, JPEG, or a .srt, .vtt, .json, .html or .txt transcript.",
+          ),
+        );
       }
 
       process.stderr.write(`Upload recovery key: ${key}\n`);
@@ -469,7 +474,7 @@ const stdio = Effect.fn(function* (config: Profile) {
       "upload_file",
       {
         description:
-          "Upload finished audio or artwork from the authorized local folder, with resumable binary transfer. No audio editing.",
+          "Upload finished audio, artwork or a transcript (.srt, .vtt, .json, .html, .txt up to 5 MiB) from the authorized local folder, with resumable binary transfer. The type comes from the file extension. Attach a returned transcript with save_episode or import_episode as episode.transcripts[] = { file, language, captions }. No audio editing.",
         inputSchema: mcpSchema(
           Schema.Struct({
             slug: Schema.String,

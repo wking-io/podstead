@@ -336,7 +336,8 @@ await test("SDK resolves .m4a media types, provides toOperationClient, and fails
   assert.equal(resolveMediaType({ name: "ep.m4a", type: "" }), "audio/mp4");
   assert.equal(resolveMediaType({ name: "ep.mp3", type: "audio/mpeg" }), "audio/mpeg");
   assert.equal(resolveMediaType({ name: "cover.JPG", type: "" }), "image/jpeg");
-  assert.equal(resolveMediaType({ name: "notes.txt", type: "text/plain" }), undefined);
+  assert.equal(resolveMediaType({ name: "episode-01.srt", type: "" }), "application/x-subrip");
+  assert.equal(resolveMediaType({ name: "notes.pdf", type: "application/pdf" }), undefined);
 
   const badClient = createClient({ url: "http://remote.example.com" });
   await assert.rejects(

@@ -92,9 +92,10 @@ await test(
     });
 
     const fiber = Effect.runFork(
-      storeAsset(root, response, "interrupted", 100, "audio/mpeg").pipe(
-        Effect.provide(NodeServices.layer),
-      ),
+      storeAsset(root, response, "interrupted", {
+        expectedBytes: 100,
+        expectedType: "audio/mpeg",
+      }).pipe(Effect.provide(NodeServices.layer)),
     );
 
     try {

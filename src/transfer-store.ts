@@ -1,5 +1,5 @@
 import { Effect, Exit, Schema } from "effect";
-import { fail } from "@podstead/contracts";
+import { fail, uploadKeyPattern } from "@podstead/contracts";
 import type { Actor, Input } from "@podstead/contracts";
 import { authorize, fingerprint } from "@podstead/core";
 import { integrationError } from "./errors";
@@ -197,7 +197,7 @@ export class TransferStore {
         catch: integrationError,
       });
 
-      if (!new RegExp(`^uploads/${slug}/[a-f0-9-]{36}\\.(mp3|m4a|jpg|png)$`).test(key)) {
+      if (!uploadKeyPattern(slug).test(key)) {
         return yield* Effect.fail(fail("Forbidden", "Asset is outside this podcast."));
       }
 

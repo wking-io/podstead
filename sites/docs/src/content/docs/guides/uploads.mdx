@@ -5,7 +5,7 @@ sidebar:
   order: 1
 ---
 
-Use MP3 or M4A for audio and JPG or PNG for artwork. Cover art must be square and 1400–3000 pixels wide. See [media limits](/reference/media-and-feed/).
+Use MP3 or M4A for audio and JPG or PNG for artwork. Cover art must be square and 1400–3000 pixels wide. Transcripts can be SRT, WebVTT, JSON, HTML or plain text, up to 5 MiB. See [media limits](/reference/media-and-feed/).
 
 ## Choose an upload path
 
@@ -32,6 +32,20 @@ A preview URL is for review, not the permanent enclosure URL in the RSS feed.
 Retry with the same key and the same unchanged file. Podstead reuses completed parts instead of starting again. If you changed the file, start a new upload with a new key.
 
 Production storage aborts incomplete multipart uploads after a day. Completed private uploads remain stored, including after publication.
+
+## Add a transcript
+
+Upload the file the same way, for example `podstead upload my-show episode-01.srt --upload-root DIR`. The type comes from the extension: `.srt`, `.vtt`, `.json`, `.html` or `.txt`. Podstead rejects a transcript that is not UTF-8. SRT and WebVTT files need readable cues with `start --> end` times, and JSON needs a `segments` list, so a broken file fails at upload instead of in listeners' apps.
+
+Then attach the returned asset to the episode:
+
+```json
+{ "transcripts": [{ "file": { "key": "uploads/my-show/…srt", "bytes": 19747, "type": "application/x-subrip" }, "captions": true }] }
+```
+
+Save that as the episode patch, for example with `podstead episode update --show my-show --id EPISODE_ID --file transcript.json`. The list replaces the episode's current transcripts, so include any you want to keep. In the episode views, open **Transcripts** to upload, replace or remove a file and mark it as captions.
+
+The file stays private until a release publishes the episode. Publishing copies it to your media hostname, where it is never changed. To fix a transcript, upload a new file and release the episode again.
 
 ## Check duration and chapters
 

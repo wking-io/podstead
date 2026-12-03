@@ -1,8 +1,14 @@
 import { XMLParser, XMLValidator } from "fast-xml-parser";
-import { Effect, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 import { LocalError } from "./errors";
 import {
+  ContentLink,
   EpisodeInput,
+  LanguageTag,
+  maxContentLinks,
+  maxTranscripts,
+  normalizeMediaType,
+  TranscriptType,
   ShowInput,
   ImportedSource,
   FeedUrl,
@@ -92,6 +98,8 @@ const episodeTags = new Set([
   "itunes:episodeType",
   "itunes:season",
   "itunes:episode",
+  "podcast:contentLink",
+  "podcast:transcript",
 ]);
 
 const copyrightLimit = 500;
@@ -205,6 +213,72 @@ const showMetadata = Effect.fn(function* (
   return { show, warnings };
 });
 
+function contentLinks(item: Schema.JsonObject, where: string) {
+  const links: Array<ContentLink> = [];
+  const warnings: Array<string> = [];
+
+  for (const node of list(item["podcast:contentLink"])) {
+    const link = Schema.decodeUnknownOption(ContentLink)({
+      href: string(object(node)["@_href"]).trim(),
+      label: string(node).trim(),
+    });
+
+    if (Option.isNone(link) || links.some((kept) => kept.href === link.value.href)) {
+      warnings.push(
+        `${where}: a podcast:contentLink without a distinct https href is not preserved.`,
+      );
+    } else if (links.length === maxContentLinks) {
+      warnings.push(
+        `${where}: podcast:contentLink entries after the first ${maxContentLinks} are not preserved.`,
+      );
+    } else {
+      links.push(link.value);
+    }
+  }
+
+  return { links, warnings };
+}
+
+const TranscriptSource = Schema.Struct({
+  url: FeedUrl,
+  type: TranscriptType,
+  language: Schema.NullOr(LanguageTag),
+  captions: Schema.Boolean,
+});
+
+export type TranscriptSource = typeof TranscriptSource.Type;
+
+function transcriptSources(item: Schema.JsonObject, where: string) {
+  const sources: Array<TranscriptSource> = [];
+  const warnings: Array<string> = [];
+
+  for (const node of list(item["podcast:transcript"])) {
+    const attributes = object(node);
+    const language = string(attributes["@_language"]).trim();
+
+    const source = Schema.decodeUnknownOption(TranscriptSource)({
+      url: string(attributes["@_url"]).trim(),
+      type: normalizeMediaType(string(attributes["@_type"])),
+      language: language || null,
+      captions: string(attributes["@_rel"]).trim() === "captions",
+    });
+
+    if (Option.isNone(source)) {
+      warnings.push(
+        `${where}: a podcast:transcript without a supported url, type (SRT, WebVTT, JSON, HTML or plain text) and language is not preserved.`,
+      );
+    } else if (sources.length === maxTranscripts) {
+      warnings.push(
+        `${where}: podcast:transcript entries after the first ${maxTranscripts} are not preserved.`,
+      );
+    } else {
+      sources.push(source.value);
+    }
+  }
+
+  return { sources, warnings };
+}
+
 const episodeMetadata = Effect.fn(function* (
   item: Schema.JsonObject,
   feedUrl: string,
@@ -246,11 +320,23 @@ const episodeMetadata = Effect.fn(function* (
     number: optionalNumber(item["itunes:episode"]),
   });
 
+  const where = `Episode ${index + 1}`;
+  const links = contentLinks(item, where);
+  const transcripts = transcriptSources(item, where);
+
+  if (links.links.length) {
+    episode = { ...episode, contentLinks: links.links };
+  }
+
   if (encoded) {
     episode = { ...episode, contentEncoded: encoded };
   }
 
-  const warnings = unsupported(item, episodeTags, `Episode ${index + 1}`);
+  const warnings = [
+    ...unsupported(item, episodeTags, where),
+    ...links.warnings,
+    ...transcripts.warnings,
+  ];
 
   if (!string(item.guid)) {
     warnings.push(
@@ -258,7 +344,14 @@ const episodeMetadata = Effect.fn(function* (
     );
   }
 
-  return { index, id: yield* importedEpisodeId(guid), source, episode, warnings };
+  return {
+    index,
+    id: yield* importedEpisodeId(guid),
+    source,
+    episode,
+    transcripts: transcripts.sources,
+    warnings,
+  };
 });
 
 function feedLock(channel: Schema.JsonObject) {
@@ -358,6 +451,54 @@ export const inspectFeed = Effect.fn(function* (xml: string, feedUrl: string) {
 
 export type InspectedFeed = Effect.Success<ReturnType<typeof inspectFeed>>;
 
+type InspectedEpisode = InspectedFeed["episodes"][number];
+
+function transcriptAttributes(sources: ReadonlyArray<TranscriptSource>) {
+  return JSON.stringify(
+    sources.map(({ type, language, captions }) => ({ type, language, captions })),
+  );
+}
+
+function compareEpisode(original: InspectedEpisode, migrated: InspectedEpisode) {
+  const issues: Array<string> = [];
+  const guid = original.source.guid;
+
+  for (const field of ["publishedAt", "guidIsPermaLink", "bytes", "type"] as const) {
+    if (original.source[field] !== migrated.source[field]) {
+      issues.push(`${guid}: ${field} differs.`);
+    }
+  }
+
+  for (const field of [
+    "title",
+    "description",
+    "contentEncoded",
+    "duration",
+    "explicit",
+    "type",
+    "season",
+    "number",
+  ] as const) {
+    if (original.episode[field] !== migrated.episode[field]) {
+      issues.push(`${guid}: ${field} differs.`);
+    }
+  }
+
+  if (
+    JSON.stringify(original.episode.contentLinks) !== JSON.stringify(migrated.episode.contentLinks)
+  ) {
+    issues.push(`${guid}: contentLinks differs.`);
+  }
+
+  if (transcriptAttributes(original.transcripts) !== transcriptAttributes(migrated.transcripts)) {
+    issues.push(
+      `${guid}: transcripts differ (${original.transcripts.length} in the source, ${migrated.transcripts.length} in the replacement).`,
+    );
+  }
+
+  return issues;
+}
+
 export function compareFeeds(source: InspectedFeed, target: InspectedFeed) {
   const issues: Array<string> = [...source.warnings];
   const targetEpisodes = new Map(target.episodes.map((episode) => [episode.source.guid, episode]));
@@ -365,31 +506,11 @@ export function compareFeeds(source: InspectedFeed, target: InspectedFeed) {
   for (const original of source.episodes) {
     const migrated = targetEpisodes.get(original.source.guid);
 
-    if (!migrated) {
-      issues.push(`Missing episode GUID: ${original.source.guid}`);
-      continue;
-    }
-
-    for (const field of ["publishedAt", "guidIsPermaLink", "bytes", "type"] as const) {
-      if (original.source[field] !== migrated.source[field]) {
-        issues.push(`${original.source.guid}: ${field} differs.`);
-      }
-    }
-
-    for (const field of [
-      "title",
-      "description",
-      "contentEncoded",
-      "duration",
-      "explicit",
-      "type",
-      "season",
-      "number",
-    ] as const) {
-      if (original.episode[field] !== migrated.episode[field]) {
-        issues.push(`${original.source.guid}: ${field} differs.`);
-      }
-    }
+    issues.push(
+      ...(migrated
+        ? compareEpisode(original, migrated)
+        : [`Missing episode GUID: ${original.source.guid}`]),
+    );
   }
 
   for (const field of [
