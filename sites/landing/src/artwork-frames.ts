@@ -1,9 +1,12 @@
 import {
+  createLandingAgent,
+  RESTING_EYES,
   renderCloud,
   renderReaper,
   renderReaperSlash,
   renderRunningSink,
 } from "@podstead/inkfield";
+import { restingHead } from "./agent-preview";
 import { defaultRecipe } from "./sketch-settings";
 
 export const artworkFrames = {
@@ -33,4 +36,13 @@ export function drawArtworkFrame(
       slashProgress: frame / 15,
     },
   );
+}
+
+export function drawAgentStill(canvas: HTMLCanvasElement) {
+  const recipe = defaultRecipe();
+
+  createLandingAgent(canvas, recipe.settings, {
+    ink: "#000000",
+    boilAmount: recipe.boil.amount,
+  }).render(restingHead.yaw, restingHead.pitch, RESTING_EYES, 0);
 }

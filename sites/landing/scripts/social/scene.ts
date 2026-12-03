@@ -81,15 +81,6 @@ export async function prepareSocialScene() {
   const sink = cachedDrawing("sink", renderRunningSink, 12, 2);
   const cloud = cachedDrawing("cloud", renderCloud, 3);
 
-  await Promise.all(
-    Array.from(document.querySelectorAll(".wordmark image"), async (node) => {
-      const image = new Image();
-
-      image.src = node.getAttribute("href") ?? "";
-      await image.decode();
-    }),
-  );
-
   drawFrame = (milliseconds) => {
     const seconds = (((milliseconds % duration) + duration) % duration) / 1000;
     const phase = (seconds / 6) * Math.PI * 2;

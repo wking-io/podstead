@@ -58,7 +58,9 @@ export function initializeArtworkPlayback() {
 
   syncInk();
   document.documentElement.addEventListener("themechange", syncInk);
-  agent.update(recipe.settings, recipe.boil);
+  requestAnimationFrame(() => {
+    setTimeout(() => agent.update(recipe.settings, recipe.boil));
+  });
   slash.update(
     recipe.settings,
     recipe.boil,

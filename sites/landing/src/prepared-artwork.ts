@@ -26,8 +26,21 @@ function maskSource(src: string) {
   return image.src;
 }
 
+function pageLoaded() {
+  return new Promise<void>((resolve) => {
+    if (document.readyState === "complete") {
+      resolve();
+
+      return;
+    }
+
+    window.addEventListener("load", () => resolve(), { once: true });
+  });
+}
+
 export async function prepareArtworkFrames() {
   document.documentElement.dataset.artworkPreparation = "loading";
+  await pageLoaded();
 
   try {
     const results = await Promise.allSettled(Object.values(frames).flat().map(decodeFrame));
@@ -48,7 +61,9 @@ export async function prepareArtworkFrames() {
     return prepared;
   } catch {
     for (const image of decodedFrames.values()) {
-      URL.revokeObjectURL(image.src);
+      if (image.src.startsWith("blob:")) {
+        URL.revokeObjectURL(image.src);
+      }
     }
 
     decodedFrames.clear();

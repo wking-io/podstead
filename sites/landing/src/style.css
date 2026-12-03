@@ -1,6 +1,6 @@
 @font-face {
   font-family: "Space Grotesk";
-  src: url("/fonts/SpaceGrotesk-Bold.ttf") format("truetype");
+  src: url("/fonts/SpaceGrotesk-Bold-latin.woff2") format("woff2");
   font-style: normal;
   font-weight: 700;
   font-display: swap;
@@ -15,7 +15,6 @@
   --theme-face: #fff521;
   --theme-highlight: #44d3ff;
   --theme-underside: #02a52e;
-  --theme-shadow: #1e1e1e;
   --theme-outline: #1e1e1e;
   --theme-artwork: #a60079;
 }
@@ -42,50 +41,73 @@ a {
 }
 
 .landing {
+  --stage-min-scale: 0.62;
+  --stage-scale: round(
+    nearest,
+    min(
+      1,
+      tan(atan2(100vw, calc(var(--stage-width) * 1px))),
+      max(tan(atan2(100svh, calc(var(--stage-height) * 1px))), var(--stage-min-scale))
+    ),
+    0.0001
+  );
   position: relative;
   overflow: clip;
   min-height: 100svh;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: clamp(100px, 33.2994svh, 327px) 24px max(72px, 17.8208svh);
-  gap: clamp(72px, 13.9511svh, 137px);
+  display: grid;
+  place-items: center;
 }
 
-.top-artworks,
-.bottom-artworks {
-  display: contents;
+.landing-stage {
+  position: relative;
+  width: calc(var(--stage-width) * var(--stage-scale) * 1px);
+  height: calc(var(--stage-height) * var(--stage-scale) * 1px);
+}
+
+.landing-design {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc(var(--stage-width) * 1px);
+  height: calc(var(--stage-height) * 1px);
+  transform-origin: 0 0;
+  scale: var(--stage-scale);
 }
 
 .agent-art {
-  position: absolute;
-  top: 16px;
-  left: clamp(24px, 3vw, 80px);
-  width: min(22vw, 300px, 30svh);
   aspect-ratio: 1;
   height: auto;
   pointer-events: none;
 }
 
-.reaper-trigger {
-  position: absolute;
-  left: clamp(24px, 3vw, 80px);
-  bottom: clamp(32px, 6svh, 80px);
-  width: min(17vw, 280px);
-  aspect-ratio: 900 / 1113;
+.agent-art:not([data-ready]) {
+  background-color: var(--sketch-ink, var(--theme-artwork));
+  mask-image: var(--still, linear-gradient(transparent, transparent));
+  mask-mode: alpha;
+  mask-size: 100% 100%;
+  mask-repeat: no-repeat;
+}
+
+.reaper-trigger,
+.cloud-trigger {
   border: 0;
   padding: 0;
   background: transparent;
 }
 
-.landing .artwork-fixed {
+.reaper-trigger {
+  aspect-ratio: 900 / 1113;
+}
+
+.cloud-trigger {
+  aspect-ratio: 900 / 990;
+}
+
+.landing-design :is(.agent-art, .sink-art, .reaper-trigger, .cloud-trigger) {
   position: absolute;
   left: var(--art-left);
   top: var(--art-top);
-  right: auto;
-  bottom: auto;
   width: var(--art-width);
-  max-width: none;
   margin: 0;
   transform: translate(-50%, -50%) rotate(var(--art-rotation));
   transform-origin: center;
@@ -95,18 +117,20 @@ a {
   z-index: 2;
 }
 
-.reaper-trigger:focus-visible {
+.reaper-trigger:focus-visible,
+.cloud-trigger:focus-visible {
   outline: 3px solid var(--theme-face);
   outline-offset: 8px;
   border-radius: 8px;
 }
 
-.reaper-art {
+.reaper-art,
+.cloud-art {
   position: absolute;
   inset: 0;
   display: block;
   background-color: var(--sketch-ink, var(--theme-artwork));
-  mask-image: url("/artwork/reaper.png");
+  mask-image: var(--still, linear-gradient(transparent, transparent));
   mask-mode: alpha;
   mask-size: contain;
   mask-position: center;
@@ -115,13 +139,9 @@ a {
 }
 
 .sink-art {
-  position: absolute;
-  top: 128px;
-  right: clamp(24px, 3vw, 80px);
-  width: min(18vw, 280px);
   aspect-ratio: 900 / 990;
   background-color: var(--sketch-ink, var(--theme-artwork));
-  mask-image: url("/artwork/sink.png");
+  mask-image: var(--still, linear-gradient(transparent, transparent));
   mask-mode: alpha;
   mask-size: contain;
   mask-position: center;
@@ -130,26 +150,14 @@ a {
 }
 
 .wordmark-heading {
+  position: absolute;
+  left: 316px;
+  top: 270px;
+  width: 879px;
   margin: 0;
-  width: min(58.1349vw, 879px);
   line-height: 0;
-  transform: translateX(-0.5px);
 }
 
-.cloud-art {
-  position: absolute;
-  right: clamp(24px, 3vw, 80px);
-  bottom: clamp(32px, 6svh, 80px);
-  width: min(19vw, 280px);
-  aspect-ratio: 900 / 990;
-  background-color: var(--sketch-ink, var(--theme-artwork));
-  mask-image: url("/artwork/cloud.png");
-  mask-mode: alpha;
-  mask-size: contain;
-  mask-position: center;
-  mask-repeat: no-repeat;
-  pointer-events: none;
-}
 .wordmark {
   display: block;
   width: 100%;
@@ -157,9 +165,12 @@ a {
   overflow: hidden;
 }
 .start-wrap {
+  position: absolute;
+  z-index: 1;
+  left: 548px;
+  top: 679px;
   width: 389px;
   height: 71px;
-  transform: translateX(-13.5px);
 }
 .start-button {
   --button-press: 0px;
@@ -231,7 +242,7 @@ a {
   align-items: center;
   gap: 4px;
 }
-.agent-icons img {
+.agent-icons svg {
   display: block;
 }
 .last-agent {
@@ -246,7 +257,7 @@ a {
   top: 0;
   width: 13px;
   height: 16px;
-  mask-image: url("/figma/agent-4-mask.svg");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='16' viewBox='0 0 13 16'%3E%3Cpath d='M13 0H0V16H13V0Z'/%3E%3C/svg%3E");
   mask-mode: alpha;
   mask-repeat: no-repeat;
   mask-size: 13px 16px;
@@ -277,10 +288,10 @@ dialog {
   border-radius: 8px;
   color: var(--theme-outline);
   background: var(--theme-highlight);
-  box-shadow: -9px 9px 0 var(--theme-shadow);
+  box-shadow: -9px 9px 0 var(--theme-outline);
 }
 dialog::backdrop {
-  background: color-mix(in srgb, var(--theme-shadow) 45%, transparent);
+  background: color-mix(in srgb, var(--theme-outline) 45%, transparent);
 }
 dialog h2 {
   margin: 24px 0 16px;
@@ -335,68 +346,17 @@ dialog :is(button, a, textarea):focus-visible {
 }
 
 @media (max-width: 760px) {
-  .bottom-artworks {
-    display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
-    width: 100%;
-    gap: 12px;
-  }
-  .cloud-art {
-    position: static;
-    width: calc(50% - 6px);
-    max-width: 210px;
-    flex-shrink: 0;
-  }
-  .top-artworks {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    width: 100%;
-    gap: 12px;
-  }
-  .agent-art {
-    position: static;
-    width: calc(50% - 6px);
-    max-width: 210px;
-    flex-shrink: 0;
-  }
-
-  .sink-art {
-    position: static;
-    align-self: flex-end;
-    width: calc(50% - 6px);
-    max-width: 210px;
-    flex-shrink: 0;
-    margin-bottom: -16px;
-  }
-  .reaper-trigger {
-    position: relative;
-    left: auto;
-    bottom: auto;
-    width: calc(50% - 6px);
-    max-width: 210px;
-    flex-shrink: 0;
-    margin-top: 0;
-  }
   .landing {
-    padding-top: max(24px, 5svh);
-    gap: clamp(40px, 6svh, 60px);
+    --stage-min-scale: 0.775;
   }
   .wordmark-heading {
-    width: min(100%, 580px);
-    transform: none;
+    left: 20px;
+    top: 292.2px;
+    width: 350px;
   }
   .start-wrap {
-    transform: none;
-  }
-}
-
-@media (max-width: 440px) {
-  .landing {
-    padding-inline: 20px;
-  }
-  .start-wrap {
+    left: 39.4px;
+    top: 451.145px;
     width: 311.2px;
     height: 56.8px;
   }
@@ -406,13 +366,6 @@ dialog :is(button, a, textarea):focus-visible {
 }
 
 @media (max-width: 350px) {
-  .start-wrap {
-    width: 280.08px;
-    height: 51.12px;
-  }
-  .button-art {
-    transform: scale(0.72);
-  }
   dialog {
     padding: 24px;
   }

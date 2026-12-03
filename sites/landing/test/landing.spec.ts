@@ -6,7 +6,7 @@ test.beforeEach(async ({ page }) => {
   await page.evaluate(() => document.fonts.ready);
 });
 
-test("matches the Figma frame geometry and uses its local asset layers", async ({ page }) => {
+test("matches the Figma frame geometry and inlines its asset layers", async ({ page }) => {
   await page.setViewportSize({ width: 1512, height: 982 });
 
   const heading = await page.locator(".wordmark").boundingBox();
@@ -20,42 +20,25 @@ test("matches the Figma frame geometry and uses its local asset layers", async (
   }
 
   expect(heading.x).toBeCloseTo(316, 0);
-  expect(heading.y).toBeCloseTo(327, 0);
+  expect(heading.y).toBeCloseTo(270, 0);
   expect(heading.width).toBeCloseTo(879, 0);
   expect(heading.height).toBeCloseTo(272, 0);
   expect(button.x).toBeCloseTo(548, 0);
-  expect(button.y).toBeCloseTo(736, 0);
+  expect(button.y).toBeCloseTo(679, 0);
   expect(button.width).toBe(389);
   expect(button.height).toBe(71);
-  await expect(page.locator(".wordmark image")).toHaveCount(16);
-  await expect(page.locator(".button-art img")).toHaveCount(4);
+  await expect(page.locator(".wordmark > svg[data-node-id]")).toHaveCount(16);
+  await expect(page.locator(".agent-icons svg[data-node-id]")).toHaveCount(4);
 
-  const paths = await page.evaluate(() => {
-    const images = Array.from(
-      document.querySelectorAll<HTMLImageElement>(".button-art img"),
-      (image) => new URL(image.src).pathname,
-    );
+  const fetchedLayers = await page.evaluate(() =>
+    performance
+      .getEntriesByType("resource")
+      .map((entry) => new URL(entry.name).pathname)
+      .filter((path) => /^\/(themes|figma)\/.*\.svg$/.test(path) && !path.endsWith("/favicon.svg")),
+  );
 
-    const layers = Array.from(
-      document.querySelectorAll<SVGImageElement>(".wordmark image"),
-      (image) => image.href.baseVal,
-    );
-
-    return [...images, ...layers, "/figma/agent-4-mask.svg"];
-  });
-
-  expect(new Set(paths).size).toBe(21);
-
-  for (const path of paths) {
-    expect(path).toMatch(/^\/(themes\/original|figma)\/.*\.svg$/);
-
-    const response = await page.request.get(path);
-
-    expect(response.ok()).toBe(true);
-    expect(Number(response.headers()["content-length"])).toBeGreaterThan(100);
-  }
-
-  await expect(page.locator(".agent-mask")).toHaveCSS("mask-image", /agent-4-mask.svg/);
+  expect(fetchedLayers).toEqual([]);
+  await expect(page.locator(".agent-mask")).toHaveCSS("mask-image", /M13 0H0V16H13V0Z/);
   await expect(page.locator("audio")).toHaveCount(0);
 });
 

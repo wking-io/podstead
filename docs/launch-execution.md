@@ -105,6 +105,20 @@ Fresh Linux verification at `9a3ad48` passes the entire [Check workflow](https:/
 
 The [Website workflow](https://github.com/wking-io/podstead/actions/runs/46912525824) still fails: 92 landing cases pass, 10 fail, and two are skipped. Every Chromium case passes; all remaining failures are WebKit cases involving animation readiness, reduced-motion resumption, blink observation, early hover, or page suspension. G3 remains open while those failures are isolated. No assertion, browser coverage, or timing budget was relaxed.
 
+## Fourth batch: instant first frame
+
+On a throttled phone profile (Slow 4G, four-times CPU), the landing page showed nothing until its 86 KB script built the markup. The wordmark and button icons then requested 21 SVG files, and the drawings' 1.4 MB of static masks competed with all 34 animation frames. The logo arrived after 2.8 s and the drawings after 21 s.
+
+The markup, wordmark and button icons are now part of the HTML, with inline theme colors, inline CSS and an inline theme bootstrap. The robot's resting pose is a 42 KB preview inlined at the end of the HTML, after the wordmark and button; only then does the document reference the sink, reaper and cloud stills (their frame 0) and the script. Animation frames load after the page `load` event and reuse the frame-0 images already shown. The button font is an 11 KB pixel-identical WOFF2 subset. Desktop placement is in the HTML, so nothing moves when the script starts.
+
+Local HTTP/2 and gzip, five-run medians, phone profile: logo 2,561 → 344 ms, button 1,619 → 344 ms, robot 1,619 → 554 ms, sink/reaper/cloud 21,309 → 2,686–3,279 ms, LCP 21,360 → 348 ms, CLS 0 → 0. Desktop: logo and button 187/163 → 27 ms, robot 163 → 27 ms, other drawings 187 → 57 ms. The artwork benchmark measures 619.4 ms median / 683.9 ms p95 against 641.7 / 1,025.2 ms before (2,500 ms limit). Rendered pages match the previous build except for anti-aliased wordmark edge pixels.
+
+## Fifth batch: center-weighted layout and no reload blink
+
+The landing page follows the updated [Podstead landing](https://www.figma.com/design/cdJi2li2HLuLc5HybDfHpM) frames. The wordmark and button moved up 57 px and the sink moved up 20 px, so the page no longer looks bottom heavy. Each layout is now a fixed design frame centered in the viewport. Taller or wider windows add plain background around it, and shorter windows scale it down uniformly, so the sink can no longer overlap the wordmark. Phones use the mobile frame with the same rule.
+
+On the development server, cached reloads blanked the sink, reaper and cloud for up to 80 ms, once or twice per reload, in Chromium and WebKit, because their stills were separate requests. All four drawings now paint from inline previews, which brings the HTML to about 110 KB gzipped (60 KB before). Frame 0 is still fetched once, after the `load` event.
+
 ## Windows qualification in progress
 
 The hosted application is not tied to a desktop operating system. Local qualification now includes Windows jobs on both supported Node versions. They build and install the actual packages, exercise workspace recovery and preview protections, and test a packaged MCP process with a real protocol client: initialize, discover tools, perform an authenticated operation against a local fixture server, close, and verify the process exited. This does not replace the real agent-host or hosted-installation rehearsals.

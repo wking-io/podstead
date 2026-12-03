@@ -11,6 +11,7 @@ test("agent stays transparent, follows theme ink, and fits the upper-left artwor
     await page.goto("/");
     const art = page.locator(".agent-art");
     await expect(art).toHaveAttribute("data-ready", "true");
+    await expect(art).toHaveCSS("mask-image", "none");
 
     const bounds = await page.evaluate(() => {
       const agent = document.querySelector(".agent-art")?.getBoundingClientRect();
@@ -19,18 +20,20 @@ test("agent stays transparent, follows theme ink, and fits the upper-left artwor
 
       return {
         right: agent?.right,
+        center: agent ? (agent.left + agent.right) / 2 : undefined,
         sinkLeft: sink?.left,
+        sinkCenter: sink ? (sink.left + sink.right) / 2 : undefined,
         bottom: agent?.bottom,
         headingTop: heading?.top,
         overflow: document.documentElement.scrollWidth > innerWidth,
       };
     });
 
-    expect(bounds.right).toBeLessThan(bounds.sinkLeft ?? 0);
-
     if (width <= 760) {
+      expect(bounds.center).toBeLessThan(bounds.sinkCenter ?? 0);
       expect(bounds.bottom).toBeLessThan(bounds.headingTop ?? 0);
     } else {
+      expect(bounds.right).toBeLessThan(bounds.sinkLeft ?? 0);
       expect(bounds.right).toBeLessThan(width / 3);
       expect(bounds.bottom).toBeLessThan(982 / 2);
     }

@@ -57,7 +57,7 @@ function targetOperation(
 }
 
 export function createLayoutStage(onChange: (changed: boolean) => void) {
-  const stage = required<HTMLElement>(".landing");
+  const stage = required<HTMLElement>(".landing-design");
   const overlay = document.createElement("div");
   overlay.className = "layout-overlay";
   overlay.hidden = true;

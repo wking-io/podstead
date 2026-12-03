@@ -4,7 +4,7 @@ export const artworks = [
   { id: "agent", label: "Robot", selector: ".agent-art", ratio: 1 },
   { id: "sink", label: "Sink", selector: ".sink-art", ratio: 900 / 990 },
   { id: "reaper", label: "Reaper", selector: ".reaper-trigger", ratio: 900 / 1113 },
-  { id: "cloud", label: "Cloud", selector: ".cloud-art", ratio: 900 / 990 },
+  { id: "cloud", label: "Cloud", selector: ".cloud-trigger", ratio: 900 / 990 },
 ] satisfies Array<{
   id: ArtworkId;
   label: string;
@@ -60,7 +60,7 @@ export const defaultLayout: LayoutDocument = {
     desktop: {
       viewport: {
         width: 1512,
-        height: 903.8984375,
+        height: 982,
       },
       drawings: {
         agent: {
@@ -70,8 +70,8 @@ export const defaultLayout: LayoutDocument = {
           rotation: -8.829,
         },
         sink: {
-          x: 83.6411,
-          y: 22.6664,
+          x: 84.3022,
+          y: 20.6299,
           width: 24.2937,
           rotation: 0,
         },
@@ -86,6 +86,38 @@ export const defaultLayout: LayoutDocument = {
           y: 73.6714,
           width: 20.5268,
           rotation: 12.0757,
+        },
+      },
+    },
+    mobile: {
+      viewport: {
+        width: 390,
+        height: 844,
+      },
+      drawings: {
+        agent: {
+          x: 22.6092,
+          y: 10.7252,
+          width: 56.7067,
+          rotation: -3.62,
+        },
+        sink: {
+          x: 77.6923,
+          y: 22.8081,
+          width: 62.0513,
+          rotation: 0,
+        },
+        reaper: {
+          x: 24.1026,
+          y: 86.019,
+          width: 56.4103,
+          rotation: 0,
+        },
+        cloud: {
+          x: 75.8976,
+          y: 74.1709,
+          width: 61.0256,
+          rotation: 3.69,
         },
       },
     },
