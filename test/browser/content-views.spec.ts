@@ -703,6 +703,20 @@ test("publishing reports the release state, not a save", async ({ page }) => {
   await expect(page.getByText("Saved.")).toHaveCount(0);
 });
 
+test("a queued release can be cancelled and reports the state the server returns", async ({
+  page,
+}) => {
+  await mountRelease(page, "release-publish", "queued", "publishing");
+  const cancel = page.getByRole("button", { name: "Cancel pending release" });
+  await expect(cancel).toBeEnabled();
+  await cancel.click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Already publishing; it can't be stopped now." }),
+  ).toBeVisible();
+  await expect(page.getByText("Already publishing; it can't be stopped now.")).toHaveCount(1);
+  await expect(cancel).toBeDisabled();
+});
+
 test("an in-flight upload shows its file and offers no save or readiness", async ({ page }) => {
   const control = await mountUpload(page);
   control.hold = true;

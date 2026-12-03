@@ -100,6 +100,32 @@ for (const [width, colorScheme, state, zone, at] of [
   });
 }
 
+const releaseStatusLabels = {
+  queued: "Queued",
+  scheduled: "Scheduled",
+  publishing: "Publishing",
+  cancelled: "Cancelled",
+} as const;
+
+for (const [width, colorScheme, state] of [
+  [390, "light", "queued"],
+  [1280, "dark", "scheduled"],
+  [320, "dark", "publishing"],
+  [390, "dark", "cancelled"],
+] as const) {
+  test(`release ${state} ${width} ${colorScheme}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.emulateMedia({ colorScheme });
+    await mountRelease(page, state === "scheduled" ? "release-schedule" : "release-publish", state);
+    await expect(page.getByText(releaseStatusLabels[state], { exact: true })).toBeVisible();
+    await stableFont(page);
+    await page.mouse.move(0, 0);
+    await expect(page).toHaveScreenshot(`release-${state}-${width}-${colorScheme}.png`, {
+      fullPage: true,
+    });
+  });
+}
+
 for (const [width, colorScheme, state] of [
   [390, "light", "progress"],
   [320, "dark", "failed"],
