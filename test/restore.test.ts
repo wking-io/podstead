@@ -128,6 +128,7 @@ async function createPublishedShow(slug = "restore-show") {
         audio: nativeAudio,
         duration: 120,
         markers: [{ id: "intro", offset: 0, title: "Intro" }],
+        contentLinks: [{ href: "https://video.example.com/native?a=1&b=2", label: "Watch <live>" }],
       },
     })
   ).data.value;
@@ -262,6 +263,7 @@ it("round-trips a published show through export_metadata and restore_podcast", a
   const restoredNative = after.episodes.find((ep) => ep.id === exported.nativeEpisode.id);
   const restoredImported = after.episodes.find((ep) => ep.id === exported.importedEpisode.id);
   expect(restoredNative?.guid).toBe(exported.nativeEpisode.guid);
+  expect(restoredNative?.contentLinks).toEqual(exported.nativeEpisode.contentLinks);
   expect(restoredImported?.guid).toBe(exported.importedEpisode.guid);
   expect(restoredImported?.importedSource?.guidIsPermaLink).toBe(true);
   expect(restoredImported?.importedSource?.publishedAt).toBe(
@@ -281,6 +283,9 @@ it("round-trips a published show through export_metadata and restore_podcast", a
   expect(regeneratedFeedObject).not.toBeNull();
   const regeneratedFeed = regeneratedFeedObject ? await regeneratedFeedObject.text() : "";
   expect(regeneratedFeed).toContain(`<podcast:guid>${exported.podcastGuid}</podcast:guid>`);
+  expect(regeneratedFeed).toContain(
+    '<podcast:contentLink href="https://video.example.com/native?a=1&amp;b=2">Watch &lt;live&gt;</podcast:contentLink>',
+  );
   expect(regeneratedFeed).toContain(
     `<guid isPermaLink="false">${exported.nativeEpisode.guid}</guid>`,
   );

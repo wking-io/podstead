@@ -1,5 +1,5 @@
 import { Option, Schema } from "effect";
-import { Asset, Marker } from "@podstead/contracts";
+import { Asset, ContentLink, HttpsUrl, Marker, maxContentLinks } from "@podstead/contracts";
 import type { EpisodeInput, ShowInput } from "@podstead/contracts";
 
 export type ShowFieldErrors = {
@@ -15,6 +15,7 @@ export type EpisodeFieldErrors = {
   description?: string;
   duration?: string;
   markers?: string;
+  contentLinks?: string;
 };
 
 export type DiffEntry = {
@@ -76,6 +77,44 @@ function validateMarkers(markers: EpisodeInput["markers"]) {
   return undefined;
 }
 
+const isHttpsUrl = Schema.is(HttpsUrl);
+
+function validateContentLinks(links: EpisodeInput["contentLinks"]) {
+  if (links.length > maxContentLinks) {
+    return `Episodes can have at most ${maxContentLinks} video links.`;
+  }
+
+  if (links.some((link) => !isHttpsUrl(link.href.trim()))) {
+    return "Each video link needs an https:// address.";
+  }
+
+  if (new Set(links.map((link) => link.href.trim())).size !== links.length) {
+    return "Each video link needs a different address.";
+  }
+
+  if (links.some((link) => link.label.length > 200)) {
+    return "Link text must be 200 characters or fewer.";
+  }
+
+  return undefined;
+}
+
+export function formatContentLinks(links: ReadonlyArray<ContentLink>): string {
+  if (!links.length) {
+    return "None";
+  }
+
+  const count = `${links.length} ${links.length === 1 ? "link" : "links"}`;
+
+  const hosts = new Set(
+    links.flatMap((link) =>
+      isHttpsUrl(link.href) ? [new URL(link.href).hostname.replace(/^www\./, "")] : [],
+    ),
+  );
+
+  return hosts.size ? `${count} · ${[...hosts].join(", ")}` : count;
+}
+
 export function validateEpisodeFields(episode: EpisodeInput): EpisodeFieldErrors {
   const errors: EpisodeFieldErrors = {};
 
@@ -97,6 +136,12 @@ export function validateEpisodeFields(episode: EpisodeInput): EpisodeFieldErrors
 
   if (markerError) {
     errors.markers = markerError;
+  }
+
+  const linkError = validateContentLinks(episode.contentLinks);
+
+  if (linkError) {
+    errors.contentLinks = linkError;
   }
 
   return errors;
@@ -122,6 +167,7 @@ const diffLabels = new Map<string, string>([
   ["season", "Season"],
   ["number", "Episode number"],
   ["markers", "Chapters"],
+  ["contentLinks", "Video links"],
   ["author", "Author"],
   ["email", "Owner email"],
   ["language", "Language"],
@@ -134,6 +180,8 @@ const diffLabels = new Map<string, string>([
 const decodeAsset = Schema.decodeUnknownOption(Asset);
 
 const decodeMarkers = Schema.decodeUnknownOption(Schema.Array(Marker));
+
+const decodeContentLinks = Schema.decodeUnknownOption(Schema.Array(ContentLink));
 
 export function formatDuration(seconds: number): string {
   const total = Math.max(0, Math.floor(seconds));
@@ -165,6 +213,18 @@ function formatStructuredDiff(key: string, value: Schema.Json): string {
 
     if (Option.isSome(parsedMarkers)) {
       return formatMarkersValue(parsedMarkers.value);
+    }
+  }
+
+  if (key === "contentLinks") {
+    const parsedLinks = decodeContentLinks(value);
+
+    if (Option.isSome(parsedLinks)) {
+      return parsedLinks.value.length
+        ? parsedLinks.value
+            .map((link) => (link.label ? `${link.label}: ${link.href}` : link.href))
+            .join(", ")
+        : "None";
     }
   }
 

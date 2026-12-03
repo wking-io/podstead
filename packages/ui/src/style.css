@@ -151,6 +151,16 @@
   align-items: end;
   margin-bottom: 16px;
 }
+.podstead-link-row {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) auto;
+  gap: 12px;
+  align-items: end;
+}
+.podstead-link-row + .podstead-link-row {
+  padding-top: 16px;
+  border-top: 1px solid var(--color-kumo-hairline);
+}
 .podstead-markers {
   display: grid;
   list-style: none;
@@ -413,6 +423,12 @@
   }
   .podstead-diff-values {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .podstead-link-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .podstead-link-row button {
+    justify-self: start;
   }
 }
 @media (prefers-reduced-motion: reduce) {

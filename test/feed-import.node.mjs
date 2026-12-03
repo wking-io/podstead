@@ -22,7 +22,16 @@ await test("preserves original GUID text, dates and HTML, and reports lossy fiel
   assert.equal(feed.episodes[0].source.publishedAt, "2018-01-02T14:30:00.000Z");
   assert.equal(feed.episodes[0].episode.duration, 3723);
   assert.equal(feed.episodes[0].episode.contentEncoded, "<p>Original <strong>HTML</strong>.</p>");
+  assert.deepEqual(feed.episodes[0].episode.contentLinks, [
+    { href: "https://www.youtube.com/watch?v=T_QNF44ui34&t=5", label: "Watch on YouTube" },
+  ]);
   assert.deepEqual(feed.warnings, []);
+
+  const relabeled = await Effect.runPromise(
+    inspectFeed(xml.replace(">Watch on YouTube<", ">Watch<"), url),
+  );
+
+  assert.deepEqual(compareFeeds(feed, relabeled), ["0001: contentLinks differs."]);
 
   const changed = await Effect.runPromise(
     inspectFeed(xml.replace("Original Episode", "Replaced").replace("2018", "2019"), url),

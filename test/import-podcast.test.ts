@@ -129,6 +129,9 @@ it("publishes original identity/date/HTML and retains them through corrections a
   expect(compareFeeds(feed, target)).toEqual([]);
   expect(xml).toContain('<guid isPermaLink="false">0001</guid>');
   expect(xml).toContain("<itunes:new-feed-url>");
+  expect(xml).toContain(
+    '<podcast:contentLink href="https://www.youtube.com/watch?v=T_QNF44ui34&amp;t=5">Watch on YouTube</podcast:contentLink>',
+  );
   expect(target.show.podcastGuid).toBe(feed.show.podcastGuid);
   await op("publish_release", publish);
 
@@ -160,6 +163,37 @@ it("publishes original identity/date/HTML and retains them through corrections a
   expect((await op("get_episode", { slug, id: episode.id })).data.value.publishedAt).toBe(
     input.source.publishedAt,
   );
+});
+
+it("adds content links to an imported draft without changing its GUID or date", async () => {
+  const { slug, feed, input } = await fixture();
+
+  const imported = (
+    await op("import_episode", { ...input, episode: { ...input.episode, contentLinks: [] } })
+  ).data.value;
+
+  const patch = (contentLinks: ReadonlyArray<{ href: string; label: string }>) =>
+    op("save_episode", {
+      slug,
+      id: imported.id,
+      revision: imported.revision,
+      episode: { contentLinks },
+      idempotencyKey: key(),
+    });
+
+  expect((await patch([{ href: "http://www.youtube.com/watch?v=x", label: "" }])).status).toBe(400);
+
+  const links = feed.episodes[0].episode.contentLinks;
+  const linked = (await patch(links)).data.value;
+
+  expect(linked).toMatchObject({
+    guid: imported.guid,
+    createdAt: imported.createdAt,
+    importedSource: imported.importedSource,
+    title: imported.title,
+    audio: imported.audio,
+    contentLinks: links,
+  });
 });
 
 it("exposes import through remote MCP without granting publication", async () => {

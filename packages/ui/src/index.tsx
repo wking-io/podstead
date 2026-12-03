@@ -25,6 +25,7 @@ import {
   UploadProgress,
   MediaDetails,
   MarkerEditor,
+  ContentLinkEditor,
   AudioPlayer,
   WorkingLiveIndicator,
   RevisionDiff,
@@ -69,7 +70,11 @@ import type {
 } from "./task-load-state";
 import { uploadAttemptTransition } from "./upload-attempt";
 import type { UploadAttempt, UploadOptions, UploadProgressEvent } from "./upload-attempt";
-import { validateEpisodeFields, validateShowFields } from "./content-validation";
+import {
+  formatContentLinks,
+  validateEpisodeFields,
+  validateShowFields,
+} from "./content-validation";
 import type { EpisodeFieldErrors, ShowFieldErrors } from "./content-validation";
 import { resolveScheduledTimestamp } from "./schedule";
 
@@ -108,6 +113,7 @@ export {
   TimecodeField,
   MarkerList,
   MarkerEditor,
+  ContentLinkEditor,
   AudioPlayer,
   WorkingLiveIndicator,
   RevisionSummary,
@@ -151,6 +157,7 @@ const blankEpisode: EpisodeInput = {
   season: null,
   number: null,
   markers: [],
+  contentLinks: [],
 };
 
 export type TaskViewProps = {
@@ -586,7 +593,7 @@ function focusFirstEpisodeError(
     return false;
   }
 
-  return !errors.markers;
+  return !errors.markers && !errors.contentLinks;
 }
 
 function EpisodeCreateSections({
@@ -596,6 +603,7 @@ function EpisodeCreateSections({
   upload,
   fields,
   markers,
+  extras,
 }: {
   draft: EpisodeInput;
   preview?: string;
@@ -603,6 +611,7 @@ function EpisodeCreateSections({
   upload: React.ReactNode;
   fields: React.ReactNode;
   markers: React.ReactNode;
+  extras: React.ReactNode;
 }) {
   return (
     <>
@@ -613,6 +622,7 @@ function EpisodeCreateSections({
       </Section>
       <Section title="Episode">{fields}</Section>
       {(draft.audio || draft.markers.length > 0) && markers}
+      {extras}
     </>
   );
 }
@@ -626,6 +636,7 @@ function EpisodeCorrectSections({
   upload,
   fields,
   markers,
+  extras,
 }: {
   episode: Episode | null;
   live: Episode | null;
@@ -635,6 +646,7 @@ function EpisodeCorrectSections({
   upload: React.ReactNode;
   fields: React.ReactNode;
   markers: React.ReactNode;
+  extras: React.ReactNode;
 }) {
   return (
     <>
@@ -651,6 +663,7 @@ function EpisodeCorrectSections({
         {draft.audio && <AudioPlayer url={preview} markers={draft.markers} audioRef={audioRef} />}
       </Section>
       {markers}
+      {extras}
     </>
   );
 }
@@ -666,6 +679,7 @@ function EpisodeReviewSections({
   upload,
   fields,
   markers,
+  extras,
 }: {
   episode: Episode | null;
   live: Episode | null;
@@ -677,6 +691,7 @@ function EpisodeReviewSections({
   upload: React.ReactNode;
   fields: React.ReactNode;
   markers: React.ReactNode;
+  extras: React.ReactNode;
 }) {
   return (
     <>
@@ -692,6 +707,7 @@ function EpisodeReviewSections({
         {upload}
       </Section>
       {markers}
+      {extras}
       {episode && (
         <LayerCard>
           <DisclosureRow
@@ -844,6 +860,7 @@ function ContentTaskView({
   const [showErrors, setShowErrors] = useState<ShowFieldErrors>({});
   const [episodeErrors, setEpisodeErrors] = useState<EpisodeFieldErrors>({});
   const [diffOpen, setDiffOpen] = useState(false);
+  const [linksOpen, setLinksOpen] = useState(false);
 
   const [releaseLinks, setReleaseLinks] = useState<{ publish: string; schedule?: string } | null>(
     null,
@@ -869,6 +886,7 @@ function ContentTaskView({
   const episodeDescriptionRef = useRef<HTMLTextAreaElement>(null);
   const episodeDurationRef = useRef<HTMLInputElement>(null);
   const episodeMarkersErrorRef = useRef<HTMLDivElement>(null);
+  const episodeLinksErrorRef = useRef<HTMLDivElement>(null);
 
   const [activeUpload, setActiveUpload] = useState<{
     controller: AbortController;
@@ -891,13 +909,16 @@ function ContentTaskView({
   );
 
   useEffect(() => {
-    if (
-      episodeErrors.markers &&
-      !episodeErrors.title &&
-      !episodeErrors.description &&
-      !episodeErrors.duration
-    ) {
+    const fieldError = episodeErrors.title || episodeErrors.description || episodeErrors.duration;
+
+    if (fieldError) {
+      return;
+    }
+
+    if (episodeErrors.markers) {
       episodeMarkersErrorRef.current?.focus();
+    } else if (episodeErrors.contentLinks) {
+      episodeLinksErrorRef.current?.focus();
     }
   }, [episodeErrors]);
 
@@ -1202,6 +1223,10 @@ function ContentTaskView({
     const errors = validateEpisodeFields(draft);
     setEpisodeErrors(errors);
 
+    if (errors.contentLinks) {
+      setLinksOpen(true);
+    }
+
     return focusFirstEpisodeError(errors, {
       title: episodeTitleRef,
       description: episodeDescriptionRef,
@@ -1241,6 +1266,10 @@ function ContentTaskView({
         const decoded = Schema.decodeUnknownResult(EpisodeInputSchema)({
           ...draft,
           title: draft.title.trim(),
+          contentLinks: draft.contentLinks.map((link) => ({
+            href: link.href.trim(),
+            label: link.label.trim(),
+          })),
         });
 
         if (Result.isFailure(decoded)) {
@@ -1369,6 +1398,34 @@ function ContentTaskView({
     );
   }
 
+  function renderEpisodeExtras() {
+    return (
+      <LayerCard>
+        <DisclosureRow
+          title="Video links"
+          open={linksOpen || !!episodeErrors.contentLinks}
+          onOpenChange={setLinksOpen}
+          summary={
+            <Text variant="secondary" as="span">
+              {formatContentLinks(draft.contentLinks)}
+            </Text>
+          }
+        >
+          <ContentLinkEditor
+            links={draft.contentLinks}
+            readOnly={!canSave}
+            error={episodeErrors.contentLinks}
+            errorRef={episodeLinksErrorRef}
+            onChange={(contentLinks) => {
+              setEpisodeErrors((current) => ({ ...current, contentLinks: undefined }));
+              setDraft({ ...draft, contentLinks });
+            }}
+          />
+        </DisclosureRow>
+      </LayerCard>
+    );
+  }
+
   function renderUploadStatus() {
     if (activeUpload) {
       return (
@@ -1415,6 +1472,7 @@ function ContentTaskView({
   function renderEpisodeView() {
     const fields = renderEpisodeEditFields();
     const markers = renderEpisodeMarkers();
+    const extras = renderEpisodeExtras();
 
     if (view === "episode-create") {
       return (
@@ -1425,6 +1483,7 @@ function ContentTaskView({
           upload={audioUpload}
           fields={fields}
           markers={markers}
+          extras={extras}
         />
       );
     }
@@ -1440,6 +1499,7 @@ function ContentTaskView({
           upload={audioUpload}
           fields={fields}
           markers={markers}
+          extras={extras}
         />
       );
     }
@@ -1456,6 +1516,7 @@ function ContentTaskView({
         upload={audioUpload}
         fields={fields}
         markers={markers}
+        extras={extras}
       />
     );
   }

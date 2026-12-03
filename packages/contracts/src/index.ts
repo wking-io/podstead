@@ -152,6 +152,35 @@ export const Marker = S.Struct({
 
 export type Marker = typeof Marker.Type;
 
+function isHttpsUrl(value: string) {
+  try {
+    const url = new URL(value);
+
+    return url.protocol === "https:" && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
+
+export const HttpsUrl = text(2000, 1).check(
+  S.makeFilter((value) => isHttpsUrl(value) || "Use an https:// address without credentials."),
+);
+
+export const ContentLink = S.Struct({ href: HttpsUrl, label: text(200) });
+
+export type ContentLink = typeof ContentLink.Type;
+
+export const maxContentLinks = 10;
+
+const ContentLinks = S.Array(ContentLink).check(
+  S.isMaxLength(maxContentLinks),
+  S.makeFilter(
+    (links) =>
+      new Set(links.map((link) => link.href)).size === links.length ||
+      "Each content link needs a different address.",
+  ),
+);
+
 const showFields = {
   title: text(200, 1),
   description: text(10_000),
@@ -223,6 +252,7 @@ const episodeFields = {
   season: S.NullOr(integer(1)),
   number: S.NullOr(integer(1)),
   markers: S.Array(Marker).check(S.isMaxLength(1000)),
+  contentLinks: ContentLinks,
 };
 
 export const EpisodeInput = S.Struct({
@@ -237,6 +267,7 @@ export const EpisodeInput = S.Struct({
   season: defaulted(episodeFields.season, null),
   number: defaulted(episodeFields.number, null),
   markers: defaulted(episodeFields.markers, []),
+  contentLinks: defaulted(episodeFields.contentLinks, []),
 });
 
 export type EpisodeInput = typeof EpisodeInput.Type;
@@ -253,6 +284,7 @@ export const EpisodePatch = S.Struct({
   season: S.optionalKey(episodeFields.season),
   number: S.optionalKey(episodeFields.number),
   markers: S.optionalKey(episodeFields.markers),
+  contentLinks: S.optionalKey(episodeFields.contentLinks),
 });
 
 export type EpisodePatch = typeof EpisodePatch.Type;
@@ -638,13 +670,13 @@ export const operations = {
       carryMarkers: defaulted(S.Boolean, false),
     }),
     "drafts:write",
-    "Create or update a private episode draft. Use revision: 0 with a new caller-generated id and a title to create; use revision: working.revision to update. Updates are partial: omitted fields keep their current values. Replacing audio clears previous markers unless new markers are provided or carryMarkers is true.",
+    'Create or update a private episode draft. Use revision: 0 with a new caller-generated id and a title to create; use revision: working.revision to update. Updates are partial: omitted fields keep their current values, so a patch with only contentLinks keeps an imported episode\'s GUID, date and other fields. contentLinks lists podcast:contentLink entries ({ href: https URL, label: link text such as "Watch on YouTube" }, at most 10, distinct addresses) and replaces the whole list; pass [] to clear. Replacing audio clears previous markers unless new markers are provided or carryMarkers is true.',
     true,
   ),
   import_episode: op(
     S.Struct({ ...mutation, source: ImportedSource, episode: EpisodeInput }),
     "drafts:write",
-    "Import one private episode with its original GUID and publication date. Upload audio first. Deterministic identity prevents duplicates; conflicting reimports fail. Does not publish or redirect feeds.",
+    "Import one private episode with its original GUID and publication date. Upload audio first. Pass the episode from inspect_podcast_feed unchanged, including its contentLinks. Deterministic identity prevents duplicates; conflicting reimports fail, so add fields to an already imported draft with save_episode. Does not publish or redirect feeds.",
     true,
   ),
   get_revision: op(

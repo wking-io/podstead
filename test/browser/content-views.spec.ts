@@ -44,6 +44,9 @@ const baseEpisode: PublishedEpisode = {
     { id: "m-1", offset: 0, title: "Intro", url: null },
     { id: "m-2", offset: 65, title: "Main topic", url: null },
   ],
+  contentLinks: [
+    { href: "https://www.youtube.com/watch?v=T_QNF44ui34", label: "Watch on YouTube" },
+  ],
 };
 
 const releasedEpisode: PublishedEpisode = {
@@ -52,6 +55,7 @@ const releasedEpisode: PublishedEpisode = {
   title: "Original published title",
   duration: 90,
   markers: [{ id: "m-1", offset: 0, title: "Intro", url: null }],
+  contentLinks: [],
 };
 
 const baseManifest = {
@@ -308,6 +312,19 @@ test("content views validate fields, honor read-only permissions, and differenti
   await page.goto("/task/index.html?view=episode-correct&slug=demo-show&id=ep-1");
   await expect(page.getByRole("heading", { name: "Changes from published" })).toBeVisible();
   await expect(page.getByText("Original published title")).toBeVisible();
+  const linksTrigger = page.getByRole("button", { name: /^Video links/ });
+  await expect(linksTrigger).toContainText("1 link · youtube.com");
+  await expect(
+    page.getByText("Watch on YouTube: https://www.youtube.com/watch?v=T_QNF44ui34"),
+  ).toBeVisible();
+  await linksTrigger.click();
+  await page.getByLabel("Video link", { exact: true }).fill("http://www.youtube.com/watch?v=x");
+  await linksTrigger.click();
+  await page.getByRole("button", { name: "Save private revision" }).click();
+  await expect(linksTrigger).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByText("Each video link needs an https:// address.")).toBeVisible();
+  await expect(page.locator(".podstead-feedback-error")).toBeFocused();
+  expect(writeCalls).toBe(0);
   await page.emulateMedia({ colorScheme: "dark" });
   await page.screenshot({
     path: testInfo.outputPath("episode-correct-390-dark.png"),

@@ -6,6 +6,7 @@ import { Input, Textarea } from "@cloudflare/kumo/components/input";
 import { Text } from "@cloudflare/kumo/components/text";
 import type {
   Asset,
+  ContentLink,
   EpisodeInput,
   Marker,
   Release,
@@ -13,7 +14,7 @@ import type {
   ValidationReport,
 } from "@podstead/contracts";
 import { Schema } from "effect";
-import { categories, ShowInput as ShowInputSchema } from "@podstead/contracts";
+import { categories, maxContentLinks, ShowInput as ShowInputSchema } from "@podstead/contracts";
 import { EmptyState, ErrorState, StatusBadge } from "./composition";
 import { formatDuration, formatRevisionDiff } from "./content-validation";
 import type { EpisodeFieldErrors, ShowFieldErrors } from "./content-validation";
@@ -360,6 +361,79 @@ export function MarkerEditor({
             }
           >
             Add marker
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function ContentLinkEditor({
+  links,
+  onChange,
+  readOnly = false,
+  disabled = false,
+  error,
+  errorRef,
+}: {
+  links: ReadonlyArray<ContentLink>;
+  onChange: (v: Array<ContentLink>) => void;
+  readOnly?: boolean;
+  disabled?: boolean;
+  error?: string;
+  errorRef?: RefObject<HTMLDivElement | null>;
+}) {
+  const update = (index: number, change: Partial<ContentLink>) =>
+    onChange(links.map((link, i) => (i === index ? { ...link, ...change } : link)));
+
+  return (
+    <div className="podstead-fields">
+      {error && (
+        <div ref={errorRef} tabIndex={-1} className="podstead-feedback-error">
+          <ErrorState message={error} />
+        </div>
+      )}
+      {!links.length && readOnly && <EmptyState message="No video links." />}
+      {links.map((link, i) => (
+        <div className="podstead-link-row" key={i}>
+          <Input
+            label="Video link"
+            type="url"
+            inputMode="url"
+            placeholder="https://"
+            value={link.href}
+            readOnly={readOnly}
+            disabled={disabled}
+            onChange={(e) => update(i, { href: e.target.value })}
+          />
+          <Input
+            label="Link text"
+            placeholder="Watch on YouTube"
+            value={link.label}
+            readOnly={readOnly}
+            disabled={disabled}
+            onChange={(e) => update(i, { label: e.target.value })}
+          />
+          {!readOnly && (
+            <Button
+              variant="ghost"
+              disabled={disabled}
+              aria-label={`Remove video link ${i + 1}`}
+              onClick={() => onChange(links.filter((_, j) => i !== j))}
+            >
+              Remove
+            </Button>
+          )}
+        </div>
+      ))}
+      {!readOnly && links.length < maxContentLinks && (
+        <div>
+          <Button
+            variant="secondary"
+            disabled={disabled}
+            onClick={() => onChange([...links, { href: "", label: "" }])}
+          >
+            Add video link
           </Button>
         </div>
       )}

@@ -31,11 +31,13 @@ The owner email appears in the public feed. Descriptions are plain text. Cover a
 
 ## Episode fields
 
-`title`, `description`, `audio`, `duration`, `durationProvenance`, `explicit`, `type`, `season`, `number`, and `markers`.
+`title`, `description`, `audio`, `duration`, `durationProvenance`, `explicit`, `type`, `season`, `number`, `markers`, and `contentLinks`.
 
 The episode type is `full`, `trailer`, or `bonus`. Season and episode numbers are optional positive integers. The server maintains the episode ID, GUID, revision, and creation time.
 
 Descriptions can contain up to 20,000 characters. Chapter offsets are seconds, increase in order, and must fall within a known duration. [Chapter examples](/guides/chapters/)
+
+`contentLinks` holds the episode's [`podcast:contentLink`](https://podcastindex.org/namespace/1.0#content-link) entries, such as a “Watch on YouTube” link. Each entry is `{ "href": "https://…", "label": "Watch on YouTube" }`. The address must use HTTPS without credentials, and each address can appear once. The label is the link text apps show and can have up to 200 characters. An episode can have up to 10 links. Saving `contentLinks` replaces the whole list; save `[]` to remove them. The feed writes one `podcast:contentLink` tag per entry, with the address as its `href` attribute and the label as its text, and leaves the tag out when the list is empty. The namespace allows the tag on items and live items only, so Podstead has no show-level content links.
 
 ## Public output
 
@@ -50,4 +52,4 @@ The usual paths on your media hostname are:
 
 The page only exists when enabled and released. Chapters only exist for episodes that have them. Use URLs returned by the server instead of guessing media keys.
 
-RSS contains podcast metadata, stable episode GUIDs, enclosure URLs, duration, episode type, optional numbering, and chapter links. Public media is served directly from R2. Changing a draft does not rewrite the feed.
+RSS contains podcast metadata, stable episode GUIDs, enclosure URLs, duration, episode type, optional numbering, chapter links, and content links. Public media is served directly from R2. Changing a draft does not rewrite the feed.

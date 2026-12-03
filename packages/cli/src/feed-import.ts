@@ -1,8 +1,10 @@
 import { XMLParser, XMLValidator } from "fast-xml-parser";
-import { Effect, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 import { LocalError } from "./errors";
 import {
+  ContentLink,
   EpisodeInput,
+  maxContentLinks,
   ShowInput,
   ImportedSource,
   FeedUrl,
@@ -86,6 +88,7 @@ const episodeTags = new Set([
   "itunes:episodeType",
   "itunes:season",
   "itunes:episode",
+  "podcast:contentLink",
 ]);
 
 const showMetadata = Effect.fn(function* (
@@ -118,6 +121,32 @@ const showMetadata = Effect.fn(function* (
 
   return show;
 });
+
+function contentLinks(item: Schema.JsonObject, where: string) {
+  const links: Array<ContentLink> = [];
+  const warnings: Array<string> = [];
+
+  for (const node of list(item["podcast:contentLink"])) {
+    const link = Schema.decodeUnknownOption(ContentLink)({
+      href: string(object(node)["@_href"]).trim(),
+      label: string(node).trim(),
+    });
+
+    if (Option.isNone(link) || links.some((kept) => kept.href === link.value.href)) {
+      warnings.push(
+        `${where}: a podcast:contentLink without a distinct https href is not preserved.`,
+      );
+    } else if (links.length === maxContentLinks) {
+      warnings.push(
+        `${where}: podcast:contentLink entries after the first ${maxContentLinks} are not preserved.`,
+      );
+    } else {
+      links.push(link.value);
+    }
+  }
+
+  return { links, warnings };
+}
 
 const episodeMetadata = Effect.fn(function* (
   item: Schema.JsonObject,
@@ -160,11 +189,18 @@ const episodeMetadata = Effect.fn(function* (
     number: optionalNumber(item["itunes:episode"]),
   });
 
+  const where = `Episode ${index + 1}`;
+  const links = contentLinks(item, where);
+
+  if (links.links.length) {
+    episode = { ...episode, contentLinks: links.links };
+  }
+
   if (encoded) {
     episode = { ...episode, contentEncoded: encoded };
   }
 
-  const warnings = unsupported(item, episodeTags, `Episode ${index + 1}`);
+  const warnings = [...unsupported(item, episodeTags, where), ...links.warnings];
 
   if (!string(item.guid)) {
     warnings.push(
@@ -295,6 +331,13 @@ export function compareFeeds(source: InspectedFeed, target: InspectedFeed) {
       if (original.episode[field] !== migrated.episode[field]) {
         issues.push(`${original.source.guid}: ${field} differs.`);
       }
+    }
+
+    if (
+      JSON.stringify(original.episode.contentLinks) !==
+      JSON.stringify(migrated.episode.contentLinks)
+    ) {
+      issues.push(`${original.source.guid}: contentLinks differs.`);
     }
   }
 
