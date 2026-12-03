@@ -6,15 +6,15 @@ import {
   Key,
   ManifestSchema,
   Provider,
-  Show,
   Slug,
   Timestamp,
   fail,
   integer,
 } from "@podstead/contracts";
-import type { Input, Output } from "@podstead/contracts";
+import type { Input, Output, Show } from "@podstead/contracts";
 import { ReleaseStateSchema } from "@podstead/core";
 import { storageError } from "@podstead/worker/storage/release-store";
+import { decodeStoredShow } from "@podstead/worker/storage/stored-show";
 import type { ReleaseService } from "./release-service";
 import type { PublishedEpisode } from "./render";
 
@@ -108,6 +108,16 @@ const decodeJson = <A>(schema: S.Decoder<A>, raw: string, context: string): A =>
   }
 };
 
+const decodeShowJson = (raw: string, context: string): Show => {
+  try {
+    return decodeStoredShow(S.decodeUnknownSync(S.fromJsonString(S.Json))(raw), {
+      onExcessProperty: "error",
+    });
+  } catch {
+    throw fail("Validation", `Invalid ${context} in backup.`);
+  }
+};
+
 const decodeJsonLoose = <A>(schema: S.Decoder<A>, raw: string, context: string): A => {
   try {
     return S.decodeUnknownSync(S.fromJsonString(schema))(raw);
@@ -155,7 +165,7 @@ function validateRevisionRow(
   episodeRevisions: Map<string, Episode>,
 ) {
   if (row.kind === "show") {
-    const show = decodeJson(Show, row.document, `show revision ${row.revision}`);
+    const show = decodeShowJson(row.document, `show revision ${row.revision}`);
 
     if (row.resource_id !== slug || show.slug !== slug || show.revision !== row.revision) {
       throw fail("Validation", `Show revision mismatch at revision ${row.revision}.`);
@@ -279,7 +289,7 @@ function createCollector(): Collector {
 function collectRecord(record: typeof BackupRecord.Type, slug: string, state: Collector) {
   switch (record.table) {
     case "config": {
-      const show = decodeJson(Show, record.values.document, "config");
+      const show = decodeShowJson(record.values.document, "config");
 
       if (show.slug !== slug) {
         throw fail("Validation", `Config slug "${show.slug}" does not match "${slug}".`);

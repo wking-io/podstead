@@ -7,3 +7,8 @@ declare module "*.xml?raw" {
   const content: string;
   export default content;
 }
+
+declare module "*.ndjson?raw" {
+  const content: string;
+  export default content;
+}

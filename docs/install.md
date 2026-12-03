@@ -38,7 +38,7 @@ The CLI and stdio adapter are optional conveniences for local files, scripting a
 
 Keep `installation.local.json`, `.alchemy/state`, credentials and backups private. Repeated deployments of this version use the same stack name, stage and state. The local install lock prevents concurrent applies from the same filesystem. After interruption, confirm the prior process ended, preserve its state and inspect another plan.
 
-There is no pre-v0.1 resource adoption, old API adapter or stored-data conversion path. Use a fresh deployment for this schema. External podcast RSS imports remain supported through the [migration workflow](migration.md).
+There is no pre-v0.1 resource adoption or old API adapter. Use a fresh deployment for this schema. Within v0.1, documents saved by an earlier deployment are upgraded to the current shape when read; see [state machines](state-machines.md#other-transitions). External podcast RSS imports remain supported through the [migration workflow](migration.md).
 
 ## Website and docs
 
