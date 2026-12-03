@@ -1,7 +1,9 @@
-const artworkPath = `/themes/${document.documentElement.dataset.theme ?? "original"}`;
+import layers from "./generated/figma-layers.json" with { type: "json" };
+
+type FigmaLayer = keyof typeof layers;
 
 type ArtworkLayer = {
-  file: string;
+  file: FigmaLayer;
   x: number;
   y: number;
   width: number;
@@ -140,9 +142,24 @@ const wordmarkLayers: Array<ArtworkLayer> = [
   },
 ];
 
+function inlineLayer(file: FigmaLayer, attributes: string) {
+  const layer = layers[file];
+
+  return `<svg ${attributes} viewBox="${layer.viewBox}" fill="none">${layer.body}</svg>`;
+}
+
+function agentIcon(file: FigmaLayer, node: string) {
+  const layer = layers[file];
+
+  return inlineLayer(
+    file,
+    `width="${layer.width}" height="${layer.height}" data-node-id="${node}"`,
+  );
+}
+
 export const wordmark = `
   <svg class="wordmark" viewBox="0 0 879 272" width="879" height="272" aria-hidden="true" focusable="false" data-node-id="2308:536">
-    ${wordmarkLayers.map((layer) => `<image href="${artworkPath}/${layer.file}.svg" x="${layer.x}" y="${layer.y}" width="${layer.width}" height="${layer.height}" data-node-id="${layer.node}" />`).join("")}
+    ${wordmarkLayers.map((layer) => inlineLayer(layer.file, `x="${layer.x}" y="${layer.y}" width="${layer.width}" height="${layer.height}" data-node-id="${layer.node}"`)).join("")}
   </svg>
 `;
 
@@ -162,10 +179,10 @@ export const startButton = `
       <span class="button-face" data-node-id="2309:673">
         <span class="button-label" aria-hidden="true" data-node-id="2309:674"><span class="button-label-text">Get Started For Free</span></span>
         <span class="agent-icons" aria-hidden="true" data-node-id="2309:675">
-          <img src="${artworkPath}/agent-1.svg" width="16" height="16" alt="" data-node-id="2309:676" />
-          <img src="${artworkPath}/agent-2.svg" width="20" height="16" alt="" data-node-id="2309:678" />
-          <img src="${artworkPath}/agent-3.svg" width="20" height="16" alt="" data-node-id="2309:680" />
-          <span class="last-agent" data-node-id="2309:682"><span class="agent-mask"><img src="${artworkPath}/agent-4.svg" width="13" height="16" alt="" data-node-id="2309:686" /></span></span>
+          ${agentIcon("agent-1", "2309:676")}
+          ${agentIcon("agent-2", "2309:678")}
+          ${agentIcon("agent-3", "2309:680")}
+          <span class="last-agent" data-node-id="2309:682"><span class="agent-mask">${agentIcon("agent-4", "2309:686")}</span></span>
         </span>
       </span>
       <svg class="button-face-outline" viewBox="0 0 389 71" width="389" height="71" aria-hidden="true"><path d="M23 0H389V40C389 44.4183 385.4183 48 381 48H31C26.5817 48 23 44.4183 23 40Z" fill="none" stroke="var(--theme-outline)" stroke-width="3" /></svg>

@@ -10,7 +10,7 @@ type DrawingState =
   | { status: "pending"; key: string; settings: Settings; amount: number }
   | { status: "ready"; key: string; renderer: AgentRenderer };
 
-const restingHead = { yaw: 24, pitch: -12 };
+export const restingHead = { yaw: 24, pitch: -12 };
 
 export function createAgentPreview(canvas: HTMLCanvasElement) {
   const context = canvas.getContext("2d", { willReadFrequently: true });

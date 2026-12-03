@@ -10,14 +10,7 @@ export function applyTheme(theme: Theme) {
     root.style.setProperty(`--theme-${role}`, color);
   }
 
-  for (const image of document.querySelectorAll(".wordmark image, .button-art img")) {
-    const attribute = image.tagName.toLowerCase() === "img" ? "src" : "href";
-    const source = image.getAttribute(attribute);
-
-    if (source?.startsWith("/themes/")) {
-      image.setAttribute(attribute, source.replace(/^\/themes\/[^/]+\//, `/themes/${theme.id}/`));
-    }
-  }
+  root.style.setProperty("--theme-wordmark-shadow", theme.wordmarkShadow ?? theme.colors.shadow);
 
   document
     .querySelector('meta[name="theme-color"]')

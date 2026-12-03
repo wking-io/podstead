@@ -105,6 +105,14 @@ Fresh Linux verification at `9a3ad48` passes the entire [Check workflow](https:/
 
 The [Website workflow](https://github.com/wking-io/podstead/actions/runs/46912525824) still fails: 92 landing cases pass, 10 fail, and two are skipped. Every Chromium case passes; all remaining failures are WebKit cases involving animation readiness, reduced-motion resumption, blink observation, early hover, or page suspension. G3 remains open while those failures are isolated. No assertion, browser coverage, or timing budget was relaxed.
 
+## Fourth batch: instant first frame
+
+On a throttled phone profile (Slow 4G, four-times CPU), the landing page showed nothing until its 86 KB script built the markup. The wordmark and button icons then requested 21 SVG files, and the drawings' 1.4 MB of static masks competed with all 34 animation frames. The logo arrived after 2.8 s and the drawings after 21 s.
+
+The markup, wordmark and button icons are now part of the HTML, with inline theme colors, inline CSS and an inline theme bootstrap. Each drawing has a content-addressed still of its resting pose, preloaded from the HTML; the robot's still shares every alpha value with its first canvas frame. Animation frames load after the page `load` event. The button font is an 11 KB pixel-identical WOFF2 subset. Desktop placement is in the HTML, so nothing moves when the script starts.
+
+Local HTTP/2 and gzip, five-run medians, phone profile: logo 2,761 → 369 ms, button 1,776 → 369 ms, sink/reaper/cloud 21,348 → 4,830 ms, LCP 21,432 → 372 ms, CLS 0 → 0. Desktop: logo and button 377/244 → 33 ms, drawings 377 → 33–49 ms. The robot appears later on the throttled phone (1,776 → 4,458 ms) because its script now shares bandwidth with the stills. The artwork benchmark stays within noise (641.7 → 657.9–685.3 ms median, 2,500 ms limit). Rendered pages match the previous build except for at most 44 anti-aliased wordmark edge pixels.
+
 ## Windows qualification in progress
 
 The hosted application is not tied to a desktop operating system. Local qualification now includes Windows jobs on both supported Node versions. They build and install the actual packages, exercise workspace recovery and preview protections, and test a packaged MCP process with a real protocol client: initialize, discover tools, perform an authenticated operation against a local fixture server, close, and verify the process exited. This does not replace the real agent-host or hosted-installation rehearsals.

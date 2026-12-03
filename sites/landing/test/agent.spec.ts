@@ -11,6 +11,7 @@ test("agent stays transparent, follows theme ink, and fits the upper-left artwor
     await page.goto("/");
     const art = page.locator(".agent-art");
     await expect(art).toHaveAttribute("data-ready", "true");
+    await expect(art).toHaveCSS("mask-image", "none");
 
     const bounds = await page.evaluate(() => {
       const agent = document.querySelector(".agent-art")?.getBoundingClientRect();

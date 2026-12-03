@@ -6,6 +6,61 @@ const assets = new URL("../public/figma/", import.meta.url);
 
 const output = new URL("../public/themes/", import.meta.url);
 
+const generated = new URL("../src/generated/", import.meta.url);
+
+const inlineColors = {
+  "#FFF521": "var(--theme-face, #FFF521)",
+  "#44D3FF": "var(--theme-highlight, #44D3FF)",
+  "#02A52E": "var(--theme-underside, #02A52E)",
+  "#1E1E1E": "var(--theme-wordmark-shadow, #1E1E1E)",
+  black: "var(--theme-outline, #1E1E1E)",
+};
+
+function inlineColor(file, attribute, color) {
+  if (attribute === "stroke") {
+    return inlineColors.black;
+  }
+
+  if (file === "button-corner.svg" && color === "black") {
+    return "var(--theme-shadow, #1E1E1E)";
+  }
+
+  const replacement = inlineColors[color];
+
+  if (!replacement) {
+    throw new Error(`No theme role for ${attribute} ${color} in ${file}.`);
+  }
+
+  return replacement;
+}
+
+function inlineLayer(file, source) {
+  const root = source.match(/<svg\b[^>]*>/)?.[0] ?? "";
+  const rootAttribute = (name) => root.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1];
+  const prefix = file.replace(/\.svg$/, "");
+  const referenced = new Set(Array.from(source.matchAll(/url\(#([^)]+)\)/g), (match) => match[1]));
+
+  const body = source
+    .slice(source.indexOf(root) + root.length, source.lastIndexOf("</svg>"))
+    .replaceAll(/\sid="([^"]*)"/g, (match, id) =>
+      referenced.has(id) ? ` id="${prefix}-${id}"` : "",
+    )
+    .replaceAll(/url\(#([^)]+)\)/g, (match, id) => `url(#${prefix}-${id})`)
+    .replaceAll(
+      /(fill|stroke)="(#[\dA-Fa-f]{6}|black)"/g,
+      (match, attribute, color) => `style="${attribute}: ${inlineColor(file, attribute, color)}"`,
+    )
+    .replaceAll(/>\s+</g, "><")
+    .trim();
+
+  return {
+    width: Number(rootAttribute("width")),
+    height: Number(rootAttribute("height")),
+    viewBox: rootAttribute("viewBox"),
+    body,
+  };
+}
+
 const files = (await readdir(assets)).filter((file) => file.endsWith(".svg"));
 
 const sources = await Promise.all(
@@ -67,7 +122,18 @@ for (const theme of themes) {
   await writeFile(new URL("favicon.svg", directory), favicon);
 }
 
+await mkdir(generated, { recursive: true });
+
 await writeFile(
-  new URL("../public/theme-init.js", import.meta.url),
+  new URL("figma-layers.json", generated),
+  JSON.stringify(
+    Object.fromEntries(
+      sources.map(({ file, source }) => [file.replace(/\.svg$/, ""), inlineLayer(file, source)]),
+    ),
+  ),
+);
+
+await writeFile(
+  new URL("theme-init.js", generated),
   `(() => { const applyTheme = ${applyTheme.toString()}; const initializeTheme = ${initializeTheme.toString()}; initializeTheme(${JSON.stringify(themes)}); })();\n`,
 );

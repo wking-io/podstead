@@ -299,17 +299,13 @@ async function holdArtwork(page: Page) {
   });
 
   await page.route("**/artwork/frames/*.png", async (route) => {
-    await held;
+    if (!route.request().url().includes("-still-")) {
+      await held;
+    }
+
     await route.continue();
   });
-  await page.route("**/__late-artwork", (route) =>
-    route.fulfill({
-      contentType: "text/html",
-      body: '<!doctype html><html data-theme="original"><body><div id="app"></div></body></html>',
-    }),
-  );
-  await page.goto("/__late-artwork");
-  await page.addScriptTag({ type: "module", url: "/src/main.ts" });
+  await page.goto("/");
   await expect(page.locator("html")).toHaveAttribute("data-artwork-preparation", "loading");
 
   return () => resume?.();

@@ -1,6 +1,12 @@
 import { expect, test } from "@playwright/test";
 import { themes } from "../src/themes";
 
+function hexToRgb(hex = "") {
+  const [red, green, blue] = [1, 3, 5].map((index) => Number.parseInt(hex.slice(index, index + 2), 16));
+
+  return `rgb(${red}, ${green}, ${blue})`;
+}
+
 test("the first visit shows Original and each reload shows a different theme", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "original");
@@ -15,17 +21,27 @@ test("the first visit shows Original and each reload shows a different theme", a
     const current = await page.locator("html").getAttribute("data-theme");
     expect(current).not.toBe(previous);
     expect(current).not.toBe("original");
-    expect(themes.map((theme) => theme.id)).toContain(current);
+    const theme = themes.find((candidate) => candidate.id === current);
+    expect(theme).toBeDefined();
+    const letter = page.locator('[data-node-id="2308:656"] path');
+    await expect(letter.first()).toHaveCSS("fill", hexToRgb(theme?.colors.face));
+    await expect(letter.last()).toHaveCSS("fill", hexToRgb(theme?.wordmarkShadow ?? theme?.colors.shadow));
     previous = current ?? "";
   }
 });
 
-test("the permanent palette is applied before the application starts rendering", async ({ page }) => {
+test("the palette, wordmark, button and still drawings render without the application script", async ({ page }) => {
   await page.route(/\/src\/main\.ts(?:\?|$)|\/assets\/index-[^/]+\.js$/, (route) => route.abort());
   await page.goto("/");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "original");
   await expect(page.locator("html")).toHaveCSS("background-color", "rgb(255, 78, 207)");
-  await expect(page.locator("#app")).toBeEmpty();
+  await expect(page.getByRole("heading", { name: "Podstead", level: 1 })).toBeVisible();
+  await expect(page.locator(".wordmark > svg")).toHaveCount(16);
+  await expect(page.getByRole("button", { name: "Get Started For Free" })).toBeVisible();
+
+  for (const selector of [".agent-art", ".sink-art", ".reaper-art", ".cloud-art"]) {
+    await expect(page.locator(selector)).toHaveCSS("mask-image", /\/artwork\/frames\/[a-z]+-still-[\da-f]+\.png/);
+  }
 });
 
 for (const method of ["getItem", "setItem"] as const) {

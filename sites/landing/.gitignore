@@ -8,7 +8,6 @@ playwright-report/
 !public/audio/**
 
 public/themes/
-public/theme-init.js
 public/artwork/frames/
 src/generated/
 
