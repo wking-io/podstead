@@ -79,7 +79,7 @@ export class Assets extends Context.Service<
     publish: (
       show: Show,
       episodes: ReadonlyArray<Episode & { publishAt: string }>,
-      generation: number,
+      manifest: Manifest,
       at: string,
     ) => Effect.Effect<void, DomainError>;
   }
@@ -917,12 +917,7 @@ export const publishDue = Effect.gen(function* () {
           }
         }
 
-        yield* assets.publish(
-          job.show,
-          job.episodes,
-          job.release.snapshot.generation,
-          job.release.at,
-        );
+        yield* assets.publish(job.show, job.episodes, job.release.snapshot, job.release.at);
       }),
       {
         onFailure: () => ({

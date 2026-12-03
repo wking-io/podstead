@@ -253,7 +253,7 @@ const contentShow = {
   email: "podcast@example.com",
   language: "en",
   categories: [{ category: "Technology" }],
-  copyright: "",
+  copyrightNotice: { mode: "automatic", holder: "" },
   explicit: false,
   type: "episodic",
   cover: null,

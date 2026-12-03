@@ -24,13 +24,18 @@ Media completion checks signatures and sizes. A successful header check is not p
 
 ## Show fields
 
-`title`, `description`, `author`, `email`, `language`, `categories`, `copyright`, `explicit`, `type`, `cover`, `feedLimit`, `publicPages`, and `website`.
+`title`, `description`, `author`, `email`, `language`, `categories`, `copyrightNotice`, `explicit`, `type`, `cover`, `feedLimit`, `publicPages`, and `website`.
 
 The show type is `episodic` or `serial`. `feedLimit` is 1–1,000 and defaults to 200. `publicPages` defaults to false. `website` can point to your existing HTTPS site when the generated page is off.
 
 `categories` lists one or two different [Apple Podcasts categories](https://podcasters.apple.com/support/1691-apple-podcasts-categories) in order, such as `[{ "category": "Comedy", "subcategory": "Improv" }, { "category": "Kids & Family" }]`. The first is the primary category. Apple uses a primary and a secondary category, each with one optional subcategory from that category. It defaults to Society & Culture. Saving a new list replaces the old one.
 
-`copyright` is plain text of up to 500 characters, published as `<copyright>`. An empty string removes it.
+`copyrightNotice` sets the feed's `<copyright>` line. It is one of:
+
+- `{ "mode": "automatic", "holder": "Will King" }`, the default. The feed shows `© 2026 Will King`. The year is the UTC year of the latest released episode's publication time. If no episode is released, it is the year of the show's first release. Drafts and the current date never change it, so the feed stays the same between releases and the year moves forward when a release publishes a newer episode. `holder` is only the name, up to 200 characters, without `©` or a year. An empty holder leaves out `<copyright>`.
+- `{ "mode": "custom", "text": "© 2019–2026 Wren Media. CC BY 4.0." }` for exact wording, such as a company line or a licence. The text, 1–500 characters, is published as-is and its year never changes.
+
+Saving a new `copyrightNotice` replaces the old one. It reaches the feed with the next show release.
 
 The owner email appears in the public feed. Descriptions are plain text. Cover art is show-level; per-episode artwork is not implemented.
 

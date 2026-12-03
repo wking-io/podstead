@@ -53,6 +53,7 @@ import type {
 } from "@podstead/contracts";
 import { Result, Schema } from "effect";
 import {
+  copyrightYear,
   remoteError,
   normalizeMediaType,
   transcriptMaxBytes,
@@ -640,6 +641,7 @@ async function loadContentTask({ view, slug, id, releaseId, client }: TaskViewPr
     missing: false as const,
     permissions,
     show: current.show,
+    copyrightYear: copyrightYear(current.manifest) ?? new Date().getUTCFullYear(),
     episode,
     release,
     ...extras,
@@ -981,6 +983,7 @@ function ContentTaskView({
   const permissions = contentPermissions(state);
   const canSave = canSaveView(view, permissions);
   const [savedShow, setSavedShow] = useState<Show | null>(null);
+  const [showCopyrightYear, setShowCopyrightYear] = useState(() => new Date().getUTCFullYear());
   const [newTitle, setNewTitle] = useState("");
   const [showErrors, setShowErrors] = useState<ShowFieldErrors>({});
   const [episodeErrors, setEpisodeErrors] = useState<EpisodeFieldErrors>({});
@@ -1106,6 +1109,7 @@ function ContentTaskView({
 
       sendLoad({ type: "loaded", request, show: data.show, permissions: data.permissions });
       setSavedShow(data.show);
+      setShowCopyrightYear(data.copyrightYear);
 
       if (data.episode) {
         setEpisode(data.episode.working);
@@ -1411,7 +1415,10 @@ function ContentTaskView({
               title: content.title.trim(),
               email: content.email.trim(),
               language: content.language.trim(),
-              copyright: content.copyright.trim(),
+              copyrightNotice:
+                content.copyrightNotice.mode === "automatic"
+                  ? { mode: "automatic", holder: content.copyrightNotice.holder.trim() }
+                  : { mode: "custom", text: content.copyrightNotice.text.trim() },
             },
             revision,
             idempotencyKey: key.current,
@@ -1726,6 +1733,7 @@ function ContentTaskView({
             emailRef={showEmailRef}
             languageRef={showLanguageRef}
             copyrightRef={showCopyrightRef}
+            copyrightYear={showCopyrightYear}
             onChange={(v) => {
               setShowErrors({});
               sendLoad({ type: "edited", request: state.request, show: { ...show, ...v } });

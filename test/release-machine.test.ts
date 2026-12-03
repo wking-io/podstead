@@ -59,6 +59,7 @@ describe("release lifecycle", () => {
       generation: 1,
       show: 1,
       episodes: { [episodeId]: { revision: 1, publishedAt: time } },
+      firstPublishedAt: time,
     });
 
     const failed = transitionRelease(publishing, {

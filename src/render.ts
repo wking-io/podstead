@@ -1,11 +1,18 @@
 import { assetUrl, publicUrl } from "./model";
-import type { Show as CanonicalShow, Episode as CanonicalEpisode } from "@podstead/contracts";
+import { copyrightLine, copyrightYear } from "@podstead/contracts";
+import type {
+  Show as CanonicalShow,
+  Episode as CanonicalEpisode,
+  Manifest,
+} from "@podstead/contracts";
 
 type Show = CanonicalShow;
 
 export type PublishedEpisode = CanonicalEpisode & { publishAt: string | null };
 
 type Episode = PublishedEpisode;
+
+export type Publication = { manifest: Manifest; at: string };
 
 function publishedEpisode(episode: Episode) {
   if (!episode.audio || !episode.publishAt || !Number.isFinite(Date.parse(episode.publishAt))) {
@@ -32,6 +39,15 @@ function renderCategories(categories: Show["categories"]): string {
     .join("");
 }
 
+function renderCopyright(show: Show, publication: Publication): string {
+  const line = copyrightLine(
+    show.copyrightNotice,
+    copyrightYear(publication.manifest) ?? new Date(publication.at).getUTCFullYear(),
+  );
+
+  return line ? `<copyright>${escape(line)}</copyright>` : "";
+}
+
 function renderContentLinks(episode: Episode): string {
   return episode.contentLinks
     .map(
@@ -54,7 +70,7 @@ export function renderFeed(
   show: Show,
   episodes: ReadonlyArray<Episode>,
   base: string,
-  now: Date,
+  publication: Publication,
 ): string {
   const image = show.cover ? assetUrl(base, show.cover) : "";
 
@@ -66,7 +82,7 @@ export function renderFeed(
   return `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:podcast="https://podcastindex.org/namespace/1.0">
 <channel><title>${escape(show.title)}</title><link>${escape(page)}</link><description>${escape(show.description)}</description>
-<language>${escape(show.language)}</language>${show.copyright ? `<copyright>${escape(show.copyright)}</copyright>` : ""}<lastBuildDate>${now.toUTCString()}</lastBuildDate><generator>Podstead</generator>
+<language>${escape(show.language)}</language>${renderCopyright(show, publication)}<lastBuildDate>${new Date(publication.at).toUTCString()}</lastBuildDate><generator>Podstead</generator>
 <atom:link href="${escape(publicUrl(base, show.slug, "feed.xml"))}" rel="self" type="application/rss+xml"/>
 ${show.migrationSourceUrl ? `<itunes:new-feed-url>${escape(publicUrl(base, show.slug, "feed.xml"))}</itunes:new-feed-url>` : ""}
 ${show.podcastGuid ? `<podcast:guid>${escape(show.podcastGuid)}</podcast:guid>` : ""}

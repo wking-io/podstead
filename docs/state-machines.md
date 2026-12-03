@@ -37,7 +37,7 @@ stateDiagram-v2
     publishing --> completed: public writes and manifest committed
 ```
 
-`prepared` cannot contain authorization or a publication snapshot. `scheduled` requires an episode revision and a time. `publishing` requires a frozen manifest and an attempt count. `completed` requires a completion timestamp. The storage adapter validates these combinations when reading and writing.
+`prepared` cannot contain authorization or a publication snapshot. `scheduled` requires an episode revision and a time. `publishing` requires a frozen manifest and an attempt count. `completed` requires a completion timestamp. Activation records `firstPublishedAt` in the frozen manifest once and keeps it afterwards; a manifest saved before this field existed takes its earliest released episode date, or the release time. The automatic copyright year uses it only when no episode is released. The storage adapter validates these combinations when reading and writing.
 
 An accepted schedule retains its authority after credential revocation. Cancellation cannot roll back an active publication. Publisher planning distinguishes no work, a future wake and due work; acceptance and alarm execution have their own coordination states. Acceptance uses scoped cleanup, and concurrent alarms share an Effect Deferred. Interruption waits for an in-flight Cloudflare storage write to settle before releasing publisher ownership. A later alarm resumes the recorded frozen generation.
 

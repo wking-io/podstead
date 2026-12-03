@@ -127,7 +127,7 @@ async function createPublishedShow(slug = "restore-show") {
           { category: "Comedy", subcategory: "Improv" },
           { category: "Kids & Family", subcategory: "Parenting" },
         ],
-        copyright: "© 2024 Host",
+        copyrightNotice: { mode: "automatic", holder: "Host" },
       },
     })
   ).data.value;
@@ -282,7 +282,7 @@ it("round-trips a published show through export_metadata and restore_podcast", a
   expect(after.show.podcastGuid).toBe(exported.podcastGuid);
   expect(after.show.categories).toEqual(exported.originalPodcast.show.categories);
   expect(after.show.categories).toHaveLength(2);
-  expect(after.show.copyright).toBe("© 2024 Host");
+  expect(after.show.copyrightNotice).toEqual({ mode: "automatic", holder: "Host" });
   expect(after.manifest).toEqual(exported.originalPodcast.manifest);
 
   const restoredNative = after.episodes.find((ep) => ep.id === exported.nativeEpisode.id);

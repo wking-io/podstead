@@ -12,13 +12,16 @@ import {
   ShowInput,
   ImportedSource,
   FeedUrl,
+  automaticCopyright,
   categories,
+  copyrightHolderLimit,
+  copyrightTextLimit,
   importedEpisodeId,
   isSubcategoryOf,
   maxShowCategories,
   subcategories,
 } from "@podstead/contracts";
-import type { ShowCategory } from "@podstead/contracts";
+import type { CopyrightNotice, ShowCategory } from "@podstead/contracts";
 
 const object = (value: Schema.Json | undefined) =>
   Schema.is(Schema.JsonObject)(value) ? value : {};
@@ -102,7 +105,40 @@ const episodeTags = new Set([
   "podcast:transcript",
 ]);
 
-const copyrightLimit = 500;
+const sourceCopyright =
+  /^(?:copyright\s*(?:©|\(c\))?|©|\(c\))\s*\d{4}(?:\s*[-–—]\s*\d{4})?,?\s+(\S.*)$/iu;
+
+const uncleanHolder = /\b\d{4}\b|©|\(c\)|copyright|rights reserved|licen[cs]e/iu;
+
+function importedCopyright(source: string) {
+  const line = source.trim();
+
+  if (!line) {
+    return { notice: automaticCopyright, warning: null };
+  }
+
+  if (line.length > copyrightTextLimit) {
+    return {
+      notice: automaticCopyright,
+      warning: `Show: copyright is longer than ${copyrightTextLimit} characters and was not imported.`,
+    };
+  }
+
+  const holder = sourceCopyright.exec(line)?.[1]?.trim() ?? "";
+
+  if (holder && holder.length <= copyrightHolderLimit && !uncleanHolder.test(holder)) {
+    return { notice: { mode: "automatic", holder } satisfies CopyrightNotice, warning: null };
+  }
+
+  return {
+    notice: { mode: "custom", text: line } satisfies CopyrightNotice,
+    warning: `Show: copyright "${line}" is not in the form "© year holder", so it was kept as custom wording and its year will not update. Review before cutover.`,
+  };
+}
+
+function copyrightKey(notice: CopyrightNotice) {
+  return notice.mode === "automatic" ? `holder:${notice.holder}` : `text:${notice.text}`;
+}
 
 const categoryLabel = (entry: ShowCategory) =>
   entry.subcategory ? `${entry.category} > ${entry.subcategory}` : entry.category;
@@ -180,14 +216,12 @@ const showMetadata = Effect.fn(function* (
 ) {
   const guid = string(channel["podcast:guid"]);
   const website = string(channel.link);
-  const copyright = string(channel.copyright).trim();
+  const copyright = importedCopyright(string(channel.copyright));
   const imported = showCategories(channel["itunes:category"]);
   const warnings = [...imported.warnings];
 
-  if (copyright.length > copyrightLimit) {
-    warnings.push(
-      `Show: copyright is longer than ${copyrightLimit} characters and was not imported.`,
-    );
+  if (copyright.warning) {
+    warnings.push(copyright.warning);
   }
 
   let show = yield* Schema.decodeUnknownEffect(ShowInput)({
@@ -197,7 +231,7 @@ const showMetadata = Effect.fn(function* (
     email: string(object(channel["itunes:owner"])["itunes:email"]),
     language: string(channel.language).trim() || "en",
     categories: imported.categories,
-    copyright: copyright.length > copyrightLimit ? "" : copyright,
+    copyrightNotice: copyright.notice,
     explicit: flag(channel["itunes:explicit"]),
     type: string(channel["itunes:type"]) || "episodic",
     feedLimit: Math.max(200, count),
@@ -519,7 +553,6 @@ export function compareFeeds(source: InspectedFeed, target: InspectedFeed) {
     "author",
     "email",
     "language",
-    "copyright",
     "explicit",
     "type",
     "podcastGuid",
@@ -527,6 +560,10 @@ export function compareFeeds(source: InspectedFeed, target: InspectedFeed) {
     if (source.show[field] !== target.show[field]) {
       issues.push(`Show ${field} differs.`);
     }
+  }
+
+  if (copyrightKey(source.show.copyrightNotice) !== copyrightKey(target.show.copyrightNotice)) {
+    issues.push("Show copyright differs.");
   }
 
   if (

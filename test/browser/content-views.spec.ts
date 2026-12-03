@@ -18,7 +18,7 @@ const baseShow: Show = {
   email: "host@example.com",
   language: "en",
   categories: [{ category: "Technology" }],
-  copyright: "",
+  copyrightNotice: { mode: "automatic", holder: "" },
   explicit: false,
   type: "episodic",
   cover: null,

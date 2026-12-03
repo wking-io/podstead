@@ -7,6 +7,7 @@ import { Text } from "@cloudflare/kumo/components/text";
 import type {
   Asset,
   ContentLink,
+  CopyrightNotice,
   EpisodeInput,
   Transcript,
   Marker,
@@ -18,6 +19,7 @@ import type {
 import type { Schema } from "effect";
 import {
   categories,
+  copyrightLine,
   isSubcategoryOf,
   maxContentLinks,
   maxTranscripts,
@@ -938,6 +940,79 @@ function ShowSettingsFields({
   );
 }
 
+function CopyrightField({
+  value,
+  year,
+  onChange,
+  readOnly,
+  disabled,
+  error,
+  inputRef,
+}: {
+  value: CopyrightNotice;
+  year: number;
+  onChange: (v: CopyrightNotice) => void;
+  readOnly: boolean;
+  disabled: boolean;
+  error?: string;
+  inputRef?: RefObject<HTMLInputElement | null>;
+}) {
+  const [drafts, setDrafts] = useState({
+    holder: value.mode === "automatic" ? value.holder : "",
+    text: value.mode === "custom" ? value.text : "",
+  });
+
+  const line = copyrightLine(value, year);
+
+  const toggle = (custom: boolean) => {
+    if (custom && value.mode === "automatic") {
+      setDrafts({ ...drafts, holder: value.holder });
+      onChange({ mode: "custom", text: drafts.text || line });
+    } else if (!custom && value.mode === "custom") {
+      setDrafts({ ...drafts, text: value.text });
+      onChange({ mode: "automatic", holder: drafts.holder });
+    }
+  };
+
+  return (
+    <>
+      {value.mode === "automatic" ? (
+        <Input
+          ref={inputRef}
+          label="Copyright holder"
+          value={value.holder}
+          readOnly={readOnly}
+          disabled={disabled}
+          error={error}
+          aria-invalid={!!error}
+          description={line ? `Feed shows “${line}”` : undefined}
+          onChange={(e) => onChange({ mode: "automatic", holder: e.target.value })}
+        />
+      ) : (
+        <Input
+          ref={inputRef}
+          label="Copyright wording"
+          value={value.text}
+          readOnly={readOnly}
+          disabled={disabled}
+          error={error}
+          aria-invalid={!!error}
+          onChange={(e) => onChange({ mode: "custom", text: e.target.value })}
+        />
+      )}
+      <label>
+        <input
+          type="checkbox"
+          checked={value.mode === "custom"}
+          disabled={disabled || readOnly}
+          onChange={(e) => toggle(e.target.checked)}
+        />{" "}
+        Custom copyright wording
+      </label>
+    </>
+  );
+}
+
 export function ShowFields({
   value,
   onChange,
@@ -950,6 +1025,7 @@ export function ShowFields({
   emailRef,
   languageRef,
   copyrightRef,
+  copyrightYear,
 }: {
   value: ShowInput;
   onChange: (v: ShowInput) => void;
@@ -962,6 +1038,7 @@ export function ShowFields({
   emailRef?: RefObject<HTMLInputElement | null>;
   languageRef?: RefObject<HTMLInputElement | null>;
   copyrightRef?: RefObject<HTMLInputElement | null>;
+  copyrightYear: number;
 }) {
   const fieldErrors = errors ?? {};
 
@@ -1018,15 +1095,14 @@ export function ShowFields({
         aria-invalid={!!fieldErrors.language}
         onChange={(e) => onChange({ ...value, language: e.target.value })}
       />
-      <Input
-        ref={copyrightRef}
-        label="Copyright"
-        value={value.copyright}
+      <CopyrightField
+        value={value.copyrightNotice}
+        year={copyrightYear}
         readOnly={readOnly}
         disabled={disabled}
         error={fieldErrors.copyright}
-        aria-invalid={!!fieldErrors.copyright}
-        onChange={(e) => onChange({ ...value, copyright: e.target.value })}
+        inputRef={copyrightRef}
+        onChange={(copyrightNotice) => onChange({ ...value, copyrightNotice })}
       />
       <ShowSettingsFields value={value} onChange={onChange} disabled={disabled || readOnly} />
     </div>
