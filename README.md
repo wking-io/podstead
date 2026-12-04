@@ -19,7 +19,14 @@ npm i -g @podstead/cli
 podstead --help
 ```
 
-To run Podstead locally from a checkout:
+To try Podstead locally without Cloudflare, in an empty folder:
+
+```sh
+npm install @podstead/cli @podstead/installer
+npx podstead-install dev
+```
+
+To run it from a checkout instead:
 
 ```sh
 npm ci
