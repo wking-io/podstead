@@ -500,24 +500,35 @@ a {
   fill: var(--sketch-ink, var(--theme-artwork));
   mask-repeat: repeat;
 }
-.pencil-ink > g {
-  visibility: hidden;
+.pencil-ink > g:nth-child(1) {
+  visibility: var(--pencil-first, visible);
 }
-.pencil-ink > g:first-child {
-  visibility: visible;
+.pencil-ink > g:nth-child(2) {
+  visibility: var(--pencil-second, hidden);
+}
+.pencil-ink > g:nth-child(3) {
+  visibility: var(--pencil-third, hidden);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .pencil-ink:has(g > path) > g {
+  .pencil-ink:has(> g > path) {
     animation: pencil-boil var(--pencil-cycle) steps(1, end) infinite;
   }
-  .pencil-ink > g:nth-child(2) {
-    animation-delay: calc(var(--pencil-cycle) / -3);
-  }
-  .pencil-ink > g:nth-child(3) {
-    animation-delay: calc(var(--pencil-cycle) * -2 / 3);
-  }
 }
+/* Switch all three passes together so a rounded keyframe can never blank the stroke. */
 @keyframes pencil-boil {
-  0%, 100% { visibility: visible; }
-  33.333333% { visibility: hidden; }
+  0%, 100% {
+    --pencil-first: visible;
+    --pencil-second: hidden;
+    --pencil-third: hidden;
+  }
+  33.333333% {
+    --pencil-first: hidden;
+    --pencil-second: hidden;
+    --pencil-third: visible;
+  }
+  66.666667% {
+    --pencil-first: hidden;
+    --pencil-second: visible;
+    --pencil-third: hidden;
+  }
 }

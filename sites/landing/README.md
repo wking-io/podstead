@@ -35,7 +35,7 @@ Run additional checks only for the code being changed:
 | Drawing geometry                          | `npm run test:artwork`                                                                |
 | Animation hot paths or lifecycle          | The affected browser spec and `bench/landing-sketch.spec.ts` from the repository root |
 
-`test:all` retains the Chromium/WebKit regression suite for broader runtime work. If the development server is already running, use `LANDING_BASE_URL=http://127.0.0.1:5180 npm run test:all -- test/<name>.spec.ts`. Do not rebuild while browser tests are running. `test:production` reuses the existing build for the two-browser first-loop rendering regression; it does not build a second time. Website CI retains this release check.
+`test:all` retains the Chromium/WebKit regression suite for broader runtime work. If the development server is already running, use `LANDING_BASE_URL=http://127.0.0.1:5180 npm run test:all -- test/<name>.spec.ts`. Do not rebuild while browser tests are running. `test:production` reuses the existing build to check first-loop rendering and pencil frame handoffs in both browsers; it does not build a second time. Website CI retains this release check.
 
 Do not run the root task-app visual suite, Worker tests or performance benchmarks for landing copy, color, spacing or stroke-weight edits. Reuse passing checks until a relevant change needs another run.
 

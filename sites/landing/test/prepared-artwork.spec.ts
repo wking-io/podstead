@@ -171,7 +171,7 @@ test("permanent artwork decodes all frames without rerendering them", async ({ p
   await expect(page.locator(".reaper-art")).toHaveAttribute("data-slash-renders", "0");
 });
 
-test("prepared masks stay visible on first use without another network request", async ({
+test("prepared masks stay visible on first use without another network request", { tag: "@production" }, async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });

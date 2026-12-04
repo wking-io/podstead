@@ -7,8 +7,8 @@ const baseURL = `http://127.0.0.1:${port}`;
 
 export default defineConfig({
   testDir: "./test",
-  testMatch: "prepared-artwork.spec.ts",
-  grep: /prepared masks stay visible/,
+  testMatch: ["prepared-artwork.spec.ts", "pencil.spec.ts"],
+  grep: /@production/,
   workers: 2,
   outputDir: `test-results/production-${port}`,
   use: { baseURL, trace: "retain-on-failure" },

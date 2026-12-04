@@ -42,6 +42,47 @@ test("pencil marks follow the theme and leave the cloud and footer links clickab
   await expect(page).toHaveURL("https://podstead.wking.dev/docs/");
 });
 
+test("a finished pencil stroke stays visible through every boil frame change", { tag: "@production" }, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/");
+  const ink = page.locator(".pencil-ink");
+  await ink.waitFor({ state: "attached" });
+  await page.mouse.move(40, 32);
+  await page.mouse.down();
+  await page.mouse.move(140, 54, { steps: 12 });
+  await page.mouse.up();
+
+  const samples = await ink.evaluate(async (layer) => {
+    const frames = [...layer.querySelectorAll("g > path")];
+    const animations = layer.getAnimations({ subtree: true });
+    const duration = Number(animations[0].effect?.getComputedTiming().duration);
+
+    for (const animation of animations) {
+      animation.pause();
+    }
+
+    await Promise.all(animations.map((animation) => animation.ready));
+
+    // Inspect both sides of each handoff, including the wrap back to the first frame.
+    return [1, 2, 3].flatMap((step) =>
+      [-0.0001, 0, 0.0001].map((offset) => {
+        for (const animation of animations) {
+          animation.currentTime = (duration * step) / 3 + offset;
+        }
+
+        return frames.flatMap((path, index) => getComputedStyle(path).visibility === "visible" ? [index] : []);
+      }),
+    );
+  });
+
+  expect(samples.map((visible) => visible.length)).toEqual(Array(samples.length).fill(1));
+  expect(new Set(samples.flat())).toEqual(new Set([0, 1, 2]));
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(ink.locator("g > path:visible")).toHaveCount(1);
+  await expect(ink.locator("g:first-child > path")).toBeVisible();
+});
+
 test("a narrow desktop window keeps the pencil cursor and draws without a toggle", async ({ page }) => {
   await page.goto("/");
   await page.locator(".pencil-ink").waitFor({ state: "attached" });
