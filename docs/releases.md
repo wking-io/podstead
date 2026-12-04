@@ -25,7 +25,7 @@ The output directory must not already exist. An incomplete directory has no vali
 
 ## Enable publication only at the end
 
-Complete the [launch readiness gates](launch-readiness.md) first. Review the notes in `docs/releases/VERSION.md`, replace the pending evidence, and change `Status: draft` to `Status: approved` only after owner approval. Commit this final source and require passing candidate checks.
+Review the notes in `docs/releases/VERSION.md`, replace the pending evidence, and change `Status: draft` to `Status: approved` only after owner approval. Commit this final source and require passing candidate checks.
 
 Before the first authorized publish, configure the GitHub `npm-release` environment with a required maintainer reviewer and a deployment branch rule allowing only `main`. An environment name in YAML does not configure protection rules. Configure each npm package's trusted publisher for GitHub owner `wking-io`, repository `podstead`, workflow `release.yml`, environment `npm-release`, and permission to use `npm publish`. The workflow uses OIDC and provenance; it does not require a stored npm write token.
 
