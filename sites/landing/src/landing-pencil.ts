@@ -39,6 +39,7 @@ export function initializeLandingPencil(paper: HTMLElement) {
   if (!stage || !reference) {
     return;
   }
+
   const layer = document.createElementNS(svg, "svg");
   layer.classList.add("pencil-ink");
   layer.setAttribute("aria-hidden", "true");
