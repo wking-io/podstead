@@ -24,6 +24,27 @@ const paths = new Set(files.map((file) => file.href.slice(output.href.length)));
 
 const htmlFiles = files.filter((file) => file.pathname.endsWith(".html"));
 
+export function missingAgentSurfaces(html) {
+  return [
+    ["agent directive", /data-ai-agent-directive/],
+    ["WebMCP", /name="nimbus-webmcp"/],
+  ].flatMap(([name, pattern]) => (pattern.test(html) ? [] : [name]));
+}
+
+await test("a docs page without the agent directive or WebMCP is reported", () => {
+  assert.deepEqual(missingAgentSurfaces("<html><body>Docs</body></html>"), ["agent directive", "WebMCP"]);
+});
+
+await test("every docs page carries the agent directive and WebMCP", async () => {
+  const docsPages = htmlFiles.filter((file) => file.pathname.includes("/dist/docs/"));
+
+  assert.ok(docsPages.length >= 29);
+
+  for (const file of docsPages) {
+    assert.deepEqual(missingAgentSurfaces(await readFile(file, "utf8")), [], file.pathname);
+  }
+});
+
 await test("published pages and assets resolve under the production base path", async () => {
   assert.ok(htmlFiles.length >= 29);
 
