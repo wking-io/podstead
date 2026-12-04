@@ -19,6 +19,8 @@ Files upload directly, outside the chat. Do not paste audio into chat or into a 
 podstead upload my-show episode.mp3 --upload-root /ABSOLUTE/finished-media --key episode-audio-v1
 ```
 
+The CLI only reads files inside the upload root. A relative `FILE` is read from your current folder when you run the command inside the upload root, and from the upload root otherwise. An absolute path also works if it is inside the root. If the file isn't there, the error names the upload root and the path it looked for. The local MCP server's `upload_file` always reads paths from the upload root.
+
 Save the returned asset object on the episode. An upload by itself does not publish anything.
 
 ## Preview privately

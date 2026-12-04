@@ -957,6 +957,7 @@ function ShowSettingsFields({
 function CopyrightField({
   value,
   year,
+  author,
   onChange,
   readOnly,
   disabled,
@@ -965,6 +966,7 @@ function CopyrightField({
 }: {
   value: CopyrightNotice;
   year: number;
+  author: string;
   onChange: (v: CopyrightNotice) => void;
   readOnly: boolean;
   disabled: boolean;
@@ -976,7 +978,7 @@ function CopyrightField({
     text: value.mode === "custom" ? value.text : "",
   });
 
-  const line = copyrightLine(value, year);
+  const line = copyrightLine(value, year, author);
 
   const toggle = (custom: boolean) => {
     if (custom && value.mode === "automatic") {
@@ -995,6 +997,7 @@ function CopyrightField({
           ref={inputRef}
           label="Copyright holder"
           value={value.holder}
+          placeholder={author || undefined}
           readOnly={readOnly}
           disabled={disabled}
           error={error}
@@ -1112,6 +1115,7 @@ export function ShowFields({
       <CopyrightField
         value={value.copyrightNotice}
         year={copyrightYear}
+        author={value.author}
         readOnly={readOnly}
         disabled={disabled}
         error={fieldErrors.copyright}

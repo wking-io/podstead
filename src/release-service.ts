@@ -64,6 +64,8 @@ export class ReleaseService {
   }
   private verifyAsset(asset: Asset, slug: string, kind: "audio" | "image" | "transcript") {
     return Effect.gen({ self: this }, function* () {
+      yield* sameShowAsset(asset, slug);
+
       if (!uploadKeyPattern(slug).test(asset.key) || mediaKind(asset.type) !== kind) {
         return yield* Effect.fail(fail("Validation", "Invalid media for this podcast."));
       }
@@ -440,6 +442,19 @@ export class ReleaseService {
 }
 
 const assetNames = { audio: "audio", image: "artwork", transcript: "transcript" } as const;
+
+function sameShowAsset(asset: Asset, slug: string) {
+  const owner = /^uploads\/([^/]+)\//.exec(asset.key)?.[1];
+
+  return owner && owner !== slug
+    ? Effect.fail(
+        fail(
+          "Validation",
+          `This ${assetNames[mediaKind(asset.type)]} belongs to another show (${owner}). Upload it to ${slug} and use the new asset.`,
+        ),
+      )
+    : Effect.void;
+}
 
 function assetName(asset: Asset) {
   return `${assetNames[mediaKind(asset.type)]} ${asset.key}`;

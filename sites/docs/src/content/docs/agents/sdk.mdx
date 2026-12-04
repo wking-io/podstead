@@ -25,6 +25,65 @@ const shows = await Effect.runPromise(client.call("list_podcasts", {}));
 
 `authorizedHeaders` comes from your server-side session or scoped credential. It is not a secret to hard-code or send to a browser bundle.
 
+## Publish an episode
+
+This function uploads audio, saves a new episode, and publishes it with the show's current settings. It assumes the show already has a title, description, author, owner email, and cover art. Input shapes match [operations.json](/operations.json).
+
+```ts title="publish-episode.ts"
+import { Effect, Schedule } from "effect";
+import type { createClient } from "@podstead/sdk";
+
+export const publishEpisode = (
+  client: ReturnType<typeof createClient>,
+  slug: string,
+  audio: Blob,
+) =>
+  Effect.gen(function* () {
+    const asset = yield* client.upload(slug, audio, "audio/mpeg", "episode-1-audio");
+
+    const episode = yield* client.call("save_episode", {
+      slug,
+      id: "episode-1",
+      revision: 0,
+      episode: { title: "Episode 1", description: "Our first episode.", audio: asset },
+      idempotencyKey: "episode-1-save",
+    });
+
+    const { show, manifest } = yield* client.call("get_podcast", { slug });
+
+    const prepared = yield* client.call("prepare_release", {
+      slug,
+      showRevision: show.revision,
+      episodeId: episode.id,
+      episodeRevision: episode.revision,
+      expectedShow: manifest.show,
+      expectedEpisode: manifest.episodes[episode.id]?.revision ?? null,
+      idempotencyKey: "episode-1-prepare",
+    });
+
+    yield* client.call("publish_release", {
+      slug,
+      releaseId: prepared.id,
+      idempotencyKey: "episode-1-publish",
+    });
+
+    return yield* client.call("get_release", { slug, releaseId: prepared.id }).pipe(
+      Effect.repeat({
+        schedule: Schedule.spaced("1 second"),
+        while: (release) => release.status === "queued" || release.status === "publishing",
+      }),
+    );
+  });
+```
+
+- `save_episode` creates the episode when `revision` is `0`. You choose the `id`. To change it later, pass the `working.revision` from `get_episode`.
+- `expectedShow` and `expectedEpisode` come from `get_podcast`'s `manifest`. They are `null` before the first release.
+- `showRevision` releases the show's current settings with the episode. The first release needs it. Later releases can pass `null` to leave the public show as it is.
+- Release operations take `releaseId`. The CLI calls this `--id`.
+- The function returns the release when it is `completed`, or `conflicted` if the public feed changed while it ran.
+
+Run it with `Effect.runPromise(publishEpisode(client, "my-show", audioFile))`, where `audioFile` is a `Blob` or `File`.
+
 ## Errors and retries
 
 Validation failures, missing permission, revision conflicts, and transport errors stay distinct. Do not blindly retry a mutation with a fresh key after a timeout. Reuse its original idempotency key and read the resulting state.

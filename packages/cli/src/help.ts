@@ -39,6 +39,7 @@ const subcommands = new Map<string, CommandHelp>([
         "--revision N            Draft revision you last read (update)",
         "--after CURSOR          Pagination cursor (list)",
         "--file FILE|-           JSON input file or - for stdin (update)",
+        "--key KEY               Idempotency key; reuse it to retry safely (create, update)",
       ],
     },
   ],
@@ -53,6 +54,7 @@ const subcommands = new Map<string, CommandHelp>([
         "--revision N            Draft revision you last read",
         "--carry-markers         Keep chapter markers when you replace the audio",
         "--file FILE|-           JSON input file or - for stdin",
+        "--key KEY               Idempotency key; reuse it to retry safely",
       ],
     },
   ],
@@ -61,7 +63,7 @@ const subcommands = new Map<string, CommandHelp>([
     {
       usage: "podstead upload [--show] SHOW FILE --upload-root DIR [--key KEY]",
       summary:
-        "Upload finished MP3 or M4A audio, PNG or JPEG artwork, or a .srt, .vtt, .json, .html or .txt transcript from the upload folder.",
+        "Upload finished MP3 or M4A audio, PNG or JPEG artwork, or a .srt, .vtt, .json, .html or .txt transcript. FILE must be inside the upload root. A relative FILE is read from the current folder when you run the command inside the upload root, and from the upload root otherwise.",
       options: [
         "--show SHOW             Podcast slug",
         "--upload-root DIR       Local folder that uploads may read from",
@@ -96,6 +98,7 @@ const subcommands = new Map<string, CommandHelp>([
       options: [
         "--file FILE|-           Grant JSON file, or - for stdin (create)",
         "--output-credential F   Where to write the private credential file (create)",
+        "--key KEY               Idempotency key; reuse it to retry safely (create, revoke)",
       ],
     },
   ],
@@ -183,6 +186,202 @@ const subcommands = new Map<string, CommandHelp>([
   ],
 ]);
 
+const showOption = "--show SHOW             Podcast slug";
+
+const keyOption = "--key KEY               Idempotency key; reuse it to retry safely";
+
+const fileOption = "--file FILE|-           JSON input file or - for stdin";
+
+const releaseIdOption = "--id ID                 Release ID";
+
+const waitOption = "--wait                  Wait until a queued or publishing release finishes";
+
+const afterOption = "--after CURSOR          Pagination cursor";
+
+const actions = new Map<string, CommandHelp>([
+  [
+    "podcast list",
+    {
+      usage: "podstead podcast list [--after CURSOR]",
+      summary: "List podcasts.",
+      options: [afterOption],
+    },
+  ],
+  [
+    "podcast get",
+    {
+      usage: "podstead podcast get SHOW",
+      summary: "Read a podcast's draft and released settings.",
+    },
+  ],
+  [
+    "podcast create",
+    {
+      usage: "podstead podcast create SHOW [--title TITLE] [--key KEY]",
+      summary: "Create a podcast. Nothing is published.",
+      options: ["--title TITLE           Podcast title (default: the slug)", keyOption],
+    },
+  ],
+  [
+    "podcast update",
+    {
+      usage: "podstead podcast update SHOW --file FILE|- [--revision N] [--key KEY]",
+      summary: "Save show settings as a private draft. Fields you leave out keep their values.",
+      options: [
+        fileOption,
+        "--revision N            Draft revision you last read (default: the current draft)",
+        keyOption,
+      ],
+    },
+  ],
+  [
+    "episode create",
+    {
+      usage: "podstead episode create --show SHOW --file FILE|- [--id ID] [--key KEY]",
+      summary: "Create a private episode draft.",
+      options: [
+        showOption,
+        fileOption,
+        "--id ID                 Episode ID (default: made from --key)",
+        keyOption,
+      ],
+    },
+  ],
+  [
+    "episode update",
+    {
+      usage:
+        "podstead episode update --show SHOW --id ID --file FILE|- [--revision N] [--carry-markers] [--key KEY]",
+      summary: "Save changes to a private episode draft. Fields you leave out keep their values.",
+      options: [
+        showOption,
+        "--id ID                 Episode ID",
+        fileOption,
+        "--revision N            Draft revision you last read (default: the current draft)",
+        "--carry-markers         Keep chapter markers when you replace the audio",
+        keyOption,
+      ],
+    },
+  ],
+  [
+    "episode get",
+    {
+      usage: "podstead episode get --show SHOW --id ID",
+      summary: "Read an episode's draft and released revisions.",
+      options: [showOption, "--id ID                 Episode ID"],
+    },
+  ],
+  [
+    "episode validate",
+    {
+      usage: "podstead episode validate --show SHOW [--id ID]",
+      summary: "Check that the show, or an episode, is ready to release.",
+      options: [showOption, "--id ID                 Episode ID (default: check the show)"],
+    },
+  ],
+  [
+    "release prepare",
+    {
+      usage:
+        "podstead release prepare --show SHOW [--show-revision N] [--episode ID --revision N] [--withdraw] [--key KEY]",
+      summary: "Freeze the revisions to release. Nothing is public yet.",
+      options: [
+        showOption,
+        "--show-revision N       Show draft revision to release (required for the first release)",
+        "--episode ID            Episode ID",
+        "--revision N            Episode draft revision to release",
+        "--withdraw              Remove the episode from the feed instead",
+        keyOption,
+      ],
+    },
+  ],
+  [
+    "release publish",
+    {
+      usage: "podstead release publish --show SHOW --id ID [--wait] [--key KEY]",
+      summary: "Publish a prepared release.",
+      options: [showOption, releaseIdOption, waitOption, keyOption],
+    },
+  ],
+  [
+    "release schedule",
+    {
+      usage: "podstead release schedule --show SHOW --id ID --at TIMESTAMP [--key KEY]",
+      summary: "Publish a prepared release at a later time.",
+      options: [
+        showOption,
+        releaseIdOption,
+        "--at TIMESTAMP          ISO 8601 time with a UTC offset",
+        keyOption,
+      ],
+    },
+  ],
+  [
+    "release cancel",
+    {
+      usage: "podstead release cancel --show SHOW --id ID [--key KEY]",
+      summary: "Cancel a release before it starts.",
+      options: [showOption, releaseIdOption, keyOption],
+    },
+  ],
+  [
+    "release retry",
+    {
+      usage: "podstead release retry --show SHOW --id ID [--wait] [--key KEY]",
+      summary: "Retry an accepted release that failed.",
+      options: [showOption, releaseIdOption, waitOption, keyOption],
+    },
+  ],
+  [
+    "release get",
+    {
+      usage: "podstead release get --show SHOW --id ID [--wait]",
+      summary: "Read a release's status.",
+      options: [showOption, releaseIdOption, waitOption],
+    },
+  ],
+  [
+    "release list",
+    {
+      usage: "podstead release list --show SHOW [--after CURSOR]",
+      summary: "List releases.",
+      options: [showOption, afterOption],
+    },
+  ],
+  [
+    "grant create",
+    {
+      usage: "podstead grant create --file FILE|- [--output-credential FILE] [--key KEY]",
+      summary: "Create a scoped agent grant and save its credential to a private file.",
+      options: [
+        "--file FILE|-           Grant JSON file, or - for stdin",
+        "--output-credential F   Where to write the private credential file",
+        keyOption,
+      ],
+    },
+  ],
+  [
+    "grant revoke",
+    {
+      usage: "podstead grant revoke ID [--key KEY]",
+      summary: "Revoke an agent grant.",
+      options: [keyOption],
+    },
+  ],
+]);
+
+const helpEntry = (family?: string, action?: string) => {
+  const specific = family && action ? actions.get(`${family} ${action}`) : undefined;
+
+  if (specific) {
+    return { command: `${family} ${action}`, entry: specific };
+  }
+
+  const entry = family ? subcommands.get(family) : undefined;
+
+  return entry && family ? { command: family, entry } : undefined;
+};
+
 export const topLevelCommands = [
   "connect URL [--token-file FILE | --access-jwt-file FILE]",
   "call OPERATION --file input.json|-",
@@ -205,11 +404,11 @@ export const topLevelCommands = [
 const note =
   "release and episode commands need --show or the show slug as an argument. Reuse a --key to retry the same action safely. --file - reads JSON from stdin. --yes never bypasses server permissions.";
 
-export function helpPayload(family?: string) {
-  const entry = family ? subcommands.get(family) : undefined;
+export function helpPayload(family?: string, action?: string) {
+  const found = helpEntry(family, action);
 
-  if (entry && family) {
-    return { command: family, ...entry };
+  if (found) {
+    return { command: found.command, ...found.entry };
   }
 
   return {
@@ -219,8 +418,8 @@ export function helpPayload(family?: string) {
   };
 }
 
-export function formatHelp(family?: string): string {
-  const entry = family ? subcommands.get(family) : undefined;
+export function formatHelp(family?: string, action?: string): string {
+  const entry = helpEntry(family, action)?.entry;
 
   if (entry) {
     const lines = [`Usage: ${entry.usage}`, "", entry.summary];

@@ -157,6 +157,39 @@ it("publishes frozen revisions; later show/episode edits and markers stay privat
   expect((await op("validate", { slug, id, revision: 999 })).data.error?.code).toBe("NotFound");
 });
 
+it("names an out-of-date show revision and media from another show", async () => {
+  const { slug, episode } = await setup();
+
+  const stale = await op("prepare_release", {
+    slug,
+    showRevision: 1,
+    episodeId: episode.id,
+    episodeRevision: episode.revision,
+    expectedShow: null,
+    expectedEpisode: null,
+    idempotencyKey: key(),
+  });
+
+  expect(stale.data.error?.code).toBe("Precondition");
+  expect(stale.data.error?.message).toMatch(
+    /^Show revision 1 is out of date; the current draft is revision 2\. .*Add a show description\./,
+  );
+
+  await op("create_podcast", { slug: "other-show", title: "Other", idempotencyKey: key() });
+
+  const borrowed = await op("save_episode", {
+    slug: "other-show",
+    id: key(),
+    revision: 0,
+    episode: { title: "Borrowed", audio: episode.audio },
+    idempotencyKey: key(),
+  });
+
+  expect(borrowed.data.error?.message).toBe(
+    `This audio belongs to another show (${slug}). Upload it to other-show and use the new asset.`,
+  );
+});
+
 it("denies default agents, allows scoped grants, and rejects revoked credentials and mismatched replays", async () => {
   const { slug, release, episode } = await setup();
   const grant = (await op("create_grant", { shows: [slug], idempotencyKey: key() })).data.value;

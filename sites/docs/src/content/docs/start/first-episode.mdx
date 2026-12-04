@@ -51,6 +51,8 @@ podstead upload my-show cover.png --upload-root /ABSOLUTE/media --key cover-v1
 podstead upload my-show episode.mp3 --upload-root /ABSOLUTE/media --key audio-v1
 ```
 
+The CLI reads `cover.png` and `episode.mp3` from `/ABSOLUTE/media`, the upload root. [Upload paths](/guides/uploads/#choose-an-upload-path)
+
 Put the returned asset objects in `show.json` and `episode.json`. A show needs `title`, `description`, `author`, `email`, and `cover` to publish. An episode needs `title` and `audio`. [Fields and media](/reference/media-and-feed/)
 
 ```sh

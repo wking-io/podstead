@@ -452,12 +452,14 @@ export function copyrightYear(manifest: Pick<Manifest, "episodes" | "firstPublis
   return Number.isFinite(latest) ? new Date(latest).getUTCFullYear() : null;
 }
 
-export function copyrightLine(notice: CopyrightNotice, year: number) {
+export function copyrightLine(notice: CopyrightNotice, year: number, author: string) {
   if (notice.mode === "custom") {
     return notice.text;
   }
 
-  return notice.holder.trim() ? `© ${year} ${notice.holder.trim()}` : "";
+  const holder = notice.holder.trim() || author.trim();
+
+  return holder ? `© ${year} ${holder}` : "";
 }
 
 const showFields = {
@@ -949,7 +951,7 @@ export const operations = {
   save_podcast: op(
     S.Struct({ ...mutation, revision: integer(1), show: ShowPatch }),
     "drafts:write",
-    "Save a private working show revision. Supports partial updates: omitted fields keep their current values, and a save that changes nothing returns the current revision; pass null to clear cover, website, or migrationSourceUrl, or empty string to clear description, author, or email. categories is an ordered list of one or two different Apple Podcasts categories, each { category, subcategory? }; the first is the primary category, a subcategory must belong to its category, and a new list replaces the old one. copyrightNotice is { mode: 'automatic', holder } (the default) or { mode: 'custom', text }. Automatic renders <copyright>© {year} {holder}</copyright>, where year is the UTC year of the latest released episode's publication time, or of the show's first release when no episode is released; an empty holder omits <copyright>. holder is only the name (up to 200 characters, without © or a year). Custom text (1-500 characters) is rendered as-is. A new copyrightNotice replaces the old one. locked (default true) renders <podcast:locked owner=\"{email}\">yes</podcast:locked> so other hosts refuse to import the show; false renders no; with no owner email there is no tag. podcastGuid cannot be cleared once set.",
+    "Save a private working show revision. Supports partial updates: omitted fields keep their current values, and a save that changes nothing returns the current revision; pass null to clear cover, website, or migrationSourceUrl, or empty string to clear description, author, or email. categories is an ordered list of one or two different Apple Podcasts categories, each { category, subcategory? }; the first is the primary category, a subcategory must belong to its category, and a new list replaces the old one. copyrightNotice is { mode: 'automatic', holder } (the default) or { mode: 'custom', text }. Automatic renders <copyright>© {year} {holder}</copyright>, where year is the UTC year of the latest released episode's publication time, or of the show's first release when no episode is released; an empty holder uses the show author, and <copyright> is omitted when both are empty. holder is only the name (up to 200 characters, without © or a year). Custom text (1-500 characters) is rendered as-is. A new copyrightNotice replaces the old one. locked (default true) renders <podcast:locked owner=\"{email}\">yes</podcast:locked> so other hosts refuse to import the show; false renders no; with no owner email there is no tag. podcastGuid cannot be cleared once set.",
     true,
   ),
   get_episode: op(

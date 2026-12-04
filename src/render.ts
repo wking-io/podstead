@@ -43,6 +43,7 @@ function renderCopyright(show: Show, publication: Publication): string {
   const line = copyrightLine(
     show.copyrightNotice,
     copyrightYear(publication.manifest) ?? new Date(publication.at).getUTCFullYear(),
+    show.author,
   );
 
   return line ? `<copyright>${escape(line)}</copyright>` : "";

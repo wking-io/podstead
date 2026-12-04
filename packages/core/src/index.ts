@@ -604,7 +604,13 @@ function releaseContent(
   const report = validate(show, release.withdraw ? undefined : episode);
 
   if (!report.valid) {
-    throw fail("Precondition", report.checks.map((c) => c.message).join(" "));
+    throw fail(
+      "Precondition",
+      [
+        ...staleRevisions(tx, show, release.withdraw ? undefined : episode),
+        ...report.checks.map((c) => c.message),
+      ].join(" "),
+    );
   }
 
   if (episode) {
@@ -612,6 +618,31 @@ function releaseContent(
   }
 
   return { show, episode };
+}
+
+function staleRevisions(tx: Transaction, show: Show, episode: Episode | undefined) {
+  const currentShow = tx.show().revision;
+  const currentEpisode = episode ? (tx.episode(episode.id)?.revision ?? episode.revision) : 0;
+
+  const stale = [
+    ...(show.revision === currentShow
+      ? []
+      : [
+          `Show revision ${show.revision} is out of date; the current draft is revision ${currentShow}.`,
+        ]),
+    ...(episode && episode.revision !== currentEpisode
+      ? [
+          `Episode revision ${episode.revision} is out of date; the current draft is revision ${currentEpisode}.`,
+        ]
+      : []),
+  ];
+
+  return stale.length
+    ? [
+        ...stale,
+        "Prepare the release with the current revision. Problems in the revision you chose:",
+      ]
+    : [];
 }
 
 function checkBase(tx: Transaction, release: ReleaseState) {
