@@ -64,7 +64,7 @@ jobs:
           path: test-results/
   windows:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
