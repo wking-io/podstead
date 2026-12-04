@@ -59,6 +59,12 @@ await test("onboarding is linked for agents but excluded from human discovery", 
   const headers = await readFile(new URL("_headers", output), "utf8");
 
   assert.match(setup, /docs\/start\/install\/index\.md/);
+
+  for (const [, page] of setup.matchAll(/https:\/\/podstead\.wking\.dev\/docs\/([\w/-]+)\/index\.md\b/g)) {
+    assert.ok(paths.has(`docs/${page}/index.md`), `Missing published guide: ${page}`);
+    await access(new URL(`../docs/src/content/docs/${page}.mdx`, import.meta.url));
+  }
+
   assert.match(setup, /docs\/start\/install\/#choosing-your-hostnames/);
   assert.match(
     await readFile(new URL("docs/start/install/index.html", output), "utf8"),

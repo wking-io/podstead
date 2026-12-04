@@ -7,7 +7,10 @@ initializeArtworkPlayback();
 
 const setupUrl = new URL("setup.md", document.baseURI).href;
 
-const prompt = `Follow the documentation at ${setupUrl} to download, install, and set up my podcast with Podstead. Start by reading the guide and asking me for the details you need.`;
+const prompt = `Help me get started with Podstead using the guide at ${setupUrl}
+If it won't load, read the GitHub copy at https://raw.githubusercontent.com/wking-io/podstead/main/sites/landing/public/setup.md
+
+If my goal is unclear, let me choose whether to try it locally, launch a new podcast, or move an existing one. Use an in-chat choice picker if available. For a hosted install, check R2 and activate it if needed and supported, after I approve usage-based billing.`;
 
 const button = document.querySelector<HTMLButtonElement>("#start-button");
 

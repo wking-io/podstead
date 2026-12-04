@@ -12,15 +12,25 @@ To install, you need a terminal on your computer or an agent that can run termin
 Have these ready:
 
 - Node.js 24.22+ (24.x) or 26.12+ (26.x) and npm.
-- A Cloudflare account with R2 enabled.
+- A Cloudflare account. You can enable R2 during setup.
 - A domain whose DNS is managed in that account.
 - A Cloudflare Zero Trust organization and its team domain, such as `your-team.cloudflareaccess.com`.
 - The email address you will use to sign in.
 - Two hostnames: one for managing Podstead, one for public feeds and media.
 
-The installer does not buy a domain, enable R2 billing, or create the Zero Trust organization. See [costs](/reference/costs/) before choosing a paid plan.
+Bring your domain and Zero Trust team domain to the installer. Your agent can help activate R2 in the selected account before planning deployment.
 
 If you already run v0.1.x, follow the [redeployment guide](/guides/upgrades/) to keep your data. Installs from pre-release builds before v0.1.0 are not supported. Create a fresh installation in that case.
+
+## Enable R2
+
+Use [Cloudflare CLI](https://developers.cloudflare.com/cf/get-started/) (`cf` 1.0.0-rc.5 or later) in the account that will host the podcast. Select the intended account with `CLOUDFLARE_ACCOUNT_ID`. Run `cf r2 buckets list`. A successful listing, even an empty one, means R2 is ready. If access is denied, check the account and permissions before treating it as a missing subscription.
+
+If Cloudflare reports that R2 needs activation:
+
+1. Check the current plan with `cf billing rate-plans get R2_PAID`. Show the owner the selected account and explain that R2 Standard includes a monthly free allowance and bills for storage and operations above it. Ask whether to activate R2 on that account. [R2 pricing](https://developers.cloudflare.com/r2/pricing/)
+2. After the owner approves, run `cf accounts subscriptions create --frequency monthly --rate-plan-id R2_PAID`. CLI activation requires a verified email, a payment method on file, and billing permission. An older CLI session may need a fresh `cf auth login`. The owner enters payment details directly with Cloudflare. [Cloudflare subscription activation](https://developers.cloudflare.com/changelog/post/2026-11-25-activate-pay-as-you-go-cli-mcp/)
+3. Run `cf r2 buckets list` again to verify access. If the activation response was interrupted or reports an existing subscription, check access before retrying. If CLI activation is unavailable, the owner can complete [R2 checkout in the dashboard](https://developers.cloudflare.com/r2/get-started/#before-you-begin), then resume at this check.
 
 ## Install from npm
 

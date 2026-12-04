@@ -29,7 +29,15 @@ The website has its own static Worker, `podstead-website`. It has no podcast sto
 
 ## Update onboarding
 
-Edit `landing/public/setup.md`. Deploy the website. The copied landing-page prompt keeps its stable `/setup.md` URL, so no prompt change is needed.
+Edit `landing/public/setup.md`. The copied prompt links to `/setup.md` on the current site and to the raw guide on GitHub. Merge guide changes to `main` and deploy the same revision so both copies agree.
+
+The website uses a Worker Custom Domain. To serve the public guides to clients such as Python's default URL reader, set Browser Integrity Check to **Off** in a zone **Configuration Rule** with this expression:
+
+```text
+(http.host eq "podstead.wking.dev" and http.request.method in {"GET" "HEAD"} and (http.request.uri.path in {"/setup.md" "/llm.txt" "/llms.txt"} or starts_with(http.request.uri.path, "/docs/")))
+```
+
+The rule applies at the Cloudflare edge before the Worker serves the files. Verify with `python3 -c "from urllib.request import urlopen; print(urlopen('https://podstead.wking.dev/setup.md').status)"` and a linked `/docs/` Markdown page. [Cloudflare error 1010](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-1xxx-errors/error-1010/)
 
 This guide is **unlisted, not authenticated**. It contains general instructions, never secrets. It is excluded from public navigation, docs collections, Pagefind, and sitemaps. Agents can find its link in `/llms.txt` and `/docs/llms.txt`; `/llm.txt` redirects to the standard plural URL. Production serves `X-Robots-Tag: noindex, nofollow` and `Cache-Control: no-cache`. Crawlers can fetch it to read the noindex header. These are discovery controls, not access controls.
 

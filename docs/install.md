@@ -6,7 +6,9 @@ For an npm installation, follow the [public installation guide](https://podstead
 
 ## Prerequisites
 
-Use Node.js 24.22+ (24.x) or 26.12+ (26.x). Enable R2, configure the DNS zone and establish a Cloudflare Zero Trust organization. This implementation deliberately requires its existing `teamDomain`; it does not create an organization or enable billing. Authenticate Alchemy for the intended Cloudflare account using its profile workflow (`npx alchemy profile create`, `npx alchemy profile edit`, and `npx alchemy profile --help`), or its supported environment credentials. The selected account must own the configured zone. See [Alchemy getting started](https://alchemy.run/getting-started/) and the installed CLI help for profile configuration.
+Use Node.js 24.22+ (24.x) or 26.12+ (26.x). Configure the DNS zone and establish a Cloudflare Zero Trust organization for its `teamDomain`. Check R2 in the target account. If activation is needed, an agent can [enable R2 with the Cloudflare CLI](https://podstead.wking.dev/docs/start/install/#enable-r2) with the owner's billing approval before running the installer.
+
+Authenticate Alchemy for the intended Cloudflare account using its profile workflow (`npx alchemy profile create`, `npx alchemy profile edit`, and `npx alchemy profile --help`), or its supported environment credentials. The selected account must own the configured zone. See [Alchemy getting started](https://alchemy.run/getting-started/) and the installed CLI help for profile configuration.
 
 The provisioning identity needs Workers scripts/routes, R2 storage, Workers KV, Access applications/policies, DNS/zone access, and identity-provider permission if creating email PIN login. Scope it to the intended account/zone. Keep secrets in Alchemy's profile/secret mechanism or private environment files; the installation JSON is configuration, not a secret store.
 
