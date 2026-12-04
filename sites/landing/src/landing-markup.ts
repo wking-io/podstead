@@ -36,6 +36,7 @@ export const landingStills = `<style>${artworks
 
 export const landingMarkup = `
   <main class="landing" id="main" data-node-id="2308:535">
+    <button type="button" class="pencil-toggle" aria-label="Draw on page" aria-pressed="false" hidden></button>
     <div class="landing-stage">
       <div class="landing-design">
         <canvas class="agent-art" role="img" aria-label="Hand-drawn robot with lettering: Agent first."></canvas>

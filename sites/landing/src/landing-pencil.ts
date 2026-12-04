@@ -37,8 +37,9 @@ export function initializeLandingPencil(paper: HTMLElement) {
   const recipe = defaultRecipe();
   const stage = paper.querySelector<HTMLElement>(".landing-stage");
   const reference = paper.querySelector<HTMLElement>(".reaper-trigger");
+  const toggle = paper.querySelector<HTMLButtonElement>(".pencil-toggle");
 
-  if (!stage || !reference) {
+  if (!stage || !reference || !toggle) {
     return;
   }
 
@@ -110,8 +111,30 @@ export function initializeLandingPencil(paper: HTMLElement) {
     }
   }
 
+  const mobile = matchMedia("(pointer: coarse), (max-width: 760px)");
+
+  const setDrawing = (enabled: boolean) => {
+    cancelStroke();
+    paper.classList.toggle("pencil-enabled", enabled);
+    toggle.setAttribute("aria-pressed", String(enabled));
+  };
+
+  const setDefaultMode = () => {
+    toggle.hidden = !mobile.matches;
+    setDrawing(!mobile.matches);
+  };
+
+  setDefaultMode();
+  mobile.addEventListener("change", setDefaultMode);
+  toggle.addEventListener("click", () => setDrawing(!paper.classList.contains("pencil-enabled")));
+
   paper.addEventListener("pointerdown", (event) => {
-    if (!event.isPrimary || event.button !== 0 || active) {
+    if (
+      !paper.classList.contains("pencil-enabled") ||
+      !event.isPrimary ||
+      event.button !== 0 ||
+      active
+    ) {
       return;
     }
 

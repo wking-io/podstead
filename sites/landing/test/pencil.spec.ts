@@ -1,7 +1,22 @@
 import { expect, test } from "@playwright/test";
+import type { CDPSession } from "@playwright/test";
+
+async function swipe(input: CDPSession, x: number, y: number, dx: number, dy: number) {
+  await input.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+
+  for (let step = 1; step <= 12; step++) {
+    await input.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x: x + dx * step / 12, y: y + dy * step / 12 }],
+    });
+  }
+
+  await input.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+}
 
 test("pencil marks follow the theme and leave the cloud and footer links clickable", async ({ page }) => {
   await page.goto("/");
+  await expect(page.getByRole("button", { name: "Draw on page" })).toBeHidden();
   const marks = page.locator(".pencil-ink > g > path");
   await page.locator(".pencil-ink").waitFor({ state: "attached" });
   await page.mouse.move(40, 32);
@@ -26,3 +41,55 @@ test("pencil marks follow the theme and leave the cloud and footer links clickab
   await docs.click();
   await expect(page).toHaveURL("https://podstead.wking.dev/docs/");
 });
+
+for (const width of [320, 390]) {
+  test.describe(`touch gestures at ${width}px`, () => {
+    test.use({ viewport: { width, height: 740 }, isMobile: true, hasTouch: true });
+
+    test("taps only mark the page while the pencil is on", async ({ page }) => {
+      await page.goto("/");
+      const toggle = page.getByRole("button", { name: "Draw on page" });
+      const marks = page.locator(".pencil-ink > g:first-child > path");
+      await expect(toggle).toHaveAttribute("aria-pressed", "false");
+      await page.touchscreen.tap(40, 90);
+      await expect(marks).toHaveCount(0);
+      await toggle.tap();
+      await page.touchscreen.tap(40, 90);
+      await expect(marks).toHaveCount(1);
+      await page.getByRole("button", { name: /Change the colour theme/ }).tap();
+      await expect(toggle).toHaveCSS("background-image", /cobalt-club\/pencil-cursor\.svg/);
+      await toggle.tap();
+      await page.touchscreen.tap(80, 90);
+      await expect(marks).toHaveCount(1);
+    });
+
+    test("swipes scroll to the footer unless the pencil is switched on", async ({ page, browserName }) => {
+      test.skip(browserName !== "chromium", "Native touch drags use a Chromium DevTools session.");
+      await page.goto("/");
+      await page.locator(".pencil-ink").waitFor({ state: "attached" });
+      const docs = page.getByRole("link", { name: "Docs", exact: true });
+      const toggle = page.getByRole("button", { name: "Draw on page" });
+      const marks = page.locator(".pencil-ink > g:first-child > path");
+      const input = await page.context().newCDPSession(page);
+      await expect(toggle).toHaveAttribute("aria-pressed", "false");
+      await expect(docs).not.toBeInViewport();
+      await swipe(input, width / 2, 360, 0, -220);
+      await expect(docs).toBeInViewport({ ratio: 1 });
+      await expect(marks).toHaveCount(0);
+      await swipe(input, width / 2, 300, 0, 220);
+      await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+      await swipe(input, 40, 90, 105, 8);
+      await expect(marks).toHaveCount(0);
+      await toggle.tap();
+      await expect(toggle).toHaveAttribute("aria-pressed", "true");
+      await swipe(input, width / 2, 360, 0, -110);
+      await expect(marks).toHaveCount(1);
+      await expect(docs).not.toBeInViewport();
+      await toggle.tap();
+      await expect(toggle).toHaveAttribute("aria-pressed", "false");
+      await swipe(input, width / 2, 360, 0, -220);
+      await expect(docs).toBeInViewport({ ratio: 1 });
+      await expect(marks).toHaveCount(1);
+    });
+  });
+}

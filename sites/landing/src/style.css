@@ -488,27 +488,38 @@ dialog :is(button, a, textarea):focus-visible {
 
 .pencil-paper {
   position: relative;
+}
+.pencil-enabled {
   cursor: var(--theme-pencil-cursor, url("/themes/original/pencil-cursor.svg")) 6 27, crosshair;
   user-select: none;
   -webkit-user-select: none;
 }
-.pencil-paper :is(.landing, .site-footer) {
+.pencil-enabled :is(.landing, .site-footer) {
   touch-action: pinch-zoom;
 }
-@media (any-pointer: coarse) {
-  .pencil-paper::before,
-  .pencil-paper::after {
-    content: "";
-    position: absolute;
-    inset-block: 0;
-    width: 16px;
-    z-index: 3;
-    touch-action: pan-y pinch-zoom;
-  }
-  .pencil-paper::before { left: 0; }
-  .pencil-paper::after { right: 0; }
+.pencil-toggle {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  z-index: 4;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 2px solid var(--theme-outline);
+  border-radius: 8px;
+  background: var(--theme-background) var(--theme-pencil-cursor) center / 30px 30px no-repeat;
+  box-shadow: 0 3px 0 var(--theme-outline);
 }
-.pencil-paper :is(button, a, [role="button"], [role="link"]) {
+.pencil-toggle[aria-pressed="true"] {
+  background-color: var(--theme-face);
+  box-shadow: none;
+  transform: translateY(3px);
+}
+.pencil-toggle:focus-visible {
+  outline: 3px solid var(--theme-highlight);
+  outline-offset: 3px;
+}
+.pencil-enabled :is(button, a, [role="button"], [role="link"]) {
   cursor: pointer;
 }
 .pencil-ink {
