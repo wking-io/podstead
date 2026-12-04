@@ -32,6 +32,7 @@ test("the first visit shows Original and each reload shows a different theme", a
 
 test("clicking the cloud switches to the next theme without a reload", async ({ page }) => {
   await page.goto("/");
+  await expect(page.locator(".landing")).toHaveCSS("cursor", /\/themes\/original\/pencil-cursor\.svg"\) 6 27, crosshair$/);
   let navigations = 0;
   page.on("framenavigated", () => navigations++);
   const next = themes[1];
@@ -41,6 +42,9 @@ test("clicking the cloud switches to the next theme without a reload", async ({ 
   await expect(page.locator(".sink-art")).toHaveCSS("background-color", hexToRgb(next.colors.artwork));
   await expect(page.locator('[data-node-id="2308:656"] path').first()).toHaveCSS("fill", hexToRgb(next.colors.face));
   expect(await page.evaluate(() => localStorage.getItem("podstead:theme"))).toBe(next.id);
+  const cursor = await page.locator(".landing").evaluate((node) => getComputedStyle(node).cursor);
+  expect(cursor).toContain(`/themes/${next.id}/pencil-cursor.svg`);
+  await expect(page.locator(".cloud-trigger")).toHaveCSS("cursor", "pointer");
   expect(navigations).toBe(0);
 });
 
@@ -118,6 +122,15 @@ for (const theme of themes) {
   test(`${theme.name} source assets retain their exact palette`, async ({ request }) => {
     const fill = await request.get(`/themes/${theme.id}/p-fill.svg`);
     const stroke = await request.get(`/themes/${theme.id}/p-stroke.svg`);
+    const cursor = await request.get(`/themes/${theme.id}/pencil-cursor.svg`);
+    const pencil = await cursor.text();
+    expect(cursor.ok()).toBe(true);
+    expect(pencil).not.toContain("var(");
+
+    for (const role of ["face", "highlight", "underside", "outline", "artwork"] as const) {
+      expect(pencil).toContain(`="${theme.colors[role]}"`);
+    }
+
     const corner = await request.get(`/themes/${theme.id}/button-corner.svg`);
 
     for (const role of ["face", "highlight", "underside", "outline"] as const) {

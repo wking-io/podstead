@@ -34,7 +34,7 @@ test("matches the Figma frame geometry and inlines its asset layers", async ({ p
     performance
       .getEntriesByType("resource")
       .map((entry) => new URL(entry.name).pathname)
-      .filter((path) => /^\/(themes|figma)\/.*\.svg$/.test(path) && !path.endsWith("/favicon.svg")),
+      .filter((path) => /^\/(themes|figma)\/.*\.svg$/.test(path) && !/\/(favicon|pencil-cursor)\.svg$/.test(path)),
   );
 
   expect(fetchedLayers).toEqual([]);

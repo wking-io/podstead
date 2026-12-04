@@ -21,3 +21,10 @@ export function createLandingAgent(canvas, input, { ink = input.ink, boilAmount 
 }
 
 export { renderCloud } from "./cloud.js";
+
+export {
+  paintDryTexture,
+  retracePencilLine,
+  REAPER_CANVAS_WIDTH,
+  REAPER_LINE_WIDTH,
+} from "./pencil.js";

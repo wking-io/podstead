@@ -64,3 +64,17 @@ export const renderDocsLabel: typeof renderReaper;
 
 export const renderFooterCopyright: typeof renderReaper;
 export const renderFooterDivider: typeof renderReaper;
+
+export const REAPER_CANVAS_WIDTH: number;
+export const REAPER_LINE_WIDTH: number;
+export function retracePencilLine(
+  points: Array<[number, number, number]>,
+  id: string,
+  settings: Settings,
+  frame: number,
+  amount: number,
+): Array<[number, number, number]>;
+export function paintDryTexture(
+  canvas: HTMLCanvasElement,
+  options: Pick<Settings, "grain" | "textureScale" | "seed" | "pressure"> & { scale: number },
+): void;

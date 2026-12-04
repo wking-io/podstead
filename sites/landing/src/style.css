@@ -485,3 +485,60 @@ dialog :is(button, a, textarea):focus-visible {
     padding-inline: max(20px, env(safe-area-inset-left)) max(20px, env(safe-area-inset-right));
   }
 }
+
+.pencil-paper {
+  position: relative;
+  cursor: var(--theme-pencil-cursor, url("/themes/original/pencil-cursor.svg")) 6 27, crosshair;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.pencil-paper :is(.landing, .site-footer) {
+  touch-action: pinch-zoom;
+}
+@media (any-pointer: coarse) {
+  .pencil-paper::before,
+  .pencil-paper::after {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    width: 16px;
+    z-index: 3;
+    touch-action: pan-y pinch-zoom;
+  }
+  .pencil-paper::before { left: 0; }
+  .pencil-paper::after { right: 0; }
+}
+.pencil-paper :is(button, a, [role="button"], [role="link"]) {
+  cursor: pointer;
+}
+.pencil-ink {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+  pointer-events: none;
+  fill: var(--sketch-ink, var(--theme-artwork));
+  mask-repeat: repeat;
+}
+.pencil-ink > g {
+  visibility: hidden;
+}
+.pencil-ink > g:first-child {
+  visibility: visible;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pencil-ink:has(g > path) > g {
+    animation: pencil-boil var(--pencil-cycle) steps(1, end) infinite;
+  }
+  .pencil-ink > g:nth-child(2) {
+    animation-delay: calc(var(--pencil-cycle) / -3);
+  }
+  .pencil-ink > g:nth-child(3) {
+    animation-delay: calc(var(--pencil-cycle) * -2 / 3);
+  }
+}
+@keyframes pencil-boil {
+  0%, 100% { visibility: visible; }
+  33.333333% { visibility: hidden; }
+}

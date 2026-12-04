@@ -7,7 +7,9 @@ const SOURCE = Object.fromEntries(
   Object.entries(REAPER_PATHS).map(([key, d]) => [key, pathContours(d, 0.38)]),
 );
 
-const SCALE = 900 / 262;
+export const REAPER_CANVAS_WIDTH = 900;
+
+const SCALE = REAPER_CANVAS_WIDTH / 262;
 
 export const REAPER_LINE_WIDTH = 1.35 * SCALE;
 
@@ -419,7 +421,7 @@ export function reaper() {
   }));
 
   return {
-    width: 900,
+    width: REAPER_CANVAS_WIDTH,
     height: 1113,
     marks: [...figure, ...reaperLettering(REAPER_LINE_WIDTH)],
   };
