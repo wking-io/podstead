@@ -23,22 +23,24 @@ node packages/cli/dist/main.js --help
 | `release get`, `list`, `retry`                     | Inspect publication and recover an accepted job   |
 | `grant list`, `create`, `revoke`                   | Manage agent access as the owner                  |
 | `view`                                             | Return a URL for a focused task view              |
-| `call`                                             | Call any canonical operation with a JSON file     |
+| `call`                                             | Run any operation with a JSON file                |
 | `mcp --stdio`                                      | Start a local MCP server                          |
-| `install`                                          | Delegate to `@podstead/installer` (`podstead-install`) |
+| `migration inspect`, `download`, `verify`, `redirect` | Copy an existing RSS feed into private drafts and check the result |
+| `workspace init`, `install`, `dev`                 | Set up and preview a local workspace for building views |
+| `install`                                          | Run `@podstead/installer` (`podstead-install`)    |
 
 ## Common options
 
 - `--url` or `PODSTEAD_URL` selects the management URL.
 - `--profile` or `PODSTEAD_PROFILE` selects a connection profile.
 - `--token-file` or `PODSTEAD_MCP_TOKEN_FILE` loads an agent credential.
-- `--access-jwt-file` loads a production owner session from a private file.
-- `--file` reads JSON input.
+- `connect --access-jwt-file` saves an owner sign-in token from a private file into the profile.
+- `--file` reads JSON input from a file, or from stdin with `--file -`.
 - `--key` sets the idempotency key for a mutation.
 - `--json` produces machine-readable results and errors.
-- `--wait` explicitly waits for a release; stopping the client does not cancel it.
+- `--wait` waits until a release finishes. Stopping the command does not cancel the release.
 
-Use the current command help for command-specific arguments. The examples in these docs use placeholders such as `EPISODE_ID`; replace them with returned values.
+Run `podstead COMMAND --help` for each command's arguments. The examples in these docs use placeholders such as `EPISODE_ID`; replace them with returned values.
 
 ## Call an operation directly
 
@@ -64,8 +66,8 @@ A successful publish command can return an accepted job that is still running. R
 
 ## Local workspace
 
-- `podstead workspace init DIRECTORY [--local] [--skip-install]` creates a new workspace pinned to matching npm versions (or local tarballs with `--local`).
-- `podstead workspace install DIRECTORY` retries dependencies and checks while preserving authored source.
-- `podstead workspace dev [DIRECTORY] [--port 5077]` starts the loopback preview using the selected connection profile.
+- `podstead workspace init DIRECTORY [--local] [--skip-install]` creates a new workspace that uses matching npm versions. With `--local`, it uses the package files bundled with the CLI.
+- `podstead workspace install DIRECTORY` runs the dependency install and checks again. It keeps the files you wrote.
+- `podstead workspace dev [DIRECTORY] [--port 5077]` starts a preview on this computer that uses your connection profile.
 
 Read the [workspace guide](/architecture/local-workspace/) for credentials, checks, recovery, and preview limits.

@@ -5,7 +5,7 @@ sidebar:
   order: 2
 ---
 
-Publish your show settings first. A scheduled release targets an episode, so it does not also carry unpublished show settings.
+Publish your show settings first. A scheduled release covers one episode only, so it cannot include unpublished show settings.
 
 ## Schedule
 
@@ -25,7 +25,7 @@ podstead release prepare --show my-show --episode EPISODE_ID --revision EPISODE_
 podstead release schedule --show my-show --id RELEASE_ID --at 2026-12-04T09:00:00-06:00 --key schedule-friday
 ```
 
-Use your own future date. The episode revision is pinned when the release is prepared. Later draft edits do not change it. Later published show settings can still apply to the feed when the episode goes live.
+Use your own future date. Preparing the release locks in the episode revision. Later draft edits do not change it. Later published show settings can still apply to the feed when the episode goes live.
 
 ## Check or cancel
 
@@ -40,4 +40,4 @@ To reschedule or replace a pending episode, cancel the old release and prepare a
 
 ## After the agent disconnects
 
-Cloudflare's alarm runs the accepted schedule. Your chat does not need to stay open. Revoking an agent's credential stops new actions, but does not cancel a schedule it already had permission to accept. Cancel that release explicitly if you want to stop it.
+A Cloudflare alarm runs the scheduled release. Your chat does not need to stay open. Revoking an agent's credential stops new actions, but does not cancel a schedule it already had permission to accept. Cancel that release explicitly if you want to stop it.

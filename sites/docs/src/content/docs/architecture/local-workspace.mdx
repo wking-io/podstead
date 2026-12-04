@@ -5,7 +5,7 @@ sidebar:
   order: 4
 ---
 
-The local agent is the generator. It uses Podstead's SDK, UI kit, recipes, and design rules to write a focused view, then builds and previews it using its coding tools. The workspace command installs the CLI, SDK, UI kit, and authoring tools together. By default it pins matching npm versions; pass `--local` for pre-publish or offline setups using local tarballs bundled with the CLI.
+The local agent is the generator. It uses Podstead's SDK, UI kit, recipes, and design rules to write a focused view, then builds and previews it using its coding tools. The workspace command installs the CLI, SDK, UI kit, and authoring tools together. By default it pins matching npm versions. Until the packages are on npm, pass `--local` to use the Podstead package files bundled with the CLI. Other dependencies still come from npm.
 
 ## What is already built
 
@@ -51,9 +51,9 @@ Use Node.js 24.22+ (24.x) or 26.12+ (26.x). The packages are not published yet; 
 node packages/cli/dist/main.js workspace init ../podstead-workspace --local
 ```
 
-This creates a new directory, installs compatible CLI/MCP, SDK, UI kit, React, Effect, TypeScript, PostCSS, and Vite dependencies, then runs the workspace checks. It refuses an existing directory. Without `--local`, `workspace init` pins exact npm registry versions instead of packing local tarballs. `--skip-install` prepares the files without downloading dependencies; finish with `podstead workspace install DIRECTORY`.
+This creates a new directory, installs compatible CLI/MCP, SDK, UI kit, React, Effect, TypeScript, PostCSS, and Vite dependencies, then runs the workspace checks. It refuses an existing directory. Without `--local`, `workspace init` uses exact npm versions instead. `--skip-install` prepares the files without downloading dependencies; finish with `podstead workspace install DIRECTORY`.
 
-The workspace contains `AGENTS.md`, a starter task view, source checks, and the matching package archives. Design and verification guidance lives under `node_modules/@podstead/ui/dist/guidance/`; recipes are exported from `@podstead/ui/registry`. Read those before composing a new view.
+The workspace contains `AGENTS.md`, a starter task view, and source checks. With `--local`, it also holds the matching package files in `.podstead/packages/`. Design and verification guidance lives under `node_modules/@podstead/ui/dist/guidance/`; recipes are exported from `@podstead/ui/registry`. Read those before composing a new view.
 
 ## Connect and preview
 
@@ -74,4 +74,4 @@ Browser code uses the SDK against the local preview origin. The preview forwards
 
 If dependency installation or checks fail, fix the reported local problem and run `podstead workspace install DIRECTORY`. Authored files are retained. The workspace is marked ready only after dependency installation and checks succeed. An interrupted process can leave `.podstead/install.lock`; verify its recorded process is no longer running before removing the lock and retrying. Preparation failures need inspection and a fresh directory.
 
-Cloudflare hosts the API, data, and media. This workspace supplies local authoring tools and preview. A remote MCP connection does not install it, and a chat-only host can still use the shipped views. Published-package installation, representative agent-host use, and the complete hosted setup journey remain launch verification gates.
+Cloudflare hosts the API, data, and media. This workspace supplies local authoring tools and preview. A remote MCP connection does not install it, and a chat-only host can still use the shipped views. Installing from published npm packages, use in a range of agent hosts, and the full hosted setup from start to finish are still to be tested before launch.

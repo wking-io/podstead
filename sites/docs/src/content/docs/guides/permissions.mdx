@@ -5,7 +5,7 @@ sidebar:
   order: 6
 ---
 
-Give an agent the access needed for its task. Owner sign-in, an agent credential, and Cloudflare deployment credentials are different things.
+Give an agent only the access its task needs. Owner sign-in, an agent credential, and Cloudflare deployment credentials are three different things.
 
 | Identity                               | What it is for                                      |
 | -------------------------------------- | --------------------------------------------------- |
@@ -17,7 +17,7 @@ Do not hand an agent your provisioning credentials or owner session as its podca
 
 ## Add a collaborator
 
-Use an owner-authenticated CLI profile or the owner HTTP API to add a person. Remote OAuth agents cannot administer permissions, even when the owner authorized their connection. Save this input as `collaborator.json`:
+To add a person, use a CLI profile signed in as the owner, or the HTTP API as the owner. Remote OAuth agents cannot manage permissions, even when the owner approved their connection. Save this input as `collaborator.json`:
 
 ```json
 {
@@ -35,7 +35,7 @@ Run this from the built checkout after connecting the CLI with your owner Access
 node packages/cli/dist/main.js call add_collaborator --file collaborator.json
 ```
 
-Share your `https://YOUR_MANAGEMENT_HOST/mcp` URL with them. Adding access does not send an email. They sign in with their own account and choose their agent's permissions in consent. A valid sign-in alone does not grant any podcast access.
+Share your `https://YOUR_MANAGEMENT_HOST/mcp` URL with them. Adding access does not send an email. They sign in with their own account and choose their agent's permissions on the approval screen. Signing in alone does not give access to any podcast.
 
 Only the configured owner can add, list or revoke collaborators. People can manage only the selected shows. They cannot change permissions or create new podcasts. Publishing and scheduling require explicit capabilities.
 
@@ -73,9 +73,9 @@ podstead grant create --file grant.json --key create-editor --output-credential 
 
 The output file contains the credential. Keep it outside Git and use `PODSTEAD_MCP_TOKEN_FILE` or `--token-file` to load it.
 
-To permit publishing, explicitly include `releases:publish`. Scheduling needs `releases:schedule`; cancelling needs `releases:cancel`. Withdrawal needs the applicable publishing and withdrawal capabilities.
+To allow publishing, include `releases:publish`. Scheduling needs `releases:schedule`, and cancelling needs `releases:cancel`. Publishing a withdrawal needs both `releases:publish` and `releases:withdraw`.
 
-For remote OAuth, choose shows and capabilities in consent. Publishing and scheduling start unchecked.
+For remote OAuth, choose shows and capabilities on the approval screen. Publishing and scheduling start unchecked.
 
 ## Change or revoke access
 
@@ -84,7 +84,7 @@ podstead grant list
 podstead grant revoke GRANT_ID --key revoke-editor
 ```
 
-Grants are not edited in place. Issue a new grant, reconnect the agent, and revoke the superseded one. OAuth clients can reconnect through consent.
+You cannot edit a grant. Create a new grant, reconnect the agent with it, and revoke the old one. OAuth clients can reconnect through the approval screen.
 
 Revocation stops new commands, uploads, and private previews. It does not cancel already accepted publication or schedules. [Cancel those releases explicitly](/guides/schedule/).
 

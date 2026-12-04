@@ -23,7 +23,7 @@ Working saves check the revision you read. Releases also remember the expected r
 
 ## Retries keep the approved content
 
-Publication errors keep the frozen snapshot. An automatic retry wakes after about a minute. `retry_release` can rearm an accepted job. It does not turn a conflicted or terminal release into a different plan.
+Publication errors keep the frozen snapshot. An automatic retry wakes after about a minute. `retry_release` (`podstead release retry`) restarts an accepted job. It does not turn a conflicted or terminal release into a different plan.
 
 ## Permission is recorded at acceptance
 

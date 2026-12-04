@@ -5,7 +5,7 @@ sidebar:
   order: 1
 ---
 
-You need a terminal-capable agent or a terminal on your computer for installation. The MCP server runs in your Cloudflare account. After setup, connect from any device using a compatible chat app; no local server needs to stay running.
+To install, you need a terminal on your computer or an agent that can run terminal commands. The MCP server runs in your Cloudflare account. After setup, connect from any device with a compatible chat app. Nothing needs to keep running on your computer.
 
 ## Before you start
 
@@ -20,7 +20,7 @@ Have these ready:
 
 The installer does not buy a domain, enable R2 billing, or create the Zero Trust organization. See [costs](/reference/costs/) before choosing a paid plan.
 
-This pre-release uses a fresh v0.1 schema. Create a new installation; there is no adoption or conversion of earlier experimental storage. [Deployment updates](/guides/upgrades/) explains repeated deployments of this version.
+Version 0.1 starts with fresh storage. Create a new installation. Podstead cannot take over or convert storage from earlier test versions. [Deployment updates](/guides/upgrades/) explains how to deploy this version again.
 
 ## Download and build
 
@@ -37,7 +37,7 @@ If you already have a checkout, use it and preserve any local changes.
 
 ## Choose the account and settings
 
-Podstead uses Alchemy to create and update infrastructure. Authenticate Alchemy for the intended Cloudflare account using its profile workflow or supported environment credentials. Run the installed Alchemy CLI's `profile --help` for the current options. Keep credentials in the provider's private credential store, not in chat or Git.
+Podstead uses Alchemy to create and update its Cloudflare resources. Sign Alchemy in to the Cloudflare account you want to use, with an Alchemy profile or environment credentials. Run `npx alchemy profile --help` for the current options. Keep credentials in Alchemy's private credential store, not in chat or Git.
 
 ```sh
 cp infra/installation.example.json installation.local.json
@@ -74,7 +74,7 @@ The plan first checks that both hostnames are free. Check the selected account, 
 npm run deploy -- --file installation.local.json
 ```
 
-The stack creates two R2 buckets, a Worker, SQLite-backed Durable Objects, an OAuth KV namespace, and Cloudflare Access applications. It can also create email PIN sign-in when requested. The equivalent packed command is `podstead-install` from `@podstead/installer` (`podstead install` delegates to it when installed).
+The stack creates two R2 buckets, a Worker, SQLite-backed Durable Objects, an OAuth KV namespace, and Cloudflare Access applications. With Cloudflare state, it also creates the state Worker described below. It can also create email PIN sign-in. The same installer is available as `podstead-install` from `@podstead/installer`. `podstead install` runs it when it is installed.
 
 ## Check that it works
 
@@ -84,16 +84,16 @@ The stack creates two R2 buckets, a Worker, SQLite-backed Durable Objects, an OA
 4. [Create a show and publish a test episode](/start/first-episode/).
 5. Open the returned RSS and audio URLs.
 
-The example keeps deployment state in your Cloudflare account with `"state": { "backend": "cloudflare" }`. Podstead runs its own state Worker, named after the installation (`<name>-state`, for example `podstead-state`), and never uses the account's shared `alchemy-state-store`. Set `state.workerName` to use another name; an install that already sets it keeps that Worker. To keep state on this computer instead, set `"state": { "backend": "local" }` and back up `installation.local.json` and `.alchemy/state` privately. Future upgrades need the same stack name, stage, and state.
+The example keeps deployment state in your Cloudflare account with `"state": { "backend": "cloudflare" }`. If you leave out `state`, Alchemy keeps state on this computer. Podstead runs its own state Worker, named after the installation (`<name>-state`, for example `podstead-state`), and never uses the account's shared `alchemy-state-store`. Set `state.workerName` to use another name; an install that already sets it keeps that Worker. To keep state on this computer instead, set `"state": { "backend": "local" }` and back up `installation.local.json` and `.alchemy/state` privately. Future upgrades need the same stack name, stage, and state.
 
 ## Prepare the local agent workspace
 
-From the built repository (before npm publication, pass `--local` to use local tarballs):
+Run this from the built repository. Until the packages are on npm, pass `--local` to use the package files bundled with the CLI:
 
 ```sh
 node packages/cli/dist/main.js workspace init ../podstead-workspace --local
 ```
 
-This installs the matching CLI, SDK, UI kit, authoring dependencies, design guidance, source checks, and local preview together. It needs a new directory. Follow the [workspace guide](/architecture/local-workspace/) to connect it and preview a task.
+This installs matching versions of the CLI, SDK, and UI kit, plus the tools, design guidance, checks, and local preview for building views. The directory must not exist yet. Follow the [workspace guide](/architecture/local-workspace/) to connect it and preview a task.
 
 Next: [Connect your agent](/start/connect/).

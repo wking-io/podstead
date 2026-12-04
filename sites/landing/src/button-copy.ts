@@ -50,7 +50,7 @@ export function initializePromptCopy(
       (hover.matches && button.matches(":hover")) ||
       button.matches(":focus-visible")
     ) {
-      showLabel("Copy set up prompt");
+      showLabel("Copy setup prompt");
     } else {
       showLabel("Get Started For Free");
     }

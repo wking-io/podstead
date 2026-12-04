@@ -21,7 +21,7 @@ podstead view distribution --show my-show
 
 The view checks required metadata, a public HTTPS feed address, published content, and the stored feed, artwork, and latest audio metadata.
 
-These checks do not prove DNS/TLS works, every old enclosure is valid, or a directory will approve the show. Open the feed and play the audio yourself before submitting.
+These checks do not prove that DNS and TLS work, that every older episode's audio is valid, or that a directory will approve the show. Open the feed and play the audio yourself before submitting.
 
 ## Submit to a directory
 
@@ -39,6 +39,6 @@ Opening the view, refreshing readiness, or saving a status never submits to thos
 
 An optional API integration can submit and check a feed when you provide Podcast Index credentials with write or publisher permission. A normal read-only key cannot submit.
 
-Store `PODCAST_INDEX_KEY` and `PODCAST_INDEX_SECRET` as Worker secrets. Then explicitly call `distribution_action` with `provider: "podcast_index"` and `action: "submit"`. A receipt means the request was sent; use `action: "check"` to confirm the listing. This does not register with Apple, Spotify, or Amazon.
+Store `PODCAST_INDEX_KEY` and `PODCAST_INDEX_SECRET` as Worker secrets. Then call `distribution_action` with `provider: "podcast_index"` and `action: "submit"`. A receipt means the request was sent; use `action: "check"` to confirm the listing. This does not register with Apple, Spotify, or Amazon.
 
 After an uncertain response, check the existing listing before submitting again. [Detailed integration notes](https://github.com/wking-io/podstead/blob/main/docs/distribution.md)
