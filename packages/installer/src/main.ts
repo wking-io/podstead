@@ -21,7 +21,12 @@ const booleanFlags = new Set([
 
 const valueFlags = new Set(["file", "dir", "port"]);
 
-const devFlags = new Set(["help", "version", "json", "dir", "port"]);
+const commandFlags = {
+  dev: new Set(["help", "version", "json", "dir", "port"]),
+  init: new Set(["help", "json"]),
+};
+
+type Command = keyof typeof commandFlags;
 
 const parseLongFlag = (arg: string, next: string | undefined) => {
   const [name, ...rest] = arg.slice(2).split("=");
@@ -53,9 +58,9 @@ const parseLongFlag = (arg: string, next: string | undefined) => {
 
 type Flags = Record<string, string | true | undefined>;
 
-const misplacedFlag = (command: "dev" | undefined, flags: Flags) => {
+const misplacedFlag = (command: Command | undefined, flags: Flags) => {
   const misplaced = Object.keys(flags).find((name) =>
-    command === "dev" ? !devFlags.has(name) : ["dir", "port"].includes(name),
+    command ? !commandFlags[command].has(name) : ["dir", "port"].includes(name),
   );
 
   if (!misplaced) {
@@ -63,7 +68,7 @@ const misplacedFlag = (command: "dev" | undefined, flags: Flags) => {
   }
 
   return command
-    ? `Flag --${misplaced} does not apply to dev. Use --help.`
+    ? `Flag --${misplaced} does not apply to ${command}. Use --help.`
     : `Flag --${misplaced} only applies to dev. Use --help.`;
 };
 
@@ -102,11 +107,9 @@ const parseArgs = (argv: ReadonlyArray<string>) => {
 
 const argv = process.argv.slice(2);
 
-const initialize = argv.length === 1 && argv[0] === "init";
+const command = Schema.is(Schema.Literals(["dev", "init"]))(argv[0]) ? argv[0] : undefined;
 
-const command = argv[0] === "dev" ? "dev" : undefined;
-
-const parsedArgs = parseArgs(command ? argv.slice(1) : initialize ? [] : argv);
+const parsedArgs = parseArgs(command ? argv.slice(1) : argv);
 
 const { flags } = parsedArgs;
 
@@ -121,10 +124,14 @@ const option = (name: string, fallback: string) => {
 const output = <T>(value: T) =>
   process.stdout.write(JSON.stringify(value, null, flags.json ? undefined : 2) + "\n");
 
+const initUsage = "podstead-install init";
+
+const devUsage = "podstead-install dev [--dir DIR] [--port PORT] [--json]";
+
 const helpText = [
-  "Usage: podstead-install init",
+  `Usage: ${initUsage}`,
   "       podstead-install [options]",
-  "       podstead-install dev [--dir DIR] [--port PORT]",
+  `       ${devUsage}`,
   "",
   "Use init to create installation.local.json without overwriting an existing file.",
   "Use options to deploy or validate a Podstead Cloudflare installation using Alchemy.",
@@ -150,6 +157,38 @@ const helpText = [
   "  -v, --version   Print version",
   "  -h, --help      Show this help message",
 ].join("\n");
+
+const commandHelp = {
+  init: [
+    `Usage: ${initUsage}`,
+    "",
+    "Create installation.local.json in the current directory. An existing file is never overwritten.",
+    "",
+    "Options:",
+    "  -h, --help      Show this help message",
+  ],
+  dev: [
+    `Usage: ${devUsage}`,
+    "",
+    "Run a local Podstead server with local sign-in and local media.",
+    "",
+    "Options:",
+    "  --dir DIR       Folder for local config and data (default: .podstead/local)",
+    "  --port PORT     Port to listen on (default: 8787)",
+    "  --json          Print the server details as compact JSON",
+    "  -h, --help      Show this help message",
+  ],
+};
+
+const helpJson = (selected: Command | undefined) =>
+  selected
+    ? { usage: selected === "dev" ? devUsage : initUsage, version: pkg.version }
+    : {
+        usage: "podstead-install [--file FILE] [--validate | --plan] [--yes] [--no-input]",
+        devUsage,
+        version: pkg.version,
+        init: initUsage,
+      };
 
 const runDev = Effect.gen(function* () {
   const port = Number(option("port", "8787"));
@@ -230,14 +269,9 @@ const main = Effect.gen(function* () {
 
   if (flags.help) {
     if (flags.json) {
-      output({
-        usage: "podstead-install [--file FILE] [--validate | --plan] [--yes] [--no-input]",
-        devUsage: "podstead-install dev [--dir DIR] [--port PORT]",
-        version: pkg.version,
-        init: "podstead-install init",
-      });
+      output(helpJson(command));
     } else {
-      process.stdout.write(`${helpText}\n`);
+      process.stdout.write(`${command ? commandHelp[command].join("\n") : helpText}\n`);
     }
 
     return;
@@ -245,6 +279,10 @@ const main = Effect.gen(function* () {
 
   if (command === "dev") {
     return yield* runDev;
+  }
+
+  if (command === "init") {
+    return yield* initializeInstallation;
   }
 
   output(
@@ -261,7 +299,7 @@ const main = Effect.gen(function* () {
 });
 
 NodeRuntime.runMain(
-  (initialize ? initializeInstallation : main).pipe(
+  main.pipe(
     Effect.scoped,
     Effect.provide(NodeServices.layer),
     Effect.match({

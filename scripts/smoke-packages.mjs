@@ -161,6 +161,28 @@ const verifyLocalServer = Effect.fn(function* (directory, cli, installerBin) {
   );
   const show = JSON.parse((yield* run("podcast", "get", "local-smoke")).stdout);
   assert.equal(show.feedUrl, `${url}/local/shows/local-smoke/feed.xml`);
+
+  const fs = yield* FileSystem.FileSystem;
+  yield* fs.writeFileString(join(directory, "show.json"), JSON.stringify({ author: "Smoke" }));
+
+  const update = [
+    "podcast",
+    "update",
+    "local-smoke",
+    "--file",
+    "show.json",
+    "--key",
+    "update-local",
+  ];
+
+  const saved = (yield* run(...update)).stdout;
+  assert.equal(JSON.parse(saved).revision, show.show.revision + 1);
+  assert.equal((yield* run(...update)).stdout, saved);
+  yield* fs.writeFileString(join(directory, "show.json"), JSON.stringify({ author: "Other" }));
+  assert.match(
+    String(yield* run(...update).pipe(Effect.flip)),
+    /already used with different input/,
+  );
 }, Effect.scoped);
 
 NodeRuntime.runMain(
@@ -207,7 +229,7 @@ NodeRuntime.runMain(
 
     yield* fs.writeFileString(
       join(directory, "package.json"),
-      JSON.stringify({ type: "module", private: true }),
+      JSON.stringify({ type: "commonjs", private: true }),
     );
     yield* runNpm(directory, [
       "install",
