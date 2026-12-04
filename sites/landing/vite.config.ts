@@ -39,7 +39,14 @@ function productionDocument(): Plugin {
             (tag, fileName: string) => {
               const asset = bundle?.[fileName];
 
-              return asset?.type === "asset" ? `<style>${String(asset.source)}</style>` : tag;
+              if (!bundle || asset?.type !== "asset") {
+                return tag;
+              }
+
+              // The landing page has one HTML entry. Its stylesheet ships in the document.
+              delete bundle[fileName];
+
+              return `<style>${String(asset.source)}</style>`;
             },
           )
           .replaceAll(

@@ -53,7 +53,7 @@ test("permanent drawings prepare their caches and reuse them after page suspensi
     const started = await page.evaluate(() => {
       document.documentElement.style.setProperty("--theme-artwork", "#A60079");
       document.body.innerHTML =
-        '<span class="github-icon"></span><span class="docs-icon"></span><span class="source-label"></span><span class="docs-label"></span><span class="footer-divider"></span><span data-footer-year></span><span class="footer-lettering"></span><canvas class="agent-art"></canvas><button class="reaper-trigger"><span class="reaper-art"></span></button><div class="sink-art"></div><div class="cloud-art"></div>';
+        '<span class="github-icon"></span><span class="docs-icon"></span><span class="docs-label"></span><span class="footer-divider"></span><span data-footer-year></span><span class="footer-lettering"></span><canvas class="agent-art"></canvas><button class="reaper-trigger"><span class="reaper-art"></span></button><div class="sink-art"></div><div class="cloud-art"></div>';
       const start = performance.now();
       window.lineBoilBenchmark.initializeArtworkPlayback();
 
@@ -63,7 +63,6 @@ test("permanent drawings prepare their caches and reuse them after page suspensi
     for (const [drawing, frames] of [
       ["github", 3],
       ["docs", 3],
-      ["sourceLabel", 3],
       ["docsLabel", 3],
       ["footerDivider", 3],
       ["reaper", 3],
@@ -73,7 +72,6 @@ test("permanent drawings prepare their caches and reuse them after page suspensi
       const selectors = {
         github: ".github-icon",
         docs: ".docs-icon",
-        sourceLabel: ".source-label",
         docsLabel: ".docs-label",
         footerDivider: ".footer-divider",
         reaper: ".reaper-art",

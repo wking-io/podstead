@@ -50,10 +50,6 @@ function label(text, width, tracking = 0.12) {
   };
 }
 
-export function sourceLabel() {
-  return label("Source", 390);
-}
-
 export function docsLabel() {
   return label("Docs", 270);
 }

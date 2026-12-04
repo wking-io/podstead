@@ -1,18 +1,11 @@
 import { DryDrawing } from "./dry-drawing.js";
-import { arcLettering, inkHeadband, topArc, bottomArc } from "./cloud-b-lettering.js";
+import { arcLettering, topArc, bottomArc } from "./cloud-lettering.js";
 
 const BODY =
   "M55 157 C49 143 55 129 67 123 C74 119 82 119 89 122 C91 101 103 80 124 73 C145 66 162 77 171 95 C177 108 169 116 165 110 C159 104 176 86 191 87 C211 85 227 104 229 122 C244 121 258 127 264 139 C270 151 266 158 263 162 C278 167 281 181 267 190 C254 199 234 198 211 200 C165 203 116 201 71 202 C50 202 32 197 29 186 C25 173 39 160 55 157 Z";
 
-const SHADOWS = {
-  crescent:
-    "M55 157 C39 160 25 173 29 186 C32 197 50 202 71 202 C116 201 165 203 211 200 C177 198 127 195 82 192 C59 192 43 187 42 179 C41 171 48 162 55 157 Z",
-  deep: "M124 73 C103 80 91 101 89 122 C82 119 74 119 67 123 C55 129 49 143 55 157 C39 160 25 173 29 186 C32 197 50 202 71 202 C116 201 165 203 211 200 C172 198 128 190 83 190 C62 190 51 186 50 179 C48 169 62 161 70 159 C58 150 59 139 67 132 C76 125 89 126 99 132 C90 115 106 86 124 73 Z",
-  right:
-    "M229 122 C244 121 258 127 264 139 C270 151 266 158 263 162 C278 167 281 181 267 190 C254 199 234 198 211 200 C165 203 116 201 71 202 C115 199 157 194 194 190 C225 190 252 192 263 181 C267 175 261 168 250 168 C261 154 259 144 252 137 C246 131 238 127 229 122 Z",
-  shelf:
-    "M55 157 C39 160 25 173 29 186 C32 197 50 202 71 202 C116 201 165 203 211 200 C234 198 254 199 267 190 C251 195 229 189 207 187 C182 191 159 193 138 189 C119 194 96 187 79 188 C59 189 44 185 44 177 C44 170 50 162 55 157 Z",
-};
+const shadow =
+  "M55 157 C39 160 25 173 29 186 C32 197 50 202 71 202 C116 201 165 203 211 200 C234 198 254 199 267 190 C251 195 229 189 207 187 C182 191 159 193 138 189 C119 194 96 187 79 188 C59 189 44 185 44 177 C44 170 50 162 55 157 Z";
 
 export const CLOUD_B_SETTINGS = Object.freeze({
   seed: "CLOUD-B-028",
@@ -51,18 +44,11 @@ function arm(d) {
   );
 }
 
-function band(d, shaded = true) {
+function band(d) {
   d.outlinedPath(
     "headphone/band",
     "M78 125 C74 91 96 58 129 48 C170 35 218 59 231 98 L237 125 L232 126 C227 91 207 66 179 57 C144 45 115 55 96 78 C85 92 81 108 84 123 Z",
   );
-
-  if (shaded) {
-    d.ink(
-      "headphone/band-shadow",
-      "M202 66 C216 74 226 87 231 98 L237 125 L232 126 C228 101 218 79 202 66 Z",
-    );
-  }
 }
 
 function headphones(d) {
@@ -125,36 +111,30 @@ function player(d) {
   });
 }
 
-function build(config, settings = {}) {
-  const d = new DryDrawing(config.id);
+export function buildCloud(settings = {}) {
+  const d = new DryDrawing("cloud-b4");
   legs(d);
   arm(d);
-  band(d, config.bandShadow);
+  band(d);
   d.outlinedPath("cloud/body", BODY);
-  d.ink("cloud/solid-shadow", SHADOWS[config.shadow]);
+  d.ink("cloud/solid-shadow", shadow);
   d.path("cloud/left-fold", "M62 143 C64 137 69 134 74 133");
   d.path("cloud/right-fold", "M263 175 C269 178 269 181 267 184");
   headphones(d);
   face(d);
   player(d);
 
-  if (config.top === "negative") {
-    inkHeadband(d, topArc, 27);
-  }
-
   arcLettering(d, "letters/your-podcast", "YOUR PODCAST", {
     curve: topArc,
-    height: config.top === "negative" ? 27 : 29,
-    mode: config.top,
-    depth: config.depth,
-    bounce: config.bounce,
+    height: 29,
+    mode: "outline",
+    bounce: 2.2,
   });
   arcLettering(d, "letters/your-control", "YOUR CONTROL", {
     curve: bottomArc,
     height: 27,
-    mode: config.bottom,
-    depth: config.depth,
-    bounce: config.bounce,
+    mode: "filled",
+    bounce: 2.2,
   });
   const scene = d.finish();
   scene.marks = scene.marks.map((mark) => ({
@@ -165,55 +145,3 @@ function build(config, settings = {}) {
 
   return scene;
 }
-
-export const CLOUD_B_STUDIES = [
-  {
-    id: "cloud-b1",
-    letter: "1",
-    label: "Solid bubble",
-    note: "B’s wrapped lettering with a crisp crescent shadow.",
-    shadow: "crescent",
-    top: "filled",
-    bottom: "filled",
-    bounce: 0.65,
-    depth: false,
-  },
-  {
-    id: "cloud-b2",
-    letter: "2",
-    label: "Outlined bubble",
-    note: "Open letters with inked edges, and a deeper left shadow.",
-    shadow: "deep",
-    top: "outline",
-    bottom: "outline",
-    bounce: 0.9,
-    depth: true,
-  },
-  {
-    id: "cloud-b3",
-    letter: "3",
-    label: "Ink halo",
-    note: "Reversed letters in a solid arc, with a right-side cloud shadow.",
-    shadow: "right",
-    top: "negative",
-    bottom: "filled",
-    bounce: 0.5,
-    depth: false,
-  },
-  {
-    id: "cloud-b4",
-    letter: "4",
-    label: "Loose and bold",
-    note: "Open lettering above, solid lettering below, with a broader base shadow.",
-    shadow: "shelf",
-    top: "outline",
-    bottom: "filled",
-    bounce: 2.2,
-    depth: false,
-    bandShadow: false,
-  },
-].map((config) => ({
-  ...config,
-  settings: CLOUD_B_SETTINGS,
-  build: (settings) => build(config, settings),
-}));

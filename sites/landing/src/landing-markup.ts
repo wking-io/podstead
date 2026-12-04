@@ -12,10 +12,6 @@ const layoutMedia: Record<LayoutMode, string> = {
 function profileRules(mode: LayoutMode) {
   const profile = defaultLayout.profiles[mode];
 
-  if (!profile) {
-    throw new Error(`Missing ${mode} layout profile`);
-  }
-
   const drawings = artworks.map(({ id, selector }) => {
     const placement = profile.drawings[id];
 

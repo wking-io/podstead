@@ -4,7 +4,6 @@ import {
   renderCloud,
   renderGithubIcon,
   renderDocsIcon,
-  renderSourceLabel,
   renderDocsLabel,
   renderFooterDivider,
   renderReaper,
@@ -17,7 +16,6 @@ import { defaultRecipe } from "./sketch-settings";
 export const artworkFrames = {
   github: { render: renderGithubIcon, frames: 3, rate: 1, scale: 1 },
   docs: { render: renderDocsIcon, frames: 3, rate: 1, scale: 1 },
-  sourceLabel: { render: renderSourceLabel, frames: 3, rate: 1, scale: 1 },
   docsLabel: { render: renderDocsLabel, frames: 3, rate: 1, scale: 1 },
   footerDivider: { render: renderFooterDivider, frames: 3, rate: 1, scale: 1 },
   reaper: { render: renderReaper, frames: 3, rate: 1, scale: 1 },

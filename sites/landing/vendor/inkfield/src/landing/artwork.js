@@ -1,22 +1,19 @@
-export { BRUSHES, PAPERS } from "../engine/brushes.js";
-
 import { render } from "../engine/renderer.js";
 import { reaper, REAPER_SETTINGS } from "../art/reaper.js";
-import { SINK_REFINEMENTS } from "../art/sink-refinements.js";
+import { buildSink } from "../art/sink.js";
 import { boilScene } from "../engine/boil.js";
 import { runningWater, slashingReaper } from "../art/landing-motion.js";
 
 import {
   githubIcon,
   docsIcon,
-  sourceLabel,
   docsLabel,
   footerCopyright,
   footerDivider,
   pencilToggleFill,
 } from "../art/navigation.js";
 
-const sink = SINK_REFINEMENTS.find((study) => study.id === "sink-d2");
+const sinkSettings = { ...REAPER_SETTINGS, seed: "SINK-REFINED-028", textureScale: 1.2, grain: 0.9 };
 
 function renderArtwork(canvas, scene, defaults, settings, options) {
   scene.marks = scene.marks.map((mark) =>
@@ -46,15 +43,11 @@ export function renderReaper(canvas, settings, options = {}) {
   return renderArtwork(canvas, reaper(), REAPER_SETTINGS, settings, options);
 }
 
-export function renderSink(canvas, settings, options = {}) {
-  return renderArtwork(canvas, sink.build(), sink.settings, settings, options);
-}
-
 export function renderRunningSink(canvas, settings, options = {}) {
   return renderArtwork(
     canvas,
-    runningWater(sink.build(), (options.motionFrame ?? 0) / 12),
-    sink.settings,
+    runningWater(buildSink(), (options.motionFrame ?? 0) / 12),
+    sinkSettings,
     settings,
     options,
   );
@@ -76,10 +69,6 @@ export function renderGithubIcon(canvas, settings, options = {}) {
 
 export function renderDocsIcon(canvas, settings, options = {}) {
   return renderArtwork(canvas, docsIcon(), {}, settings, options);
-}
-
-export function renderSourceLabel(canvas, settings, options = {}) {
-  return renderArtwork(canvas, sourceLabel(), {}, settings, options);
 }
 
 export function renderDocsLabel(canvas, settings, options = {}) {

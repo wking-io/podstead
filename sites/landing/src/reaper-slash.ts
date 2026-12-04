@@ -1,6 +1,6 @@
 import { renderReaperSlash } from "@podstead/inkfield";
 import type { Settings } from "@podstead/inkfield";
-import type { SketchRecipe } from "./sketch-settings";
+import type { LineBoil } from "./sketch-settings";
 
 type Frames = {
   key: string;
@@ -158,7 +158,7 @@ export function createReaperSlash(artwork: HTMLElement, trigger: HTMLButtonEleme
 
   function update(
     settings: Settings,
-    boil: SketchRecipe["boil"],
+    boil: LineBoil,
     prepared?: ReadonlyArray<string> | Promise<ReadonlyArray<string> | undefined>,
   ) {
     const monochrome: Settings = {

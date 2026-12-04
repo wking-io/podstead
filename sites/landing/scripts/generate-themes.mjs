@@ -1,9 +1,9 @@
-import { mkdir, readdir, readFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, unlink } from "node:fs/promises";
 import { themes } from "../src/themes.ts";
 import { applyTheme, initializeTheme } from "../src/theme-bootstrap.ts";
 import { writeGeneratedAsset } from "./write-generated-asset.mjs";
 
-const assets = new URL("../public/figma/", import.meta.url);
+const assets = new URL("../assets/figma/", import.meta.url);
 
 const output = new URL("../public/themes/", import.meta.url);
 
@@ -62,49 +62,46 @@ function inlineLayer(file, source) {
 
 const files = (await readdir(assets)).filter((file) => file.endsWith(".svg"));
 
-const sources = await Promise.all(
-  files.map(async (file) => ({ file, source: await readFile(new URL(file, assets), "utf8") })),
+const sources = new Map(
+  await Promise.all(
+    files.map(async (file) => [file, await readFile(new URL(file, assets), "utf8")]),
+  ),
 );
+
+function faviconLayer(file, colors) {
+  const source = sources.get(file);
+
+  const fills = {
+    "#FFF521": colors.face,
+    "#44D3FF": colors.highlight,
+    "#02A52E": colors.underside,
+    "#1E1E1E": colors.outline,
+    black: colors.outline,
+  };
+
+  return source
+    .slice(source.indexOf(">") + 1, source.lastIndexOf("</svg>"))
+    .replaceAll(
+      /(fill|stroke)="(#[\dA-Fa-f]{6}|black)"/g,
+      (match, attribute, color) =>
+        `${attribute}="${attribute === "stroke" ? colors.outline : fills[color] ?? color}"`,
+    )
+    .trim();
+}
 
 for (const theme of themes) {
   const directory = new URL(`${theme.id}/`, output);
-
-  const fills = {
-    "#FFF521": theme.colors.face,
-    "#44D3FF": theme.colors.highlight,
-    "#02A52E": theme.colors.underside,
-    "#1E1E1E": theme.colors.outline,
-  };
-
   await mkdir(directory, { recursive: true });
-  await Promise.all(
-    sources.map(async ({ file, source }) => {
-      const recolored = source.replaceAll(
-        /(fill|stroke)="(#[\dA-Fa-f]{6}|black)"/g,
-        (match, attribute, color) => {
-          if (attribute === "stroke") {
-            return `stroke="${theme.colors.outline}"`;
-          }
 
-          if (color === "black") {
-            return `fill="${theme.colors.outline}"`;
-          }
+  // Earlier builds wrote every recolored Figma layer into this generated directory.
+  for (const file of await readdir(directory)) {
+    if (file.endsWith(".svg") && file !== "favicon.svg" && file !== "pencil-cursor.svg") {
+      await unlink(new URL(file, directory));
+    }
+  }
 
-          return `fill="${fills[color] ?? color}"`;
-        },
-      );
-
-      await writeGeneratedAsset(new URL(file, directory), recolored);
-    }),
-  );
-
-  const [fill, stroke] = await Promise.all(
-    ["p-fill.svg", "p-stroke.svg"].map(async (file) => {
-      const source = await readFile(new URL(file, directory), "utf8");
-
-      return source.slice(source.indexOf(">") + 1, source.lastIndexOf("</svg>")).trim();
-    }),
-  );
+  const fill = faviconLayer("p-fill.svg", theme.colors);
+  const stroke = faviconLayer("p-stroke.svg", theme.colors);
 
   const favicon = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 320 320">
 <rect width="320" height="320" fill="${theme.colors.background}"/>
@@ -130,7 +127,7 @@ await writeGeneratedAsset(
   new URL("figma-layers.json", generated),
   JSON.stringify(
     Object.fromEntries(
-      sources.map(({ file, source }) => [file.replace(/\.svg$/, ""), inlineLayer(file, source)]),
+      Array.from(sources, ([file, source]) => [file.replace(/\.svg$/, ""), inlineLayer(file, source)]),
     ),
   ),
 );

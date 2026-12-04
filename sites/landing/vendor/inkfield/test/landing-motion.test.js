@@ -1,11 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { reaper } from "../src/art/reaper.js";
-import { SINK_REFINEMENTS } from "../src/art/sink-refinements.js";
+import { buildSink } from "../src/art/sink.js";
 import { runningWater, slashingReaper } from "../src/art/landing-motion.js";
 
 void test("running water loops without shifting the faucet, sink, or lettering", () => {
-  const source = SINK_REFINEMENTS.find((s) => s.id === "sink-d2").build();
+  const source = buildSink();
   const before = JSON.stringify(source);
   const fixed = source.marks.filter((m) => !m.id.includes("/stream/"));
   const phases = Array.from({ length: 12 }, (_, i) => runningWater(source, i / 12));

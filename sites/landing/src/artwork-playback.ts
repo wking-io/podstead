@@ -4,7 +4,6 @@ import {
   renderRunningSink,
   renderGithubIcon,
   renderDocsIcon,
-  renderSourceLabel,
   renderDocsLabel,
   renderFooterCopyright,
   renderFooterDivider,
@@ -33,13 +32,6 @@ export function initializeArtworkPlayback() {
   for (const drawing of [
     { name: "github", selector: ".github-icon", render: renderGithubIcon, frames: 3, rate: 1 },
     { name: "docs", selector: ".docs-icon", render: renderDocsIcon, frames: 3, rate: 1 },
-    {
-      name: "sourceLabel",
-      selector: ".source-label",
-      render: renderSourceLabel,
-      frames: 3,
-      rate: 1,
-    },
     { name: "docsLabel", selector: ".docs-label", render: renderDocsLabel, frames: 3, rate: 1 },
     {
       name: "footerDivider",
@@ -89,9 +81,7 @@ export function initializeArtworkPlayback() {
   );
 
   function syncInk() {
-    const ink = recipe.followTheme
-      ? getComputedStyle(document.documentElement).getPropertyValue("--theme-artwork").trim()
-      : recipe.settings.ink;
+    const ink = getComputedStyle(document.documentElement).getPropertyValue("--theme-artwork").trim();
 
     document.documentElement.style.setProperty("--sketch-ink", ink);
     agent.setInk(ink);

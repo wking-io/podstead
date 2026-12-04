@@ -113,51 +113,12 @@ function guide(curve) {
   return { points, length };
 }
 
-const offset = (point, distance) => [
-  point.x - Math.sin(point.angle) * distance,
-  point.y + Math.cos(point.angle) * distance,
-];
-
-export function inkHeadband(d, curve, height) {
-  const { points } = guide(curve);
-
-  d.add(
-    "letters/headband-solid",
-    [
-      ...points.map((p) => offset(p, -height - 4)),
-      ...points
-        .slice()
-        .reverse()
-        .map((p) => offset(p, 4)),
-    ],
-    "fill",
-    "#000000",
-    true,
-  );
-}
-
-function paintLetterDepth(d, letters) {
-  for (const letter of letters) {
-    for (const [i, pts] of letter.outer.entries()) {
-      d.add(
-        `${letter.id}/depth/${i}`,
-        pts.map(([x, y]) => [x + 1.35, y + 1.7]),
-        "fill",
-        "#000000",
-        true,
-      );
-    }
-  }
-}
-
-function clearLetterFaces(d, letters, depth) {
+function clearLetterFaces(d, letters) {
   for (const letter of letters) {
     for (const [i, pts] of letter.outer.entries()) {
       d.add(`${letter.id}/clear/${i}`, pts, "fill", "paper", true);
 
-      if (!depth) {
-        d.add(`${letter.id}/clear-edge/${i}`, pts, "stroke", "paper", true);
-      }
+      d.add(`${letter.id}/clear-edge/${i}`, pts, "stroke", "paper", true);
     }
   }
 }
@@ -169,7 +130,7 @@ function paintLetterFaces(d, letters, mode) {
         `${letter.id}/face/${i}`,
         pts,
         mode === "outline" ? "stroke" : "fill",
-        mode === "negative" ? "paper" : "#000000",
+        "#000000",
         true,
       );
     }
@@ -182,7 +143,7 @@ function paintLetterFaces(d, letters, mode) {
           `${letter.id}/counter/${i}`,
           pts,
           "fill",
-          mode === "negative" ? "#000000" : "paper",
+          "paper",
           true,
         );
       }
@@ -194,7 +155,7 @@ export function arcLettering(
   d,
   id,
   text,
-  { curve, height = 29, mode = "filled", bounce = 0.65, depth = false },
+  { curve, height = 29, mode = "filled", bounce = 0.65 },
 ) {
   const { points, length } = guide(curve);
   const tracking = 10;
@@ -241,13 +202,6 @@ export function arcLettering(
     cursor += measure(letter);
   }
 
-  if (depth) {
-    paintLetterDepth(d, letters);
-  }
-
-  if (mode !== "negative") {
-    clearLetterFaces(d, letters, depth);
-  }
-
+  clearLetterFaces(d, letters);
   paintLetterFaces(d, letters, mode);
 }

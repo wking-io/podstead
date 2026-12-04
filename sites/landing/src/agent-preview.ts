@@ -1,6 +1,6 @@
 import { createLandingAgent, createEyeMotion, RESTING_EYES } from "@podstead/inkfield";
 import type { Settings } from "@podstead/inkfield";
-import type { SketchRecipe } from "./sketch-settings";
+import type { LineBoil } from "./sketch-settings";
 import { defaultBoil } from "./sketch-settings";
 
 type AgentRenderer = ReturnType<typeof createLandingAgent>;
@@ -182,7 +182,7 @@ export function createAgentPreview(canvas: HTMLCanvasElement) {
     scheduleNext(time, moving || eye.active, boiling, eye.nextAt);
   }
 
-  function update(settings: Settings, nextBoil: SketchRecipe["boil"]) {
+  function update(settings: Settings, nextBoil: LineBoil) {
     const key = JSON.stringify([
       { ...settings, ink: "#000000", paper: "transparent" },
       nextBoil.amount,

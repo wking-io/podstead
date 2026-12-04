@@ -72,7 +72,7 @@ for (const [width, colorScheme] of [
       await expect(docs).toBeInViewport();
       await expect(source).toBeInViewport();
       await expect(page.locator(".docs-label")).toHaveCSS("opacity", "0");
-      await expect(page.locator(".source-label")).toBeHidden();
+      await expect(source.locator(".resource-label")).toHaveCount(0);
 
       const left = await docs.boundingBox();
       const right = await source.boundingBox();
