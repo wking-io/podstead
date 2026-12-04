@@ -8,13 +8,22 @@ import { FeedbackStore } from "./feedback";
 import { GrantStore } from "./grants";
 import { revokeOAuthGrants } from "./oauth";
 import { rpcAsync, rpcSync } from "./rpc";
+import { upgradeStoredReply } from "@podstead/worker/storage/stored-show";
 
 const createReceipt = Schema.Struct({ result: Schema.NullOr(Schema.String) });
 
 function creationState(document: string) {
   const { result } = Schema.decodeUnknownSync(createReceipt)(JSON.parse(document));
 
-  return result === null ? { kind: "initializing" as const } : { kind: "ready" as const, result };
+  return result === null
+    ? { kind: "initializing" as const }
+    : { kind: "ready" as const, result: upgradedCreation(result) };
+}
+
+function upgradedCreation(result: string) {
+  const reply = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Json))(result);
+
+  return JSON.stringify(upgradeStoredReply("create_podcast", reply));
 }
 
 type RestoreRecord = { digest: string; createdAt: string; document: string };

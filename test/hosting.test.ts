@@ -1,6 +1,8 @@
 import { env, exports } from "cloudflare:workers";
 import { reset } from "cloudflare:test";
-import { afterEach, expect, it, assert } from "vitest";
+import { Effect } from "effect";
+import { afterEach, expect, it, assert, vi } from "vitest";
+import { serveObject } from "../src/http";
 
 afterEach(reset);
 
@@ -31,4 +33,28 @@ it("supports HEAD, byte ranges, suffix ranges, ETags, and invalid-range response
       })
     ).status,
   ).toBe(304);
+});
+
+it("answers a stalled public read with a retryable 503", async () => {
+  const stall = vi.spyOn(env.PUBLIC, "head").mockReturnValue(new Promise(() => {}));
+
+  try {
+    const response = await Effect.runPromise(
+      serveObject(
+        new Request("http://localhost:8787/local/media/audio.mp3"),
+        env.PUBLIC,
+        "media/audio.mp3",
+        false,
+        { lookupMs: 100, writeMs: 100, chunkMs: 100, commitMs: 100 },
+      ),
+    );
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get("Retry-After")).toBe("10");
+    expect(await response.json()).toEqual({
+      error: "Checking media/audio.mp3 did not respond within 100 ms.",
+    });
+  } finally {
+    stall.mockRestore();
+  }
 });

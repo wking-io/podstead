@@ -55,7 +55,7 @@ export interface Transaction {
   release(id: string): ReleaseState | null;
   pendingReleases(): Array<PendingRelease>;
   saveRelease(release: ReleaseState): void;
-  receipt(key: string): { fingerprint: string; result: Schema.Json } | null;
+  receipt(key: string, operation: string): { fingerprint: string; result: Schema.Json } | null;
   saveReceipt(key: string, fingerprint: string, result: Schema.Json): void;
   audit(record: Audit): void;
 }
@@ -248,7 +248,7 @@ function mutationReceipt<A extends Schema.Json>(
 ) {
   const key = fingerprint([actor.id, operation, input.slug, input.idempotencyKey]);
   const hash = fingerprint(input);
-  const prior = tx.receipt(key);
+  const prior = tx.receipt(key, operation);
 
   if (prior && prior.fingerprint !== hash) {
     throw fail("Conflict", "Idempotency key was already used with different input.");

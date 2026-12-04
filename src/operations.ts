@@ -21,6 +21,7 @@ import { identity, localAuth, checkOrigin } from "./auth";
 import { body, json, readBytes, serveObject, RequestBodyError } from "./http";
 import { uploads } from "./uploads";
 import { publicKey } from "./model";
+import { progressLimitedBody, r2Limits, timedR2 } from "./r2-timeouts";
 import { registry } from "../packages/ui/src/registry";
 import worker from "../apps/worker/package.json" with { type: "json" };
 import { oauthActor } from "./oauth";
@@ -600,16 +601,19 @@ const recordUploadResult = Effect.fn(function* (
     const type = transfer.type;
     const limit = mediaKind(type) === "transcript" ? transcriptMaxBytes : artworkHeaderBytes;
 
-    const object = yield* Effect.acquireRelease(
-      rpc(() => env.PRIVATE.get(key, { range: { offset: 0, length: limit } })),
-      (object) => (object ? rpc(() => object.body.cancel()).pipe(Effect.ignore) : Effect.void),
+    const object = yield* timedR2(`Opening upload ${key}`, r2Limits.lookupMs, () =>
+      env.PRIVATE.get(key, { range: { offset: 0, length: limit } }),
     );
 
     if (!object) {
       return yield* fail("Precondition", "Completed asset missing.");
     }
 
-    const buffer = (yield* readBytes(object.body, limit)) ?? new Uint8Array();
+    const buffer =
+      (yield* readBytes(
+        progressLimitedBody(object.body, `Reading upload ${key}`, r2Limits.chunkMs),
+        limit,
+      )) ?? new Uint8Array();
 
     yield* Effect.try({
       try: () =>
@@ -623,7 +627,7 @@ const recordUploadResult = Effect.fn(function* (
           yield* rpc(() =>
             stub.finishTransfer(key, uploadId, actor, claimId, { kind: "invalidated" }),
           );
-          yield* rpc(() => env.PRIVATE.delete(key));
+          yield* timedR2(`Removing upload ${key}`, r2Limits.writeMs, () => env.PRIVATE.delete(key));
 
           return yield* Effect.fail(error);
         }),
@@ -660,7 +664,9 @@ export function previewRoute(request: Request, env: Env) {
       return denial;
     }
 
-    const privateCopy = yield* rpc(() => env.PRIVATE.head(entry.key));
+    const privateCopy = yield* timedR2(`Checking private ${entry.key}`, r2Limits.lookupMs, () =>
+      env.PRIVATE.head(entry.key),
+    );
 
     return yield* serveObject(
       request,

@@ -1,5 +1,7 @@
 import { Schema } from "effect";
-import { expect, it } from "vitest";
+import { env, exports } from "cloudflare:workers";
+import { reset, runInDurableObject } from "cloudflare:test";
+import { afterEach, expect, it } from "vitest";
 import { decodeCommand } from "@podstead/contracts";
 import {
   categoryToCategories,
@@ -8,6 +10,8 @@ import {
 } from "@podstead/worker/storage/stored-show";
 import { renderFeed } from "../src/render";
 import legacyBackup from "./fixtures/legacy-backup.ndjson?raw";
+
+afterEach(reset);
 
 const BackupLine = Schema.Struct({
   table: Schema.optionalKey(Schema.String),
@@ -95,4 +99,77 @@ it("locks old shows to their owner email and renders the lock setting", () => {
   );
   expect(noEmail.locked).toBe(true);
   expect(render(noEmail)).not.toContain("podcast:locked");
+});
+
+const StoredReply = Schema.fromJsonString(Schema.JsonObject);
+
+function legacyShow({
+  categories: _categories,
+  copyrightNotice: _notice,
+  ...show
+}: Schema.JsonObject) {
+  return { ...show, category: "Comedy", copyright: "© 2024 Ada Host" };
+}
+
+async function call(operation: string, input: Schema.JsonObject) {
+  const response = await exports.default.fetch(`http://localhost:8787/api/v1/${operation}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: "http://localhost:8787" },
+    body: JSON.stringify(input),
+  });
+
+  return Schema.decodeUnknownSync(Schema.Struct({ value: Schema.JsonObject }))(
+    await response.json(),
+  ).value;
+}
+
+it("upgrades saved show replies written in an old shape when a command is retried", async () => {
+  const create = { slug: "legacy-reply", title: "Legacy Reply", idempotencyKey: "create" };
+
+  const save = {
+    slug: "legacy-reply",
+    revision: 1,
+    idempotencyKey: "save",
+    show: { author: "Ada" },
+  };
+
+  await call("create_podcast", create);
+  await call("save_podcast", save);
+
+  await runInDurableObject(env.PODCASTS.getByName("legacy-reply"), (_instance, state) => {
+    for (const row of state.storage.sql.exec<{ key: string; document: string }>(
+      "SELECT key, document FROM command_receipts",
+    )) {
+      state.storage.sql.exec(
+        "UPDATE command_receipts SET document=? WHERE key=?",
+        JSON.stringify(legacyShow(Schema.decodeUnknownSync(StoredReply)(row.document))),
+        row.key,
+      );
+    }
+  });
+  await runInDurableObject(env.DIRECTORY.getByName("directory"), (_instance, state) => {
+    for (const row of state.storage.sql.exec<{ key: string; document: string }>(
+      "SELECT key, document FROM installation_receipts",
+    )) {
+      const { result } = Schema.decodeUnknownSync(
+        Schema.fromJsonString(Schema.Struct({ result: Schema.String })),
+      )(row.document);
+
+      const reply = Schema.decodeUnknownSync(StoredReply)(result);
+      const show = Schema.decodeUnknownSync(Schema.JsonObject)(reply.show);
+      state.storage.sql.exec(
+        "UPDATE installation_receipts SET document=? WHERE key=?",
+        JSON.stringify({ result: JSON.stringify({ ...reply, show: legacyShow(show) }) }),
+        row.key,
+      );
+    }
+  });
+
+  const upgraded = {
+    categories: [{ category: "Comedy" }],
+    copyrightNotice: { mode: "automatic", holder: "Ada Host" },
+  };
+
+  expect(await call("save_podcast", save)).toMatchObject({ ...upgraded, author: "Ada" });
+  expect((await call("create_podcast", create)).show).toMatchObject(upgraded);
 });

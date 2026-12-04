@@ -132,7 +132,7 @@ const sendResponse = Effect.fn(function* (request: Request, response: Response) 
     response.status,
   );
 
-  for (const header of ["Content-Range", "Accept-Ranges", "Allow"]) {
+  for (const header of ["Content-Range", "Accept-Ranges", "Allow", "Retry-After"]) {
     const value = response.headers.get(header);
 
     if (value) {

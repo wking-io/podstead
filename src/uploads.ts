@@ -1,4 +1,4 @@
-import { Effect, Exit, Schema } from "effect";
+import { Effect, Exit, Fiber, Schema } from "effect";
 import { body, json, RequestBodyError } from "./http";
 import {
   fail,
@@ -13,7 +13,8 @@ import {
   uploadKeyPattern,
 } from "@podstead/contracts";
 import { integrationError } from "./errors";
-import { r2Limits, timedR2 } from "./r2-timeouts";
+import { copyChunks, r2Limits, r2TimedOut, timedR2 } from "./r2-timeouts";
+import type { R2Limits } from "./r2-timeouts";
 
 const partBytes = 10 * 1000 ** 2;
 
@@ -59,18 +60,16 @@ export const startUpload = Effect.fn(function* (
   const key = `uploads/${slug}/${crypto.randomUUID()}.${mediaExtensions[input.type]}`;
 
   return yield* Effect.acquireUseRelease(
-    Effect.tryPromise({
-      try: () =>
-        env.PRIVATE.createMultipartUpload(key, {
-          httpMetadata: { contentType: input.type },
-          customMetadata: { bytes: String(input.bytes) },
-        }),
-      catch: integrationError,
-    }),
+    timedR2(`Starting upload ${key}`, r2Limits.writeMs, () =>
+      env.PRIVATE.createMultipartUpload(key, {
+        httpMetadata: { contentType: input.type },
+        customMetadata: { bytes: String(input.bytes) },
+      }),
+    ),
     (upload) => Effect.succeed({ key, uploadId: upload.uploadId, partBytes }),
     (upload, exit) =>
       Exit.isFailure(exit)
-        ? Effect.tryPromise({ try: () => upload.abort(), catch: integrationError }).pipe(
+        ? timedR2(`Cancelling upload ${key}`, r2Limits.writeMs, () => upload.abort()).pipe(
             Effect.orDie,
           )
         : Effect.void,
@@ -84,6 +83,7 @@ export const uploads = Effect.fn(function* (
   action: string,
   url: URL,
   session: UploadSession,
+  limits: R2Limits = r2Limits,
 ) {
   const { key, uploadId } = yield* Effect.try({
     try: () => uploadAddress(url, slug),
@@ -93,16 +93,16 @@ export const uploads = Effect.fn(function* (
   const upload = env.PRIVATE.resumeMultipartUpload(key, uploadId);
 
   if (action === "part" && request.method === "PUT") {
-    return yield* uploadPart(request, upload, url, session);
+    return yield* uploadPart(request, upload, url, session, limits);
   }
 
   if (action === "complete" && request.method === "POST") {
-    return yield* completeUpload(request, env, key, upload, session);
+    return yield* completeUpload(request, env, key, upload, session, limits);
   }
 
   if (action === "" && request.method === "DELETE") {
     yield* Effect.uninterruptible(
-      timedR2(`Cancelling upload ${key}`, r2Limits.writeMs, () => upload.abort()),
+      timedR2(`Cancelling upload ${key}`, limits.writeMs, () => upload.abort()),
     );
 
     return json({ aborted: true });
@@ -116,6 +116,7 @@ const uploadPart = Effect.fn(function* (
   upload: R2MultipartUpload,
   url: URL,
   session: UploadSession,
+  limits: R2Limits,
 ) {
   const part = yield* Schema.decodeUnknownEffect(
     integer(1, Math.ceil(session.bytes / session.partBytes)),
@@ -138,11 +139,6 @@ const uploadPart = Effect.fn(function* (
 
   let seen = 0;
 
-  const controller = yield* Effect.acquireRelease(
-    Effect.sync(() => new AbortController()),
-    (controller) => Effect.sync(() => controller.abort()),
-  );
-
   const bounded = request.body.pipeThrough(
     new TransformStream<Uint8Array, Uint8Array>({
       transform(chunk, output) {
@@ -155,25 +151,44 @@ const uploadPart = Effect.fn(function* (
         output.enqueue(chunk);
       },
     }),
-    { signal: controller.signal },
   );
 
   const fixed = new FixedLengthStream(length);
+  const name = `upload part ${part} of ${upload.key}`;
 
-  const [uploaded] = yield* Effect.all(
-    [
-      Effect.uninterruptible(
-        Effect.tryPromise({
-          try: () => upload.uploadPart(part, fixed.readable),
-          catch: integrationError,
-        }),
-      ),
-      Effect.tryPromise({
-        try: (signal) => bounded.pipeTo(fixed.writable, { signal }),
-        catch: integrationError,
-      }),
-    ],
-    { concurrency: "unbounded" },
+  const reader = yield* Effect.acquireRelease(
+    Effect.sync(() => bounded.getReader()),
+    (reader) =>
+      timedR2(`Closing ${name}`, limits.lookupMs, () => reader.cancel()).pipe(Effect.ignore),
+  );
+
+  const writer = yield* Effect.acquireRelease(
+    Effect.sync(() => fixed.writable.getWriter()),
+    (writer, exit) =>
+      Exit.isFailure(exit)
+        ? timedR2(`Closing ${name}`, limits.lookupMs, () => writer.abort()).pipe(Effect.ignore)
+        : Effect.void,
+  );
+
+  const saving = yield* Effect.forkScoped(
+    Effect.tryPromise({
+      try: () => upload.uploadPart(part, fixed.readable),
+      catch: integrationError,
+    }),
+  );
+
+  yield* copyChunks(
+    reader,
+    writer,
+    { read: `Receiving ${name}`, write: `Writing ${name}` },
+    limits.chunkMs,
+  );
+
+  const uploaded = yield* Fiber.join(saving).pipe(
+    Effect.timeoutOrElse({
+      duration: limits.commitMs,
+      orElse: () => Effect.fail(r2TimedOut(`Saving ${name}`, limits.commitMs)),
+    }),
   );
 
   return json(uploaded);
@@ -185,22 +200,21 @@ const completeUpload = Effect.fn(function* (
   key: string,
   upload: R2MultipartUpload,
   session: UploadSession,
+  limits: R2Limits,
 ) {
   const parts = yield* completionParts(request, session);
 
   yield* session.onCompletionReady();
 
-  let object = yield* timedR2(`Checking upload ${key}`, r2Limits.lookupMs, () =>
+  let object = yield* timedR2(`Checking upload ${key}`, limits.lookupMs, () =>
     env.PRIVATE.head(key),
   );
 
   if (!object) {
     yield* Effect.uninterruptible(
-      timedR2(`Finishing upload ${key}`, r2Limits.commitMs, () => upload.complete(parts)),
+      timedR2(`Finishing upload ${key}`, limits.commitMs, () => upload.complete(parts)),
     );
-    object = yield* timedR2(`Checking upload ${key}`, r2Limits.lookupMs, () =>
-      env.PRIVATE.head(key),
-    );
+    object = yield* timedR2(`Checking upload ${key}`, limits.lookupMs, () => env.PRIVATE.head(key));
   }
 
   if (!object) {
@@ -213,7 +227,7 @@ const completeUpload = Effect.fn(function* (
     yield* session.onInvalidCompletion();
 
     yield* Effect.uninterruptible(
-      timedR2(`Removing upload ${key}`, r2Limits.writeMs, () => env.PRIVATE.delete(key)),
+      timedR2(`Removing upload ${key}`, limits.writeMs, () => env.PRIVATE.delete(key)),
     );
 
     return yield* fail(

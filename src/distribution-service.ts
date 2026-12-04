@@ -221,7 +221,7 @@ export class DistributionService {
     return this.storage.transactionSync(() => {
       const key = fingerprint([actor.id, "save_distribution", d.slug, d.idempotencyKey]);
       const hash = fingerprint(d);
-      const prior = tx.receipt(key);
+      const prior = tx.receipt(key, "save_distribution");
 
       if (prior) {
         if (prior.fingerprint !== hash) {
@@ -242,7 +242,7 @@ export class DistributionService {
       const tx = this.releases.store.tx;
       const key = fingerprint([actor.id, "distribution_action", d.slug, d.idempotencyKey]);
       const hash = fingerprint(d);
-      const prior = tx.receipt(key);
+      const prior = tx.receipt(key, "distribution_action");
 
       if (prior) {
         if (prior.fingerprint !== hash) {

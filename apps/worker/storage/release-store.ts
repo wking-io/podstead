@@ -5,7 +5,7 @@ import { Repository, ReleaseStateSchema, isPendingRelease } from "@podstead/core
 import type { Transaction } from "@podstead/core";
 import { Schema } from "effect";
 import { initializeRevisionHistory, recordRevision } from "./revisions";
-import { decodeStoredShow } from "./stored-show";
+import { decodeStoredShow, upgradeStoredReply } from "./stored-show";
 
 type Row = { document: string };
 
@@ -151,7 +151,7 @@ export function releaseStore(storage: DurableObjectStorage) {
         JSON.stringify(value),
       );
     },
-    receipt(key) {
+    receipt(key, operation) {
       const row = sql
         .exec<Row & { fingerprint: string }>(
           "SELECT fingerprint, document FROM command_receipts WHERE key=?",
@@ -162,7 +162,10 @@ export function releaseStore(storage: DurableObjectStorage) {
       return row
         ? {
             fingerprint: row.fingerprint,
-            result: Schema.decodeUnknownSync(Schema.Json)(JSON.parse(row.document)),
+            result: upgradeStoredReply(
+              operation,
+              Schema.decodeUnknownSync(Schema.Json)(JSON.parse(row.document)),
+            ),
           }
         : null;
     },
