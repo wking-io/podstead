@@ -24,7 +24,9 @@ jobs:
       - run: npm run setup -- --local
       - run: npm run types
       - run: npm run build
+      - run: npm run format:check
       - run: npm run lint
+      - run: npm run test:lint
   check:
     runs-on: ubuntu-latest
     strategy:
