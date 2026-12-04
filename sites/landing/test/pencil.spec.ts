@@ -42,6 +42,22 @@ test("pencil marks follow the theme and leave the cloud and footer links clickab
   await expect(page).toHaveURL("https://podstead.wking.dev/docs/");
 });
 
+test("a narrow desktop window keeps the pencil cursor and draws without a toggle", async ({ page }) => {
+  await page.goto("/");
+  await page.locator(".pencil-ink").waitFor({ state: "attached" });
+  await page.setViewportSize({ width: 390, height: 740 });
+  const toggle = page.getByRole("button", { name: "Draw on page" });
+  await expect(toggle).toBeHidden();
+  await page.reload();
+  await expect(page.locator(".landing")).toHaveCSS("cursor", /pencil-cursor\.svg/);
+  await expect(toggle).toBeHidden();
+  await page.mouse.move(40, 32);
+  await page.mouse.down();
+  await page.mouse.move(140, 54, { steps: 12 });
+  await page.mouse.up();
+  await expect(page.locator(".pencil-ink > g:first-child > path")).toHaveCount(1);
+});
+
 for (const width of [320, 390]) {
   test.describe(`touch gestures at ${width}px`, () => {
     test.use({ viewport: { width, height: 740 }, isMobile: true, hasTouch: true });

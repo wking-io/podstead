@@ -111,7 +111,7 @@ export function initializeLandingPencil(paper: HTMLElement) {
     }
   }
 
-  const mobile = matchMedia("(pointer: coarse), (max-width: 760px)");
+  const mobile = matchMedia("(pointer: coarse) and (hover: none)");
 
   const setDrawing = (enabled: boolean) => {
     cancelStroke();
