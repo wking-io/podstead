@@ -409,9 +409,10 @@ dialog :is(button, a, textarea):focus-visible {
 }
 
 .resource-links {
+  --link-gap: 4px;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--link-gap);
   z-index: 3;
 }
 
@@ -424,6 +425,12 @@ dialog :is(button, a, textarea):focus-visible {
   color: var(--sketch-ink, var(--theme-artwork));
   border-radius: 8px;
   -webkit-tap-highlight-color: transparent;
+}
+
+.resource-link::before {
+  content: "";
+  position: absolute;
+  inset: 0 calc(var(--link-gap) / -2);
 }
 
 .resource-link:focus-visible {

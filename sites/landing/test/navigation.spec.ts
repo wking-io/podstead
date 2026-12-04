@@ -57,6 +57,25 @@ test(
   },
 );
 
+test("the pointer moves directly from Docs to GitHub across the footer", async ({ page }) => {
+  await page.goto("/");
+  const nav = page.getByRole("navigation", { name: "Podstead resources" });
+  await nav.scrollIntoViewIfNeeded();
+
+  const targets = await nav.evaluate((node) => {
+    const { left, top, width, height } = node.getBoundingClientRect();
+    const y = top + height / 2;
+
+    const links = Array.from({ length: Math.floor(width) }, (_, index) =>
+      document.elementFromPoint(left + index + 0.5, y)?.closest("a")?.getAttribute("aria-label"),
+    );
+
+    return [...new Set(links)];
+  });
+
+  expect(targets).toEqual(["Docs", "Source on GitHub"]);
+});
+
 test("icons and labels share prepared textured frames, theme ink and reduced motion", async ({
   page,
 }) => {
