@@ -68,3 +68,13 @@ export function footerDivider() {
 
   return { width: 1440, height: 36, marks: drawing.marks };
 }
+
+export function pencilToggleFill() {
+  const drawing = new DryDrawing("pencil/toggle");
+  drawing.ink(
+    "fill",
+    "M9 2 C17 1.7 26 1.8 34 2 C39 2 42 4 42 9 L42 34 C42 39 40 42 35 42 C26 42.4 17 42.3 9 42 C4 42 2 40 2 35 L2 10 C2 5 4 2 9 2 Z",
+  );
+
+  return { width: 132, height: 132, marks: drawing.marks };
+}

@@ -409,9 +409,10 @@ dialog :is(button, a, textarea):focus-visible {
 }
 
 .resource-links {
+  --link-gap: 4px;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--link-gap);
   z-index: 3;
 }
 
@@ -424,6 +425,12 @@ dialog :is(button, a, textarea):focus-visible {
   color: var(--sketch-ink, var(--theme-artwork));
   border-radius: 8px;
   -webkit-tap-highlight-color: transparent;
+}
+
+.resource-link::before {
+  content: "";
+  position: absolute;
+  inset: 0 calc(var(--link-gap) / -2);
 }
 
 .resource-link:focus-visible {
@@ -505,15 +512,29 @@ dialog :is(button, a, textarea):focus-visible {
   width: 44px;
   height: 44px;
   padding: 0;
-  border: 2px solid var(--theme-outline);
+  border: 0;
   border-radius: 8px;
-  background: var(--theme-background) var(--theme-pencil-cursor) center / 30px 30px no-repeat;
-  box-shadow: 0 3px 0 var(--theme-outline);
+  background: transparent;
+  appearance: none;
+  -webkit-tap-highlight-color: transparent;
 }
-.pencil-toggle[aria-pressed="true"] {
-  background-color: var(--theme-face);
-  box-shadow: none;
-  transform: translateY(3px);
+.pencil-toggle::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--theme-pencil-cursor) center / 30px 30px no-repeat;
+  pointer-events: none;
+}
+.pencil-toggle-fill {
+  display: none;
+  position: absolute;
+  inset: 0;
+  background-color: var(--sketch-ink, var(--theme-artwork));
+  mask: linear-gradient(transparent, transparent) center / contain no-repeat;
+  pointer-events: none;
+}
+.pencil-toggle[aria-pressed="true"] .pencil-toggle-fill {
+  display: block;
 }
 .pencil-toggle:focus-visible {
   outline: 3px solid var(--theme-highlight);
