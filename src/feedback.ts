@@ -19,7 +19,7 @@ export function feedbackPolicy(env: Env) {
   return { mode, repository, configured: repository !== null, delivery: "host-github" } as const;
 }
 
-export function validateFeedbackPrivacy(report: FeedbackPayload) {
+function validateFeedbackPrivacy(report: FeedbackPayload) {
   const content = `${report.details.summary}\n${report.details.change ?? ""}`;
 
   if (

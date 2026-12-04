@@ -19,9 +19,7 @@ export type TaskFeedback =
   | { kind: "pending"; message: string }
   | { kind: "error" | "conflict"; message: string };
 
-export function actionFailure(
-  cause: unknown,
-): Extract<TaskFeedback, { kind: "error" | "conflict" }> {
+function actionFailure(cause: unknown): Extract<TaskFeedback, { kind: "error" | "conflict" }> {
   if (Schema.isSchemaError(cause)) {
     return { kind: "error", message: "Check the form fields and try again." };
   }

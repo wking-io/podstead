@@ -186,7 +186,7 @@ export const readPublicFeed = Effect.fn(function* (url: string) {
   };
 }, Effect.scoped);
 
-export type DownloadLimits = {
+type DownloadLimits = {
   expectedBytes?: number;
   expectedType?: string;
   maxBytes?: number;

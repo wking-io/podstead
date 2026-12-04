@@ -5,7 +5,7 @@ import { Collaborator, Grant, Slug, Timestamp, createClient } from "../../sdk/sr
 import type { DomainError, Output } from "../../sdk/src/index";
 import { LocalError } from "./errors";
 
-export type BackupConnection = {
+type BackupConnection = {
   readonly url: string;
   readonly headers?: Readonly<Record<string, string>>;
 };
@@ -27,7 +27,7 @@ const DirectoryBackup = Schema.Struct({
 const backupError = (operation: string, message: string, code?: string) =>
   new LocalError(code ? { operation, message, code } : { operation, message });
 
-export const mediaNote =
+const mediaNote =
   "This backup holds metadata only. Copy both R2 buckets separately, keeping object keys and HTTP metadata.";
 
 const reauthorizeNote =

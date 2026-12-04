@@ -382,7 +382,7 @@ const helpEntry = (family?: string, action?: string) => {
   return entry && family ? { command: family, entry } : undefined;
 };
 
-export const topLevelCommands = [
+const topLevelCommands = [
   "connect URL [--token-file FILE | --access-jwt-file FILE]",
   "call OPERATION --file input.json|-",
   "podcast list|get|create|update",

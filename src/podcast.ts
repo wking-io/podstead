@@ -23,8 +23,6 @@ import { rpcAsync, rpcSync } from "./rpc";
 import type { TransferEvent, TransferOperation } from "./transfer-state";
 import { TransferStore } from "./transfer-store";
 
-export { Directory } from "./directory";
-
 export type { Transfer } from "./transfer-state";
 
 type DocumentRow = { document: string };

@@ -16,7 +16,7 @@ export function localAuth(request: Request, env: Env) {
   );
 }
 
-export function accessConfigured(env: Env) {
+function accessConfigured(env: Env) {
   return (
     env.AUTH_MODE === "access" &&
     /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.cloudflareaccess\.com$/.test(env.ACCESS_TEAM_DOMAIN) &&

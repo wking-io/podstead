@@ -9,7 +9,7 @@ export const now = Date.parse(time);
 
 export const authorization = { actor: "owner", authority: ["owner"], acceptedAt: time };
 
-export const episodeId = "00000000-0000-4000-8000-000000000002";
+const episodeId = "00000000-0000-4000-8000-000000000002";
 
 export const proposal = (showRevision: number | null = 1) =>
   proposeRelease({
@@ -115,7 +115,7 @@ export const transfer = Schema.decodeUnknownSync(TransferRecord)({
   expiresAt: now + 3_600_000,
 });
 
-export function claimed(operation: Parameters<typeof beginTransfer>[1]) {
+function claimed(operation: Parameters<typeof beginTransfer>[1]) {
   const result = beginTransfer(transfer, operation, now);
 
   if (result.kind !== "claimed") {

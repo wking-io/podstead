@@ -32,7 +32,7 @@ export type EpisodeFieldErrors = {
   contentLinks?: string;
 };
 
-export type DiffEntry = {
+type DiffEntry = {
   key: string;
   label: string;
   released: string;
@@ -155,7 +155,7 @@ export function formatContentLinks(links: ReadonlyArray<ContentLink>): string {
   return hosts.size ? `${count} · ${[...hosts].join(", ")}` : count;
 }
 
-export const transcriptFormats: Record<TranscriptType, string> = {
+const transcriptFormats: Record<TranscriptType, string> = {
   "application/x-subrip": "SRT",
   "text/vtt": "WebVTT",
   "application/json": "JSON",

@@ -10,7 +10,7 @@ const Published = Schema.Struct({
   dist: Schema.Struct({ integrity: Schema.String }),
 });
 
-export type Published = typeof Published.Type;
+type Published = typeof Published.Type;
 
 export function publicationPlan(manifest: Manifest, published: ReadonlyArray<Published | null>) {
   if (published.length !== manifest.packages.length) {
