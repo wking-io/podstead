@@ -1,5 +1,10 @@
-import { getStroke } from "perfect-freehand";
-import { paintDryTexture, retracePencilOutline } from "@podstead/inkfield";
+import { getStroke, getStrokePoints } from "perfect-freehand";
+import {
+  paintDryTexture,
+  retracePencilLine,
+  REAPER_CANVAS_WIDTH,
+  REAPER_LINE_WIDTH,
+} from "@podstead/inkfield";
 import { defaultRecipe } from "./sketch-settings";
 
 const svg = "http://www.w3.org/2000/svg";
@@ -15,19 +20,25 @@ function pathData(points: Array<[number, number]>) {
     : "";
 }
 
-function outline(samples: Array<Sample>, pen: boolean) {
-  return getStroke(samples, {
-    size: 5.5,
-    thinning: 0.54,
+function pencilOptions(pen: boolean) {
+  return {
+    size: REAPER_LINE_WIDTH,
+    thinning: pen ? 0.2 : 0,
     smoothing: 0.58,
     streamline: 0.32,
-    simulatePressure: !pen,
+    simulatePressure: false,
     last: true,
-  });
+  };
 }
 
 export function initializeLandingPencil(paper: HTMLElement) {
   const recipe = defaultRecipe();
+  const stage = paper.querySelector<HTMLElement>(".landing-stage");
+  const reference = paper.querySelector<HTMLElement>(".reaper-trigger");
+
+  if (!stage || !reference) {
+    return;
+  }
   const layer = document.createElementNS(svg, "svg");
   layer.classList.add("pencil-ink");
   layer.setAttribute("aria-hidden", "true");
@@ -41,14 +52,15 @@ export function initializeLandingPencil(paper: HTMLElement) {
   paper.classList.add("pencil-paper");
   let nextId = 0;
   let redraw = 0;
-  let active: { pointer: number; pen: boolean; samples: Array<Sample> } | null = null;
+
+  let active: { pointer: number; pen: boolean; scale: number; samples: Array<Sample> } | null =
+    null;
 
   function applyGrain() {
     const tile = document.createElement("canvas");
     tile.width = tile.height = 128;
     paintDryTexture(tile, { ...recipe.settings, scale: 1 });
     layer.style.maskImage = `url("${tile.toDataURL()}")`;
-    layer.style.maskSize = "128px 128px";
   }
 
   function collect(event: PointerEvent) {
@@ -60,11 +72,11 @@ export function initializeLandingPencil(paper: HTMLElement) {
     const coalesced = event.getCoalescedEvents?.() ?? [];
 
     for (const sample of [...coalesced, event]) {
-      const x = sample.clientX - bounds.left;
-      const y = sample.clientY - bounds.top;
+      const x = (sample.clientX - bounds.left) / active.scale;
+      const y = (sample.clientY - bounds.top) / active.scale;
       const previous = active.samples.at(-1);
 
-      if (previous && Math.hypot(previous[0] - x, previous[1] - y) < 0.65) {
+      if (previous && Math.hypot(previous[0] - x, previous[1] - y) * active.scale < 0.65) {
         continue;
       }
 
@@ -76,7 +88,7 @@ export function initializeLandingPencil(paper: HTMLElement) {
     redraw = 0;
 
     if (active) {
-      live.setAttribute("d", pathData(outline(active.samples, active.pen)));
+      live.setAttribute("d", pathData(getStroke(active.samples, pencilOptions(active.pen))));
     }
   }
 
@@ -109,8 +121,17 @@ export function initializeLandingPencil(paper: HTMLElement) {
       applyGrain();
     }
 
+    const widthPercent = Number.parseFloat(
+      getComputedStyle(reference).getPropertyValue("--art-width"),
+    );
+
+    const scale =
+      (stage.getBoundingClientRect().width * widthPercent) / (100 * REAPER_CANVAS_WIDTH);
+
+    layer.style.maskSize = `${128 * scale}px`;
+    live.setAttribute("transform", `scale(${scale})`);
     paper.setPointerCapture(event.pointerId);
-    active = { pointer: event.pointerId, pen: event.pointerType === "pen", samples: [] };
+    active = { pointer: event.pointerId, pen: event.pointerType === "pen", scale, samples: [] };
     collect(event);
     paintLive();
   });
@@ -133,14 +154,21 @@ export function initializeLandingPencil(paper: HTMLElement) {
     }
 
     collect(event);
-    const points = outline(active.samples, active.pen);
+    const { scale, samples, pen } = active;
+    const options = pencilOptions(pen);
+
+    const guide = getStrokePoints(samples, options).map(({ point, pressure }): Sample => [
+      point[0],
+      point[1],
+      pressure,
+    ]);
+
     const id = `pencil-${nextId++}`;
     frames.forEach((frame, index) => {
       const path = document.createElementNS(svg, "path");
-      path.setAttribute(
-        "d",
-        pathData(retracePencilOutline(points, id, recipe.settings, index, recipe.boil.amount)),
-      );
+      const trace = retracePencilLine(guide, id, recipe.settings, index, recipe.boil.amount);
+      path.setAttribute("transform", `scale(${scale})`);
+      path.setAttribute("d", pathData(getStroke(trace, { ...options, streamline: 0 })));
       frame.append(path);
     });
     cancelStroke();
