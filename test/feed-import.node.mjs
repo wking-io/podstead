@@ -257,7 +257,7 @@ await test("MCP reads immutable paginated snapshots and rejects tampered or esca
       Effect.runPromise(
         readSnapshot(root, snapshot).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
       ),
-      /within/,
+      /inside the upload root/,
     );
   } finally {
     await client.close();

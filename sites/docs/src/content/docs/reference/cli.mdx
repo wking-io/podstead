@@ -18,7 +18,7 @@ node packages/cli/dist/main.js --help
 | `connect`                                          | Save a connection profile                         |
 | `podcast list`, `get`, `create`, `update`          | Manage shows and private settings                 |
 | `episode create`, `update`, `get`, `validate`      | Manage private episode drafts                     |
-| `upload`                                           | Upload a file from an allowed local root          |
+| `upload`                                           | Upload a file from inside the upload root         |
 | `release prepare`, `publish`, `schedule`, `cancel` | Plan and authorize public changes                 |
 | `release get`, `list`, `retry`                     | Inspect publication and recover an accepted job   |
 | `grant list`, `create`, `revoke`                   | Manage agent access as the owner                  |
@@ -40,7 +40,7 @@ node packages/cli/dist/main.js --help
 - `--json` produces machine-readable results and errors.
 - `--wait` waits until a release finishes. Stopping the command does not cancel the release.
 
-Run `podstead COMMAND --help` for each command's arguments. The examples in these docs use placeholders such as `EPISODE_ID`; replace them with returned values.
+Run `podstead COMMAND --help` or `podstead COMMAND ACTION --help`, such as `podstead podcast update --help`, for each command's arguments. The examples in these docs use placeholders such as `EPISODE_ID`; replace them with returned values.
 
 ## Call an operation directly
 
@@ -58,9 +58,11 @@ Use this path for operations without a dedicated command, including distribution
 | ---- | ------------------ |
 | `0`  | Command succeeded  |
 | `1`  | Other failure      |
-| `2`  | Validation failure |
+| `2`  | Invalid input or a failed check, such as a draft that isn't ready to release |
 | `3`  | Forbidden          |
 | `4`  | Conflict           |
+
+With `--json`, the error's `code` (such as `Validation` or `Precondition`) gives more detail.
 
 A successful publish command can return an accepted job that is still running. Read the release until it is `completed`.
 

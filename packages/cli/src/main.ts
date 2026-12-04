@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { checkedFile } from "./files";
+import { checkedFile, outsideUploadRoot, uploadRootPath } from "./files";
 import { registerMigrationTools, migrationCommand } from "./migration-tools";
 import {
   registerAppTool,
@@ -289,10 +289,15 @@ const uploadFile = Effect.fn(function* (
   }
 
   const root = config.uploadRoot;
+  const path = yield* uploadRootPath(root, file, mode === "cli" ? process.cwd() : undefined);
 
   return yield* Effect.scoped(
     Effect.gen(function* () {
-      const checked = yield* checkedFile(root, file);
+      const checked = yield* checkedFile(root, path).pipe(
+        Effect.catchReason("PlatformError", "NotFound", () =>
+          Effect.fail(outsideUploadRoot(resolve(root), path)),
+        ),
+      );
 
       const type = normalizeMediaType("", checked.path);
 
@@ -760,7 +765,7 @@ const runInstaller = Effect.fn(function* () {
   );
 });
 
-const printMeta = (family?: string) => {
+const printMeta = (family?: string, action?: string) => {
   if (flags.version) {
     if (flags.json) {
       output({ version: pkg.version });
@@ -773,9 +778,9 @@ const printMeta = (family?: string) => {
 
   if (!family || flags.help) {
     if (flags.json) {
-      output(helpPayload(family));
+      output(helpPayload(family, action));
     } else {
-      process.stdout.write(`${formatHelp(family)}\n`);
+      process.stdout.write(`${formatHelp(family, action)}\n`);
     }
 
     return true;
@@ -804,7 +809,7 @@ const main = Effect.fn(function* () {
 
   const [family, action, ...rest] = positional;
 
-  if (printMeta(family)) {
+  if (printMeta(family, action)) {
     return;
   }
 
@@ -1072,6 +1077,7 @@ NodeRuntime.runMain(
         process.exitCode =
           new Map([
             ["Validation", 2],
+            ["Precondition", 2],
             ["Forbidden", 3],
             ["Conflict", 4],
           ]).get(code) ?? 1;

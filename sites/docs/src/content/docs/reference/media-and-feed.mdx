@@ -32,7 +32,7 @@ The show type is `episodic` or `serial`. `feedLimit` is 1–1,000 and defaults t
 
 `copyrightNotice` sets the feed's `<copyright>` line. It is one of:
 
-- `{ "mode": "automatic", "holder": "Wren Media" }`. The feed shows `© 2026 Wren Media`. Automatic is the default, with an empty holder, so a new show has no `<copyright>` line until you set one. The year is the UTC year of the latest released episode's publication time. If no episode is released, it is the year of the show's first release. Drafts and the current date never change it, so the feed stays the same between releases and the year moves forward when a release publishes a newer episode. `holder` is only the name, up to 200 characters, without `©` or a year.
+- `{ "mode": "automatic", "holder": "Wren Media" }`. The feed shows `© 2026 Wren Media`. Automatic is the default. When `holder` is empty, Podstead uses the show's `author`, so a new show's feed shows `© 2026 Your Name` once you set an author. With no holder and no author, the feed has no `<copyright>` line. The year is the UTC year of the latest released episode's publication time. If no episode is released, it is the year of the show's first release. Drafts and the current date never change it, so the feed stays the same between releases and the year moves forward when a release publishes a newer episode. `holder` is only the name, up to 200 characters, without `©` or a year.
 - `{ "mode": "custom", "text": "© 2019–2026 Wren Media. CC BY 4.0." }` for exact wording, such as a company line or a licence. The text, 1–500 characters, is published as-is and its year never changes.
 
 Saving a new `copyrightNotice` replaces the old one. It reaches the feed with the next show release.

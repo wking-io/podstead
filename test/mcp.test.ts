@@ -174,6 +174,7 @@ it("publishes a new podcast entirely through scoped MCP and binary transfer, wit
   const feed = await publishedText(`shows/${slug}/feed.xml`);
   expect(feed).toContain("MCP episode");
   expect(feed).toContain(episode.guid);
+  expect(feed).toContain(`<copyright>© ${new Date().getUTCFullYear()} Owner</copyright>`);
   expect(await env.PUBLIC.head(publicKey(audio.key))).not.toBeNull();
   const viewCatalog = await call("list_views", {});
   expect(viewCatalog.views).toHaveLength(7);

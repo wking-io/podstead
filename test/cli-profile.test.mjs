@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:http";
-import { mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import test from "node:test";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 
-const cli = "packages/cli/dist/main.js";
+const cli = resolve("packages/cli/dist/main.js");
 
 const installer = "packages/installer/dist/main.js";
 
@@ -74,6 +74,33 @@ await test("CLI rejects malformed connection and credential files without echoin
     assert.equal(invalidToken.status, 1);
     assert.match(invalidToken.stderr, /Invalid agent credential/);
     assert.ok(!invalidToken.stderr.includes(secret));
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+await test("CLI upload reads FILE inside the upload root and names the path it looked for", async () => {
+  const directory = await realpath(await mkdtemp(join(tmpdir(), "podstead-upload-root-")));
+  const root = join(directory, "media");
+  await mkdir(join(root, "sub"), { recursive: true });
+  await writeFile(join(directory, "here.mp3"), "ID3");
+
+  try {
+    const upload = (cwd, file) =>
+      runCli(["upload", "my-show", file, "--upload-root", root, "--url", "http://127.0.0.1:1"], {
+        cwd,
+      });
+
+    const outside = upload(directory, "here.mp3");
+    assert.equal(outside.status, 2);
+    assert.equal(
+      outside.stderr.trim(),
+      `File must be inside the upload root (${root}); looked for ${join(root, "here.mp3")}`,
+    );
+
+    const inside = upload(join(root, "sub"), "missing.mp3");
+    assert.equal(inside.status, 2);
+    assert.match(inside.stderr, new RegExp(`looked for ${join(root, "sub", "missing.mp3")}$`, "m"));
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -152,6 +179,11 @@ await test("CLI supports -h, -v, plain-text and JSON help, subcommand help, vali
   const subHelp = runCli(["podcast", "--help"]);
   assert.equal(subHelp.status, 0);
   assert.match(subHelp.stdout, /^Usage: podstead podcast/);
+
+  const actionHelp = runCli(["podcast", "update", "--help"]);
+  assert.equal(actionHelp.status, 0);
+  assert.match(actionHelp.stdout, /^Usage: podstead podcast update SHOW/);
+  assert.match(actionHelp.stdout, /--key KEY/);
 
   const version = runCli(["-v"]);
   assert.equal(version.status, 0);

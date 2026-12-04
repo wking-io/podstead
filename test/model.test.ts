@@ -67,8 +67,14 @@ it("dates automatic copyright by the latest released episode in UTC and keeps cu
 
   expect(year).toBe(2025);
   expect(copyrightYear({ episodes: {}, firstPublishedAt })).toBe(2023);
-  expect(copyrightLine({ mode: "automatic", holder: "Will King" }, 2025)).toBe("© 2025 Will King");
-  expect(copyrightLine({ mode: "custom", text: "CC BY 4.0 Wren Media" }, 2025)).toBe(
+  expect(copyrightLine({ mode: "automatic", holder: "Will King" }, 2025, "Wren Media")).toBe(
+    "© 2025 Will King",
+  );
+  expect(copyrightLine({ mode: "automatic", holder: "" }, 2025, "Wren Media")).toBe(
+    "© 2025 Wren Media",
+  );
+  expect(copyrightLine({ mode: "automatic", holder: " " }, 2025, "")).toBe("");
+  expect(copyrightLine({ mode: "custom", text: "CC BY 4.0 Wren Media" }, 2025, "Owner")).toBe(
     "CC BY 4.0 Wren Media",
   );
   expect(() =>
