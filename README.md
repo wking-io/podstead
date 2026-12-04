@@ -39,10 +39,10 @@ For integrations, start with `npm i @podstead/sdk`. The [UI kit](https://podstea
 
 The first release supports fresh installations and agent-guided podcast migration. Redeploying a newer v0.1.x keeps your data. Installs from pre-release builds before v0.1.0 are not supported.
 
-For agents: read [the docs index](https://podstead.wking.dev/docs/llms.txt). To understand the system, read [the architecture](docs/architecture.md) and [operations guide](docs/operations.md).
+For agents: read [the docs index](https://podstead.wking.dev/docs/llms.txt). To understand the system, read [the architecture](https://podstead.wking.dev/docs/architecture/) and [backup and recovery guide](https://podstead.wking.dev/docs/guides/backups/).
 
 ## Contributing
 
-Use Node.js 24.22.0+ LTS or 26.12.0+ (required by the CLI, installer, and local storage tests; `@podstead/sdk` and `@podstead/ui` support Node.js 22+). To run Podstead from a checkout, follow the [local development guide](https://podstead.wking.dev/docs/start/local/). See [CONTRIBUTING.md](CONTRIBUTING.md) for development and checks, [the benchmark guide](docs/performance.md) for performance work, and [the website guide](sites/README.md) for docs and landing-page updates.
+Use Node.js 24.22.0+ LTS or 26.12.0+ (required by the CLI, installer, and local storage tests; `@podstead/sdk` and `@podstead/ui` support Node.js 22+). To run Podstead from a checkout, follow the [local development guide](https://podstead.wking.dev/docs/start/local/). See [Contribute to Podstead](https://podstead.wking.dev/docs/contributing/) for development, checks and docs updates.
 
 MIT licensed. Podstead hosts finished audio; it does not record, edit, or transcode it.

@@ -1,8 +1,8 @@
 # MCP connections
 
-The current CLI and remote server expose the canonical operations described in [headless workflows](headless.md). Agents can publish only with explicit per-show grants. New credentials are draft-only by default; owners need not use the studio for publishing.
+The current CLI and remote server expose the canonical operations listed in [the operations reference](https://podstead.wking.dev/docs/reference/operations/). Agents can publish only with explicit per-show grants. New credentials are draft-only by default; owners need not use the studio for publishing.
 
-The server runs in the user’s Cloudflare account. Remote connections work independently of any local CLI process. Collaborators sign in individually; see [access](access.md).
+The server runs in the user’s Cloudflare account. Remote connections work independently of any local CLI process. Collaborators sign in individually; see [Share podcast management](https://podstead.wking.dev/docs/guides/permissions/).
 
 ## Remote OAuth
 
@@ -44,7 +44,7 @@ Opening a view does not authorize anything. Publish/schedule views require both 
 
 ## UI feedback
 
-Connected agents use `feedback_policy` and `prepare_ui_feedback` to prepare a GitHub issue after helping with a UI complaint. The host submits through the user's own GitHub connection after consent, or offers a prefilled issue link. Preparation never submits anything. Reporting defaults to off; the MCP cannot read chat history or use another server's tools. See [GitHub setup and data boundaries](ui-feedback.md).
+Connected agents use `feedback_policy` and `prepare_ui_feedback` to prepare a GitHub issue after helping with a UI complaint. The host submits through the user's own GitHub connection after consent, or offers a prefilled issue link. Preparation never submits anything. Reporting defaults to off; the MCP cannot read chat history or use another server's tools. See [Report a UI problem](https://podstead.wking.dev/docs/agents/feedback/).
 
 ## Existing podcasts
 
