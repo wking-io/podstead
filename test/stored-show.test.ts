@@ -79,3 +79,20 @@ it("renders the categories and copyright of old show revisions", () => {
   );
   expect(feed).toContain("<copyright>© 2026 Ada Host</copyright>");
 });
+
+it("locks old shows to their owner email and renders the lock setting", () => {
+  const [noEmail, , withEmail] = legacyShowRevisions;
+
+  const render = (show: typeof withEmail) =>
+    renderFeed(show, [], "https://podcasts.example.com", publication(show.revision));
+
+  expect(withEmail.locked).toBe(true);
+  expect(render(withEmail)).toMatch(
+    /<\/podcast:guid><podcast:locked owner="host@example\.com">yes<\/podcast:locked>\n<itunes:author>/,
+  );
+  expect(render({ ...withEmail, locked: false })).toContain(
+    '<podcast:locked owner="host@example.com">no</podcast:locked>',
+  );
+  expect(noEmail.locked).toBe(true);
+  expect(render(noEmail)).not.toContain("podcast:locked");
+});

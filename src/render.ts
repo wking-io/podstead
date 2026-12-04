@@ -48,6 +48,14 @@ function renderCopyright(show: Show, publication: Publication): string {
   return line ? `<copyright>${escape(line)}</copyright>` : "";
 }
 
+function renderLock(show: Show): string {
+  if (!show.email) {
+    return "";
+  }
+
+  return `<podcast:locked owner="${escape(show.email)}">${show.locked ? "yes" : "no"}</podcast:locked>`;
+}
+
 function renderContentLinks(episode: Episode): string {
   return episode.contentLinks
     .map(
@@ -85,7 +93,7 @@ export function renderFeed(
 <language>${escape(show.language)}</language>${renderCopyright(show, publication)}<lastBuildDate>${new Date(publication.at).toUTCString()}</lastBuildDate><generator>Podstead</generator>
 <atom:link href="${escape(publicUrl(base, show.slug, "feed.xml"))}" rel="self" type="application/rss+xml"/>
 ${show.migrationSourceUrl ? `<itunes:new-feed-url>${escape(publicUrl(base, show.slug, "feed.xml"))}</itunes:new-feed-url>` : ""}
-${show.podcastGuid ? `<podcast:guid>${escape(show.podcastGuid)}</podcast:guid>` : ""}
+${show.podcastGuid ? `<podcast:guid>${escape(show.podcastGuid)}</podcast:guid>` : ""}${renderLock(show)}
 <itunes:author>${escape(show.author)}</itunes:author><itunes:owner><itunes:name>${escape(show.author)}</itunes:name><itunes:email>${escape(show.email)}</itunes:email></itunes:owner>
 <itunes:explicit>${show.explicit}</itunes:explicit><itunes:type>${show.type}</itunes:type>${renderCategories(show.categories)}
 ${image ? `<itunes:image href="${escape(image)}"/><image><url>${escape(image)}</url><title>${escape(show.title)}</title><link>${escape(page)}</link></image>` : ""}

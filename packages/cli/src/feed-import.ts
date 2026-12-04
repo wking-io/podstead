@@ -217,6 +217,14 @@ const showMetadata = Effect.fn(function* (
     warnings.push(copyright.warning);
   }
 
+  const locked = channel["podcast:locked"] === undefined || feedLock(channel).locked;
+
+  if (!locked) {
+    warnings.push(
+      "The source feed is unlocked, so the imported show is unlocked too. Turn on the feed lock before the first release so other hosts can't import the show.",
+    );
+  }
+
   let show = yield* Schema.decodeUnknownEffect(ShowInput)({
     title: string(channel.title),
     description: string(channel.description),
@@ -229,6 +237,7 @@ const showMetadata = Effect.fn(function* (
     type: string(channel["itunes:type"]) || "episodic",
     feedLimit: Math.max(200, count),
     publicPages: false,
+    locked,
     website: website.startsWith("https://") ? website : null,
     migrationSourceUrl: feedUrl,
   });

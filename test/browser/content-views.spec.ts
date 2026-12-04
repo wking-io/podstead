@@ -27,6 +27,7 @@ const baseShow: Show = {
   cover: null,
   feedLimit: 200,
   publicPages: true,
+  locked: true,
   website: null,
 };
 
@@ -349,10 +350,10 @@ test("content views validate fields, honor read-only permissions, and differenti
   });
 });
 
-test("show-setup trims email and language on submit and release views use plain permission copy", async ({
+test("show-setup trims email and language, saves the feed lock, and release views use plain permission copy", async ({
   page,
 }) => {
-  let savedShow: { email: string; language: string } | null = null;
+  let savedShow: { email: string; language: string; locked: boolean } | null = null;
 
   await page.route("**/api/v1/*", async (route) => {
     const operation = route.request().url().split("/").at(-1);
@@ -404,14 +405,20 @@ test("show-setup trims email and language on submit and release views use plain 
 
     if (operation === "save_podcast") {
       const payload = Schema.decodeUnknownSync(
-        Schema.Struct({ show: Schema.Struct({ email: Schema.String, language: Schema.String }) }),
+        Schema.Struct({
+          show: Schema.Struct({
+            email: Schema.String,
+            language: Schema.String,
+            locked: Schema.Boolean,
+          }),
+        }),
       )(route.request().postDataJSON());
 
       savedShow = payload.show;
 
       return route.fulfill({
         json: {
-          value: { ...baseShow, revision: 3, email: savedShow.email, language: savedShow.language },
+          value: { ...baseShow, revision: 3, ...savedShow },
         },
       });
     }
@@ -425,9 +432,10 @@ test("show-setup trims email and language on submit and release views use plain 
   await page.goto("/task/index.html?view=show-setup&slug=demo-show");
   await page.getByLabel("Owner email").fill("  trimmed@example.com  ");
   await page.getByLabel("Language").fill("  en-US  ");
+  await page.getByLabel("Lock feed so other hosts can't import it").uncheck();
   await page.getByRole("button", { name: "Save private revision" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Saved." })).toBeVisible();
-  expect(savedShow).toEqual({ email: "trimmed@example.com", language: "en-US" });
+  expect(savedShow).toEqual({ email: "trimmed@example.com", language: "en-US", locked: false });
 
   await page.goto("/task/index.html?view=release-schedule&slug=demo-show&releaseId=rel-1");
   await expect(

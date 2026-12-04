@@ -22,7 +22,7 @@ Ask your agent:
 1. Inspect the source feed and retain its immutable snapshot. Follow every page and confirm the previous host has included the entire archive.
 2. Check whether the feed is locked. A locked feed asks other hosts not to import it. Unlock it at your current host and inspect it again, or confirm that the show is yours with the owner email the feed lists. See [locked feeds](#locked-feeds).
 3. Download artwork and audio into the authorized upload folder, then upload them to private storage.
-4. Save the inspected show and import its episodes. Preserve original GUIDs and their `isPermaLink` values, publication dates, show GUID, categories, subcategories, copyright holder, HTML notes, seasons, episode numbers, episode types, content links such as “Watch on YouTube”, and transcripts. Download, upload and attach each transcript file with its episode. A copyright line such as `© 2024 Will King` imports as the holder, and its year then follows your latest released episode. Other wording stays as custom text and is flagged for review.
+4. Save the inspected show and import its episodes. Preserve original GUIDs and their `isPermaLink` values, publication dates, show GUID, categories, subcategories, copyright holder, HTML notes, seasons, episode numbers, episode types, content links such as “Watch on YouTube”, and transcripts. Download, upload and attach each transcript file with its episode. A copyright line such as `© 2024 Will King` imports as the holder, and its year then follows your latest released episode. Other wording stays as custom text and is flagged for review. The imported show is locked against other hosts. If the old feed says `<podcast:locked>no</podcast:locked>`, the show imports unlocked and the import warns you; turn the lock back on before you release.
 5. Review the private replacement. Repeating an unchanged import reuses the episode; conflicting content requires deliberate resolution.
 6. After publication authorization, publish the reviewed revisions. Verify all comparison and media pages against a stable replacement snapshot.
 
@@ -48,6 +48,8 @@ Missing GUIDs, unsupported fields, incorrect enclosure lengths, and changing dyn
 ## Switch only after review
 
 Before cutover, confirm that the verified replacement uses your [final media hostname](/start/install/#choosing-your-hostnames). If the feed URL changes, point the old feed’s 301 at the verified URL.
+
+Lock the Podstead feed before you unlock the old one. Many hosts make you unlock a feed before they let you redirect it, and an unlocked feed lets anyone import your show. So first release the Podstead show with the lock on and your owner email, and check that the public feed has `<podcast:locked owner="you@example.com">yes</podcast:locked>`. Only then unlock the old feed and set its 301.
 
 Keep the original feed live while staging. Obtain separate authorization before changing hosting, redirects, DNS, or listings. Preserve existing directory identities instead of creating duplicate listings. Retain the old redirect and media URLs for the required provider-specific period.
 

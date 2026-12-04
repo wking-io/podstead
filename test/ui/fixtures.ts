@@ -260,6 +260,7 @@ const contentShow = {
   cover: null,
   feedLimit: 200,
   publicPages: true,
+  locked: true,
   website: null,
 };
 

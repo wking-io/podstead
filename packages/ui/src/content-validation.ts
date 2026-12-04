@@ -231,6 +231,7 @@ const diffLabels = new Map<string, string>([
   ["categories", "Categories"],
   ["copyrightNotice", "Copyright"],
   ["publicPages", "Public listening page"],
+  ["locked", "Feed lock"],
   ["cover", "Artwork"],
   ["website", "Website"],
 ]);
