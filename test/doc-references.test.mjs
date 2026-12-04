@@ -11,6 +11,8 @@ const excluded = [/(^|\/)node_modules\//, /(^|\/)vendor\//, /^docs\/releases\//,
 
 const pathSpan = /^(?:\.{1,2}\/)?[\w@.-]+(?:\/[\w@.-]+)+\/?$/;
 
+const markdownTarget = /\.md(?:[#?].*)?$/;
+
 const placeholder = /VERSION|SLUG|<|\$|~|\.\.\.$|^@|^\.podstead\//;
 
 function git(args, input) {
@@ -44,11 +46,15 @@ export function references(markdown) {
   const prose = markdown.replaceAll(/^(```|~~~)[\s\S]*?^\1/gm, "");
 
   const links = [...prose.matchAll(/\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)].flatMap(([, target]) =>
-    /^(?:[a-z][\w+.-]*:|#|\/)/i.test(target) ? [] : [{ kind: "link", target }],
+    /^(?:[a-z][\w+.-]*:|#|\/)/i.test(target) || markdownTarget.test(target)
+      ? []
+      : [{ kind: "link", target }],
   );
 
   const spans = [...prose.matchAll(/`([^`\n]+)`/g)].flatMap(([, target]) =>
-    pathSpan.test(target) && !placeholder.test(target) ? [{ kind: "path", target }] : [],
+    pathSpan.test(target) && !placeholder.test(target) && !markdownTarget.test(target)
+      ? [{ kind: "path", target }]
+      : [],
   );
 
   return [...links, ...spans];
@@ -68,7 +74,7 @@ function ignoredPaths(paths) {
 
 await test("a missing link or backticked repository path is reported", () => {
   const markdown = [
-    "See [the map](docs/missing.md) and [the guide](README.md#setup).",
+    "See [the script](scripts/missing.mjs), [the guide](README.md#setup) and `docs/other.md`.",
     "Read `src/missing-module.ts`, `packages/ui/src/registry.ts` and `https://example.com/a/b`.",
     "```sh",
     "cat src/also-missing.ts",
@@ -84,7 +90,7 @@ await test("a missing link or backticked repository path is reported", () => {
 
   assert.deepEqual(
     found.map(({ target }) => target),
-    ["docs/missing.md", "src/missing-module.ts"],
+    ["scripts/missing.mjs", "src/missing-module.ts"],
   );
 });
 
