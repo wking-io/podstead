@@ -13,7 +13,6 @@
   },
   "scripts": {
     "dev": "cf dev",
-    "build": "cf build",
     "check:deploy": "cf deploy --dry-run"
   },
   "devDependencies": {
