@@ -65,16 +65,27 @@ for (const width of [320, 390]) {
     test("taps only mark the page while the pencil is on", async ({ page }) => {
       await page.goto("/");
       const toggle = page.getByRole("button", { name: "Draw on page" });
+      const fill = toggle.locator(".pencil-toggle-fill");
       const marks = page.locator(".pencil-ink > g:first-child > path");
       await expect(toggle).toHaveAttribute("aria-pressed", "false");
+      await expect(fill).toBeHidden();
       await page.touchscreen.tap(40, 90);
       await expect(marks).toHaveCount(0);
       await toggle.tap();
+      await expect(fill).toHaveAttribute("data-boil-state", "playing");
+      await expect(fill).toHaveAttribute("data-boil-frames", "3");
       await page.touchscreen.tap(40, 90);
       await expect(marks).toHaveCount(1);
       await page.getByRole("button", { name: /Change the colour theme/ }).tap();
-      await expect(toggle).toHaveCSS("background-image", /cobalt-club\/pencil-cursor\.svg/);
+      const icon = await toggle.evaluate((node) => getComputedStyle(node, "::after").backgroundImage);
+      expect(icon).toContain("/cobalt-club/pencil-cursor.svg");
+      const ink = await marks.first().evaluate((mark) => getComputedStyle(mark).fill);
+      await expect(fill).toHaveCSS("background-color", ink);
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await expect(fill).toHaveAttribute("data-boil-state", "reduced-motion");
+      await expect(fill).toHaveCSS("mask-image", /^url\("data:image\/png;base64,/);
       await toggle.tap();
+      await expect(fill).toBeHidden();
       await page.touchscreen.tap(80, 90);
       await expect(marks).toHaveCount(1);
     });

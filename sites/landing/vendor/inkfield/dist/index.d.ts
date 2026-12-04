@@ -64,6 +64,7 @@ export const renderDocsLabel: typeof renderReaper;
 
 export const renderFooterCopyright: typeof renderReaper;
 export const renderFooterDivider: typeof renderReaper;
+export const renderPencilToggleFill: typeof renderReaper;
 
 export const REAPER_CANVAS_WIDTH: number;
 export const REAPER_LINE_WIDTH: number;

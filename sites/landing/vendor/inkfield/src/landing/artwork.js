@@ -13,6 +13,7 @@ import {
   docsLabel,
   footerCopyright,
   footerDivider,
+  pencilToggleFill,
 } from "../art/navigation.js";
 
 const sink = SINK_REFINEMENTS.find((study) => study.id === "sink-d2");
@@ -91,4 +92,8 @@ export function renderFooterCopyright(canvas, settings, options = {}) {
 
 export function renderFooterDivider(canvas, settings, options = {}) {
   return renderArtwork(canvas, footerDivider(), {}, settings, options);
+}
+
+export function renderPencilToggleFill(canvas, settings, options = {}) {
+  return renderArtwork(canvas, pencilToggleFill(), {}, settings, options);
 }

@@ -1,11 +1,13 @@
 import { getStroke, getStrokePoints } from "perfect-freehand";
 import {
   paintDryTexture,
+  renderPencilToggleFill,
   retracePencilLine,
   REAPER_CANVAS_WIDTH,
   REAPER_LINE_WIDTH,
 } from "@podstead/inkfield";
 import { defaultRecipe } from "./sketch-settings";
+import { createSketchPreview } from "./sketch-preview";
 
 const svg = "http://www.w3.org/2000/svg";
 
@@ -38,8 +40,10 @@ export function initializeLandingPencil(paper: HTMLElement) {
   const stage = paper.querySelector<HTMLElement>(".landing-stage");
   const reference = paper.querySelector<HTMLElement>(".reaper-trigger");
   const toggle = paper.querySelector<HTMLButtonElement>(".pencil-toggle");
+  const fills = paper.querySelectorAll<HTMLElement>(".pencil-toggle-fill");
+  const fill = fills.item(0);
 
-  if (!stage || !reference || !toggle) {
+  if (!stage || !reference || !toggle || !fill) {
     return;
   }
 
@@ -112,11 +116,24 @@ export function initializeLandingPencil(paper: HTMLElement) {
   }
 
   const mobile = matchMedia("(pointer: coarse) and (hover: none)");
+  let fillPreview: ReturnType<typeof createSketchPreview> | undefined;
 
   const setDrawing = (enabled: boolean) => {
     cancelStroke();
     paper.classList.toggle("pencil-enabled", enabled);
     toggle.setAttribute("aria-pressed", String(enabled));
+    const showFill = enabled && !toggle.hidden;
+
+    if (showFill && !fillPreview) {
+      fillPreview = createSketchPreview(
+        fills,
+        fill,
+        (seed) => { fill.dataset.seed = seed; },
+        renderPencilToggleFill,
+      );
+    }
+
+    fillPreview?.update(recipe.settings, { ...recipe.boil, enabled: showFill && recipe.boil.enabled });
   };
 
   const setDefaultMode = () => {
