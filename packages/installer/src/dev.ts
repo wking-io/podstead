@@ -66,10 +66,12 @@ const listen = (dir: string, port: number) =>
           throw error;
         }
       },
-      catch: devError(
-        "listen",
-        `Cannot start the local server on port ${port}. If the port is in use, pass --port.`,
-      ),
+      catch: (cause) =>
+        new LocalError({
+          operation: "dev.listen",
+          message: `Cannot start the local server on port ${port}: ${cause instanceof Error ? cause.message : String(cause)}. If the port is in use, pass --port.`,
+          cause,
+        }),
     }),
     (server) => Effect.promise(() => server.close()),
   );
