@@ -1589,8 +1589,18 @@ it("keeps publisher ownership until an interrupted storage write settles", async
       await interrupted;
       await Effect.runPromise(Fiber.await(second));
       expect(service["publisher"].kind).toBe("idle");
-      await Effect.runPromise(service.alarm());
-      expect(service.get(release.id).status).toBe("completed");
+      const retryAt = await state.storage.getAlarm();
+      assert(retryAt !== null);
+      const clock = vi.spyOn(Date, "now").mockReturnValue(retryAt);
+
+      try {
+        await Effect.runPromise(service.alarm());
+      } finally {
+        clock.mockRestore();
+      }
+
+      const outcome = service.get(release.id);
+      expect(outcome.status, outcome.error ?? undefined).toBe("completed");
       expect(writes).toBe(2);
     } finally {
       resume.resolve();
