@@ -43,7 +43,7 @@ Read effective capabilities. New agents cannot publish by default. Ask for only 
 
 The root management URL shows service information. Chat is the default interface; use a focused visual when it helps the user understand their data or finish the current task. Read https://podstead.wking.dev/docs/agents/task-views/index.md before explaining or opening UI.
 
-Local coding agents compose ad hoc views with the existing SDK, UI kit, design rules, and their build/preview tools. MCP can directly open the shipped views. The `podstead workspace init DIRECTORY` command installs matching packages, authoring dependencies, guidance, checks, and a local preview together. Use the source-built CLI while npm publication is pending. Read https://podstead.wking.dev/docs/architecture/local-workspace/index.md before setting up that workspace. A remote MCP connection does not install local authoring tools or host new layouts automatically.
+Local coding agents compose ad hoc views with the existing SDK, UI kit, design rules, and their build/preview tools. MCP can directly open the shipped views. The `podstead workspace init DIRECTORY` command installs matching packages, authoring dependencies, guidance, checks, and a local preview together. Until the packages are on npm, run it from the source-built CLI with `--local`. Read https://podstead.wking.dev/docs/architecture/local-workspace/index.md before setting up that workspace. A remote MCP connection does not install local authoring tools or host new layouts automatically.
 
 Local authoring dependencies are optional; remote podcast management does not require a workspace on each device.
 

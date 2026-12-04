@@ -41,7 +41,7 @@ The public page always uses **Original**: pink `#FF4ECF` with artwork ink `#A600
 
 ## Copy interaction
 
-The label reads **Get Started For Free** at rest, **Copy set up prompt** on hover or keyboard focus, and **Prompt copied** after a successful copy. Each change slides the old label upward and the new label in from below through a 24px clipping window inside the button face. Reduced motion swaps the label immediately. Label changes leave the button geometry and icons fixed; pressing still compresses the front face toward the stationary back.
+The label reads **Get Started For Free** at rest, **Copy setup prompt** on hover or keyboard focus, and **Prompt copied** after a successful copy. Each change slides the old label upward and the new label in from below through a 24px clipping window inside the button face. Reduced motion swaps the label immediately. Label changes leave the button geometry and icons fixed; pressing still compresses the front face toward the stationary back.
 
 `button-copy.ts` owns `ready → copying → copied` or `failed`. Copying starts immediately without opening a dialog or toast. If the Clipboard API is unavailable, a temporary offscreen selection attempts direct copying and restores focus. If both methods fail, the button says **Copy failed — retry**. Repeated activation during copying is ignored; completions are matched to their request and page navigation invalidates pending work. Success stays visible for five seconds, then returns to the appropriate hover/focus/rest label.
 

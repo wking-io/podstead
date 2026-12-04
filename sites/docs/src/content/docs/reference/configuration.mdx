@@ -9,7 +9,7 @@ The installer reads `installation.local.json`. It is local deployment configurat
 
 | Setting | Meaning |
 | --- | --- |
-| `name` | Stack and Worker name; keep it stable for upgrades |
+| `name` | Stack and Worker name; keep it the same for later deployments |
 | `stage` | Deployment stage; keep it paired with the original state |
 | `controlHost` | Management hostname for API, MCP, sign-in, and task views |
 | `mediaHost` | Public hostname for RSS, audio, artwork, and optional pages |
@@ -17,17 +17,17 @@ The installer reads `installation.local.json`. It is local deployment configurat
 | `ownerEmail` | The single installation owner; other sign-ins require collaborator membership |
 | `publicBucket` | R2 bucket for published files |
 | `privateBucket` | Separate R2 bucket for originals and draft uploads |
-| `identityProviderIds` | Existing Access identity provider IDs allowed for sign-in |
+| `identityProviderIds` | Existing Access identity provider IDs allowed for sign-in; required when `createEmailIdentityProvider` is false |
 | `createEmailIdentityProvider` | Whether to create email PIN sign-in |
 | `feedbackMode` | `off`, `review`, or `automatic`; defaults to off |
-| `feedbackRepository` | GitHub `owner/repository` for opt-in UI feedback |
-| `state` | `{ "backend": "cloudflare" }` keeps state in a Worker named `<name>-state`; set `workerName` to choose another. `{ "backend": "local" }` keeps it in `.alchemy/state` |
+| `feedbackRepository` | GitHub `owner/repository` for opt-in UI feedback; required for `automatic` |
+| `state` | `{ "backend": "cloudflare" }` keeps state in a Worker named `<name>-state`; set `workerName` to choose another. `{ "backend": "local" }`, or leaving `state` out, keeps it in `.alchemy/state` |
 
-[Choose distinct, unused hostnames](/start/install/#choosing-your-hostnames) in DNS zones owned by the selected account. For example, use `studio.example.com` for `controlHost` and `podcasts.example.com` for `mediaHost`. Use distinct bucket names. Reuse an existing sign-in provider unless you intend to create another.
+[Choose distinct, unused hostnames](/start/install/#choosing-your-hostnames) in DNS zones owned by the selected account. For example, use `studio.example.com` for `controlHost` and `podcasts.example.com` for `mediaHost`. The two bucket names must be different. Reuse an existing sign-in provider unless you want to create another one.
 
 ## Keep these private
 
-Credentials, `installation.local.json`, `.alchemy/state`, `.podstead` installation data, owner sessions, agent tokens, and backups stay outside Git. Retain private backups of state and configuration for upgrades.
+Credentials, `installation.local.json`, `.alchemy/state`, `.podstead` installation data, owner sessions, agent tokens, and backups stay outside Git. Keep private backups of state and configuration for later deployments.
 
 ## Optional Podcast Index secrets
 

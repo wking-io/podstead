@@ -20,7 +20,7 @@ Podstead stores finished media. It does not transcode it into another format.
 | Private preview | Five-minute, asset-scoped URL |
 | Duration | Seconds; supplied duration is not a full server verification |
 
-Media completion checks signatures and sizes. A successful header check is not proof that every audio frame decodes correctly. Transcript completion reads the whole file: it must be UTF-8, SRT and WebVTT cues need valid `start --> end` times, JSON needs a [`segments`](https://github.com/Podcastindex-org/podcast-namespace/blob/main/docs/examples/transcripts/transcripts.md) list, and HTML or plain text must not be empty. These checks do not prove the text matches the audio.
+When an upload finishes, Podstead checks the file type and size. Passing this check does not prove that every part of the audio plays correctly. Transcript completion reads the whole file: it must be UTF-8, SRT and WebVTT cues need valid `start --> end` times, JSON needs a [`segments`](https://github.com/Podcastindex-org/podcast-namespace/blob/main/docs/examples/transcripts/transcripts.md) list, and HTML or plain text must not be empty. These checks do not prove the text matches the audio.
 
 ## Show fields
 
@@ -32,12 +32,12 @@ The show type is `episodic` or `serial`. `feedLimit` is 1–1,000 and defaults t
 
 `copyrightNotice` sets the feed's `<copyright>` line. It is one of:
 
-- `{ "mode": "automatic", "holder": "Will King" }`, the default. The feed shows `© 2026 Will King`. The year is the UTC year of the latest released episode's publication time. If no episode is released, it is the year of the show's first release. Drafts and the current date never change it, so the feed stays the same between releases and the year moves forward when a release publishes a newer episode. `holder` is only the name, up to 200 characters, without `©` or a year. An empty holder leaves out `<copyright>`.
+- `{ "mode": "automatic", "holder": "Wren Media" }`. The feed shows `© 2026 Wren Media`. Automatic is the default, with an empty holder, so a new show has no `<copyright>` line until you set one. The year is the UTC year of the latest released episode's publication time. If no episode is released, it is the year of the show's first release. Drafts and the current date never change it, so the feed stays the same between releases and the year moves forward when a release publishes a newer episode. `holder` is only the name, up to 200 characters, without `©` or a year.
 - `{ "mode": "custom", "text": "© 2019–2026 Wren Media. CC BY 4.0." }` for exact wording, such as a company line or a licence. The text, 1–500 characters, is published as-is and its year never changes.
 
 Saving a new `copyrightNotice` replaces the old one. It reaches the feed with the next show release.
 
-The owner email appears in the public feed. Descriptions are plain text. Cover art is show-level; per-episode artwork is not implemented.
+The owner email appears in the public feed. Show descriptions are plain text, up to 10,000 characters. Cover art is set for the whole show; Podstead does not support artwork for single episodes.
 
 ## Episode fields
 
@@ -45,7 +45,7 @@ The owner email appears in the public feed. Descriptions are plain text. Cover a
 
 The episode type is `full`, `trailer`, or `bonus`. Season and episode numbers are optional positive integers. The server maintains the episode ID, GUID, revision, and creation time.
 
-Descriptions can contain up to 20,000 characters. Chapter offsets are seconds, increase in order, and must fall within a known duration. [Chapter examples](/guides/chapters/)
+Episode descriptions can contain up to 20,000 characters. Chapter offsets are seconds, go up in order, and must fall within the known duration. [Chapter examples](/guides/chapters/)
 
 `contentLinks` holds the episode's [`podcast:contentLink`](https://podcastindex.org/namespace/1.0#content-link) entries, such as a “Watch on YouTube” link. Each entry is `{ "href": "https://…", "label": "Watch on YouTube" }`. The address must use HTTPS without credentials, and each address can appear once. The label is the link text apps show and can have up to 200 characters. An episode can have up to 10 links. Saving `contentLinks` replaces the whole list; save `[]` to remove them. The feed writes one `podcast:contentLink` tag per entry, with the address as its `href` attribute and the label as its text, and leaves the tag out when the list is empty. The namespace allows the tag on items and live items only, so Podstead has no show-level content links.
 

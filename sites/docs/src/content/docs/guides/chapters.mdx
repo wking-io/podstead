@@ -5,7 +5,7 @@ sidebar:
   order: 4
 ---
 
-Chapters have a start time, title, and optional HTTPS link. Supporting podcast players can display them using the published Podcasting 2.0 chapters file.
+Each chapter has a start time, a title, and an optional HTTPS link. Podcast players that support Podcasting 2.0 chapters show them from the published chapters file.
 
 Ask:
 
@@ -25,10 +25,10 @@ Store chapters in the episode's `markers` field:
 }
 ```
 
-Offsets are seconds from the start. IDs must be unique. Times must increase and fall inside the known audio duration. There can be up to 1,000 markers.
+Offsets are seconds from the start. Each ID must be different. Times must go up in order and fall inside the audio's known duration. Titles can have up to 200 characters. An episode can have up to 1,000 markers.
 
 ## Publish the change
 
 Save the episode, review the timestamps against the audio, and publish a release for that revision. The RSS points to the versioned chapter file for the published episode.
 
-Changing the private markers does not change the live chapter file. Replacing audio clears markers unless you explicitly carry and revalidate them.
+Changing the draft's markers does not change the live chapter file. Replacing the audio clears the markers unless you choose to keep them (`--carry-markers` in the CLI). If you keep them, check each time against the new audio.

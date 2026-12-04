@@ -15,12 +15,12 @@ Start with the operation's error and the current release or upload state. Keep t
 | A preview link expired                          | Request a new preview. Links last five minutes.                                              |
 | An upload stopped                               | Retry the same unchanged file with the same key and upload root.                             |
 | A save or release conflicts                     | Reload the current revisions, review changes, and prepare a new action.                      |
-| A release is `publishing` with an error         | Read the error. The frozen release retries; check storage and media before rearming it.      |
+| A release is `publishing` with an error         | Read the error. Podstead retries the same release. Check storage and media before `release retry`. |
 | A release is `conflicted`                       | Prepare a new release against the current published revisions.                               |
-| A cancelled agent still has a scheduled episode | Revoking access does not cancel accepted schedules. Cancel the release itself.               |
+| A revoked agent still has a scheduled episode   | Revoking access does not cancel accepted schedules. Cancel the release itself.               |
 | A directory cannot read the feed                | Verify the public HTTPS URL, DNS/TLS, RSS, and audio. Localhost feeds are not public.        |
 | Deployment reports a failed health check        | Inspect DNS/TLS and Access settings. Existing resources and state are retained.              |
-| An installation lock remains after a crash      | Confirm the previous process is stopped before removing a stale lock. Keep deployment state. |
+| An installation lock remains after a crash      | Confirm the previous process has stopped, then remove `.podstead/install.lock`. Keep deployment state. |
 
 ## Inspect a release
 
@@ -29,7 +29,7 @@ podstead release get --show my-show --id RELEASE_ID
 podstead release list --show my-show
 ```
 
-`completed` is the confirmation that public writes and the stored release state finished. A directory can still take time to refresh its copy of the feed.
+`completed` confirms that the public files and the saved release state are both written. A directory can still take time to refresh its copy of the feed.
 
 ## Report a problem
 

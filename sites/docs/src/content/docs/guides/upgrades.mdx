@@ -9,19 +9,19 @@ The first release supports fresh installations and [agent-guided podcast migrati
 
 ## Reset a development installation
 
-Identify the exact Worker, buckets, namespaces, domains, Access applications, and local deployment state before deleting resources. Export any test content you want to keep. Apply the owner's reset authorization only to that identified environment, then [create a fresh installation](/start/install/).
+Before deleting anything, list the exact Worker, buckets, namespaces, domains, Access applications, and local deployment state. Export any test content you want to keep. Delete only those resources, and only with the owner's approval. Then [create a fresh installation](/start/install/).
 
 The installer accepts only the current fresh-install configuration. It does not automatically wipe an existing account, bucket, podcast, or deployment state.
 
 ## Pre-release schema
 
-Version 0.1 starts with fresh storage. It does not adopt earlier experimental installations or translate their data. Importing an external podcast feed is a separate supported workflow that preserves episode identities and original dates. Repeated deployments using this schema keep their configuration and deployment state. Shows saved by an earlier deployment, and backups made from it, are read in the current shape: a single category becomes the first category, and copyright text such as `© 2024 Your Name` becomes an automatic copyright for Your Name, so the year follows your latest episode from the next release. Other copyright wording is kept as written. Keep `mediaHost` stable to preserve published feed URLs. See [Choosing your hostnames](/start/install/#choosing-your-hostnames).
+Version 0.1 starts with fresh storage. It cannot take over earlier test installations or convert their data. Importing an external podcast feed is a separate supported workflow that preserves episode identities and original dates. Repeated deployments using this schema keep their configuration and deployment state. Shows saved by an earlier deployment, and backups made from it, are read in the current shape: a single category becomes the first category, and copyright text such as `© 2024 Your Name` becomes an automatic copyright for Your Name, so the year follows your latest episode from the next release. Other copyright wording is kept as written. Keep `mediaHost` stable to preserve published feed URLs. See [Choosing your hostnames](/start/install/#choosing-your-hostnames).
 
 ## After an interrupted deploy
 
 Do not delete `.alchemy/state` to start over. Verify the previous process has stopped, recover the matching configuration and state, and rerun the plan.
 
-A local install lock stops cooperating processes in one checkout. It does not coordinate deployments from different machines. Keep one deployment owner or a CI concurrency lock.
+The local install lock (`.podstead/install.lock`) stops two installer runs in the same checkout. It does not stop deployments from different machines. Deploy from one place, or use a CI lock so only one deployment runs at a time.
 
 ## Rollback
 

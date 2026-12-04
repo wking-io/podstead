@@ -5,7 +5,7 @@ sidebar:
   order: 3
 ---
 
-Your MCP server runs in your own Cloudflare account. Connect to the same URL from each device. MCP lets your agent call authorized Podstead tools; a local process does not need to remain running.
+Your MCP server runs in your own Cloudflare account. Connect to the same URL from each device. MCP lets your agent use the Podstead tools you allow. Nothing needs to keep running on your computer.
 
 | Connection            | Use it for                                                           |
 | --------------------- | -------------------------------------------------------------------- |
@@ -21,11 +21,13 @@ Add this server URL in your client's MCP connection settings:
 https://YOUR_MANAGEMENT_HOST/mcp
 ```
 
-Sign in with your own account and complete consent. The owner adds collaborators by email with selected show permissions; collaborators never share the owner’s login. [Share management access](/guides/permissions/). Choose which shows the agent can access. Publishing and scheduling are separate permissions and start unchecked.
+Sign in with your own account and approve the connection. On the approval screen, choose which shows the agent can access. Publishing and scheduling are separate permissions and start unchecked.
+
+The owner adds collaborators by email and picks their shows and permissions. Collaborators never share the owner’s login. [Share management access](/guides/permissions/)
 
 Client setup screens vary. Your client needs remote MCP with OAuth; inline task views also need MCP Apps support. If inline views are unavailable, use the returned browser link.
 
-A remote agent cannot read arbitrary files from your laptop. Use the browser upload view or the local adapter for those files.
+A remote agent cannot read files on your computer. To upload them, use a task view in the browser or the local MCP server below.
 
 ## Local MCP with file uploads
 
@@ -49,7 +51,7 @@ Build the source checkout first. Add a server configuration like this using your
 
 Replace every placeholder. The owner supplies a [scoped agent credential](/guides/permissions/). The credential file contains a `token` field. Keep it private.
 
-`upload_file` can only read inside `PODSTEAD_UPLOAD_ROOT`. It streams files outside chat messages and resumes an interrupted upload when retried with the same key and unchanged file.
+`upload_file` can only read files inside `PODSTEAD_UPLOAD_ROOT`. File contents never pass through chat. If an upload stops, retry it with the same key and the unchanged file to resume.
 
 ## CLI connection
 

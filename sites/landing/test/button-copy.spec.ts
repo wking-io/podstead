@@ -20,12 +20,12 @@ test("hover and keyboard focus change only the label, and confirmation expires i
 
   await expect(button).toHaveAccessibleName("Get Started For Free");
   await button.hover();
-  await expect(button).toHaveAccessibleName("Copy set up prompt");
+  await expect(button).toHaveAccessibleName("Copy setup prompt");
   expect(await front.boundingBox()).toEqual(bounds);
   await page.mouse.move(0, 0);
   await expect(button).toHaveAccessibleName("Get Started For Free");
   await button.focus();
-  await expect(button).toHaveAccessibleName("Copy set up prompt");
+  await expect(button).toHaveAccessibleName("Copy setup prompt");
   await page.keyboard.press("Enter");
   await expect(button).toHaveAccessibleName("Prompt copied");
   await expect(page.locator(".button-label-text")).toHaveText("Prompt copied");
@@ -34,7 +34,7 @@ test("hover and keyboard focus change only the label, and confirmation expires i
   await expect(page.locator("dialog[open], [popover]:popover-open")).toHaveCount(0);
   await expect(button).toBeFocused();
   await page.clock.fastForward(5000);
-  await expect(button).toHaveAccessibleName("Copy set up prompt");
+  await expect(button).toHaveAccessibleName("Copy setup prompt");
   await button.evaluate((element) => element.blur());
   await expect(button).toHaveAccessibleName("Get Started For Free");
 });
@@ -202,7 +202,7 @@ test("label moves upward inside an inset mask and interrupted hovering settles t
   }
 
   await expect(label.locator("span")).toHaveCount(1);
-  await expect(label).toHaveText("Copy set up prompt");
+  await expect(label).toHaveText("Copy setup prompt");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.mouse.move(0, 0);
   await expect(label.locator("span")).toHaveCount(1);

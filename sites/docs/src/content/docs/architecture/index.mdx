@@ -28,7 +28,7 @@ The Directory records shows and permission grants. Each podcast gets its own Dur
 
 Chat is the main interface. A task view helps when the user wants a visual of their data or a form for a specific change. The SDK and UI kit provide data access and shared components for these views.
 
-MCP opens seven shipped views. Local coding agents can also compose views from the SDK and UI kit, follow the shared rules, and use their build and preview tools. The local workspace is optional; remote connections and shipped views use the user-owned Cloudflare deployment. [Local workspace and packaging](/architecture/local-workspace/).
+MCP opens seven shipped views. Local coding agents can also build views from the SDK and UI kit, follow the shared rules, and use their own build and preview tools. The local workspace is optional. Remote connections and shipped views run on the user's own Cloudflare deployment. [Local workspace and packaging](/architecture/local-workspace/).
 
 ## Listening
 
@@ -67,7 +67,8 @@ Cloudflare alarms wake scheduled and retrying jobs. The object sleeps when it ha
 | `apps/worker/storage` | SQLite schema, indexes, immutable history and manifests |
 | `src` | Cloudflare adapters, HTTP, MCP, OAuth, distribution, and feed rendering |
 | `packages/sdk` | Effect client and upload transport |
-| `packages/cli` | Commands, local file access, stdio MCP, and installation |
+| `packages/cli` | Commands, local file access, stdio MCP, and the local workspace |
+| `packages/installer` | Installation checks and deployment (`podstead-install`) |
 | `packages/ui` and `apps/task-ui` | Kumo components, task views, and host adapters |
 | `infra` | Alchemy installation stack |
 | `sites/landing` and `sites/docs` | One public Worker: landing at `/`, docs at `/docs/` |

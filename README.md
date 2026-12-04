@@ -4,7 +4,7 @@ Your podcasts. Your Cloudflare account.
 
 **[Website](https://podstead.wking.dev/) · [Docs](https://podstead.wking.dev/docs/) · [Install](https://podstead.wking.dev/docs/start/install/)**
 
-Podstead is open-source podcast hosting deployed to your own Cloudflare account. Connect agents to its remote MCP server from any device, and invite collaborators to sign in individually with access to selected podcasts. Work in chat, and open a focused Kumo view when visuals help with the task. The [task view guide](https://podstead.wking.dev/docs/agents/task-views/) explains the shipped views and local agent composition.
+Podstead is open-source podcast hosting that runs in your own Cloudflare account. Connect agents to its remote MCP server from any device. Invite collaborators to sign in with their own accounts and give them access to selected podcasts. Work in chat, and open a focused view when a visual helps. The [task view guide](https://podstead.wking.dev/docs/agents/task-views/) explains the built-in views and how local agents can build their own.
 
 - Upload audio and artwork, add chapters, and publish an RSS feed.
 - Keep drafts private. Review, publish, schedule, correct, or withdraw episodes.
@@ -21,9 +21,9 @@ npm run build
 npm run dev
 ```
 
-The public packages are `@podstead/cli`, `@podstead/installer`, `@podstead/sdk`, and `@podstead/ui`; the commands are `podstead` and `podstead-install`. They currently build from source and are not published yet. The first release targets fresh installations and agent-guided podcast migration; pre-release installations have no supported legacy upgrade path.
+The public packages are `@podstead/cli`, `@podstead/installer`, `@podstead/sdk`, and `@podstead/ui`. The commands are `podstead` and `podstead-install`. The packages are not on npm yet, so build them from source. The first release supports fresh installations and agent-guided podcast migration. Installations made before this release cannot be upgraded.
 
-For agents: read [the docs index](https://podstead.wking.dev/docs/llms.txt). To understand the system: read [the architecture](docs/architecture.md) and [operations guide](docs/operations.md).
+For agents: read [the docs index](https://podstead.wking.dev/docs/llms.txt). To understand the system, read [the architecture](docs/architecture.md) and [operations guide](docs/operations.md).
 
 ## Contributing
 

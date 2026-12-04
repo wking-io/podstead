@@ -13,9 +13,9 @@ Podstead has no software subscription. Cloudflare charges for the services in yo
 - **Workers:** API, authentication, agent tools, and upload requests.
 - **Durable Objects:** podcast metadata, revisions, release jobs, and publishing work.
 - **KV:** OAuth connection state.
-- **Access:** owner sign-in.
+- **Access:** owner and collaborator sign-in.
 
-Listeners fetch public media directly from R2. They do not run the podcast's publishing code on every download.
+Listeners fetch public media directly from R2. Downloads do not run Podstead's code.
 
 ## Storage grows with your archive
 
@@ -33,6 +33,6 @@ The current SQLite-backed design is eligible for Workers Free, but eligibility d
 
 ## What the benchmarks tell you
 
-The benchmarks measure application work in local workerd. They show which queries and state transitions cost more. They are not a production invoice forecast or proof of Free-plan CPU compatibility.
+The benchmarks measure application work in workerd, Cloudflare's Workers runtime, on a local machine. They show which queries and state transitions cost more. They are not a production invoice forecast or proof of Free-plan CPU compatibility.
 
 [Performance measurements](https://github.com/wking-io/podstead/blob/main/docs/cloudflare-performance.md)

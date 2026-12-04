@@ -17,9 +17,9 @@ npm run backup -- https://YOUR_MANAGEMENT_HOST
 npm run backup -- https://YOUR_MANAGEMENT_HOST --out /path/to/backup-dir
 ```
 
-The script uses an owner token from `cloudflared access token`, or `PODSTEAD_MCP_TOKEN_FILE` for a suitably scoped reader. By default it writes private NDJSON files for each podcast plus `directory.json` (non-secret show registry, collaborator list, and grant metadata when permitted by `grants:manage`) under `backups/`. Pass `--out <dir>` to write directly to a specific directory; existing backup files are never overwritten.
+The script signs in as the owner with `cloudflared access token`. Sign in first with `cloudflared access login`. To use an agent credential with read access instead, set `PODSTEAD_MCP_TOKEN_FILE`. By default it writes to a new timestamped folder under `backups/`. It writes a private NDJSON file for each podcast plus `directory.json`. That file lists the shows and, with `grants:manage` (owner) access, the collaborators and grants, without secrets. Pass `--out <dir>` to write to a specific folder. It never overwrites existing backup files.
 
-The per-show export includes working documents, revisions, released content references, release jobs, command receipts, audit records, distribution records, and migration data. If metadata changes during pagination, the export is rejected and the partial file is removed. Retry when the show is not being changed.
+The per-show export includes working documents, revisions, released content references, release jobs, command receipts, audit records, distribution records, and migration data. If the show changes while the export runs, the export fails and the partial file is removed. Retry when nobody is editing the show.
 
 ## Back up the other pieces
 
@@ -31,7 +31,7 @@ The per-show export includes working documents, revisions, released content refe
 | Installation JSON and Alchemy state            | Resource identity for upgrades and recovery (local `.alchemy/state` or Cloudflare state) |
 | Matching application version                   | The code that understands the saved data                                                |
 
-Use your own authorized, private backup process for these. The metadata script does not export them.
+Back these up yourself, privately. The metadata script does not export them.
 
 ## Recovery
 
