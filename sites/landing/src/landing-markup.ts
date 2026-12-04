@@ -1,4 +1,5 @@
 import stills from "./generated/artwork-stills.json" with { type: "json" };
+import { resourceNavigation } from "./navigation.ts";
 import { startButton, wordmark } from "./artwork.ts";
 import { artworks, defaultLayout } from "./layout-settings.ts";
 import type { LayoutMode } from "./layout-settings.ts";
@@ -47,5 +48,10 @@ export const landingMarkup = `
     </div>
     <p class="sr-only" id="start-help">Copy a setup prompt to use with your coding agent.</p>
   </main>
+  <footer class="site-footer">
+    <span class="footer-divider" aria-hidden="true"></span>
+    <p class="footer-copyright"><span class="sr-only">Podstead © <span data-footer-year>${new Date().getFullYear()}</span></span><span class="footer-lettering" aria-hidden="true"></span></p>
+    ${resourceNavigation}
+  </footer>
   <span class="sr-only" id="copy-status" role="status" aria-atomic="true"></span>
 `;

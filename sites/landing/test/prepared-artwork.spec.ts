@@ -117,7 +117,7 @@ test("prepared images retain every original rendered pixel", async ({ page, brow
     const decoded = document.createElement("canvas");
     const mismatches: Array<string> = [];
 
-    for (const name of ["reaper", "sink", "cloud", "slash"] as const) {
+    for (const name of ["reaper", "sink", "cloud", "slash", "footerDivider"] as const) {
       for (const [frame, src] of sources[name].entries()) {
         window.preparedArtwork.drawArtworkFrame(original, name, frame);
         const image = new Image();

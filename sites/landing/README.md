@@ -13,11 +13,31 @@ npm run dev
 
 Preview: http://127.0.0.1:5180
 
+## Verification
+
+For an ordinary landing-page change, build once and run the five essential smoke checks:
+
 ```sh
 npm run build
 npm test
-npm run test:production
 ```
+
+These check responsive/accessibility and footer layout at 320, 390 and 1512 px (including dark system appearance), actual setup-prompt copying, and footer links with hover/keyboard behavior. They run in Chromium against the built page, with no Worker database or development hot reload. Phone and desktop visual review still matters for artwork quality.
+
+The responsive checks also cover footer placement, matching drawing ink and touch-sized targets; there is no separate duplicate footer viewport matrix. Light and dark appearance share the same palette, so every viewport is not repeated in both modes.
+
+Run additional checks only for the code being changed:
+
+| Change                                    | Additional check                                                                      |
+| ----------------------------------------- | ------------------------------------------------------------------------------------- |
+| Copy-button or other interaction behavior | `npm run test:all -- test/button-copy.spec.ts` (or the affected spec)                 |
+| Frame loading or playback                 | `npm run test:all -- test/prepared-artwork.spec.ts` and `npm run test:production`     |
+| Drawing geometry                          | `npm run test:artwork`                                                                |
+| Animation hot paths or lifecycle          | The affected browser spec and `bench/landing-sketch.spec.ts` from the repository root |
+
+`test:all` retains the Chromium/WebKit regression suite for broader runtime work. If the development server is already running, use `LANDING_BASE_URL=http://127.0.0.1:5180 npm run test:all -- test/<name>.spec.ts`. Do not rebuild while browser tests are running. `test:production` reuses the existing build for the two-browser first-loop rendering regression; it does not build a second time. Website CI retains this release check.
+
+Do not run the root task-app visual suite, Worker tests or performance benchmarks for landing copy, color, spacing or stroke-weight edits. Reuse passing checks until a relevant change needs another run.
 
 ## Design and assets
 
@@ -30,7 +50,7 @@ The [Podstead landing](https://www.figma.com/design/cdJi2li2HLuLc5HybDfHpM) file
 - `src/themes.ts` is the palette catalog. `scripts/generate-themes.mjs` generates color variants in `public/themes/` and a small bootstrap script, inlined in the HTML head, before development and production builds. Generated assets are ignored by Git. A visitor's first load uses Original; each later load picks another theme that differs from the last one, tracked in `localStorage` under `podstead:theme`. Without storage, the page stays on Original. Clicking the cloud drawing (or focusing it and pressing Enter/Space) applies the next theme in the catalog without a reload and records it, so the next reload keeps rotating from there.
 - Each generated theme includes a square favicon with the landing artwork’s P fill and 3.5-unit stroke layers centered on the theme background, using their original relative alignment. The page updates its favicon when the active theme changes.
 - `src/style.css` controls the layout, button extrusion, focus treatment, and feedback. Space Grotesk Bold is served locally as `public/fonts/SpaceGrotesk-Bold-latin.woff2`, an 11 KB Basic Latin subset of `public/fonts/SpaceGrotesk-Bold.ttf` (copied from Downloads/Fonts to match the Figma button typography). The subset keeps hinting and kerning and renders pixel-identically to the TTF. Regenerate it with `pyftsubset public/fonts/SpaceGrotesk-Bold.ttf --unicodes="U+0020-007E,U+00A0,U+2013,U+2014,U+2018,U+2019,U+201C,U+201D,U+2026" --layout-features='*' --legacy-kern --hinting-tables='*' --drop-tables= --name-IDs='*' --notdef-outline --glyph-names --flavor=woff2 --output-file=public/fonts/SpaceGrotesk-Bold-latin.woff2` from fontTools with Brotli. The wordmark is vector artwork, not live font text.
-- `public/setup.md` is the existing agent-friendly installation guide. The button copies a prompt with this guide's URL on the current origin.
+- `public/setup.md` is the onboarding guide. The button copies its URL on the current origin and a raw GitHub fallback.
 - The earlier headphone interaction remains in `src/cord.ts` and `src/stickers.ts` with its demo audio and tester font. It is not imported or rendered by this Figma landing page.
 
 ## Permanent design
@@ -41,7 +61,7 @@ The public page always uses **Original**: pink `#FF4ECF` with artwork ink `#A600
 
 ## Copy interaction
 
-The label reads **Get Started For Free** at rest, **Copy set up prompt** on hover or keyboard focus, and **Prompt copied** after a successful copy. Each change slides the old label upward and the new label in from below through a 24px clipping window inside the button face. Reduced motion swaps the label immediately. Label changes leave the button geometry and icons fixed; pressing still compresses the front face toward the stationary back.
+The label reads **Get Started For Free** at rest, **Copy setup prompt** on hover or keyboard focus, and **Prompt copied** after a successful copy. Each change slides the old label upward and the new label in from below through a 24px clipping window inside the button face. Reduced motion swaps the label immediately. Label changes leave the button geometry and icons fixed; pressing still compresses the front face toward the stationary back.
 
 `button-copy.ts` owns `ready → copying → copied` or `failed`. Copying starts immediately without opening a dialog or toast. If the Clipboard API is unavailable, a temporary offscreen selection attempts direct copying and restores focus. If both methods fail, the button says **Copy failed — retry**. Repeated activation during copying is ignored; completions are matched to their request and page navigation invalidates pending work. Success stays visible for five seconds, then returns to the appropriate hover/focus/rest label.
 
@@ -106,3 +126,11 @@ Use `npm run render:social -- --still` for just the PNG. `scripts/social/scene.t
 From the repository root, run `npm ci`, then `npm --prefix sites/landing ci`. Verify with `npm --prefix sites/landing run check:deploy` and publish with `npm --prefix sites/landing run deploy:preview`. The `cf` CLI builds the page before uploading static assets to the dedicated `podstead-landing-preview` Worker; no production routes or podcast storage are used. The preview includes a no-index header. It uses the same permanent design without editor panels. The unused trial font from the earlier local prototype is excluded from Git and Worker uploads.
 
 The preview Worker is defined in `cloudflare.config.ts` and built with the Cloudflare Vite plugin. Authenticate with `npx cf auth login` from this directory. Build output lives in `.cloudflare/output/v1/`; the build also exports `dist/` for the combined website.
+
+## Source and docs links
+
+The footer follows the full-height landing section, so it is revealed by scrolling on desktop and mobile. A drawn divider separates the footer from the landing section. “Podstead ©” with the current browser year is drawn on the left. Two small sketch icons form a horizontal row on the right: the open book comes first and links to `https://podstead.wking.dev/docs/`, followed by GitHub linking to `https://github.com/wking-io/podstead`. A small “Docs” label appears to the left on hover or keyboard focus; GitHub has no visible label. Touch keeps the Docs label hidden at rest. The label is authored pen strokes, not font text.
+
+`vendor/inkfield/src/art/navigation.js` uses the same seeded dry-media renderer and three-pass boil as the illustrations. The GitHub silhouette is based on the [official GitHub logo artwork](https://brand.github.com/foundations/logo); the book and lettering are authored geometry. Build-time masks preserve transparent backgrounds and follow the selected theme ink. Navigation reuses the existing playback cache, including reduced motion and page suspension.
+
+The footer divider and copyright use the same dry-media renderer and three-pass, 6 fps boil as the illustrations. The divider uses prepared masks; copyright draws three cached masks from the current browser year on page load. Accessible text carries the same wording. Reduced motion and suspension use the existing playback lifecycle.
