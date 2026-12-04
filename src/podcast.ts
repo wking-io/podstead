@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { Effect, Schema } from "effect";
+import { Effect, Schema, Semaphore } from "effect";
 import {
   DomainError,
   Episode as EpisodeContract,
@@ -18,7 +18,7 @@ import { tokenHash } from "./grants";
 import { publicUrl, readiness } from "./model";
 import type { Publication, Show } from "./model";
 import { ReleaseService } from "./release-service";
-import { restorePodcast } from "./restore";
+import { restorePodcast, sealRestore, stageRestore } from "./restore";
 import { rpcAsync, rpcSync } from "./rpc";
 import type { TransferEvent, TransferOperation } from "./transfer-state";
 import { TransferStore } from "./transfer-store";
@@ -30,6 +30,7 @@ export type { Transfer } from "./transfer-state";
 type DocumentRow = { document: string };
 
 export class Podcast extends DurableObject<Env> {
+  private readonly restoreLock = Semaphore.makeUnsafe(1);
   private releases: ReleaseService;
   private transfers: TransferStore;
   private distribution: DistributionService;
@@ -353,6 +354,38 @@ export class Podcast extends DurableObject<Env> {
   previewAccess(token: string) {
     return this.transfers.previewAccess(token);
   }
+  stageRestore(input: Input<"stage_restore">, actor: Actor) {
+    return rpcSync(() => {
+      if (actor.kind !== "owner") {
+        throw fail("Forbidden", "Only the owner can stage a backup.");
+      }
+
+      return stageRestore(
+        this.ctx.storage,
+        Schema.decodeUnknownSync(operations.stage_restore.input)(input),
+      );
+    });
+  }
+  sealRestore(
+    slug: string,
+    archive: Exclude<Input<"restore_podcast">["ndjson"], string>,
+    actor: Actor,
+  ) {
+    return rpcSync(() => {
+      if (actor.kind !== "owner") {
+        throw fail("Forbidden", "Only the owner can seal a backup.");
+      }
+
+      return sealRestore(this.ctx.storage, slug, archive);
+    });
+  }
+  resumeRestoredReleases(actor: Actor) {
+    return rpcAsync(
+      actor.kind === "owner"
+        ? this.releases.restoreAlarm()
+        : Effect.fail(fail("Forbidden", "Only the owner can resume a restore.")),
+    );
+  }
   restore(input: Input<"restore_podcast">, actor: Actor, digest: string) {
     return Effect.runPromise(
       Effect.gen({ self: this }, function* () {
@@ -365,7 +398,13 @@ export class Podcast extends DurableObject<Env> {
           catch: integrationError,
         });
 
-        return yield* restorePodcast(this.ctx.storage, this.env, this.releases, decoded, digest);
+        return yield* restorePodcast(
+          this.ctx.storage,
+          this.env,
+          this.releases,
+          decoded,
+          digest,
+        ).pipe(this.restoreLock.withPermits(1));
       }).pipe(
         Effect.match({
           onSuccess: (value) => ({ ok: true as const, value }),

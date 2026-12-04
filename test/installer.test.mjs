@@ -425,4 +425,21 @@ await test("restore script supports --dry-run, --show, full restore with collabo
 
     assert.equal(failed.code, 1);
     assert.match(failed.output, /Failed to restore "beta"/);
+
+    await rm(join(backupDir, "beta.ndjson"));
+    await writeFile(logFile, "");
+
+    for (const flags of [[], ["--dry-run"]]) {
+      const incomplete = run(root, "restore.mjs", ["http://localhost:8787", backupDir, ...flags], {
+        PODSTEAD_MCP_TOKEN_FILE: "",
+        NODE_OPTIONS: `--import ${mock}`,
+      });
+
+      assert.notEqual(incomplete.code, 0);
+      assert.match(
+        incomplete.output,
+        /Missing show backup listed in directory.json: .*beta.ndjson/,
+      );
+      assert.equal(await readFile(logFile, "utf8"), "");
+    }
   }));

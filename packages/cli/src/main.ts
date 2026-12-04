@@ -249,12 +249,13 @@ const connectionDocument = Effect.fn(function* <A>(
 const profile = Effect.fn(function* () {
   const saved = yield* connectionDocument(configPath, ProfileSchema, "connection profile").pipe(
     Effect.catchReason("PlatformError", "NotFound", () =>
-      Effect.succeed<Profile>({ url: process.env.PODSTEAD_URL ?? "http://localhost:8787" }),
+      Effect.succeed<Profile>({ url: process.env.PODSTEAD_URL || "http://localhost:8787" }),
     ),
   );
 
-  const url = option("url", process.env.PODSTEAD_URL ?? saved.url);
-  const headers = { ...saved.headers };
+  const url = option("url", process.env.PODSTEAD_URL || saved.url);
+  const origin = URL.parse(url)?.origin;
+  const headers = origin && origin === URL.parse(saved.url)?.origin ? { ...saved.headers } : {};
   const tokenFile = option("token-file", process.env.PODSTEAD_MCP_TOKEN_FILE);
 
   if (tokenFile) {

@@ -1,5 +1,6 @@
+import { createHash, randomUUID } from "node:crypto";
 import { join, resolve } from "node:path";
-import { Console, Effect, FileSystem, Schema } from "effect";
+import { Console, Effect, FileSystem, Schema, Stream } from "effect";
 import { Collaborator, Grant, Slug, Timestamp, createClient } from "../../sdk/src/index";
 import type { DomainError, Output } from "../../sdk/src/index";
 import { LocalError } from "./errors";
@@ -222,7 +223,11 @@ const readDirectoryBackup = Effect.fn(function* (directory: string) {
   );
 });
 
-const backupSlugs = Effect.fn(function* (directory: string, show?: string) {
+const backupSlugs = Effect.fn(function* (
+  directory: string,
+  saved: typeof DirectoryBackup.Type | null,
+  show?: string,
+) {
   const fs = yield* FileSystem.FileSystem;
 
   if (show) {
@@ -236,6 +241,30 @@ const backupSlugs = Effect.fn(function* (directory: string, show?: string) {
     }
 
     return [slug];
+  }
+
+  if (saved) {
+    const slugs = saved.shows.map((entry) => entry.slug);
+
+    for (const slug of slugs) {
+      const file = join(directory, `${slug}.ndjson`);
+
+      const stat = yield* fs
+        .stat(file)
+        .pipe(Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(null)));
+
+      if (stat?.type !== "File") {
+        return yield* Effect.fail(
+          backupError(
+            "restore",
+            `Missing show backup listed in directory.json: ${file}`,
+            "NotFound",
+          ),
+        );
+      }
+    }
+
+    return slugs;
   }
 
   const slugs = (yield* fs.readDirectory(directory))
@@ -269,18 +298,54 @@ const restoreShow = Effect.fn(function* (
   dryRun: boolean,
 ) {
   const fs = yield* FileSystem.FileSystem;
-  const ndjson = yield* fs.readFileString(join(directory, `${slug}.ndjson`));
+  const file = join(directory, `${slug}.ndjson`);
+  const metadata = createdAt ? { slug, dryRun, createdAt } : { slug, dryRun };
 
-  const result = yield* client
-    .call(
-      "restore_podcast",
-      createdAt ? { slug, ndjson, dryRun, createdAt } : { slug, ndjson, dryRun },
-    )
-    .pipe(
-      Effect.mapError((error) =>
-        backupError("restore", `Failed to restore "${slug}": ${error.message}`, error.code),
+  const restore = Effect.fn(function* () {
+    if ((yield* fs.stat(file)).size <= 1024n * 1024n) {
+      return yield* client.call("restore_podcast", {
+        ...metadata,
+        ndjson: yield* fs.readFileString(file),
+      });
+    }
+
+    const uploadId = randomUUID();
+    const hash = createHash("sha256");
+    let parts = 0;
+    yield* Effect.addFinalizer(() =>
+      client.call("stage_restore", { slug, uploadId, page: null }).pipe(Effect.ignore),
+    );
+    yield* fs.stream(file, { chunkSize: 48 * 1024 }).pipe(
+      Stream.tap((bytes) => Effect.sync(() => hash.update(bytes))),
+      Stream.decodeText(),
+      Stream.runForEach((chunk) =>
+        Effect.gen(function* () {
+          if (!chunk.length) {
+            return;
+          }
+
+          yield* client.call("stage_restore", { slug, uploadId, page: { index: parts, chunk } });
+          parts++;
+        }),
       ),
     );
+
+    return yield* client.call("restore_podcast", {
+      ...metadata,
+      ndjson: { uploadId, parts, sha256: hash.digest("hex") },
+    });
+  });
+
+  const result = yield* restore().pipe(
+    Effect.scoped,
+    Effect.mapError((error) =>
+      backupError(
+        "restore",
+        `Failed to restore "${slug}": ${error.message}`,
+        "code" in error ? error.code : undefined,
+      ),
+    ),
+  );
 
   yield* Console.error(restoreLine(result));
 
@@ -373,7 +438,7 @@ export const restoreMetadata = Effect.fn(function* (
 
   const client = createClient(connection);
   const saved = yield* readDirectoryBackup(directory);
-  const slugs = yield* backupSlugs(directory, options.show);
+  const slugs = yield* backupSlugs(directory, saved, options.show);
   const createdAt = new Map((saved?.shows ?? []).map((entry) => [entry.slug, entry.createdAt]));
   const shows = [];
 

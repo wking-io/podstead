@@ -58,3 +58,27 @@ it("answers a stalled public read with a retryable 503", async () => {
     stall.mockRestore();
   }
 });
+
+it("serves private and same-origin public HTML transcripts as inert text", async () => {
+  const body = "<p>Transcript</p>";
+  const request = new Request("http://localhost:8787/preview");
+
+  for (const [key, privateMedia] of [
+    ["uploads/show/file.html", true],
+    ["media/show/file.html", false],
+  ] as const) {
+    const bucket = privateMedia ? env.PRIVATE : env.PUBLIC;
+    await bucket.put(key, body, { httpMetadata: { contentType: "text/html; charset=UTF-8" } });
+    const response = await Effect.runPromise(serveObject(request, bucket, key, privateMedia));
+    expect(response.headers.get("Content-Type")).toBe("text/plain; charset=utf-8");
+    expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(response.headers.get("Content-Security-Policy")).toContain("sandbox");
+    expect(await response.text()).toBe(body);
+  }
+
+  const page = "shows/show/index.html";
+  await env.PUBLIC.put(page, body, { httpMetadata: { contentType: "text/html" } });
+  expect(
+    (await Effect.runPromise(serveObject(request, env.PUBLIC, page))).headers.get("content-type"),
+  ).toBe("text/html");
+});
