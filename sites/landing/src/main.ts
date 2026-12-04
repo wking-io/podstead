@@ -1,3 +1,4 @@
+import { initializeLandingPencil } from "./landing-pencil";
 import { initializeButtonDepth } from "./button-depth";
 import { initializePromptCopy } from "./button-copy";
 import { initializeArtworkPlayback } from "./artwork-playback";
@@ -27,3 +28,9 @@ initializeThemeSwitch(cloud);
 initializeButtonDepth(button);
 
 initializePromptCopy(button, status, prompt);
+
+const paper = document.querySelector<HTMLElement>(".landing");
+
+if (paper) {
+  initializeLandingPencil(paper);
+}

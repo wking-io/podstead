@@ -56,3 +56,15 @@ export function createLandingAgent(
 };
 
 export const renderCloud: typeof renderReaper;
+
+export function retracePencilOutline(
+  points: Array<[number, number]>,
+  id: string,
+  settings: Settings,
+  frame: number,
+  amount: number,
+): Array<[number, number]>;
+export function paintDryTexture(
+  canvas: HTMLCanvasElement,
+  options: Pick<Settings, "grain" | "textureScale" | "seed" | "pressure"> & { scale: number },
+): void;

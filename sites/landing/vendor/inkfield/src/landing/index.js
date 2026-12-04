@@ -21,3 +21,5 @@ export function createLandingAgent(canvas, input, { ink = input.ink, boilAmount 
 }
 
 export { renderCloud } from "./cloud.js";
+
+export { paintDryTexture, retracePencilOutline } from "./pencil.js";

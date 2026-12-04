@@ -1,0 +1,158 @@
+import { getStroke } from "perfect-freehand";
+import { paintDryTexture, retracePencilOutline } from "@podstead/inkfield";
+import { defaultRecipe } from "./sketch-settings";
+
+const svg = "http://www.w3.org/2000/svg";
+
+const controls =
+  "a,button,input,select,textarea,label,summary,[role=button],[role=link],[contenteditable]:not([contenteditable=false]),[onclick]";
+
+type Sample = [number, number, number];
+
+function pathData(points: Array<[number, number]>) {
+  return points.length
+    ? "M" + points.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join("L") + "Z"
+    : "";
+}
+
+function outline(samples: Array<Sample>, pen: boolean) {
+  return getStroke(samples, {
+    size: 5.5,
+    thinning: 0.54,
+    smoothing: 0.58,
+    streamline: 0.32,
+    simulatePressure: !pen,
+    last: true,
+  });
+}
+
+export function initializeLandingPencil(paper: HTMLElement) {
+  const recipe = defaultRecipe();
+  const layer = document.createElementNS(svg, "svg");
+  layer.classList.add("pencil-ink");
+  layer.setAttribute("aria-hidden", "true");
+  layer.setAttribute("focusable", "false");
+  layer.style.setProperty("--pencil-cycle", `${3 / recipe.boil.fps}s`);
+
+  const frames = Array.from({ length: 3 }, () => document.createElementNS(svg, "g"));
+  const live = document.createElementNS(svg, "path");
+  layer.append(...frames, live);
+  paper.append(layer);
+  paper.classList.add("pencil-paper");
+  let nextId = 0;
+  let redraw = 0;
+  let active: { pointer: number; pen: boolean; samples: Array<Sample> } | null = null;
+
+  function applyGrain() {
+    const tile = document.createElement("canvas");
+    tile.width = tile.height = 128;
+    paintDryTexture(tile, { ...recipe.settings, scale: 1 });
+    layer.style.maskImage = `url("${tile.toDataURL()}")`;
+    layer.style.maskSize = "128px 128px";
+  }
+
+  function collect(event: PointerEvent) {
+    if (!active) {
+      return;
+    }
+
+    const bounds = paper.getBoundingClientRect();
+    const coalesced = event.getCoalescedEvents?.() ?? [];
+
+    for (const sample of [...coalesced, event]) {
+      const x = sample.clientX - bounds.left;
+      const y = sample.clientY - bounds.top;
+      const previous = active.samples.at(-1);
+
+      if (previous && Math.hypot(previous[0] - x, previous[1] - y) < 0.65) {
+        continue;
+      }
+
+      active.samples.push([x, y, sample.pressure || previous?.[2] || 0.5]);
+    }
+  }
+
+  function paintLive() {
+    redraw = 0;
+
+    if (active) {
+      live.setAttribute("d", pathData(outline(active.samples, active.pen)));
+    }
+  }
+
+  function cancelStroke() {
+    cancelAnimationFrame(redraw);
+    redraw = 0;
+    live.removeAttribute("d");
+    const pointer = active?.pointer;
+    active = null;
+
+    if (pointer !== undefined && paper.hasPointerCapture(pointer)) {
+      paper.releasePointerCapture(pointer);
+    }
+  }
+
+  paper.addEventListener("pointerdown", (event) => {
+    if (!event.isPrimary || event.button !== 0 || active) {
+      return;
+    }
+
+    const route = event.composedPath();
+
+    if (Array.from(paper.querySelectorAll(controls)).some((control) => route.includes(control))) {
+      return;
+    }
+
+    event.preventDefault();
+
+    if (!layer.style.maskImage) {
+      applyGrain();
+    }
+
+    paper.setPointerCapture(event.pointerId);
+    active = { pointer: event.pointerId, pen: event.pointerType === "pen", samples: [] };
+    collect(event);
+    paintLive();
+  });
+
+  paper.addEventListener("pointermove", (event) => {
+    if (active?.pointer !== event.pointerId) {
+      return;
+    }
+
+    collect(event);
+
+    if (!redraw) {
+      redraw = requestAnimationFrame(paintLive);
+    }
+  });
+
+  paper.addEventListener("pointerup", (event) => {
+    if (!active || active.pointer !== event.pointerId) {
+      return;
+    }
+
+    collect(event);
+    const points = outline(active.samples, active.pen);
+    const id = `pencil-${nextId++}`;
+    frames.forEach((frame, index) => {
+      const path = document.createElementNS(svg, "path");
+      path.setAttribute(
+        "d",
+        pathData(retracePencilOutline(points, id, recipe.settings, index, recipe.boil.amount)),
+      );
+      frame.append(path);
+    });
+    cancelStroke();
+  });
+
+  for (const type of ["pointercancel", "lostpointercapture"] as const) {
+    paper.addEventListener(type, (event) => {
+      if (active?.pointer === event.pointerId) {
+        cancelStroke();
+      }
+    });
+  }
+
+  window.addEventListener("pagehide", cancelStroke);
+}
