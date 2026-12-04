@@ -6,7 +6,13 @@ test("the approved recipe is fixed and the published page has no design panels",
 }) => {
   const recipe = defaultRecipe();
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.addInitScript((saved) => {
+  await page.goto("/");
+  const reaper = page.locator(".reaper-art");
+  await expect(reaper).toHaveAttribute("data-boil-frames", "1");
+  const before = await reaper.screenshot();
+
+  await page.evaluate((saved) => {
+    localStorage.removeItem("podstead:theme");
     localStorage.setItem(
       "podstead:sketch",
       JSON.stringify({
@@ -17,7 +23,7 @@ test("the approved recipe is fixed and the published page has no design panels",
       }),
     );
   }, recipe);
-  await page.goto("/");
+  await page.reload();
 
   for (const drawing of ["agent", "reaper", "sink", "cloud"]) {
     await expect(page.locator(`.${drawing}-art`)).toHaveAttribute(
@@ -35,10 +41,7 @@ test("the approved recipe is fixed and the published page has no design panels",
       ".design-controls,.sketch-controls,.layout-toolbar,.layout-overlay,.layout-handle,dialog,select,input[type=range]",
     ),
   ).toHaveCount(0);
-  await expect(page.locator(".reaper-art")).toHaveCSS("background-color", "rgb(166, 0, 121)");
-  const before = await page.locator(".reaper-art").screenshot();
-  await page.evaluate(() => localStorage.clear());
-  await page.reload();
-  await expect(page.locator(".reaper-art")).toHaveAttribute("data-seed", recipe.settings.seed);
-  expect(await page.locator(".reaper-art").screenshot()).toEqual(before);
+  await expect(reaper).toHaveCSS("background-color", "rgb(166, 0, 121)");
+  await expect(reaper).toHaveAttribute("data-boil-frames", "1");
+  await expect.poll(async () => (await reaper.screenshot()).equals(before)).toBe(true);
 });
