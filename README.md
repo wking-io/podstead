@@ -16,12 +16,12 @@ Start with [installation](docs/install.md) ([online](https://podstead.wking.dev/
 
 ```sh
 npm ci
-npm run types
+npm run setup -- --local
 npm run build
 npm run dev
 ```
 
-The public packages are `@podstead/cli`, `@podstead/installer`, `@podstead/sdk`, and `@podstead/ui`. The commands are `podstead` and `podstead-install`. The packages are not on npm yet, so build them from source. The first release supports fresh installations and agent-guided podcast migration. Installations made before this release cannot be upgraded.
+The public packages are `@podstead/cli`, `@podstead/installer`, `@podstead/sdk`, and `@podstead/ui`. The commands are `podstead` and `podstead-install`. The packages are not on npm yet, so build them from source. Podstead supports fresh installations and agent-guided podcast migration. Redeploying a newer v0.1.x keeps your data. Installs from pre-release builds before v0.1.0 are not supported.
 
 For agents: read [the docs index](https://podstead.wking.dev/docs/llms.txt). To understand the system, read [the architecture](docs/architecture.md) and [operations guide](docs/operations.md).
 

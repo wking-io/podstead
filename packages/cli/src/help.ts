@@ -34,6 +34,7 @@ const subcommands = new Map<string, CommandHelp>([
       summary: "List, inspect, create, or update podcasts.",
       options: [
         "--show SHOW             Podcast slug",
+        "--slug SLUG             Podcast slug instead of a positional slug or --show (create)",
         "--title TITLE           Podcast title (create)",
         "--revision N            Draft revision you last read (update)",
         "--after CURSOR          Pagination cursor (list)",
