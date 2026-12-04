@@ -936,6 +936,20 @@ function ShowSettingsFields({
         />{" "}
         Generate public listening page
       </label>
+      <label>
+        <input
+          type="checkbox"
+          checked={value.locked}
+          disabled={disabled}
+          onChange={(e) => onChange({ ...value, locked: e.target.checked })}
+        />{" "}
+        {"Lock feed so other hosts can't import it"}
+      </label>
+      {value.locked && !value.email && (
+        <Text variant="secondary" as="p">
+          Add an owner email to lock the feed.
+        </Text>
+      )}
     </>
   );
 }

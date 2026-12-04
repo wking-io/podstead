@@ -24,7 +24,7 @@ When an upload finishes, Podstead checks the file type and size. Passing this ch
 
 ## Show fields
 
-`title`, `description`, `author`, `email`, `language`, `categories`, `copyrightNotice`, `explicit`, `type`, `cover`, `feedLimit`, `publicPages`, and `website`.
+`title`, `description`, `author`, `email`, `language`, `categories`, `copyrightNotice`, `explicit`, `type`, `cover`, `feedLimit`, `publicPages`, `locked`, and `website`.
 
 The show type is `episodic` or `serial`. `feedLimit` is 1–1,000 and defaults to 200. `publicPages` defaults to false. `website` can point to your existing HTTPS site when the generated page is off.
 
@@ -36,6 +36,8 @@ The show type is `episodic` or `serial`. `feedLimit` is 1–1,000 and defaults t
 - `{ "mode": "custom", "text": "© 2019–2026 Wren Media. CC BY 4.0." }` for exact wording, such as a company line or a licence. The text, 1–500 characters, is published as-is and its year never changes.
 
 Saving a new `copyrightNotice` replaces the old one. It reaches the feed with the next show release.
+
+`locked` defaults to true. The feed then carries [`<podcast:locked owner="EMAIL">yes</podcast:locked>`](https://podcasting2.org/docs/podcast-namespace/tags/locked), using the show's owner email. It asks other hosts not to import your show unless you agree. Set `locked` to false to write `no` instead. A show with no owner email gets no tag, because no host could check a lock without one; publishing needs an owner email anyway. Shows saved before this setting existed are locked, and the tag appears with their next show release. In the studio this is the "Lock feed so other hosts can't import it" checkbox.
 
 The owner email appears in the public feed. Show descriptions are plain text, up to 10,000 characters. Cover art is set for the whole show; Podstead does not support artwork for single episodes.
 
@@ -66,4 +68,4 @@ Released transcripts use the same `/media/SHOW_SLUG/FILE` path as audio and artw
 
 The page only exists when enabled and released. Chapters only exist for episodes that have them. Use URLs returned by the server instead of guessing media keys.
 
-RSS contains podcast metadata, stable episode GUIDs, enclosure URLs, duration, episode type, optional numbering, chapter links, content links, and transcript links. Public media is served directly from R2. Changing a draft does not rewrite the feed.
+RSS contains podcast metadata, the feed lock, stable episode GUIDs, enclosure URLs, duration, episode type, optional numbering, chapter links, content links, and transcript links. Public media is served directly from R2. Changing a draft does not rewrite the feed.

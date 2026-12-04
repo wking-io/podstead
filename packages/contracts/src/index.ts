@@ -473,6 +473,7 @@ const showFields = {
   cover: S.NullOr(Asset),
   feedLimit: integer(1, 1000),
   publicPages: S.Boolean,
+  locked: S.Boolean,
   website: S.NullOr(text(2000).check(S.isPattern(/^https:\/\/[^\s]+$/))),
   migrationSourceUrl: FeedUrl,
   podcastGuid: text(500, 1),
@@ -491,6 +492,7 @@ export const ShowInput = S.Struct({
   cover: defaulted(showFields.cover, null),
   feedLimit: defaulted(showFields.feedLimit, 200),
   publicPages: defaulted(showFields.publicPages, false),
+  locked: defaulted(showFields.locked, true),
   website: defaulted(showFields.website, null),
   migrationSourceUrl: S.optionalKey(showFields.migrationSourceUrl),
   podcastGuid: S.optionalKey(showFields.podcastGuid),
@@ -511,6 +513,7 @@ export const ShowPatch = S.Struct({
   cover: S.optionalKey(showFields.cover),
   feedLimit: S.optionalKey(showFields.feedLimit),
   publicPages: S.optionalKey(showFields.publicPages),
+  locked: S.optionalKey(showFields.locked),
   website: S.optionalKey(showFields.website),
   migrationSourceUrl: S.optionalKey(S.NullOr(showFields.migrationSourceUrl)),
   podcastGuid: S.optionalKey(showFields.podcastGuid),
@@ -946,7 +949,7 @@ export const operations = {
   save_podcast: op(
     S.Struct({ ...mutation, revision: integer(1), show: ShowPatch }),
     "drafts:write",
-    "Save a private working show revision. Supports partial updates: omitted fields keep their current values, and a save that changes nothing returns the current revision; pass null to clear cover, website, or migrationSourceUrl, or empty string to clear description, author, or email. categories is an ordered list of one or two different Apple Podcasts categories, each { category, subcategory? }; the first is the primary category, a subcategory must belong to its category, and a new list replaces the old one. copyrightNotice is { mode: 'automatic', holder } (the default) or { mode: 'custom', text }. Automatic renders <copyright>© {year} {holder}</copyright>, where year is the UTC year of the latest released episode's publication time, or of the show's first release when no episode is released; an empty holder omits <copyright>. holder is only the name (up to 200 characters, without © or a year). Custom text (1-500 characters) is rendered as-is. A new copyrightNotice replaces the old one. podcastGuid cannot be cleared once set.",
+    "Save a private working show revision. Supports partial updates: omitted fields keep their current values, and a save that changes nothing returns the current revision; pass null to clear cover, website, or migrationSourceUrl, or empty string to clear description, author, or email. categories is an ordered list of one or two different Apple Podcasts categories, each { category, subcategory? }; the first is the primary category, a subcategory must belong to its category, and a new list replaces the old one. copyrightNotice is { mode: 'automatic', holder } (the default) or { mode: 'custom', text }. Automatic renders <copyright>© {year} {holder}</copyright>, where year is the UTC year of the latest released episode's publication time, or of the show's first release when no episode is released; an empty holder omits <copyright>. holder is only the name (up to 200 characters, without © or a year). Custom text (1-500 characters) is rendered as-is. A new copyrightNotice replaces the old one. locked (default true) renders <podcast:locked owner=\"{email}\">yes</podcast:locked> so other hosts refuse to import the show; false renders no; with no owner email there is no tag. podcastGuid cannot be cleared once set.",
     true,
   ),
   get_episode: op(

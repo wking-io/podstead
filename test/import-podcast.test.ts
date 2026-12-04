@@ -207,6 +207,7 @@ it("publishes original identity/date/HTML and retains them through corrections a
     '<podcast:contentLink href="https://www.youtube.com/watch?v=T_QNF44ui34&amp;t=5">Watch on YouTube</podcast:contentLink>',
   );
   expect(target.show.podcastGuid).toBe(feed.show.podcastGuid);
+  expect(target.lock).toEqual({ locked: true, ownerEmail: "owner@example.com" });
   await op("publish_release", publish);
 
   const corrected = (

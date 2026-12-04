@@ -388,6 +388,7 @@ await test("locked feeds need the owner's confirmation before download or import
     const snapshot = await run(saveSnapshot(root, { url, xml: lockedXml }));
     const inspected = await run(inspectPodcastFeed(root, { snapshot, after: 0 }));
     assert.equal(inspected.lock.ownerEmail, "owner@example.com");
+    assert.equal(inspected.show.locked, true);
     assert.match(inspected.lock.status, /^Locked\..*Unlock it at the current host/);
     assert.deepEqual(inspected.episodes[0].source.lock, { ownerEmail: "owner@example.com" });
     assert.equal(
@@ -427,6 +428,14 @@ await test("locked feeds need the owner's confirmation before download or import
     const unlocked = await run(inspectPodcastFeed(root, { snapshot: open, after: 0 }));
     assert.equal(unlocked.lock.locked, false);
     assert.equal(unlocked.episodes[0].source.lock, undefined);
+    assert.equal(unlocked.show.locked, true);
+
+    const sourceUnlocked = await Effect.runPromise(
+      inspectFeed(xml.replace("</channel>", "<podcast:locked>no</podcast:locked></channel>"), url),
+    );
+
+    assert.equal(sourceUnlocked.show.locked, false);
+    assert.match(sourceUnlocked.warnings.join("\n"), /Turn on the feed lock/);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
