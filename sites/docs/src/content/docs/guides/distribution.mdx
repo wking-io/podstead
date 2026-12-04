@@ -39,6 +39,18 @@ Opening the view, refreshing readiness, or saving a status never submits to thos
 
 An optional API integration can submit and check a feed when you provide Podcast Index credentials with write or publisher permission. A normal read-only key cannot submit.
 
-Store `PODCAST_INDEX_KEY` and `PODCAST_INDEX_SECRET` as Worker secrets. Then call `distribution_action` with `provider: "podcast_index"` and `action: "submit"`. A receipt means the request was sent; use `action: "check"` to confirm the listing. This does not register with Apple, Spotify, or Amazon.
+Store `PODCAST_INDEX_KEY` and `PODCAST_INDEX_SECRET` as Worker secrets. Read `get_distribution` for the show and use the Podcast Index record’s current `revision`. Then call `distribution_action` with input like this:
+
+```json
+{
+  "slug": "my-show",
+  "provider": "podcast_index",
+  "action": "submit",
+  "revision": 0,
+  "idempotencyKey": "submit-my-show-to-podcast-index"
+}
+```
+
+Use a new key for each new action. Reuse the same key when retrying the same request. A receipt means the request was sent. To confirm the listing, use `action: "check"` with the current revision and a new key. This does not register with Apple, Spotify, or Amazon.
 
 After an uncertain response, check the existing listing before submitting again. [Detailed integration notes](https://github.com/wking-io/podstead/blob/main/docs/distribution.md)

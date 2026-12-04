@@ -152,6 +152,7 @@ await test("CLI supports -h, -v, plain-text and JSON help, subcommand help, vali
   const subHelp = runCli(["podcast", "--help"]);
   assert.equal(subHelp.status, 0);
   assert.match(subHelp.stdout, /^Usage: podstead podcast/);
+  assert.match(subHelp.stdout, /--slug SLUG[^\n]*\(create\)/);
 
   const version = runCli(["-v"]);
   assert.equal(version.status, 0);

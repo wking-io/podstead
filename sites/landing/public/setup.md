@@ -27,7 +27,7 @@ For a local trial, use https://podstead.wking.dev/docs/start/local/index.md inst
 
 Before filling in a new installation file, ask the user to confirm both hostnames. Recommend `studio` for private management and `podcasts` for public feeds and audio on their long-term domain; do not choose silently. All shows share the media hostname. See [Choosing your hostnames](https://podstead.wking.dev/docs/start/install/#choosing-your-hostnames).
 
-For repeated deployments of v0.1, read https://podstead.wking.dev/docs/guides/upgrades/index.md and preserve its configuration and Alchemy state. Earlier experimental schemas have no adoption or conversion path; create fresh storage. Inspect the checkout and respect local changes before modifying it.
+To redeploy v0.1.x, read https://podstead.wking.dev/docs/guides/upgrades/index.md. Keep the existing configuration and Alchemy state. Installs from pre-release builds before v0.1.0 are not supported. Create a fresh installation in that case. Inspect the checkout and respect local changes before modifying it.
 
 Authenticate through the provider's supported flow. Do not request passwords or tokens in chat. Keep credentials and installation state in private local files or the provider's credential store. Do not commit them.
 

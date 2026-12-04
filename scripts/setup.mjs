@@ -6,7 +6,7 @@ if (process.argv.includes("--local")) {
     process.exitCode = 1;
   } else {
     console.log(
-      "Local development uses loopback authentication. Run npm run types && npm run build, then npm run dev. Create scoped credentials with podstead grant create. Deploy the remote server to use it from other devices.",
+      "Local development uses loopback authentication. Run npm run build, then npm run dev. Create scoped credentials with podstead grant create. Deploy the remote server to use it from other devices.",
     );
   }
 } else {
