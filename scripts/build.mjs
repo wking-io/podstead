@@ -112,6 +112,8 @@ NodeRuntime.runMain(
           "alchemy",
           "@alchemy.run/cloudflare",
           "@distilled.cloud/cloudflare",
+          "@cloudflare/vite-plugin",
+          "vite",
         ],
         clean: true,
         tsconfig: "tsconfig.json",

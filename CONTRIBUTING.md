@@ -1,6 +1,6 @@
 # Contributing
 
-Use Node.js 24.22.0+ LTS or 26.12.0+. Run `npm ci` and `npm run setup -- --local`, then `npm run build` and `npm run dev`. Cloudflare commands use `cf` and `apps/worker/cloudflare.config.ts`, with the Cloudflare Vite plugin. All local state is in `.cloudflare/state/`; no Cloudflare account is needed.
+Use Node.js 24.22.0+ LTS or 26.12.0+. Run `npm ci` and `npm run setup -- --local`, then `npm run build` and `npm run dev`. Cloudflare commands use `cf` and `apps/worker/cloudflare.config.ts`, with the Cloudflare Vite plugin. All local state is in `.cloudflare/state/`; no Cloudflare account is needed. The local bindings and settings come from `packages/installer/src/local-worker.ts`, which `podstead-install dev` also uses for the packaged worker, so change them there.
 
 Before submitting changes:
 

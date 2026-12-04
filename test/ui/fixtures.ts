@@ -367,11 +367,15 @@ export async function mountRelease(
         episodes: [],
         releases: [],
         next: null,
+        feedUrl: "http://localhost:8787/local/shows/fixture/feed.xml",
       });
     }
 
     if (name === "get_release") {
-      return ok(releaseFixtures[status]);
+      return ok({
+        ...releaseFixtures[status],
+        feedUrl: "http://localhost:8787/local/shows/fixture/feed.xml",
+      });
     }
 
     if (name === "cancel_release") {
@@ -442,6 +446,7 @@ export async function mountUpload(page: Page) {
         episodes: [],
         releases: [],
         next: null,
+        feedUrl: "http://localhost:8787/local/shows/fixture/feed.xml",
       });
     }
 

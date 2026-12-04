@@ -82,7 +82,7 @@ The stack creates two R2 buckets, a Worker, SQLite-backed Durable Objects, an OA
 2. Open your management hostname. Its root shows service information, not a dashboard.
 3. Connect an agent to `https://YOUR_MANAGEMENT_HOST/mcp` and sign in as the configured owner.
 4. [Create a show and publish a test episode](/start/first-episode/).
-5. Open the returned RSS and audio URLs.
+5. Open the feed at the returned `feedUrl` and play its audio.
 
 The example keeps deployment state in your Cloudflare account with `"state": { "backend": "cloudflare" }`. If you leave out `state`, Alchemy keeps state on this computer. Podstead runs its own state Worker, named after the installation (`<name>-state`, for example `podstead-state`), and never uses the account's shared `alchemy-state-store`. Set `state.workerName` to use another name; an install that already sets it keeps that Worker. To keep state on this computer instead, set `"state": { "backend": "local" }` and back up `installation.local.json` and `.alchemy/state` privately. Future upgrades need the same stack name, stage, and state.
 

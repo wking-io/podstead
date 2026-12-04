@@ -51,6 +51,8 @@ Build the source checkout first. Add a server configuration like this using your
 
 Replace every placeholder. The owner supplies a [scoped agent credential](/guides/permissions/). The credential file contains a `token` field. Keep it private.
 
+For a [local server](/start/local/), set `PODSTEAD_URL` to `http://localhost:8787` and leave out `PODSTEAD_MCP_TOKEN_FILE`. The local server trusts requests from this computer, so no credential is needed.
+
 `upload_file` can only read files inside `PODSTEAD_UPLOAD_ROOT`. File contents never pass through chat. If an upload stops, retry it with the same key and the unchanged file to resume.
 
 ## CLI connection

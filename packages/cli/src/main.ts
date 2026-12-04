@@ -1070,10 +1070,10 @@ const invokeCommand = Effect.fn(function* (
 
     while (["queued", "publishing"].includes(release.status)) {
       yield* Effect.sleep(1000);
-      release = yield* client.call("get_release", d);
+      const latest = yield* client.call("get_release", d);
+      release = latest;
+      result = latest;
     }
-
-    result = release;
   }
 
   output(result);

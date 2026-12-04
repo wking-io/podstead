@@ -1283,13 +1283,17 @@ const restoreSummary = {
   verifiedAssets: S.Array(S.String),
 };
 
+const ShowDetails = S.Struct({ ...ShowResult.fields, feedUrl: S.String });
+
+const ReleaseDetails = S.Struct({ ...ReleaseSchema.fields, feedUrl: S.String });
+
 export const outputs = {
   list_podcasts: S.Struct({
     items: S.Array(S.Struct({ slug: Slug, createdAt: Timestamp })),
     next: S.NullOr(S.String),
   }),
   create_podcast: ShowResult,
-  get_podcast: ShowResult,
+  get_podcast: ShowDetails,
   save_podcast: Show,
   export_metadata: S.Struct({
     version: S.String,
@@ -1335,7 +1339,7 @@ export const outputs = {
   publish_release: ReleaseSchema,
   schedule_release: ReleaseSchema,
   cancel_release: ReleaseSchema,
-  get_release: ReleaseSchema,
+  get_release: ReleaseDetails,
   retry_release: ReleaseSchema,
   list_releases: S.Struct({ items: S.Array(ReleaseSchema), next: S.NullOr(S.String) }),
   prepare_upload: TransferSchema,
