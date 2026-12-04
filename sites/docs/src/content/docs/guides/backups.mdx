@@ -43,6 +43,6 @@ npm run restore -- https://YOUR_MANAGEMENT_HOST /path/to/backup-dir --dry-run
 npm run restore -- https://YOUR_MANAGEMENT_HOST /path/to/backup-dir
 ```
 
-Pass `--show <slug>` to restore a single show. Live restore writes each show's metadata in a single SQLite transaction, registers the show in the directory, regenerates `feed.xml` (and public pages or chapter files when enabled), and re-registers active collaborators from `directory.json`. Grant secrets and OAuth tokens are excluded from backups, so collaborators and agents must re-authorize after recovery.
+Pass `--show <slug>` to restore a single show. Live restore writes each show's metadata in a single SQLite transaction, registers the show in the directory, regenerates `feed.xml` (and public pages or chapter files when enabled), and re-registers active collaborators from `directory.json`. If a restore stops partway, run the same command with the same backup again. It finishes the unfinished shows and leaves restored ones unchanged. Grant secrets and OAuth tokens are excluded from backups, so collaborators and agents must re-authorize after recovery.
 
 Do not roll an old publisher back over a newer release database. It may not understand which revisions are public. [Upgrade and rollback notes](/guides/upgrades/)
