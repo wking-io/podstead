@@ -740,9 +740,7 @@ test("embedded content view routes Review publication through client.openLink an
   await page.goto("/__content-host");
   const frame = page.frameLocator("iframe");
   await expect(frame.locator("html")).toHaveAttribute("data-delivery", "embedded");
-  expect(
-    await frame.locator("main.podstead-task").evaluate((el) => getComputedStyle(el).minHeight),
-  ).toBe("0px");
+  await expect(frame.locator("main.podstead-task")).toHaveCSS("min-height", "0px");
   await frame.getByRole("button", { name: "Prepare release", exact: true }).click();
   await frame.getByRole("link", { name: "Review publication" }).click();
   await expect
