@@ -18,18 +18,17 @@ export type DevServer = {
   readonly dir: string;
 };
 
-const deployment = (file: string) =>
-  fileURLToPath(new URL(`./deployment/${file}`, import.meta.url));
+const deploymentDir = fileURLToPath(new URL("./deployment", import.meta.url));
 
 const devError = (operation: string, message: string) => (cause: unknown) =>
   new LocalError({ operation: `dev.${operation}`, message, cause });
 
-export const localConfigSource = (port: number) =>
+export const localConfigSource = (port: number, deployment: string) =>
   `export default ${JSON.stringify(
     {
       worker: {
         name: localWorkerName,
-        entrypoint: deployment("worker.js"),
+        entrypoint: join(deployment, "worker.js"),
         exports: localWorkerExports,
         ...localWorker(localWorkerName, port),
       },
@@ -38,7 +37,7 @@ export const localConfigSource = (port: number) =>
     2,
   )};\n`;
 
-const listen = (dir: string, port: number) =>
+const listen = (dir: string, deployment: string, port: number) =>
   Effect.acquireRelease(
     Effect.tryPromise({
       try: async () => {
@@ -46,7 +45,7 @@ const listen = (dir: string, port: number) =>
           root: dir,
           configFile: false,
           envDir: false,
-          publicDir: deployment("public"),
+          publicDir: join(deployment, "public"),
           logLevel: "warn",
           clearScreen: false,
           server: { host: "127.0.0.1", port, strictPort: true },
@@ -78,15 +77,24 @@ const listen = (dir: string, port: number) =>
 
 export const dev = Effect.fn("dev")(function* (options: DevOptions) {
   const fs = yield* FileSystem.FileSystem;
-  const dir = resolve(options.dir);
+  const requested = resolve(options.dir);
 
   yield* fs
-    .makeDirectory(dir, { recursive: true, mode: 0o700 })
-    .pipe(Effect.mapError(devError("directory", `Cannot create ${dir}.`)));
+    .makeDirectory(requested, { recursive: true, mode: 0o700 })
+    .pipe(Effect.mapError(devError("directory", `Cannot create ${requested}.`)));
+
+  const dir = yield* fs
+    .realPath(requested)
+    .pipe(Effect.mapError(devError("directory", `Cannot resolve ${requested}.`)));
+
+  const deployment = yield* fs
+    .realPath(deploymentDir)
+    .pipe(Effect.mapError(devError("deployment", `Cannot find ${deploymentDir}.`)));
+
   yield* fs
-    .writeFileString(join(dir, "cloudflare.config.ts"), localConfigSource(options.port))
+    .writeFileString(join(dir, "cloudflare.config.ts"), localConfigSource(options.port, deployment))
     .pipe(Effect.mapError(devError("config", `Cannot write ${dir}/cloudflare.config.ts.`)));
-  yield* listen(dir, options.port);
+  yield* listen(dir, deployment, options.port);
 
   const url = `http://localhost:${options.port}`;
 
@@ -94,6 +102,6 @@ export const dev = Effect.fn("dev")(function* (options: DevOptions) {
     url,
     mcp: `${url}/mcp`,
     feeds: `${url}${localFeedPath}`,
-    dir,
+    dir: requested,
   } satisfies DevServer;
 });
