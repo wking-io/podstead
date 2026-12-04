@@ -3,7 +3,7 @@ import { reserveBrowserPort } from "../../test/free-port.js";
 
 const port = await reserveBrowserPort();
 
-const baseURL = `http://127.0.0.1:${port}`;
+const baseURL = process.env.LANDING_BASE_URL ?? `http://127.0.0.1:${port}`;
 
 export default defineConfig({
   testDir: "./test",
@@ -15,11 +15,13 @@ export default defineConfig({
     { name: "chromium", use: { ...devices["Desktop Chrome"], channel: "chromium" } },
     { name: "webkit", use: { ...devices["Desktop Safari"] } },
   ],
-  webServer: {
-    gracefulShutdown: { signal: "SIGTERM", timeout: 5000 },
-    command: `npm run dev -- --port ${port} --strictPort --bypass-lock --mode browser`,
-    url: baseURL,
-    env: { PODSTEAD_KEEP_ARTWORK_FRAMES: "1" },
-    reuseExistingServer: false,
-  },
+  webServer: process.env.LANDING_BASE_URL
+    ? undefined
+    : {
+        gracefulShutdown: { signal: "SIGTERM", timeout: 5000 },
+        command: `npm run dev -- --port ${port} --strictPort --bypass-lock --mode browser`,
+        url: baseURL,
+        env: { PODSTEAD_KEEP_ARTWORK_FRAMES: "1" },
+        reuseExistingServer: false,
+      },
 });

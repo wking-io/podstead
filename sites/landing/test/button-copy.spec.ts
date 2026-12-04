@@ -39,26 +39,26 @@ test("hover and keyboard focus change only the label, and confirmation expires i
   await expect(button).toHaveAccessibleName("Get Started For Free");
 });
 
-test("copies the real setup prompt directly with a reachable Markdown guide", async ({
-  page,
-  context,
-  browserName,
-}) => {
-  test.skip(browserName !== "chromium", "Clipboard read permission is specific to Chromium.");
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  await page.locator("#start-button").click();
-  await expect(page.locator("#start-button")).toHaveAccessibleName("Prompt copied");
-  const prompt = await page.evaluate(() => navigator.clipboard.readText());
-  const guide = await page.request.get("/setup.md");
+test(
+  "copies the real setup prompt directly with a reachable Markdown guide",
+  { tag: "@smoke" },
+  async ({ page, context, browserName }) => {
+    test.skip(browserName !== "chromium", "Clipboard read permission is specific to Chromium.");
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.locator("#start-button").click();
+    await expect(page.locator("#start-button")).toHaveAccessibleName("Prompt copied");
+    const prompt = await page.evaluate(() => navigator.clipboard.readText());
+    const guide = await page.request.get("/setup.md");
 
-  expect(prompt).toContain(new URL("/setup.md", page.url()).href);
-  expect(prompt).toContain(
-    "https://raw.githubusercontent.com/wking-io/podstead/main/sites/landing/public/setup.md",
-  );
-  expect(guide.ok()).toBe(true);
-  expect(await guide.text()).toContain("# Set up Podstead");
-  await expect(page.locator("dialog[open]")).toHaveCount(0);
-});
+    expect(prompt).toContain(new URL("/setup.md", page.url()).href);
+    expect(prompt).toContain(
+      "https://raw.githubusercontent.com/wking-io/podstead/main/sites/landing/public/setup.md",
+    );
+    expect(guide.ok()).toBe(true);
+    expect(await guide.text()).toContain("# Set up Podstead");
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+  },
+);
 
 test("clipboard rejection falls back to direct selection copying and keeps focus", async ({
   page,

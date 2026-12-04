@@ -56,3 +56,11 @@ export function createLandingAgent(
 };
 
 export const renderCloud: typeof renderReaper;
+
+export const renderGithubIcon: typeof renderReaper;
+export const renderDocsIcon: typeof renderReaper;
+export const renderSourceLabel: typeof renderReaper;
+export const renderDocsLabel: typeof renderReaper;
+
+export const renderFooterCopyright: typeof renderReaper;
+export const renderFooterDivider: typeof renderReaper;

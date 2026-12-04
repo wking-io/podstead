@@ -7,7 +7,7 @@
     "dev": "cf dev -- --host 127.0.0.1 --port 5180",
     "build": "tsc --noEmit && cf build && node scripts/export-assets.mjs",
     "preview": "vite preview --host 127.0.0.1 --port 4180",
-    "test": "playwright test",
+    "test": "playwright test --config playwright.smoke.config.ts",
     "generate:themes": "node scripts/generate-themes.mjs",
     "predev": "npm run build:artwork && npm run generate:themes",
     "prebuild": "npm run build:artwork && npm run generate:themes",
@@ -16,7 +16,8 @@
     "build:artwork": "node scripts/build-artwork.mjs",
     "test:artwork": "node --test vendor/inkfield/test/*.test.js",
     "render:social": "npm run prebuild && tsc --noEmit -p scripts/social/tsconfig.json && node scripts/render-social.mjs",
-    "test:production": "npm run build && playwright test --config playwright.production.config.ts"
+    "test:production": "playwright test --config playwright.production.config.ts",
+    "test:all": "playwright test"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

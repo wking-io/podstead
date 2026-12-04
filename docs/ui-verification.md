@@ -14,6 +14,12 @@ Feedback appears by the action that caused it. A failed platform save reopens th
 
 A committed save remains successful when readiness, preview or host delivery fails. Recovery retries the failed follow-up without repeating the mutation. Initial preview/readiness failures leave editable metadata available. Upload attempts keep their recovery identity independently of metadata edits. Copy fallback instructions are informational, not success. The inline transport preserves structured error codes; recovery does not guess a conflict from words in an error message. Automatic directory registration remains outside this recipe.
 
+## Scope
+
+This workflow covers the podcast task UI, not the standalone landing page. For landing-only changes use its [five-check smoke suite](../sites/landing/README.md#verification); do not run these app suites or benchmarks for landing styling. Run affected task-view screenshot cases for local view changes and the full visual suite when shared task styles change. A passing check only needs repeating after a relevant edit.
+
+Browser tests start with disposable Worker storage. Development data and old browser-test databases are not reused or deleted. This prevents fixed fixture IDs from reading records written against an earlier contract.
+
 ## Automated checks
 
 | Command                 | What it checks                                                                                                                                                                                                                                                          |

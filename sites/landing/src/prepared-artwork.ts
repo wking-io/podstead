@@ -50,6 +50,11 @@ export async function prepareArtworkFrames() {
     }
 
     const prepared = {
+      github: frames.github.map(maskSource),
+      docs: frames.docs.map(maskSource),
+      sourceLabel: frames.sourceLabel.map(maskSource),
+      docsLabel: frames.docsLabel.map(maskSource),
+      footerDivider: frames.footerDivider.map(maskSource),
       reaper: frames.reaper.map(maskSource),
       sink: frames.sink.map(maskSource),
       cloud: frames.cloud.map(maskSource),
