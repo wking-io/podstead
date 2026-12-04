@@ -20,9 +20,11 @@ function pathData(points: Array<[number, number]>) {
     : "";
 }
 
-function pencilOptions(pen: boolean) {
+function pencilOptions(pen: boolean, scale: number) {
+  const widthPx = Math.min(2, REAPER_LINE_WIDTH * scale + 0.5);
+
   return {
-    size: REAPER_LINE_WIDTH,
+    size: widthPx / scale,
     thinning: pen ? 0.2 : 0,
     smoothing: 0.58,
     streamline: 0.32,
@@ -89,7 +91,10 @@ export function initializeLandingPencil(paper: HTMLElement) {
     redraw = 0;
 
     if (active) {
-      live.setAttribute("d", pathData(getStroke(active.samples, pencilOptions(active.pen))));
+      live.setAttribute(
+        "d",
+        pathData(getStroke(active.samples, pencilOptions(active.pen, active.scale))),
+      );
     }
   }
 
@@ -156,7 +161,7 @@ export function initializeLandingPencil(paper: HTMLElement) {
 
     collect(event);
     const { scale, samples, pen } = active;
-    const options = pencilOptions(pen);
+    const options = pencilOptions(pen, scale);
 
     const guide = getStrokePoints(samples, options).map(({ point, pressure }): Sample => [
       point[0],
