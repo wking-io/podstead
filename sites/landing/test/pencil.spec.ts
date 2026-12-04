@@ -62,6 +62,33 @@ for (const width of [320, 390]) {
   test.describe(`touch gestures at ${width}px`, () => {
     test.use({ viewport: { width, height: 740 }, isMobile: true, hasTouch: true });
 
+    test("hiding and showing browser controls keeps the artwork aligned with pencil marks", async ({ page, browserName }) => {
+      test.skip(browserName !== "chromium", "Toolbar height emulation uses a Chromium DevTools session.");
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.goto("/");
+      const toggle = page.getByRole("button", { name: "Draw on page" });
+      await toggle.tap();
+      await page.touchscreen.tap(40, 90);
+      await toggle.tap();
+      const landmarks = page.locator(".wordmark, .site-footer, .pencil-ink > g:first-child > path");
+      await expect(landmarks).toHaveCount(3);
+
+      const documentPositions = () => landmarks.evaluateAll((nodes) =>
+        nodes.map((node) => Math.round(node.getBoundingClientRect().top + window.scrollY)),
+      );
+
+      const before = await documentPositions();
+      const input = await page.context().newCDPSession(page);
+      await page.evaluate(() => window.scrollTo(0, 40));
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+      await page.setViewportSize({ width, height: 820 });
+      await input.send("Emulation.setSmallViewportHeightDifferenceOverride", { difference: 80 });
+      expect(await documentPositions()).toEqual(before);
+      await page.setViewportSize({ width, height: 740 });
+      await input.send("Emulation.setSmallViewportHeightDifferenceOverride", { difference: 0 });
+      expect(await documentPositions()).toEqual(before);
+    });
+
     test("taps only mark the page while the pencil is on", async ({ page }) => {
       await page.goto("/");
       const toggle = page.getByRole("button", { name: "Draw on page" });
