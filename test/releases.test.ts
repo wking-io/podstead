@@ -135,8 +135,10 @@ it("publishes frozen revisions; later show/episode edits and markers stay privat
   expect(feed).toContain("Original episode");
   expect(feed).not.toContain("PRIVATE");
   expect(feed).toContain("podcast:chapters");
-  expect((await op("get_release", { slug, releaseId: release.id })).data.value.status).toBe(
-    "completed",
+  const completed = (await op("get_release", { slug, releaseId: release.id })).data.value;
+  expect(completed.status).toBe("completed");
+  expect(completed.feedUrl).toBe(
+    `${env.PUBLIC_BASE_URL.replace(/\/$/, "")}/shows/${slug}/feed.xml`,
   );
   expect((await op("get_episode", { slug, id })).data.value.working.title).toBe("PRIVATE EPISODE");
   expect((await op("get_episode", { slug, id })).data.value.released?.title).toBe(
@@ -147,6 +149,7 @@ it("publishes frozen revisions; later show/episode edits and markers stay privat
   expect(podcast.show.title).toBe("PRIVATE SHOW");
   expect(podcast.releasedShow?.title).toBe("Original show");
   expect(podcast.releases).toEqual([]);
+  expect(podcast.feedUrl).toBe(completed.feedUrl);
   expect((await op("get_revision", { slug, kind: "episode", id, revision })).data.value).toEqual(
     episode,
   );

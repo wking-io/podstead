@@ -9,7 +9,46 @@ A local trial uses simulated Cloudflare storage on your computer. It does not cr
 
 ## Start Podstead
 
-From a source checkout with Node.js 24.22.0+ LTS or 26.12.0+:
+You need Node.js 24.22.0+ LTS or 26.12.0+. In an empty folder:
+
+```sh
+npm install @podstead/cli @podstead/installer
+npx podstead-install dev
+```
+
+Keep it running. It prints the server URL, the MCP URL and where feeds live. Your shows and media are saved in `.podstead/local` in that folder, so they are still there next time. Use `--dir` to keep them somewhere else and `--port` if 8787 is taken.
+
+In another terminal, in the same folder:
+
+```sh
+npx podstead connect http://localhost:8787
+npx podstead podcast create my-show --title "My Show" --key create-my-show
+npx podstead view show-setup --show my-show
+```
+
+Open the URL returned by `view`. The root URL only shows service information.
+
+## Find the feed
+
+After a release completes, the feed is at:
+
+```text
+http://localhost:8787/local/shows/my-show/feed.xml
+```
+
+`podstead podcast get my-show` and `podstead release get` return it as `feedUrl`. Episode audio and artwork are served from `http://localhost:8787/local/media/`.
+
+## What you can try
+
+Create drafts, upload finished media, review episodes, publish a local feed, schedule releases, and open task views. Use the same [first-episode workflow](/start/first-episode/). To let an agent upload files from this computer, [connect local MCP](/start/connect/#local-mcp-with-file-uploads) to `http://localhost:8787`.
+
+Local owner access only works from this computer (loopback addresses). Do not expose the local server to the internet as a production installation.
+
+When you are ready for a public feed, [install on Cloudflare](/start/install/). A local trial is not an automatic migration into a production account.
+
+## From a source checkout
+
+To work on Podstead itself, run the same local server from a clone:
 
 ```sh
 npm ci
@@ -18,20 +57,4 @@ npm run build
 npm run dev
 ```
 
-Keep the dev server running. In another terminal:
-
-```sh
-node packages/cli/dist/main.js connect http://localhost:8787
-node packages/cli/dist/main.js podcast create my-show --title "My Show" --key create-my-show
-node packages/cli/dist/main.js view show-setup --show my-show
-```
-
-Open the URL returned by `view`. The root URL only shows service information.
-
-## What you can try
-
-Create drafts, upload finished media, review episodes, publish a local feed, schedule releases, and open task views. Use the same [first-episode workflow](/start/first-episode/).
-
-Local owner access only works from this computer (loopback addresses). Do not expose the local server to the internet as a production installation.
-
-When you are ready for a public feed, [install on Cloudflare](/start/install/). A local trial is not an automatic migration into a production account.
+Then use `node packages/cli/dist/main.js` in place of `npx podstead`. Its data is saved in `.cloudflare/state` in the checkout.

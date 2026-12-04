@@ -19,10 +19,12 @@
   },
   "dependencies": {
     "@alchemy.run/cloudflare": "2.0.0-beta.87",
+    "@cloudflare/vite-plugin": "2.0.0-rc.9",
     "@distilled.cloud/cloudflare": "1.0.0-rc.20",
     "@effect/platform-node": "4.1.6",
     "alchemy": "2.0.0-beta.87",
-    "effect": "4.1.6"
+    "effect": "4.1.6",
+    "vite": "8.4.0"
   },
   "description": "Cloudflare Alchemy installer and deployment bundle for Podstead.",
   "license": "MIT",

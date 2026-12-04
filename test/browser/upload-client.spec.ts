@@ -411,6 +411,7 @@ test("upload shows live part progress and cancels cleanly without losing edits",
             episodes: [],
             releases: [],
             next: null,
+            feedUrl: "http://localhost:8787/local/shows/fixture/feed.xml",
           },
         },
       });

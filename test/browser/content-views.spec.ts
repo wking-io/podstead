@@ -243,6 +243,7 @@ test("content views validate fields, honor read-only permissions, and differenti
             episodes: [baseEpisode],
             releases: [],
             next: null,
+            feedUrl: "http://localhost:8787/local/shows/fixture/feed.xml",
           },
         },
       });
@@ -389,13 +390,18 @@ test("show-setup trims email and language on submit and release views use plain 
             episodes: [],
             releases: [],
             next: null,
+            feedUrl: "http://localhost:8787/local/shows/fixture/feed.xml",
           },
         },
       });
     }
 
     if (operation === "get_release") {
-      return route.fulfill({ json: { value: baseRelease } });
+      return route.fulfill({
+        json: {
+          value: { ...baseRelease, feedUrl: "http://localhost:8787/local/shows/fixture/feed.xml" },
+        },
+      });
     }
 
     if (operation === "validate") {
@@ -466,6 +472,7 @@ test("read-only collaborator sees read-only fields and no save button on show-se
             episodes: [],
             releases: [],
             next: null,
+            feedUrl: "http://localhost:8787/local/shows/fixture/feed.xml",
           },
         },
       });
@@ -536,13 +543,18 @@ test("release-schedule uses datetime-local with timezone preview and gates butto
             episodes: [],
             releases: [],
             next: null,
+            feedUrl: "http://localhost:8787/local/shows/fixture/feed.xml",
           },
         },
       });
     }
 
     if (operation === "get_release") {
-      return route.fulfill({ json: { value: baseRelease } });
+      return route.fulfill({
+        json: {
+          value: { ...baseRelease, feedUrl: "http://localhost:8787/local/shows/fixture/feed.xml" },
+        },
+      });
     }
 
     if (operation === "schedule_release") {

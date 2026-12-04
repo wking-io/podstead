@@ -3,6 +3,7 @@ import { Effect, Schema } from "effect";
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import pkg from "../package.json" with { type: "json" };
 import { LocalError } from "./errors";
+import { dev } from "./dev";
 import { install } from "./install";
 
 const booleanFlags = new Set([
@@ -17,7 +18,9 @@ const booleanFlags = new Set([
   "confirm-control-host-change",
 ]);
 
-const valueFlags = new Set(["file"]);
+const valueFlags = new Set(["file", "dir", "port"]);
+
+const devFlags = new Set(["help", "version", "json", "dir", "port"]);
 
 const parseLongFlag = (arg: string, next: string | undefined) => {
   const [name, ...rest] = arg.slice(2).split("=");
@@ -47,8 +50,24 @@ const parseLongFlag = (arg: string, next: string | undefined) => {
   return { name, consumedNext: false, error: `Flag --${name} requires a value.` };
 };
 
+type Flags = Record<string, string | true | undefined>;
+
+const misplacedFlag = (command: "dev" | undefined, flags: Flags) => {
+  const misplaced = Object.keys(flags).find((name) =>
+    command === "dev" ? !devFlags.has(name) : ["dir", "port"].includes(name),
+  );
+
+  if (!misplaced) {
+    return undefined;
+  }
+
+  return command
+    ? `Flag --${misplaced} does not apply to dev. Use --help.`
+    : `Flag --${misplaced} only applies to dev. Use --help.`;
+};
+
 const parseArgs = (argv: ReadonlyArray<string>) => {
-  const flags: Record<string, string | true | undefined> = {};
+  const flags: Flags = {};
   let error: string | undefined;
 
   for (let i = 0; i < argv.length; i++) {
@@ -80,7 +99,15 @@ const parseArgs = (argv: ReadonlyArray<string>) => {
   return { flags, error };
 };
 
-const { flags, error: argError } = parseArgs(process.argv.slice(2));
+const argv = process.argv.slice(2);
+
+const command = argv[0] === "dev" ? "dev" : undefined;
+
+const parsedArgs = parseArgs(command ? argv.slice(1) : argv);
+
+const { flags } = parsedArgs;
+
+const argError = parsedArgs.error ?? misplacedFlag(command, flags);
 
 const option = (name: string, fallback: string) => {
   const value = flags[name];
@@ -93,8 +120,15 @@ const output = <T>(value: T) =>
 
 const helpText = [
   "Usage: podstead-install [options]",
+  "       podstead-install dev [--dir DIR] [--port PORT]",
   "",
-  "Deploy or validate a Podstead Cloudflare installation using Alchemy.",
+  "Deploy or validate a Podstead Cloudflare installation using Alchemy,",
+  "or run a local Podstead server on this computer.",
+  "",
+  "Commands:",
+  "  dev             Run a local server with local sign-in and local media",
+  "    --dir DIR     Folder for local config and data (default: .podstead/local)",
+  "    --port PORT   Port to listen on (default: 8787)",
   "",
   "Options:",
   "  --file FILE     Installation file (default: installation.local.json)",
@@ -110,6 +144,41 @@ const helpText = [
   "  -v, --version   Print version",
   "  -h, --help      Show this help message",
 ].join("\n");
+
+const runDev = Effect.gen(function* () {
+  const port = Number(option("port", "8787"));
+
+  if (!Number.isInteger(port) || port < 1 || port > 65_535) {
+    return yield* Effect.fail(
+      new LocalError({
+        operation: "args",
+        message: "Port must be a whole number from 1 to 65,535.",
+        code: "Validation",
+      }),
+    );
+  }
+
+  const server = yield* dev({ dir: option("dir", ".podstead/local"), port });
+
+  if (flags.json) {
+    output(server);
+  } else {
+    process.stdout.write(
+      [
+        `Podstead is running at ${server.url}`,
+        `MCP:   ${server.mcp}`,
+        `Feeds: ${server.feeds}`,
+        `Data:  ${server.dir}`,
+        "",
+        `Connect the CLI with: podstead connect ${server.url}`,
+        "Press Ctrl+C to stop.",
+        "",
+      ].join("\n"),
+    );
+  }
+
+  return yield* Effect.never;
+});
 
 const main = Effect.gen(function* () {
   if (argError) {
@@ -132,6 +201,7 @@ const main = Effect.gen(function* () {
     if (flags.json) {
       output({
         usage: "podstead-install [--file FILE] [--validate | --plan] [--yes] [--no-input]",
+        devUsage: "podstead-install dev [--dir DIR] [--port PORT]",
         version: pkg.version,
       });
     } else {
@@ -139,6 +209,10 @@ const main = Effect.gen(function* () {
     }
 
     return;
+  }
+
+  if (command === "dev") {
+    return yield* runDev;
   }
 
   output(

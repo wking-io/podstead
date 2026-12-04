@@ -2,10 +2,11 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { build } from "esbuild";
 import { createHash } from "node:crypto";
+import { createServer } from "node:net";
 import assert from "node:assert/strict";
 import { runNpm } from "../packages/cli/src/npm.ts";
 import { verifyStdio } from "../test/helpers/stdio.mjs";
-import { Effect, FileSystem, Stream } from "effect";
+import { Deferred, Effect, FileSystem, Stream } from "effect";
 import { ChildProcess } from "effect/process";
 import { verifyArtifacts } from "./release/artifacts.ts";
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
@@ -89,6 +90,65 @@ const verifyInstallerArtifacts = Effect.fn(function* (directory, cli, installerB
     throw new Error("Deployment must not include the permanent admin dashboard.");
   }
 });
+
+const freePort = Effect.callback((resume) => {
+  const server = createServer();
+  server.listen(0, "127.0.0.1", () => {
+    const { port } = server.address();
+    server.close(() => resume(Effect.succeed(port)));
+  });
+});
+
+const verifyLocalServer = Effect.fn(function* (directory, cli, installerBin) {
+  const port = yield* freePort;
+  const url = `http://localhost:${port}`;
+  const profile = join(directory, "local-profile.json");
+
+  const server = yield* ChildProcess.make(
+    process.execPath,
+    [installerBin, "dev", "--port", String(port), "--json"],
+    { cwd: directory, extendEnv: true, stdin: "ignore", stderr: "inherit", forceKillAfter: 10_000 },
+  );
+
+  const ready = yield* Deferred.make();
+  yield* server.stdout.pipe(
+    Stream.decodeText(),
+    Stream.splitLines,
+    Stream.runForEach((line) =>
+      line.startsWith("{") ? Deferred.succeed(ready, line) : Effect.void,
+    ),
+    Effect.forkScoped,
+  );
+
+  assert.deepEqual(JSON.parse(yield* Deferred.await(ready).pipe(Effect.timeout("90 seconds"))), {
+    url,
+    mcp: `${url}/mcp`,
+    feeds: `${url}/local/shows/SLUG/feed.xml`,
+    dir: join(
+      yield* FileSystem.FileSystem.pipe(Effect.flatMap((fs) => fs.realPath(directory))),
+      ".podstead/local",
+    ),
+  });
+
+  const root = yield* Effect.tryPromise(() => fetch(`${url}/`).then((response) => response.json()));
+  assert.equal(root.name, "Podstead");
+
+  const run = (...args) =>
+    exec(process.execPath, [cli, ...args, "--profile", profile], { cwd: directory });
+
+  yield* run("connect", url);
+  yield* run(
+    "podcast",
+    "create",
+    "local-smoke",
+    "--title",
+    "Local Smoke",
+    "--key",
+    "create-local-smoke",
+  );
+  const show = JSON.parse((yield* run("podcast", "get", "local-smoke")).stdout);
+  assert.equal(show.feedUrl, `${url}/local/shows/local-smoke/feed.xml`);
+}, Effect.scoped);
 
 NodeRuntime.runMain(
   Effect.gen(function* () {
@@ -268,6 +328,7 @@ NodeRuntime.runMain(
       join(directory, "node_modules/@podstead/cli/dist/skills/podstead-migrate/SKILL.md"),
     );
     yield* verifyInstallerArtifacts(directory, cli, installerBin);
+    yield* verifyLocalServer(directory, cli, installerBin);
 
     console.log(
       "Packed CLI/SDK/UI/installer passed outside-repository runtime, TypeScript, browser bundle, installer validation and resource checks.",

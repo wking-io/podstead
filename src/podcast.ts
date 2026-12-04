@@ -15,7 +15,7 @@ import { recordRevision } from "@podstead/worker/storage/revisions";
 import { DistributionService } from "./distribution-service";
 import { integrationError } from "./errors";
 import { tokenHash } from "./grants";
-import { readiness } from "./model";
+import { publicUrl, readiness } from "./model";
 import type { Publication, Show } from "./model";
 import { ReleaseService } from "./release-service";
 import { restorePodcast } from "./restore";
@@ -204,7 +204,10 @@ export class Podcast extends DurableObject<Env> {
           });
         case "get_release":
           return yield* Effect.try({
-            try: () => this.releases.get(command.input.releaseId),
+            try: () => ({
+              ...this.releases.get(command.input.releaseId),
+              feedUrl: publicUrl(this.env.PUBLIC_BASE_URL, this.show().slug, "feed.xml"),
+            }),
             catch: integrationError,
           });
         case "list_releases":
@@ -326,6 +329,7 @@ export class Podcast extends DurableObject<Env> {
       manifest,
       releasedShow: manifest.show ? tx.revision("show", show.slug, manifest.show) : null,
       releases: this.releases.pending(),
+      feedUrl: publicUrl(this.env.PUBLIC_BASE_URL, show.slug, "feed.xml"),
     };
   }
   prepareTransfer(input: Input<"prepare_upload">, actor: Actor) {
