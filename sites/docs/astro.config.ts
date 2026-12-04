@@ -13,6 +13,18 @@ const nimbusConfig = defineNimbusConfig({
   editPattern: "https://github.com/wking-io/podstead/edit/main/sites/docs/{path}",
   socialImageAlt: "Podstead documentation",
   agents: { discovery: false },
+  head: [
+    {
+      tag: "script",
+      attrs: {
+        src: "https://cdn.usefathom.com/script.js",
+        "data-site": "YFYDWIUY",
+        "data-included-domains": "podstead.wking.dev",
+        "data-spa": "auto",
+        defer: "defer",
+      },
+    },
+  ],
   sidebar: {
     items: [
       "index",
