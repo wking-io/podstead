@@ -9,8 +9,9 @@ function direction(a: PencilSample, b: PencilSample): Direction {
 }
 
 function tangent(a: Direction, b: Direction): Direction {
-  // Stop the curve at a sharp turn instead of looping past the pointer.
-  if (a[0] * b[0] + a[1] * b[1] <= 0) {
+  const sharpTurn = a[0] * b[0] + a[1] * b[1] <= 0;
+
+  if (sharpTurn) {
     return [0, 0];
   }
 
@@ -35,7 +36,6 @@ export function createPencilGuide(scale: number) {
       const from = previous ? tangent(direction(previous, start), along) : along;
       const to = next ? tangent(along, direction(end, next)) : along;
 
-      // Scale the Hermite tangents to this segment so uneven input spacing cannot extend them.
       for (let step = 1; step < steps; step++) {
         const t = step / steps;
         const blend = t * t * (3 - 2 * t);
@@ -68,7 +68,6 @@ export function createPencilGuide(scale: number) {
       return;
     }
 
-    // A new sample supplies the outgoing direction for the previous segment.
     points.length = tailStart;
 
     if (knots.length > 2) {
