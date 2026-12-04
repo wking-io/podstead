@@ -5,11 +5,14 @@ sidebar:
   order: 1
 ---
 
-The binaries are `podstead` (from `@podstead/cli`) and `podstead-install` (from `@podstead/installer`). From a built checkout, substitute `node packages/cli/dist/main.js` or `node packages/installer/dist/main.js`.
+Install the `podstead` command and see its options:
 
 ```sh
-node packages/cli/dist/main.js --help
+npm i -g @podstead/cli
+podstead --help
 ```
+
+To set up Cloudflare hosting, follow the [installation guide](/start/install/). After installing `@podstead/installer` in your installation directory, run `npx podstead-install init` to create `installation.local.json`. It will not overwrite an existing file.
 
 ## Commands
 

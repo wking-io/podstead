@@ -12,21 +12,21 @@ Podstead is open-source podcast hosting that runs in your own Cloudflare account
 - Serve released media directly from Cloudflare R2.
 - Track directory setup for Apple Podcasts, Spotify, Amazon Music, and Podcast Index.
 
-Start with [installation](docs/install.md) ([online](https://podstead.wking.dev/docs/start/install/)) or run locally:
+Follow the [installation guide](https://podstead.wking.dev/docs/start/install/) to set up hosting in your Cloudflare account with `npx podstead-install`. If you already have a Podstead server, install the CLI:
 
 ```sh
-npm ci
-npm run types
-npm run build
-npm run dev
+npm i -g @podstead/cli
+podstead --help
 ```
 
-The public packages are `@podstead/cli`, `@podstead/installer`, `@podstead/sdk`, and `@podstead/ui`. The commands are `podstead` and `podstead-install`. The packages are not on npm yet, so build them from source. The first release supports fresh installations and agent-guided podcast migration. Installations made before this release cannot be upgraded.
+For integrations, start with `npm i @podstead/sdk`. The [UI kit](https://podstead.wking.dev/docs/agents/ui-package/) is available as `@podstead/ui`.
+
+The first release supports fresh installations and agent-guided podcast migration. Installations made before this release cannot be upgraded.
 
 For agents: read [the docs index](https://podstead.wking.dev/docs/llms.txt). To understand the system, read [the architecture](docs/architecture.md) and [operations guide](docs/operations.md).
 
 ## Contributing
 
-Use Node.js 24.22.0+ LTS or 26.12.0+ (required by the CLI, installer, and local storage tests; `@podstead/sdk` and `@podstead/ui` support Node.js 22+). See [CONTRIBUTING.md](CONTRIBUTING.md) for development and checks, [the benchmark guide](docs/performance.md) for performance work, and [the website guide](sites/README.md) for docs and landing-page updates.
+Use Node.js 24.22.0+ LTS or 26.12.0+ (required by the CLI, installer, and local storage tests; `@podstead/sdk` and `@podstead/ui` support Node.js 22+). To run Podstead from a checkout, follow the [local development guide](https://podstead.wking.dev/docs/start/local/). See [CONTRIBUTING.md](CONTRIBUTING.md) for development and checks, [the benchmark guide](docs/performance.md) for performance work, and [the website guide](sites/README.md) for docs and landing-page updates.
 
 MIT licensed. Podstead hosts finished audio; it does not record, edit, or transcode it.

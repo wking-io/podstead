@@ -31,14 +31,20 @@ A remote agent cannot read files on your computer. To upload them, use a task vi
 
 ## Local MCP with file uploads
 
-Build the source checkout first. Add a server configuration like this using your client's own settings:
+Install the CLI if you haven't already:
+
+```sh
+npm i -g @podstead/cli
+```
+
+Add a server configuration like this using your client's own settings. If your client can't find `podstead` on its PATH, use the full path to the installed command.
 
 ```json
 {
   "mcpServers": {
     "podstead": {
-      "command": "node",
-      "args": ["/ABSOLUTE/PATH/podstead/packages/cli/dist/main.js", "mcp", "--stdio"],
+      "command": "podstead",
+      "args": ["mcp", "--stdio"],
       "env": {
         "PODSTEAD_URL": "https://YOUR_MANAGEMENT_HOST",
         "PODSTEAD_MCP_TOKEN_FILE": "/ABSOLUTE/PRIVATE/agent.local.json",
@@ -55,10 +61,10 @@ Replace every placeholder. The owner supplies a [scoped agent credential](/guide
 
 ## CLI connection
 
-From a built checkout:
+With the CLI installed:
 
 ```sh
-node packages/cli/dist/main.js connect https://YOUR_MANAGEMENT_HOST --token-file /ABSOLUTE/PRIVATE/agent.local.json
+podstead connect https://YOUR_MANAGEMENT_HOST --token-file /ABSOLUTE/PRIVATE/agent.local.json
 ```
 
 Local development can connect to `http://localhost:8787` without a token. For a production owner connection, sign in with `cloudflared access login`, store the resulting JWT in a private file, and use `--access-jwt-file` instead of an agent credential. Never give that owner session to an agent as its long-term credential.

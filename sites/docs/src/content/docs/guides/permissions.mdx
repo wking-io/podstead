@@ -29,10 +29,10 @@ To add a person, use a CLI profile signed in as the owner, or the HTTP API as th
 }
 ```
 
-Run this from the built checkout after connecting the CLI with your owner Access JWT, as described in [Connect your agent](/start/connect/):
+[Connect the CLI with your owner Access JWT](/start/connect/#cli-connection), then run:
 
 ```sh
-node packages/cli/dist/main.js call add_collaborator --file collaborator.json
+podstead call add_collaborator --file collaborator.json
 ```
 
 Share your `https://YOUR_MANAGEMENT_HOST/mcp` URL with them. Adding access does not send an email. They sign in with their own account and choose their agent's permissions on the approval screen. Signing in alone does not give access to any podcast.

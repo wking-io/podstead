@@ -33,4 +33,4 @@ Credentials, `installation.local.json`, `.alchemy/state`, `.podstead` installati
 
 Store `PODCAST_INDEX_KEY` and `PODCAST_INDEX_SECRET` through the Worker secret mechanism. They are not installation JSON fields or browser variables. [Distribution setup](/guides/distribution/)
 
-Use the [repository's example](https://github.com/wking-io/podstead/blob/main/infra/installation.example.json) as the starting file and run `infra:validate` before planning a deployment.
+After [installing the npm package](/start/install/), run `npx podstead-install init` to create the starting file. Edit it, then run `npx podstead-install --validate` before planning a deployment.

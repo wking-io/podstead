@@ -2,7 +2,13 @@
 
 `@podstead/ui` supplies focused React task views, shared composition primitives, and a registry of UI rules and recipes. The components use Cloudflare Kumo. Chat remains the default interface; use a visual for the current task when it helps.
 
-Peer dependencies are React 19, React DOM 19, and `effect@4.1.6`. Import `@podstead/ui/style.css` once in your entry point. The package includes its styles; a consuming app does not need a Tailwind build. Package publication is pending; see the repository's launch checklist for availability.
+Install the UI kit with its peer dependencies:
+
+```sh
+npm i @podstead/ui react@19 react-dom@19 "effect@^4.1.6"
+```
+
+Import `@podstead/ui/style.css` once in your entry point. The package includes its styles; a consuming app does not need a Tailwind build.
 
 ```tsx
 import { TaskView, type OperationClient } from "@podstead/ui";

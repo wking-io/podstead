@@ -7,7 +7,7 @@ sidebar:
 
 The UI kit gives local agents and developers the components, styles, and recipes for focused views of Podstead data. The SDK supplies the data and supported actions. A view continues the current task when chat alone is awkward.
 
-Both packages are required parts of the [standard local workspace](/architecture/local-workspace/). Today they build from source and are tested as tarballs; they are not published to npm yet. Build the repository and run `podstead workspace init` through its built CLI to install the matching packages together. Keep the required React and Effect peer versions aligned with the package manifests. The local coding agent writes the view and uses its build and preview tools.
+Run `podstead workspace init DIRECTORY` to install matching versions of both packages in a [local workspace](/architecture/local-workspace/), or use `npm i @podstead/ui` in an existing React app. Keep the React, React DOM, and Effect peer versions aligned with the package manifest.
 
 ## Render a shipped task
 

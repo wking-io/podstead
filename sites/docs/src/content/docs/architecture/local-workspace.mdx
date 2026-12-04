@@ -5,7 +5,7 @@ sidebar:
   order: 4
 ---
 
-The local agent is the generator. It uses Podstead's SDK, UI kit, recipes, and design rules to write a focused view, then builds and previews it using its coding tools. The workspace command installs the CLI, SDK, UI kit, and authoring tools together. By default it pins matching npm versions. Until the packages are on npm, pass `--local` to use the Podstead package files bundled with the CLI. Other dependencies still come from npm.
+The local agent is the generator. It uses Podstead's SDK, UI kit, recipes, and design rules to write a focused view, then builds and previews it using its coding tools. The workspace command installs the CLI, SDK, UI kit, and authoring tools together. It pins matching npm versions of the Podstead packages.
 
 ## What is already built
 
@@ -39,19 +39,20 @@ Local preview depends on the agent's coding environment. `open_view` accepts reg
 
 A local workspace is optional. Deploy the MCP server and task UI once to the user's Cloudflare account. The owner and collaborators connect remotely with individual sign-ins; each device does not need the CLI, SDK or a development checkout.
 
-A coding agent that needs to create a new layout can install the SDK and UI kit locally and use its own build/preview tools. This is an extension workflow, not a prerequisite for managing podcasts or opening the seven shipped views. Packages currently build from source and have not been published to npm.
+A coding agent that needs to create a new layout can install the SDK and UI kit locally and use its own build/preview tools. This is an extension workflow, not a prerequisite for managing podcasts or opening the seven shipped views.
 
 The public marketing site and these docs share one separate static Worker: landing at `/`, docs at `/docs/`. They are separate from the user's podcast management installation.
 
 ## Create the workspace
 
-Use Node.js 24.22+ (24.x) or 26.12+ (26.x). The packages are not published yet; after the [source build](/start/install/), run from the repository with `--local`:
+Use Node.js 24.22+ (24.x) or 26.12+ (26.x):
 
 ```sh
-node packages/cli/dist/main.js workspace init ../podstead-workspace --local
+npm i -g @podstead/cli
+podstead workspace init podstead-workspace
 ```
 
-This creates a new directory, installs compatible CLI/MCP, SDK, UI kit, React, Effect, TypeScript, PostCSS, and Vite dependencies, then runs the workspace checks. It refuses an existing directory. Without `--local`, `workspace init` uses exact npm versions instead. `--skip-install` prepares the files without downloading dependencies; finish with `podstead workspace install DIRECTORY`.
+This creates a new directory, installs compatible CLI/MCP, SDK, UI kit, React, Effect, TypeScript, PostCSS, and Vite dependencies, then runs the workspace checks. It refuses an existing directory. Pass `--local` to use the bundled Podstead package files instead; other dependencies still come from npm. `--skip-install` prepares the files without downloading dependencies; finish with `podstead workspace install DIRECTORY`.
 
 The workspace contains `AGENTS.md`, a starter task view, and source checks. With `--local`, it also holds the matching package files in `.podstead/packages/`. Design and verification guidance lives under `node_modules/@podstead/ui/dist/guidance/`; recipes are exported from `@podstead/ui/registry`. Read those before composing a new view.
 
@@ -74,4 +75,4 @@ Browser code uses the SDK against the local preview origin. The preview forwards
 
 If dependency installation or checks fail, fix the reported local problem and run `podstead workspace install DIRECTORY`. Authored files are retained. The workspace is marked ready only after dependency installation and checks succeed. An interrupted process can leave `.podstead/install.lock`; verify its recorded process is no longer running before removing the lock and retrying. Preparation failures need inspection and a fresh directory.
 
-Cloudflare hosts the API, data, and media. This workspace supplies local authoring tools and preview. A remote MCP connection does not install it, and a chat-only host can still use the shipped views. Installing from published npm packages, use in a range of agent hosts, and the full hosted setup from start to finish are still to be tested before launch.
+Cloudflare hosts the API, data, and media. This workspace supplies local authoring tools and preview. A remote MCP connection does not install it, and a chat-only host can still use the shipped views.
