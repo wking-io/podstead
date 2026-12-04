@@ -508,6 +508,7 @@ test("release-schedule uses datetime-local with timezone preview and gates butto
   page,
 }, testInfo) => {
   let scheduledAt = "";
+  await page.clock.setFixedTime(new Date("2026-12-01T12:00:00Z"));
 
   await page.route("**/api/v1/*", async (route) => {
     const operation = route.request().url().split("/").at(-1);
