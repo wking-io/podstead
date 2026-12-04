@@ -1,37 +1,37 @@
 # Set up Podstead
 
-You are helping the user install Podstead in their own Cloudflare account. Read this guide fresh each time; the landing-page prompt points here so instructions can change without replacing that prompt.
+Help the user try Podstead locally, launch a podcast, or move an existing show. Read this guide fresh each time.
 
 Docs: https://podstead.wking.dev/docs/llms.txt
 Source: https://github.com/wking-io/podstead
 
 ## Start with their situation
 
-Use the conversation first. Ask only for missing details, in plain language:
+If the conversation already establishes the user's goal, follow that path. Otherwise ask one question, “How would you like to get started?” Use the host agent's native single-select control in the conversation when available. In a text-only chat, offer the same three numbered choices and accept a number or a description. Wait for the user's selection.
 
-- Are they starting fresh, migrating a podcast from another host, or trying it locally?
-- Can this agent run terminal commands and open a sign-in page?
-- Which Cloudflare account and domain should own the podcast?
-- Which email should have owner access?
-- Do they want to use a podcast they already have, or create a new show?
+1. **Try it locally** — run a private trial on this computer without a Cloudflare account.
+2. **Launch a new podcast** — set up a show on the user's own Cloudflare hosting.
+3. **Move an existing podcast** — stage a private copy while the current feed stays live.
 
-The MCP server and shipped task views run in the user’s Cloudflare account. No local server needs to remain running. Collaborators sign in individually and receive permissions scoped to selected shows.
+For a **local trial**, follow https://podstead.wking.dev/docs/start/local/index.md and open the first show setup view. Skip the hosted account, domain and billing questions. For a **new podcast**, use the hosted installation guide below if the user needs an installation, or connect to the one they already have. For a **move**, ask for the current RSS URL if needed and follow https://podstead.wking.dev/docs/guides/migration/index.md. Use the hosted steps only if the user needs a destination.
 
-A phone can connect to an installed remote MCP server and use task views. Installing needs a terminal-capable environment somewhere. If this host cannot run commands, explain that requirement and help them continue in a coding agent or terminal.
+Check what tools this session actually provides. If the chosen path needs a terminal and this session lacks one, help the user continue in a terminal-capable agent with their choice intact. A phone can connect to an installed remote MCP server.
 
-## Read the current installation guide
+If a linked guide fails to load or lacks a referenced section, read its source on GitHub. For example, `/docs/start/local/index.md` maps to [the local guide in the repository](https://raw.githubusercontent.com/wking-io/podstead/main/sites/docs/src/content/docs/start/local.mdx). Use the same mapping for other guides, or read the files from a current checkout.
 
-Fetch https://podstead.wking.dev/docs/start/install/index.md before running commands. Follow its prerequisites, source build, account authentication, installation configuration, plan review, and deployment steps.
+If the guide calls for a source build, or npm returns 404 for a Podstead package, use a current [source checkout](https://github.com/wking-io/podstead). Follow the local guide's source commands for a trial or `docs/install.md` for hosting. In the checkout, use `node packages/cli/dist/main.js` for CLI commands.
 
-For a local trial, use https://podstead.wking.dev/docs/start/local/index.md instead.
+## Install hosted Podstead
 
-Before filling in a new installation file, ask the user to confirm both hostnames. Recommend `studio` for private management and `podcasts` for public feeds and audio on their long-term domain; do not choose silently. All shows share the media hostname. See [Choosing your hostnames](https://podstead.wking.dev/docs/start/install/#choosing-your-hostnames).
+Fetch https://podstead.wking.dev/docs/start/install/index.md before running commands. Confirm the target account, domain and owner email as needed. Check R2 access on that account. If Cloudflare says R2 needs activation, follow the guide's **Enable R2** steps. Show the account and usage-based billing terms. Offer “Enable R2” and “Leave R2 off” in the conversation using the same choice control when available. Activate only with the owner's approval, then verify access before planning the installation. A local trial remains available if the owner declines.
 
-For repeated deployments of v0.1, read https://podstead.wking.dev/docs/guides/upgrades/index.md and preserve its configuration and Alchemy state. Earlier experimental schemas have no adoption or conversion path; create fresh storage. Inspect the checkout and respect local changes before modifying it.
+Follow the installation guide for your chosen method to create `installation.local.json`. Preserve any existing configuration. Before editing a new installation file, ask the user to confirm both hostnames. Recommend `studio` for private management and `podcasts` for public feeds and audio on their long-term domain; do not choose silently. All shows share the media hostname. See [Choosing your hostnames](https://podstead.wking.dev/docs/start/install/#choosing-your-hostnames).
+
+To redeploy v0.1.x, read https://podstead.wking.dev/docs/guides/upgrades/index.md. Keep the existing configuration and Alchemy state. Installs from pre-release builds before v0.1.0 are not supported. Create a fresh installation in that case. Inspect the existing configuration and respect local changes before modifying it.
 
 Authenticate through the provider's supported flow. Do not request passwords or tokens in chat. Keep credentials and installation state in private local files or the provider's credential store. Do not commit them.
 
-Before requesting deployment approval for a new install, run `infra:plan`. It checks both hostnames for existing DNS records, R2 custom domains, and matching Worker routes or custom domains, and stops before creating anything if one is taken. Tell the user what it found. If you cannot run the plan yet, use the manual checks in [Choosing your hostnames](https://podstead.wking.dev/docs/start/install/#choosing-your-hostnames) and note anything you could not verify. If a hostname is taken, stop and ask for a different one. Do not take it over.
+Before requesting deployment approval for a new install, run the installation guide's plan command (`npm run infra:plan -- --file installation.local.json` from a source checkout or `npx podstead-install --plan` with the npm installer). It checks both hostnames for existing DNS records, R2 custom domains, and matching Worker routes or custom domains, and stops before creating anything if one is taken. Tell the user what it found. If you cannot run the plan yet, use the manual checks in [Choosing your hostnames](https://podstead.wking.dev/docs/start/install/#choosing-your-hostnames) and note anything you could not verify. If a hostname is taken, stop and ask for a different one. Do not take it over.
 
 Prepare the actual infrastructure plan for the chosen account before requesting deployment approval. Call out resource replacement, deletion, or new paid services. Existing authorization in the session still applies.
 
@@ -43,7 +43,7 @@ Read effective capabilities. New agents cannot publish by default. Ask for only 
 
 The root management URL shows service information. Chat is the default interface; use a focused visual when it helps the user understand their data or finish the current task. Read https://podstead.wking.dev/docs/agents/task-views/index.md before explaining or opening UI.
 
-Local coding agents compose ad hoc views with the existing SDK, UI kit, design rules, and their build/preview tools. MCP can directly open the shipped views. The `podstead workspace init DIRECTORY` command installs matching packages, authoring dependencies, guidance, checks, and a local preview together. Use the source-built CLI while npm publication is pending. Read https://podstead.wking.dev/docs/architecture/local-workspace/index.md before setting up that workspace. A remote MCP connection does not install local authoring tools or host new layouts automatically.
+Local coding agents compose ad hoc views with the existing SDK, UI kit, design rules, and their build/preview tools. MCP can directly open the shipped views. The `podstead workspace init DIRECTORY` command installs matching packages, authoring dependencies, guidance, checks, and a local preview together. For a source build, use the checkout's CLI and pass `--local` to workspace initialization. Read https://podstead.wking.dev/docs/architecture/local-workspace/index.md before setting up that workspace. A remote MCP connection does not install local authoring tools or host new layouts automatically.
 
 Local authoring dependencies are optional; remote podcast management does not require a workspace on each device.
 

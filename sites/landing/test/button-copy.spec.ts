@@ -51,7 +51,10 @@ test("copies the real setup prompt directly with a reachable Markdown guide", as
   const prompt = await page.evaluate(() => navigator.clipboard.readText());
   const guide = await page.request.get("/setup.md");
 
-  expect(prompt).toContain(`Follow the documentation at ${new URL("/setup.md", page.url()).href}`);
+  expect(prompt).toContain(new URL("/setup.md", page.url()).href);
+  expect(prompt).toContain(
+    "https://raw.githubusercontent.com/wking-io/podstead/main/sites/landing/public/setup.md",
+  );
   expect(guide.ok()).toBe(true);
   expect(await guide.text()).toContain("# Set up Podstead");
   await expect(page.locator("dialog[open]")).toHaveCount(0);
@@ -89,7 +92,7 @@ test("clipboard rejection falls back to direct selection copying and keeps focus
   await expect(button).toBeFocused();
   await expect(page.locator("html")).toHaveAttribute(
     "data-copied-prompt",
-    /Follow the documentation at.*setup.md/,
+    /\/setup\.md[\s\S]*raw\.githubusercontent\.com\/wking-io\/podstead\/main\/sites\/landing\/public\/setup\.md/,
   );
   await expect(page.locator("dialog[open], body > textarea")).toHaveCount(0);
 });
