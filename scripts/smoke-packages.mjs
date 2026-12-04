@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { runNpm } from "../packages/cli/src/npm.ts";
 import { verifyStdio } from "../test/helpers/stdio.mjs";
+import { verifyBackup } from "../test/helpers/backup.mjs";
 import { Effect, FileSystem, Stream } from "effect";
 import { ChildProcess } from "effect/process";
 import { verifyArtifacts } from "./release/artifacts.ts";
@@ -198,6 +199,7 @@ NodeRuntime.runMain(
     yield* exec(process.execPath, [cli, "--help"], { cwd: directory });
     yield* exec(process.execPath, [installerBin, "--help"], { cwd: directory });
     yield* Effect.tryPromise(() => verifyStdio(cli, directory));
+    yield* Effect.tryPromise(() => verifyBackup(cli, directory));
     const workspace = join(directory, "workspace");
 
     const workspaceRun = (...args) =>

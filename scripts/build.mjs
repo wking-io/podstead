@@ -78,7 +78,7 @@ NodeRuntime.runMain(
 
     yield* Effect.tryPromise(() =>
       build({
-        entry: { main: "packages/cli/src/main.ts" },
+        entry: { main: "packages/cli/src/main.ts", backup: "packages/cli/src/backup.ts" },
         outDir: "packages/cli/dist",
         format: ["esm"],
         target: "node24",

@@ -45,6 +45,10 @@ Most mutations require an \`idempotencyKey\`. Use a fresh key for a new intent a
 
 Read current revisions before saving or preparing a release. Do not guess revision numbers. Read release status after a timeout before making another publication request.
 
+## Backups
+
+\`export_metadata\` returns pages of \`{table, values}\` records. A backup file for \`restore_podcast\` is NDJSON: the header \`{"format":3,"slug":"SHOW"}\` on the first line, then one record per line. \`podstead backup\` and \`podstead restore\` write and read these files. See [Back up your podcast](/guides/backups/).
+
 ## Additional checks
 
 The capability column is the first permission check, not a complete authorization policy. The server also checks show scope, ownership, referenced revisions, and the current state. Withdrawing an episode needs \`releases:withdraw\` in addition to preparing and publishing its release. Grant and feedback administration remain owner-only.

@@ -23,6 +23,8 @@ node packages/cli/dist/main.js --help
 | `release get`, `list`, `retry`                     | Inspect publication and recover an accepted job   |
 | `grant list`, `create`, `revoke`                   | Manage agent access as the owner                  |
 | `view`                                             | Return a URL for a focused task view              |
+| `backup [--out DIR] [--show SHOW]`                 | Save podcast metadata to a private folder         |
+| `restore DIR [--dry-run] [--show SHOW]`            | Restore podcasts from a backup folder             |
 | `call`                                             | Run any operation with a JSON file                |
 | `mcp --stdio`                                      | Start a local MCP server                          |
 | `migration inspect`, `download`, `verify`, `redirect` | Copy an existing RSS feed into private drafts and check the result |
@@ -52,7 +54,11 @@ Save `{"slug":"my-show"}` in `context.json`:
 podstead call capabilities --file context.json
 ```
 
-Use this path for operations without a dedicated command, including distribution, revision reads, and export.
+Use this path for operations without a dedicated command, including distribution and revision reads.
+
+## Backups
+
+`podstead backup` writes `SHOW.ndjson` for each podcast and `directory.json` to a new `backups/TIMESTAMP` folder, or to `--out DIR`. `podstead restore DIR --dry-run` checks a backup without changing anything; run it again without `--dry-run` to restore. Copy the public R2 files first. See [Back up your podcast](/guides/backups/).
 
 ## Exit codes
 

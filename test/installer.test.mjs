@@ -14,6 +14,7 @@ async function fixture(task) {
       "scripts",
       "packages/installer/src",
       "packages/sdk/dist",
+      "packages/cli/dist",
       "infra",
       "alchemy.run.ts",
       "package.json",
@@ -365,7 +366,7 @@ await test("restore script supports --dry-run, --show, full restore with collabo
     const mock = join(root, "mock-restore.mjs");
     await writeFile(
       mock,
-      `import { appendFileSync } from "node:fs";globalThis.fetch=async(url,options)=>{const op=String(url).split("/").pop();const body=JSON.parse(options.body);appendFileSync(${JSON.stringify(logFile)},JSON.stringify({op,body})+"\\n");if(op==="restore_podcast"){if(body.slug==="beta"&&process.env.FAIL_BETA==="1"){return Response.json({error:{code:"Conflict",message:"Target podcast is not empty.",retryable:false}},{status:409});}return Response.json({value:{slug:body.slug,dryRun:Boolean(body.dryRun),counts:{config:1,episodes:2,podcast_revisions:3,released_manifest:1,releases:1,command_receipts:1,audit_records:1,public_assets:1,distribution:0},verifiedAssets:["media/"+body.slug+"/cover.png"],feedRegenerated:true,pageRegenerated:false}});}if(op==="add_collaborator"){return Response.json({value:{id:"new-id",email:body.email,shows:body.shows,capabilities:body.capabilities,expiresAt:body.expiresAt,revokedAt:null}});}throw new Error("Unexpected op: "+op);};`,
+      `import { appendFileSync } from "node:fs";globalThis.fetch=async(url,options)=>{const op=String(url).split("/").pop();const body=JSON.parse(options.body);appendFileSync(${JSON.stringify(logFile)},JSON.stringify({op,body})+"\\n");if(op==="restore_podcast"){if(body.slug==="beta"&&process.env.FAIL_BETA==="1"){return Response.json({error:{code:"Conflict",message:"Target podcast is not empty.",retryable:false}},{status:409});}return Response.json({value:{slug:body.slug,dryRun:Boolean(body.dryRun),counts:{config:1,episodes:2,podcast_revisions:3,released_manifest:1,releases:1,command_receipts:1,audit_records:1,public_assets:1,distribution:0},verifiedAssets:["media/"+body.slug+"/cover.png"],...(body.dryRun?{wouldRegenerateFeed:true,wouldRegeneratePage:false}:{feedRegenerated:true,pageRegenerated:false})}});}if(op==="add_collaborator"){return Response.json({value:{id:"new-id",email:body.email,shows:body.shows,capabilities:body.capabilities,expiresAt:body.expiresAt,revokedAt:null}});}throw new Error("Unexpected op: "+op);};`,
     );
 
     const dry = run(
@@ -381,7 +382,7 @@ await test("restore script supports --dry-run, --show, full restore with collabo
     assert.equal(dry.code, 0, dry.output);
     assert.match(dry.output, /\[dry-run\] alpha:/);
     assert.match(dry.output, /Would re-register collaborator editor@example\.com/);
-    assert.match(dry.output, /re-authorize/);
+    assert.match(dry.output, /sign in again/);
 
     const dryCalls = (await readFile(logFile, "utf8"))
       .trim()

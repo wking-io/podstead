@@ -591,7 +591,10 @@ function verifyPublicAssets(bucket: R2Bucket, keys: ReadonlyArray<string>, looku
 
     if (missing.length > 0) {
       return yield* Effect.fail(
-        fail("Precondition", `Missing required public R2 assets: ${missing.join(", ")}`),
+        fail(
+          "Precondition",
+          `Copy these files from the public R2 bucket you backed up into this installation's public bucket, with the same keys, content type and cache control, then run the restore again: ${missing.join(", ")}`,
+        ),
       );
     }
 
@@ -648,9 +651,8 @@ export function restorePodcast(
       }
     }
 
-    return {
+    const summary = {
       slug: input.slug,
-      dryRun: input.dryRun,
       counts: {
         config: 1,
         episodes: parsed.episodes.length,
@@ -663,8 +665,20 @@ export function restorePodcast(
         distribution: parsed.distribution.length,
       },
       verifiedAssets,
-      feedRegenerated: willRegenerateFeed,
-      pageRegenerated: willRegeneratePage,
     };
+
+    return input.dryRun
+      ? {
+          ...summary,
+          dryRun: true as const,
+          wouldRegenerateFeed: willRegenerateFeed,
+          wouldRegeneratePage: willRegeneratePage,
+        }
+      : {
+          ...summary,
+          dryRun: false as const,
+          feedRegenerated: willRegenerateFeed,
+          pageRegenerated: willRegeneratePage,
+        };
   });
 }

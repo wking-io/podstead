@@ -100,6 +100,30 @@ const subcommands = new Map<string, CommandHelp>([
     },
   ],
   [
+    "backup",
+    {
+      usage: "podstead backup [--out DIR] [--show SHOW]",
+      summary:
+        "Save each podcast's metadata to SHOW.ndjson plus directory.json. Media is not included; copy both R2 buckets separately.",
+      options: [
+        "--out DIR               Folder to write to (default: a new backups/TIMESTAMP folder)",
+        "--show SHOW             Back up one podcast instead of all of them",
+      ],
+    },
+  ],
+  [
+    "restore",
+    {
+      usage: "podstead restore DIR [--dry-run] [--show SHOW]",
+      summary:
+        "Restore podcasts from a backup folder into empty addresses. Copy the public R2 files into this installation's public bucket first, with the same keys. Safe to run again after an interruption.",
+      options: [
+        "--dry-run               Check the backup, the target and the public R2 files without changing anything",
+        "--show SHOW             Restore one podcast instead of every SHOW.ndjson in DIR",
+      ],
+    },
+  ],
+  [
     "view",
     {
       usage: "podstead view VIEW --show SHOW [--episode ID] [--release ID]",
@@ -168,6 +192,8 @@ export const topLevelCommands = [
   "release prepare|publish|schedule|cancel|retry|get|list --show SHOW",
   "grant list|create|revoke",
   "view VIEW --show SHOW [--episode ID]",
+  "backup [--out DIR] [--show SHOW]",
+  "restore DIR [--dry-run] [--show SHOW]",
   "mcp --stdio",
   "migration inspect|download|verify|redirect --file input.json|- --upload-root DIR",
   "install [--validate | --plan] [--file installation.local.json]",
