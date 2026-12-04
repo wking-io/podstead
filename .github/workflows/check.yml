@@ -82,6 +82,14 @@ jobs:
       - run: npm run test:workspace
       - run: npm run test:resources
       - run: npm run test:consumer
+      - name: List leftover processes
+        if: always()
+        shell: pwsh
+        run: |
+          $names = 'node.exe', 'workerd.exe', 'esbuild.exe'
+          $left = @(Get-CimInstance Win32_Process | Where-Object { $names -contains $_.Name })
+          $left | Format-Table ProcessId, ParentProcessId, Name, CommandLine -AutoSize -Wrap | Out-String -Width 4096
+          if ($left.Count -gt 0) { Write-Output "::warning::$($left.Count) test processes were still running after the Windows checks." }
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
