@@ -265,9 +265,11 @@ it("round-trips a published show through export_metadata and restore_podcast", a
   });
 
   expect(restored.status).toBe(200);
-  expect(restored.data.value.dryRun).toBe(false);
-  expect(restored.data.value.feedRegenerated).toBe(true);
-  expect(restored.data.value.pageRegenerated).toBe(true);
+  expect(restored.data.value).toMatchObject({
+    dryRun: false,
+    feedRegenerated: true,
+    pageRegenerated: true,
+  });
   expect(restored.data.value.counts.config).toBe(1);
   expect(restored.data.value.counts.episodes).toBe(2);
   expect(restored.data.value.verifiedAssets.slice().sort()).toEqual(
@@ -350,8 +352,7 @@ it("verifies everything without mutating DO, Directory, or R2 when dryRun is tru
   });
 
   expect(check.status).toBe(200);
-  expect(check.data.value.dryRun).toBe(true);
-  expect(check.data.value.feedRegenerated).toBe(true);
+  expect(check.data.value).toMatchObject({ dryRun: true, wouldRegenerateFeed: true });
   expect(check.data.value.counts.episodes).toBe(2);
   expect(check.data.value.verifiedAssets.length).toBe(exported.publicAssets.length);
 
@@ -552,6 +553,9 @@ it("finishes a restore on re-run after it stopped between the data write and reg
   const rerun = await op("restore_podcast", input);
   expect(rerun.status).toBe(200);
   expect(rerun.data.value.counts.episodes).toBe(2);
+
+  const dryAgain = await op("restore_podcast", { ...input, dryRun: true });
+  expect(dryAgain.data.value).toMatchObject({ dryRun: true, wouldRegenerateFeed: false });
 
   expect((await op("list_podcasts", {})).data.value.items).toEqual([
     { slug: exported.slug, createdAt: "2026-01-01T00:00:00Z" },

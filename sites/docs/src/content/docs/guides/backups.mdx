@@ -9,17 +9,23 @@ A metadata export is one part of a backup. It does not contain your audio files 
 
 ## Export metadata
 
-From the source checkout:
+Connect as the owner first ([Connect your agent](/start/connect/)), then run:
 
 ```sh
-npm run build
-npm run backup -- https://YOUR_MANAGEMENT_HOST
-npm run backup -- https://YOUR_MANAGEMENT_HOST --out /path/to/backup-dir
+podstead backup
+podstead backup --out /path/to/backup-dir
+podstead backup --show my-show
 ```
 
-The script signs in as the owner with `cloudflared access token`. Sign in first with `cloudflared access login`. To use an agent credential with read access instead, set `PODSTEAD_MCP_TOKEN_FILE`. By default it writes to a new timestamped folder under `backups/`. It writes a private NDJSON file for each podcast plus `directory.json`. That file lists the shows and, with `grants:manage` (owner) access, the collaborators and grants, without secrets. Pass `--out <dir>` to write to a specific folder. It never overwrites existing backup files.
+The command uses your connection profile, the same as other `podstead` commands. An agent credential with read access can back up shows, but only the owner's backup includes collaborators and grants. By default it writes to a new timestamped folder under `backups/`. It writes a private `SHOW.ndjson` file for each podcast plus `directory.json`. That file lists the shows and, with owner access, the collaborators and grants, without secrets. Pass `--out DIR` to choose the folder and `--show SHOW` to back up one podcast. It never overwrites existing backup files.
+
+From a source checkout, `npm run build && npm run backup -- https://YOUR_MANAGEMENT_HOST [--out DIR]` does the same and signs in with `cloudflared access token`.
 
 The per-show export includes working documents, revisions, released content references, release jobs, command receipts, audit records, distribution records, and migration data. If the show changes while the export runs, the export fails and the partial file is removed. Retry when nobody is editing the show.
+
+### Backup file format
+
+Each `SHOW.ndjson` file has one JSON value per line. The first line is a header, `{"format":3,"slug":"my-show"}`. Each line after it is one saved row, `{"table":"episodes","values":{...}}`, exactly as the `export_metadata` operation returns them. Restore reads this file as is; do not edit it.
 
 ## Back up the other pieces
 
@@ -31,18 +37,21 @@ The per-show export includes working documents, revisions, released content refe
 | Installation JSON and Alchemy state            | Resource identity for upgrades and recovery (local `.alchemy/state` or Cloudflare state) |
 | Matching application version                   | The code that understands the saved data                                                |
 
-Back these up yourself, privately. The metadata script does not export them.
+Back these up yourself, privately. `podstead backup` does not export them.
 
 ## Recovery
 
-Restore your R2 media objects first, preserving original object keys and HTTP metadata in the target buckets. Then run an owner dry run to validate the backup files, confirm target shows are empty, and verify that every `public_assets` key exists in the public R2 bucket before writing any data:
+1. Copy the public files first. Every file the backup lists under `public_assets` must be in this installation's public R2 bucket (`publicBucket` in your installation file) with the same key. Copy them from the public bucket you backed up, keeping each object's content type and cache control. Copy the private bucket the same way to keep the original uploads.
+2. Run a dry run as the owner. It checks the backup files, checks that each show's address is empty, and checks that every public file is in place. It changes nothing. A missing file is reported by key, with what to copy.
+3. Run the restore.
 
 ```sh
-npm run build
-npm run restore -- https://YOUR_MANAGEMENT_HOST /path/to/backup-dir --dry-run
-npm run restore -- https://YOUR_MANAGEMENT_HOST /path/to/backup-dir
+podstead restore /path/to/backup-dir --dry-run
+podstead restore /path/to/backup-dir
 ```
 
-Pass `--show <slug>` to restore a single show. Live restore writes each show's metadata in a single SQLite transaction, registers the show in the directory, regenerates `feed.xml` (and public pages or chapter files when enabled), and re-registers active collaborators from `directory.json`. If a restore stops partway, run the same command with the same backup again. It finishes the unfinished shows and leaves restored ones unchanged. Grant secrets and OAuth tokens are excluded from backups, so collaborators and agents must re-authorize after recovery.
+Pass `--show SHOW` to restore one podcast. A dry run reports `wouldRegenerateFeed` for each show; a restore reports `feedRegenerated`. From a source checkout, use `npm run restore -- https://YOUR_MANAGEMENT_HOST DIR [--dry-run]`.
+
+A restore writes each show's metadata in a single SQLite transaction, lists the show again, rebuilds `feed.xml` (and public pages or chapter files when turned on), and re-registers active collaborators from `directory.json`. Each show's address is claimed before anything is written. If a restore stops partway, run the same command with the same backup again. It finishes the unfinished shows and leaves restored ones unchanged. Grant secrets and OAuth tokens are not in backups, so collaborators and agents must sign in again after recovery.
 
 Do not roll an old publisher back over a newer release database. It may not understand which revisions are public. [Upgrade and rollback notes](/guides/upgrades/)

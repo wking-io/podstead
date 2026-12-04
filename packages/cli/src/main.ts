@@ -8,6 +8,7 @@ import {
 } from "@modelcontextprotocol/ext-apps/server";
 import { initializeWorkspace, installWorkspace } from "./workspace";
 import { startPreview } from "./preview";
+import { backupMetadata, restoreMetadata } from "./backup";
 import { formatHelp, helpPayload } from "./help";
 import { NodeServices, NodeRuntime, NodeStream } from "@effect/platform-node";
 import { LocalError } from "./errors";
@@ -55,6 +56,7 @@ const booleanFlags = new Set([
   "local",
   "confirm-media-host-change",
   "confirm-control-host-change",
+  "dry-run",
 ]);
 
 const valueFlags = new Set([
@@ -78,6 +80,7 @@ const valueFlags = new Set([
   "port",
   "output-credential",
   "confirm-owner",
+  "out",
 ]);
 
 const validationError = (operation: string, message: string) =>
@@ -797,6 +800,26 @@ const runUploadCommand = Effect.fn(function* (
   output(yield* uploadFile(config, target, path, option("key", crypto.randomUUID()), "cli"));
 });
 
+const backupCommands = new Set(["backup", "restore"]);
+
+const backupCommand = Effect.fn(function* (config: Profile, family: string, action?: string) {
+  if (family === "backup") {
+    output(yield* backupMetadata(config, { out: option("out"), show: option("show") }));
+
+    return;
+  }
+
+  const directory = yield* requireValue(action, "Supply the backup folder to restore from.");
+
+  output(
+    yield* restoreMetadata(config, {
+      directory,
+      dryRun: !!flags["dry-run"],
+      show: option("show"),
+    }),
+  );
+});
+
 const main = Effect.fn(function* () {
   if (argError) {
     return yield* Effect.fail(validationError("command", argError));
@@ -855,6 +878,12 @@ const main = Effect.fn(function* () {
 
   if (family === "upload") {
     yield* runUploadCommand(config, action, rest);
+
+    return;
+  }
+
+  if (backupCommands.has(family)) {
+    yield* backupCommand(config, family, action);
 
     return;
   }

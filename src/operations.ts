@@ -102,6 +102,21 @@ function claimRestore(
   return rpc(() => directory.claimRestore(input.slug, digest, input.createdAt, actor));
 }
 
+function alreadyRestored({
+  slug,
+  counts,
+  verifiedAssets,
+}: Output<"restore_podcast">): Output<"restore_podcast"> {
+  return {
+    slug,
+    counts,
+    verifiedAssets,
+    dryRun: true,
+    wouldRegenerateFeed: false,
+    wouldRegeneratePage: false,
+  };
+}
+
 function restoreShow(
   env: Env,
   directory: ReturnType<Env["DIRECTORY"]["getByName"]>,
@@ -120,7 +135,7 @@ function restoreShow(
     if (claim.kind === "registered") {
       const saved = yield* decodeResult(claim.result);
 
-      return { ...saved, dryRun: input.dryRun };
+      return input.dryRun ? alreadyRestored(saved) : saved;
     }
 
     const podcast = env.PODCASTS.getByName(input.slug);

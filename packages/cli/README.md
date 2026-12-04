@@ -9,6 +9,8 @@ podstead connect https://studio.example.com --token-file /private/agent.json
 podstead podcast list
 ```
 
+`podstead backup` saves podcast metadata to a private folder and `podstead restore DIR --dry-run` checks it before `podstead restore DIR` restores it. Media is not included; copy the R2 buckets separately. See [Back up your podcast](https://podstead.wking.dev/docs/guides/backups/).
+
 For terminal-capable agents, `podstead mcp --stdio` exposes the local MCP adapter. Set `PODSTEAD_UPLOAD_ROOT` to the private folder containing files the agent may upload. Keep credentials in private files or the supported authentication flow, never in generated views or committed source.
 
 Installation requires your own Cloudflare account, R2, a configured DNS zone, an existing Zero Trust organization, and provisioning authorization. Prepare and review the infrastructure plan before applying it. A successful configuration validation does not mean resources have been deployed.

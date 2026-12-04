@@ -18,12 +18,13 @@ Revoking a collaborator or grant prevents new commands, transfer access and prev
 ## Metadata and media backups
 
 ```sh
-npm run build
-npm run backup -- https://studio.example.com
-npm run backup -- https://studio.example.com --out /path/to/backup-dir
+podstead backup
+podstead backup --out /path/to/backup-dir --show my-show
 ```
 
-The backup uses a human token from `cloudflared access token` (requires `cloudflared` on `PATH`), or `PODSTEAD_MCP_TOKEN_FILE` for a suitably scoped reader. By default it writes private NDJSON files for each podcast plus `directory.json` (non-secret show registry, collaborator list, and grant metadata when permitted by `grants:manage`) under `backups/<timestamp>/`. Pass `--out <dir>` to write directly to a chosen directory (created with mode `0700`); existing `directory.json` or `<slug>.ndjson` files are never overwritten. Per-show exports cover working documents, immutable revisions, released manifest, jobs, command receipts, audit records, distribution and public asset promotion records. Pagination carries a consistency token; changed metadata rejects the export and removes the partial file.
+`podstead backup` uses the connection profile (owner Access token or agent credential). From a source checkout, `npm run build && npm run backup -- https://studio.example.com [--out DIR] [--show SLUG]` runs the same code (`packages/cli/src/backup.ts`) and signs in with `cloudflared access token` (requires `cloudflared` on `PATH`) or `PODSTEAD_MCP_TOKEN_FILE`. By default it writes private NDJSON files for each podcast plus `directory.json` (non-secret show registry, collaborator list, and grant metadata when permitted by `grants:manage`) under `backups/<timestamp>/`. Pass `--out <dir>` to write directly to a chosen directory (created with mode `0700`); existing `directory.json` or `<slug>.ndjson` files are never overwritten. Per-show exports cover working documents, immutable revisions, released manifest, jobs, command receipts, audit records, distribution and public asset promotion records. Pagination carries a consistency token; changed metadata rejects the export and removes the partial file.
+
+Each `<slug>.ndjson` starts with the header `{"format":3,"slug":"<slug>"}`, followed by one `export_metadata` record (`{"table","values"}`) per line. `restore_podcast` takes this file unchanged as `ndjson`.
 
 This does not back up media, OAuth KV, installation signing secrets/tokens, Alchemy state, or Cloudflare configuration. Copy both R2 buckets separately using your own authorized backup process, preserving object keys and metadata. Independently secure OAuth KV and Alchemy state (or configure `"state": { "backend": "cloudflare" }` in `installation.local.json`) for installation recovery. A metadata file alone cannot restore an installation.
 
@@ -34,12 +35,13 @@ Restore R2 media objects first, preserving original object keys and HTTP metadat
 Run a dry run first to verify schemas, empty targets, and R2 object keys without mutating state:
 
 ```sh
-npm run build
-npm run restore -- https://studio.example.com /path/to/backup-dir --dry-run
-npm run restore -- https://studio.example.com /path/to/backup-dir
+podstead restore /path/to/backup-dir --dry-run
+podstead restore /path/to/backup-dir
 ```
 
-Pass `--show <slug>` to restore a single show. For each show, `restore_podcast` reserves the address in `Directory`, commits all tables in a single SQLite transaction (preserving `podcastGuid`, episode `guid`, `guidIsPermaLink`, `publishedAt`, revisions, releases, distribution, and audit history), regenerates public `feed.xml` (and `index.html` / chapter JSON when applicable) from `released_manifest`, and then lists the show in `Directory`. If a restore stops partway, run the same command with the same backup again; it finishes the unfinished shows and reports the already-restored ones without changing them. When `directory.json` includes active collaborators, `npm run restore` re-registers them; grant secrets and OAuth tokens are excluded from backups, so collaborators and agents must re-authorize after recovery.
+From a source checkout: `npm run restore -- https://studio.example.com /path/to/backup-dir [--dry-run]`. A dry run returns `dryRun: true` with `wouldRegenerateFeed` and `wouldRegeneratePage`; a live restore returns `dryRun: false` with `feedRegenerated` and `pageRegenerated`. A missing public file fails with `Precondition` and lists the keys to copy into the `PUBLIC` bucket.
+
+Pass `--show <slug>` to restore a single show. For each show, `restore_podcast` reserves the address in `Directory`, commits all tables in a single SQLite transaction (preserving `podcastGuid`, episode `guid`, `guidIsPermaLink`, `publishedAt`, revisions, releases, distribution, and audit history), regenerates public `feed.xml` (and `index.html` / chapter JSON when applicable) from `released_manifest`, and then lists the show in `Directory`. If a restore stops partway, run the same command with the same backup again; it finishes the unfinished shows and reports the already-restored ones without changing them. When `directory.json` includes active collaborators, the restore re-registers them; grant secrets and OAuth tokens are excluded from backups, so collaborators and agents must re-authorize after recovery.
 
 Published media is immutable and retained even after withdrawal. Private originals are retained as well. The private-bucket lifecycle aborts incomplete multipart sessions; it does not delete completed media. There is no automatic orphan-media garbage collector.
 

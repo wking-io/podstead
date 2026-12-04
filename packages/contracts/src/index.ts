@@ -940,7 +940,7 @@ export const operations = {
       createdAt: S.optionalKey(Timestamp),
     }),
     "grants:manage",
-    "Owner restores a podcast from a format 3 metadata backup NDJSON into an empty show after verifying public R2 assets.",
+    'Owner restores a podcast from a metadata backup into an empty show after checking that every public R2 file it needs exists. ndjson is the file export_metadata pages make: a first line {"format":3,"slug"} followed by one {table,values} record per line. With dryRun the result reports wouldRegenerateFeed and wouldRegeneratePage and nothing is written; a live restore reports feedRegenerated and pageRegenerated. Running the same restore again finishes an interrupted one.',
     true,
   ),
   save_podcast: op(
@@ -1262,6 +1262,22 @@ const ShowResult = S.Struct({
   releases: S.Array(ReleaseSchema),
 });
 
+const restoreSummary = {
+  slug: Slug,
+  counts: S.Struct({
+    config: integer(),
+    episodes: integer(),
+    podcast_revisions: integer(),
+    released_manifest: integer(),
+    releases: integer(),
+    command_receipts: integer(),
+    audit_records: integer(),
+    public_assets: integer(),
+    distribution: integer(),
+  }),
+  verifiedAssets: S.Array(S.String),
+};
+
 export const outputs = {
   list_podcasts: S.Struct({
     items: S.Array(S.Struct({ slug: Slug, createdAt: Timestamp })),
@@ -1275,24 +1291,20 @@ export const outputs = {
     next: S.NullOr(integer()),
     records: S.Array(S.Struct({ table: S.String, values: S.Record(S.String, S.Json) })),
   }),
-  restore_podcast: S.Struct({
-    slug: Slug,
-    dryRun: S.Boolean,
-    counts: S.Struct({
-      config: integer(),
-      episodes: integer(),
-      podcast_revisions: integer(),
-      released_manifest: integer(),
-      releases: integer(),
-      command_receipts: integer(),
-      audit_records: integer(),
-      public_assets: integer(),
-      distribution: integer(),
+  restore_podcast: S.Union([
+    S.Struct({
+      ...restoreSummary,
+      dryRun: S.Literal(false),
+      feedRegenerated: S.Boolean,
+      pageRegenerated: S.Boolean,
     }),
-    verifiedAssets: S.Array(S.String),
-    feedRegenerated: S.Boolean,
-    pageRegenerated: S.Boolean,
-  }),
+    S.Struct({
+      ...restoreSummary,
+      dryRun: S.Literal(true),
+      wouldRegenerateFeed: S.Boolean,
+      wouldRegeneratePage: S.Boolean,
+    }),
+  ]),
   get_episode: S.Struct({
     working: Episode,
     released: S.NullOr(Episode),
