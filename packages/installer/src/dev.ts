@@ -102,6 +102,6 @@ export const dev = Effect.fn("dev")(function* (options: DevOptions) {
     url,
     mcp: `${url}/mcp`,
     feeds: `${url}${localFeedPath}`,
-    dir: requested,
+    dir,
   } satisfies DevServer;
 });
