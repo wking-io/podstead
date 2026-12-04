@@ -11,7 +11,7 @@ const excluded = [/(^|\/)node_modules\//, /(^|\/)vendor\//, /^docs\/releases\//,
 
 const pathSpan = /^(?:\.{1,2}\/)?[\w@.-]+(?:\/[\w@.-]+)+\/?$/;
 
-const markdownTarget = /\.md(?:[#?].*)?$/;
+const repositoryBlob = /^https:\/\/github\.com\/wking-io\/podstead\/(?:blob|tree)\/main\/([^#?]+)/;
 
 const placeholder = /VERSION|SLUG|<|\$|~|\.\.\.$|^@|^\.podstead\//;
 
@@ -31,7 +31,11 @@ function ancestors(file) {
   return parts.map((_, index) => parts.slice(0, index + 1).join("/"));
 }
 
-function linkTarget(file, target) {
+function linkTarget(file, target, kind) {
+  if (kind === "repository link") {
+    return normalize(target).replace(/\/$/, "");
+  }
+
   return normalize(join(dirname(file), target.replace(/[#?].*$/, ""))).replace(/\/$/, "");
 }
 
@@ -45,24 +49,32 @@ function candidates(file, target) {
 export function references(markdown) {
   const prose = markdown.replaceAll(/^(```|~~~)[\s\S]*?^\1/gm, "");
 
-  const links = [...prose.matchAll(/\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)].flatMap(([, target]) =>
-    /^(?:[a-z][\w+.-]*:|#|\/)/i.test(target) || markdownTarget.test(target)
-      ? []
-      : [{ kind: "link", target }],
-  );
+  const links = [...prose.matchAll(/\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)].flatMap(([, target]) => {
+    const blob = repositoryBlob.exec(target);
+
+    if (blob) {
+      return [{ kind: "repository link", target: blob[1] }];
+    }
+
+    return /^(?:[a-z][\w+.-]*:|#|\/)/i.test(target) ? [] : [{ kind: "link", target }];
+  });
 
   const spans = [...prose.matchAll(/`([^`\n]+)`/g)].flatMap(([, target]) =>
-    pathSpan.test(target) && !placeholder.test(target) && !markdownTarget.test(target)
-      ? [{ kind: "path", target }]
-      : [],
+    pathSpan.test(target) && !placeholder.test(target) ? [{ kind: "path", target }] : [],
   );
 
   return [...links, ...spans];
 }
 
+function checkedReferences(file, markdown) {
+  const found = references(markdown);
+
+  return file.endsWith(".mdx") ? found.filter(({ kind }) => kind !== "path") : found;
+}
+
 export function missingReferences(file, markdown, exists, ignored) {
-  return references(markdown).filter(({ kind, target }) => {
-    const options = kind === "link" ? [linkTarget(file, target)] : candidates(file, target);
+  return checkedReferences(file, markdown).filter(({ kind, target }) => {
+    const options = kind === "path" ? candidates(file, target) : [linkTarget(file, target, kind)];
 
     return !options.some((option) => exists(option) || ignored(option));
   });
@@ -75,6 +87,8 @@ function ignoredPaths(paths) {
 await test("a missing link or backticked repository path is reported", () => {
   const markdown = [
     "See [the script](scripts/missing.mjs), [the guide](README.md#setup) and `docs/other.md`.",
+    "Read [the old notes](docs/gone.md#intro) and [the source](https://github.com/wking-io/podstead/blob/main/src/gone.ts).",
+    "[The README](https://github.com/wking-io/podstead/blob/main/README.md) still exists.",
     "Read `src/missing-module.ts`, `packages/ui/src/registry.ts` and `https://example.com/a/b`.",
     "```sh",
     "cat src/also-missing.ts",
@@ -90,18 +104,25 @@ await test("a missing link or backticked repository path is reported", () => {
 
   assert.deepEqual(
     found.map(({ target }) => target),
-    ["scripts/missing.mjs", "src/missing-module.ts"],
+    [
+      "scripts/missing.mjs",
+      "docs/gone.md#intro",
+      "src/gone.ts",
+      "docs/other.md",
+      "src/missing-module.ts",
+    ],
   );
 });
 
-await test("agent-facing and repository markdown references existing files", () => {
+await test("repository markdown and docs pages reference existing files", () => {
   const files = tracked.filter(
-    (file) => file.endsWith(".md") && !excluded.some((pattern) => pattern.test(file)),
+    (file) => /\.mdx?$/.test(file) && !excluded.some((pattern) => pattern.test(file)),
   );
 
   const problems = files.flatMap((file) => {
-    const found = references(readFileSync(join(root, file), "utf8")).flatMap(({ kind, target }) =>
-      kind === "link" ? [linkTarget(file, target)] : candidates(file, target),
+    const found = checkedReferences(file, readFileSync(join(root, file), "utf8")).flatMap(
+      ({ kind, target }) =>
+        kind === "path" ? candidates(file, target) : [linkTarget(file, target, kind)],
     );
 
     const ignored = ignoredPaths(found);
