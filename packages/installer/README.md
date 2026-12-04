@@ -32,7 +32,7 @@ npx podstead-install --file installation.local.json
 Run a local server on this computer, with local sign-in and simulated storage in `.podstead/local`:
 
 ```sh
-podstead-install dev
+npx podstead-install dev
 ```
 
 See the [installation guide](https://podstead.wking.dev/docs/start/install/) for prerequisites, Cloudflare Access setup, and remote state configuration.

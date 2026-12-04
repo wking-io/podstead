@@ -1,5 +1,6 @@
 import { cloudflare } from "@cloudflare/vite-plugin";
-import { Effect, FileSystem } from "effect";
+import { Effect, FileSystem, Predicate } from "effect";
+import { createServer as createProbe } from "node:net";
 import { join, resolve } from "node:path";
 import { URL, fileURLToPath } from "node:url";
 import { createServer } from "vite";
@@ -23,6 +24,8 @@ const deploymentDir = fileURLToPath(new URL("./deployment", import.meta.url));
 const devError = (operation: string, message: string) => (cause: unknown) =>
   new LocalError({ operation: `dev.${operation}`, message, cause });
 
+const localPackage = { private: true, type: "module" };
+
 export const localConfigSource = (port: number, deployment: string) =>
   `export default ${JSON.stringify(
     {
@@ -36,6 +39,34 @@ export const localConfigSource = (port: number, deployment: string) =>
     null,
     2,
   )};\n`;
+
+const errorCode = (cause: unknown) =>
+  Predicate.hasProperty(cause, "code") ? cause.code : undefined;
+
+const portAvailable = (port: number) =>
+  Effect.callback<void, LocalError>((resume) => {
+    const probe = createProbe();
+    probe.once("error", (cause) =>
+      resume(
+        Effect.fail(
+          errorCode(cause) === "EADDRINUSE"
+            ? new LocalError({
+                operation: "dev.port",
+                message: `Port ${port} is already in use. Stop the other server or pass --port.`,
+                cause,
+              })
+            : new LocalError({
+                operation: "dev.port",
+                message: `Cannot start the local server: ${cause.message}`,
+                cause,
+              }),
+        ),
+      ),
+    );
+    probe.listen(port, "127.0.0.1", () => probe.close(() => resume(Effect.void)));
+
+    return Effect.sync(() => probe.close());
+  });
 
 const listen = (dir: string, deployment: string, port: number) =>
   Effect.acquireRelease(
@@ -68,7 +99,7 @@ const listen = (dir: string, deployment: string, port: number) =>
       catch: (cause) =>
         new LocalError({
           operation: "dev.listen",
-          message: `Cannot start the local server on port ${port}: ${cause instanceof Error ? cause.message : String(cause)}. If the port is in use, pass --port.`,
+          message: `Cannot start the local server: ${cause instanceof Error ? cause.message : String(cause)}`,
           cause,
         }),
     }),
@@ -92,8 +123,17 @@ export const dev = Effect.fn("dev")(function* (options: DevOptions) {
     .pipe(Effect.mapError(devError("deployment", `Cannot find ${deploymentDir}.`)));
 
   yield* fs
+    .writeFileString(join(dir, "package.json"), `${JSON.stringify(localPackage)}\n`, {
+      flag: "wx",
+    })
+    .pipe(
+      Effect.catchReason("PlatformError", "AlreadyExists", () => Effect.void),
+      Effect.mapError(devError("config", `Cannot write ${dir}/package.json.`)),
+    );
+  yield* fs
     .writeFileString(join(dir, "cloudflare.config.ts"), localConfigSource(options.port, deployment))
     .pipe(Effect.mapError(devError("config", `Cannot write ${dir}/cloudflare.config.ts.`)));
+  yield* portAvailable(options.port);
   yield* listen(dir, deployment, options.port);
 
   const url = `http://localhost:${options.port}`;

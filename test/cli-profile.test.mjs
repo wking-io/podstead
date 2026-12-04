@@ -222,6 +222,16 @@ await test("CLI supports -h, -v, plain-text and JSON help, subcommand help, vali
   assert.equal(installerMissingFile.status, 2);
   assert.match(installerMissingFile.stderr, /--file requires a value/);
 
+  for (const command of ["init", "dev"]) {
+    const commandHelp = spawnSync(process.execPath, [installer, command, "--help"], {
+      encoding: "utf8",
+      env: cleanEnv,
+    });
+
+    assert.equal(commandHelp.status, 0, commandHelp.stderr);
+    assert.match(commandHelp.stdout, new RegExp(`^Usage: podstead-install ${command}`));
+  }
+
   const server = createServer((request, response) => {
     const chunks = [];
     request.on("data", (chunk) => chunks.push(chunk));

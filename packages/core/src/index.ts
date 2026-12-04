@@ -1,4 +1,4 @@
-import { Context, Effect, Schema } from "effect";
+import { Context, Effect, Option, Schema } from "effect";
 import {
   fail,
   DomainError,
@@ -239,34 +239,57 @@ const required = <T>(value: T | null, message: string): T => {
   return value;
 };
 
+type MutationInput = { slug: string; idempotencyKey: string; revision?: number };
+
+const ReceiptRevision = Schema.fromJsonString(Schema.Struct({ revision: Schema.Number }));
+
+function retryOfSavedDraft(priorFingerprint: string, input: MutationInput, savedRevision: number) {
+  if (input.revision !== savedRevision) {
+    return false;
+  }
+
+  return Option.match(Schema.decodeUnknownOption(ReceiptRevision)(priorFingerprint), {
+    onNone: () => false,
+    onSome: (original) =>
+      fingerprint({ ...input, revision: original.revision }) === priorFingerprint,
+  });
+}
+
 function mutationReceipt<A extends Schema.Json>(
   tx: Transaction,
   actor: Actor,
   operation: string,
-  input: { slug: string; idempotencyKey: string },
+  input: MutationInput,
   resultSchema: Schema.Codec<A>,
+  savedRevision?: (result: A) => number,
 ) {
   const key = fingerprint([actor.id, operation, input.slug, input.idempotencyKey]);
   const hash = fingerprint(input);
   const prior = tx.receipt(key, operation);
 
-  if (prior && prior.fingerprint !== hash) {
+  if (!prior) {
+    return { key, hash, replay: null };
+  }
+
+  const result = Schema.decodeUnknownSync(resultSchema)(prior.result);
+
+  if (
+    prior.fingerprint !== hash &&
+    !(savedRevision && retryOfSavedDraft(prior.fingerprint, input, savedRevision(result)))
+  ) {
     throw fail("Conflict", "Idempotency key was already used with different input.");
   }
 
-  return {
-    key,
-    hash,
-    replay: prior ? { result: Schema.decodeUnknownSync(resultSchema)(prior.result) } : null,
-  };
+  return { key, hash, replay: { result } };
 }
 
 function mutate<A extends Schema.Json>(
   operation: string,
   capability: Capability,
-  input: { slug: string; idempotencyKey: string },
+  input: MutationInput,
   resultSchema: Schema.Codec<A>,
   f: (tx: Transaction, actor: Actor, now: string, id: () => string) => A,
+  savedRevision?: (result: A) => number,
 ) {
   return Effect.gen(function* () {
     const actor = yield* ActorContext;
@@ -275,7 +298,7 @@ function mutate<A extends Schema.Json>(
 
     return yield* repository.transaction((tx) => {
       authorize(actor, capability, input.slug, runtime.now());
-      const receipt = mutationReceipt(tx, actor, operation, input, resultSchema);
+      const receipt = mutationReceipt(tx, actor, operation, input, resultSchema, savedRevision);
 
       if (receipt.replay) {
         return receipt.replay.result;
@@ -288,6 +311,8 @@ function mutate<A extends Schema.Json>(
     });
   });
 }
+
+const savedDraftRevision = (draft: { revision: number }) => draft.revision;
 
 function unchanged<A extends Schema.Json>(candidate: A, current: A) {
   return fingerprint(candidate) === fingerprint(current);
@@ -324,35 +349,42 @@ export function saveShow(input: Input<"save_podcast">) {
       yield* assets.verify(input.show.cover, input.slug, "image");
     }
 
-    return yield* mutate("save_podcast", "drafts:write", input, Show, (tx, a, now) => {
-      const previous = tx.show();
+    return yield* mutate(
+      "save_podcast",
+      "drafts:write",
+      input,
+      Show,
+      (tx, a, now) => {
+        const previous = tx.show();
 
-      if (previous.revision !== input.revision) {
-        throw fail("Conflict", "Show changed. Reload and merge your edits.");
-      }
+        if (previous.revision !== input.revision) {
+          throw fail("Conflict", "Show changed. Reload and merge your edits.");
+        }
 
-      const candidate = workingShow(input, previous);
+        const candidate = workingShow(input, previous);
 
-      if (unchanged(candidate, previous)) {
-        return previous;
-      }
+        if (unchanged(candidate, previous)) {
+          return previous;
+        }
 
-      const show: Show = { ...candidate, revision: tx.nextRevision("show", input.slug) };
+        const show: Show = { ...candidate, revision: tx.nextRevision("show", input.slug) };
 
-      tx.saveShow(show);
-      tx.audit({
-        actor: a.id,
-        source: a.source,
-        operation: "save_podcast",
-        resource: input.slug,
-        time: now,
-        before: previous.revision,
-        after: show.revision,
-        releaseId: null,
-      });
+        tx.saveShow(show);
+        tx.audit({
+          actor: a.id,
+          source: a.source,
+          operation: "save_podcast",
+          resource: input.slug,
+          time: now,
+          before: previous.revision,
+          after: show.revision,
+          releaseId: null,
+        });
 
-      return show;
-    });
+        return show;
+      },
+      savedDraftRevision,
+    );
   });
 }
 
@@ -438,36 +470,43 @@ export function saveEpisode(input: Input<"save_episode">) {
 
     yield* verifyTranscripts(input.episode.transcripts, input.slug);
 
-    return yield* mutate("save_episode", "drafts:write", input, Episode, (tx, a, now) => {
-      const previous = tx.episode(input.id);
+    return yield* mutate(
+      "save_episode",
+      "drafts:write",
+      input,
+      Episode,
+      (tx, a, now) => {
+        const previous = tx.episode(input.id);
 
-      if ((previous?.revision ?? 0) !== input.revision) {
-        throw fail("Conflict", "Episode changed. Reload and merge your edits.");
-      }
+        if ((previous?.revision ?? 0) !== input.revision) {
+          throw fail("Conflict", "Episode changed. Reload and merge your edits.");
+        }
 
-      if (
-        previous &&
-        unchanged(workingEpisode(input, previous, previous.revision, now), previous)
-      ) {
-        return previous;
-      }
+        if (
+          previous &&
+          unchanged(workingEpisode(input, previous, previous.revision, now), previous)
+        ) {
+          return previous;
+        }
 
-      const episode = workingEpisode(input, previous, tx.nextRevision("episode", input.id), now);
+        const episode = workingEpisode(input, previous, tx.nextRevision("episode", input.id), now);
 
-      tx.saveEpisode(episode);
-      tx.audit({
-        actor: a.id,
-        source: a.source,
-        operation: "save_episode",
-        resource: episode.id,
-        time: now,
-        before: previous?.revision ?? null,
-        after: episode.revision,
-        releaseId: null,
-      });
+        tx.saveEpisode(episode);
+        tx.audit({
+          actor: a.id,
+          source: a.source,
+          operation: "save_episode",
+          resource: episode.id,
+          time: now,
+          before: previous?.revision ?? null,
+          after: episode.revision,
+          releaseId: null,
+        });
 
-      return episode;
-    });
+        return episode;
+      },
+      savedDraftRevision,
+    );
   });
 }
 
