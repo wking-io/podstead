@@ -95,7 +95,12 @@ NodeRuntime.runMain(
     const fs = yield* FileSystem.FileSystem;
     const root = process.cwd();
 
-    const directory = yield* fs.makeTempDirectoryScoped({
+    const makeConsumerDirectory =
+      process.env.RUNNER_ENVIRONMENT === "github-hosted"
+        ? fs.makeTempDirectory
+        : fs.makeTempDirectoryScoped;
+
+    const directory = yield* makeConsumerDirectory({
       directory: tmpdir(),
       prefix: "podstead consumer-",
     });
