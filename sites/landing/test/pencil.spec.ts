@@ -63,7 +63,6 @@ test("a finished pencil stroke stays visible through every boil frame change", {
 
     await Promise.all(animations.map((animation) => animation.ready));
 
-    // Inspect both sides of each handoff, including the wrap back to the first frame.
     return [1, 2, 3].flatMap((step) =>
       [-0.0001, 0, 0.0001].map((offset) => {
         for (const animation of animations) {
@@ -105,7 +104,6 @@ test("a sparsely sampled arc stays curved while drawing and in every finished pa
     await page.mouse.move(Math.round(x), Math.round(y));
   }
 
-  // Probe halfway between input events, allowing two CSS pixels for the textured outline.
   const probes = Array.from({ length: 6 }, (_, i) =>
     Array.from({ length: 9 }, (_, j) => point(i + 1.5, 98 + j / 2)),
   );

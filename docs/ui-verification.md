@@ -16,7 +16,7 @@ A committed save remains successful when readiness, preview or host delivery fai
 
 ## Scope
 
-This workflow covers the podcast task UI, not the standalone landing page. For landing-only changes use its [five-check smoke suite](../sites/landing/README.md#verification); do not run these app suites or benchmarks for landing styling. Run affected task-view screenshot cases for local view changes and the full visual suite when shared task styles change. A passing check only needs repeating after a relevant edit.
+This workflow covers the podcast task UI, not the standalone landing page. For landing-only changes run its smoke suite (`npm test` in `sites/landing`); do not run these app suites or benchmarks for landing styling. Run affected task-view screenshot cases for local view changes and the full visual suite when shared task styles change. A passing check only needs repeating after a relevant edit.
 
 Browser tests start with disposable Worker storage. Development data and old browser-test databases are not reused or deleted. This prevents fixed fixture IDs from reading records written against an earlier contract.
 

@@ -89,16 +89,18 @@ function faviconLayer(file, colors) {
     .trim();
 }
 
-for (const theme of themes) {
-  const directory = new URL(`${theme.id}/`, output);
-  await mkdir(directory, { recursive: true });
-
-  // Earlier builds wrote every recolored Figma layer into this generated directory.
+async function removeRecoloredLayersFromEarlierBuilds(directory) {
   for (const file of await readdir(directory)) {
     if (file.endsWith(".svg") && file !== "favicon.svg" && file !== "pencil-cursor.svg") {
       await unlink(new URL(file, directory));
     }
   }
+}
+
+for (const theme of themes) {
+  const directory = new URL(`${theme.id}/`, output);
+  await mkdir(directory, { recursive: true });
+  await removeRecoloredLayersFromEarlierBuilds(directory);
 
   const fill = faviconLayer("p-fill.svg", theme.colors);
   const stroke = faviconLayer("p-stroke.svg", theme.colors);

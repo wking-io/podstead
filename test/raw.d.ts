@@ -28,3 +28,8 @@ declare module "docs-snippet:agents/sdk.mdx#publish-episode.ts" {
     audio: Blob,
   ) => Effect.Effect<Output<"get_release">, DomainError>;
 }
+
+declare module "*.mdx?raw" {
+  const content: string;
+  export default content;
+}

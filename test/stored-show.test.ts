@@ -8,7 +8,9 @@ import {
   copyrightToCopyrightNotice,
   decodeStoredShow,
 } from "@podstead/worker/storage/stored-show";
+import { validate } from "@podstead/core";
 import { renderFeed } from "../src/render";
+import mediaAndFeed from "../sites/docs/src/content/docs/reference/media-and-feed.mdx?raw";
 import legacyBackup from "./fixtures/legacy-backup.ndjson?raw";
 
 afterEach(reset);
@@ -99,6 +101,46 @@ it("locks old shows to their owner email and renders the lock setting", () => {
   );
   expect(noEmail.locked).toBe(true);
   expect(render(noEmail)).not.toContain("podcast:locked");
+});
+
+it("never renders an ownerless lock, and a show without an owner email cannot be released", () => {
+  const [, , withEmail] = legacyShowRevisions;
+  const ownerless = { ...withEmail, email: "", locked: true };
+  const feed = renderFeed(ownerless, [], "https://podcasts.example.com", publication(1));
+
+  expect(feed).not.toContain("podcast:locked");
+  expect(feed).not.toMatch(/owner="\s*"/);
+  expect(validate(ownerless).checks.map(({ id }) => id)).toContain("show.email");
+  expect(validate(withEmail).checks.map(({ id }) => id)).not.toContain("show.email");
+
+  for (const email of [" ", "host", "host @example.com"]) {
+    expect(() =>
+      decodeCommand("save_podcast", {
+        slug: "show",
+        revision: 1,
+        idempotencyKey: "email",
+        show: { email },
+      }),
+    ).toThrow();
+  }
+});
+
+it("renders the lock tag exactly as the feed reference documents it", () => {
+  const [, , withEmail] = legacyShowRevisions;
+
+  const documented = /`(<podcast:locked owner="EMAIL">yes<\/podcast:locked>)`/.exec(
+    mediaAndFeed,
+  )?.[1];
+
+  const render = (locked: boolean) =>
+    renderFeed({ ...withEmail, locked }, [], "https://podcasts.example.com", publication(1));
+
+  expect(documented).toBeDefined();
+  expect(render(true)).toContain(documented?.replace("EMAIL", withEmail.email));
+  expect(render(false)).toContain(
+    documented?.replace("EMAIL", withEmail.email).replace(">yes<", ">no<"),
+  );
+  expect(mediaAndFeed).toMatch(/no owner email gets no tag/);
 });
 
 const StoredReply = Schema.fromJsonString(Schema.JsonObject);

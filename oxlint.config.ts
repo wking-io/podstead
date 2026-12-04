@@ -14,6 +14,10 @@ export default defineConfig({
       name: "anti-slop-effect",
       specifier: "./tools/oxlint/anti-slop/effect/index.ts",
     },
+    {
+      name: "podstead",
+      specifier: "./tools/oxlint/podstead/index.ts",
+    },
   ],
   rules: {
     "no-caller": "error",
@@ -71,6 +75,14 @@ export default defineConfig({
     "anti-slop-effect/no-manual-tagged-construction": "error",
     "anti-slop-effect/no-service-constructor-imports": "error",
     "anti-slop-effect/prefer-effect-match": "error",
+    "podstead/no-comments": "error",
+    "no-restricted-imports": [
+      "error",
+      {
+        paths: [{ name: "zod", message: "Use Effect Schema for owned data contracts." }],
+        patterns: [{ group: ["zod/*"], message: "Use Effect Schema for owned data contracts." }],
+      },
+    ],
   },
   overrides: [
     {
@@ -96,6 +108,10 @@ export default defineConfig({
         "no-unsafe-negation": "error",
         "no-with": "error",
       },
+    },
+    {
+      files: ["sites/landing/src/**"],
+      rules: { "no-restricted-imports": "off" },
     },
     {
       files: ["src/index.ts", "src/mcp.ts"],

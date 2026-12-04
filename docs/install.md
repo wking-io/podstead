@@ -34,7 +34,7 @@ Inspect the plan before applying. Alchemy performs the apply confirmation; `--ye
 
 ## Connect and share
 
-Add `https://YOUR_MANAGEMENT_HOST/mcp` to an OAuth-capable MCP client. Sign in as the configured owner and approve only the requested capabilities. Use an owner-authenticated CLI/API session and `add_collaborator` to give another email scoped access; share the same MCP URL and have them sign in individually. See [access](access.md).
+Add `https://YOUR_MANAGEMENT_HOST/mcp` to an OAuth-capable MCP client. Sign in as the configured owner and approve only the requested capabilities. Use an owner-authenticated CLI/API session and `add_collaborator` to give another email scoped access; share the same MCP URL and have them sign in individually. See [Share podcast management](https://podstead.wking.dev/docs/guides/permissions/).
 
 The CLI and stdio adapter are optional conveniences for local files, scripting and development. They are not the hosted MCP server and need not run for remote connections. A remote client can upload through a task view's file picker.
 
@@ -42,11 +42,11 @@ The CLI and stdio adapter are optional conveniences for local files, scripting a
 
 Keep `installation.local.json`, `.alchemy/state`, credentials and backups private. Repeated deployments of this version use the same stack name, stage and state. The local install lock prevents concurrent applies from the same filesystem. After interruption, confirm the prior process ended, preserve its state and inspect another plan.
 
-There is no pre-v0.1 resource adoption or old API adapter. Use a fresh deployment for this schema. Within v0.1, documents saved by an earlier deployment are upgraded to the current shape when read; see [state machines](state-machines.md#other-transitions). External podcast RSS imports remain supported through the [migration workflow](migration.md).
+There is no pre-v0.1 resource adoption or old API adapter. Use a fresh deployment for this schema. Within v0.1, documents saved by an earlier deployment are upgraded to the current shape when read; see [Redeploy Podstead](https://podstead.wking.dev/docs/guides/upgrades/). External podcast RSS imports remain supported through the [migration workflow](migration.md).
 
 ## Website and docs
 
-The public marketing site is a separate static deployment from each user's podcast installation. `sites/landing` serves `/` and `sites/docs` serves `/docs/` on the same `podstead-website` Worker at `podstead.wking.dev`. Build and deploy through `sites/`; see [the website guide](../sites/README.md). Documentation has no separate production Worker or domain.
+The public marketing site is a separate static deployment from each user's podcast installation. `sites/landing` serves `/` and `sites/docs` serves `/docs/` on the same `podstead-website` Worker at `podstead.wking.dev`. Build and deploy through `sites/`; see [Work on the docs](https://podstead.wking.dev/docs/contributing/#work-on-the-docs). Documentation has no separate production Worker or domain.
 
 ## State, locking and recovery
 
@@ -56,4 +56,4 @@ The example sets `"state": { "backend": "cloudflare" }` (with optional `accountI
 
 After a crash, verify that the original process has stopped before removing a stale lock. Restore the matching state and configuration backup, rerun plan, and inspect drift before apply. Do not delete state to force a fresh install. `protect()` means routine removal cannot silently delete user storage; teardown requires a separate reviewed data-retention decision and is not exposed by this CLI.
 
-For subsequent deployments of a fresh installation, retain its state/configuration, inspect `infra:plan`, and deploy only the reviewed changes. Future released-version upgrades need their own qualification. See [operations](operations.md) for recovery boundaries.
+For subsequent deployments of a fresh installation, retain its state/configuration, inspect `infra:plan`, and deploy only the reviewed changes. Future released-version upgrades need their own qualification. See [Back up your podcast](https://podstead.wking.dev/docs/guides/backups/) for recovery boundaries.

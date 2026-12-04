@@ -43,7 +43,6 @@ function productionDocument(): Plugin {
                 return tag;
               }
 
-              // The landing page has one HTML entry. Its stylesheet ships in the document.
               delete bundle[fileName];
 
               return `<style>${String(asset.source)}</style>`;
