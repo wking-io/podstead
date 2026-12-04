@@ -39,6 +39,7 @@
     "lint:fix": "npm run lint -- --fix",
     "check:tests": "tsc --noEmit -p test/tsconfig.json && tsc --noEmit -p test/browser/tsconfig.json",
     "test:lint": "node --test test/lint-policy.test.mjs",
+    "test:docs": "node --test test/doc-references.test.mjs",
     "bench": "node --import tsx bench/run.ts",
     "bench:check": "npm run bench -- --check",
     "check:bench": "tsc --noEmit -p bench/tsconfig.json",
