@@ -119,25 +119,28 @@ for (const method of ["getItem", "setItem"] as const) {
 }
 
 for (const theme of themes) {
-  test(`${theme.name} source assets retain their exact palette`, async ({ request }) => {
-    const fill = await request.get(`/themes/${theme.id}/p-fill.svg`);
-    const stroke = await request.get(`/themes/${theme.id}/p-stroke.svg`);
+  test(`${theme.name} favicon and pencil cursor retain their exact palette`, async ({ request }) => {
+    const favicon = await request.get(`/themes/${theme.id}/favicon.svg`);
     const cursor = await request.get(`/themes/${theme.id}/pencil-cursor.svg`);
+
+    for (const response of [favicon, cursor]) {
+      expect(response.ok()).toBe(true);
+      expect(response.headers()["content-type"]).toContain("image/svg+xml");
+    }
+
     const pencil = await cursor.text();
-    expect(cursor.ok()).toBe(true);
     expect(pencil).not.toContain("var(");
 
     for (const role of ["face", "highlight", "underside", "outline", "artwork"] as const) {
       expect(pencil).toContain(`="${theme.colors[role]}"`);
     }
 
-    const corner = await request.get(`/themes/${theme.id}/button-corner.svg`);
+    const icon = await favicon.text();
 
-    for (const role of ["face", "highlight", "underside", "outline"] as const) {
-      expect(await fill.text()).toContain(`fill="${theme.colors[role]}"`);
+    for (const role of ["background", "face", "highlight", "underside", "outline"] as const) {
+      expect(icon).toContain(`fill="${theme.colors[role]}"`);
     }
 
-    expect(await stroke.text()).toContain(`stroke="${theme.colors.outline}"`);
-    expect(await corner.text()).toContain(`fill="${theme.colors.outline}"`);
+    expect(icon).toContain(`stroke="${theme.colors.outline}"`);
   });
 }

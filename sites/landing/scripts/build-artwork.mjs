@@ -6,21 +6,6 @@ import { fileURLToPath } from "node:url";
 import { maskPng } from "./mask-png.mjs";
 import { writeGeneratedAsset } from "./write-generated-asset.mjs";
 
-const inkfield = await build({
-  entryPoints: [fileURLToPath(new URL("../vendor/inkfield/src/landing/index.js", import.meta.url))],
-  outfile: fileURLToPath(new URL("../vendor/inkfield/dist/index.js", import.meta.url)),
-  bundle: true,
-  format: "esm",
-  platform: "browser",
-  minify: true,
-  write: false,
-});
-
-await writeGeneratedAsset(
-  new URL("../vendor/inkfield/dist/index.js", import.meta.url),
-  inkfield.outputFiles[0].contents,
-);
-
 const bundle = await build({
   entryPoints: [fileURLToPath(new URL("../src/artwork-frames.ts", import.meta.url))],
   bundle: true,

@@ -3,10 +3,6 @@ dist/
 test-results/
 playwright-report/
 
-# The root project ignores audio directories; this sample is a static site asset.
-!public/audio/
-!public/audio/**
-
 public/themes/
 public/artwork/frames/
 src/generated/

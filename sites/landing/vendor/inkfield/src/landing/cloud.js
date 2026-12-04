@@ -1,18 +1,16 @@
 import { render } from "../engine/renderer.js";
 import { boilScene } from "../engine/boil.js";
-import { CLOUD_B_STUDIES } from "../art/cloud-b-studies.js";
-
-const drawing = CLOUD_B_STUDIES.find((study) => study.id === "cloud-b4");
+import { buildCloud, CLOUD_B_SETTINGS } from "../art/cloud.js";
 
 export function renderCloud(canvas, settings, options = {}) {
-  const scene = boilScene(drawing.build(settings), {
+  const scene = boilScene(buildCloud(settings), {
     seed: settings.seed,
     frame: options.boilFrame ?? 0,
     amount: options.boilAmount ?? 1,
   });
 
   return render(canvas, scene, {
-    ...drawing.settings,
+    ...CLOUD_B_SETTINGS,
     ...settings,
     ...options,
   });

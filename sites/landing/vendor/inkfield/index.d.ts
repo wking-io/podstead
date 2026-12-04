@@ -1,5 +1,7 @@
 export type Tool = "carbon" | "wax" | "graphite" | "chisel";
+
 export type Paper = "transparent" | "ivory" | "white" | "grey";
+
 export type Settings = {
   tool: Tool;
   seed: string;
@@ -11,8 +13,7 @@ export type Settings = {
   ink: string;
   paper: Paper;
 };
-export const BRUSHES: Record<Tool, { name: string; note: string }>;
-export const PAPERS: Record<Paper, string | null>;
+
 export function renderReaper(
   canvas: HTMLCanvasElement,
   settings: Settings,
@@ -26,12 +27,14 @@ export function renderReaper(
   },
 ): { marks: number; width: number; height: number; ms: number; seed: string };
 
-export const renderSink: typeof renderReaper;
 export const renderRunningSink: typeof renderReaper;
+
 export const renderReaperSlash: typeof renderReaper;
 
 export type EyePose = { blink: number; gazeX: number; gazeY: number };
+
 export const RESTING_EYES: Readonly<EyePose>;
+
 export function createEyeMotion(options?: { seed?: string; start?: number }): {
   reset(time: number): void;
   sample(time: number): { pose: EyePose; active: boolean; nextAt: number };
@@ -58,16 +61,21 @@ export function createLandingAgent(
 export const renderCloud: typeof renderReaper;
 
 export const renderGithubIcon: typeof renderReaper;
+
 export const renderDocsIcon: typeof renderReaper;
-export const renderSourceLabel: typeof renderReaper;
+
 export const renderDocsLabel: typeof renderReaper;
 
 export const renderFooterCopyright: typeof renderReaper;
+
 export const renderFooterDivider: typeof renderReaper;
+
 export const renderPencilToggleFill: typeof renderReaper;
 
 export const REAPER_CANVAS_WIDTH: number;
+
 export const REAPER_LINE_WIDTH: number;
+
 export function retracePencilLine(
   points: Array<[number, number, number]>,
   id: string,

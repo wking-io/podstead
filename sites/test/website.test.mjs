@@ -54,6 +54,17 @@ await test("published pages and assets resolve under the production base path", 
   }
 });
 
+await test("the landing build publishes only the two standalone SVGs per theme", async () => {
+  const { themes } = await import("../landing/src/themes.ts");
+
+  const expected = themes.flatMap(({ id }) => [
+    `themes/${id}/favicon.svg`,
+    `themes/${id}/pencil-cursor.svg`,
+  ]);
+
+  assert.deepEqual(new Set([...paths].filter((path) => path.startsWith("themes/"))), new Set(expected));
+});
+
 await test("onboarding is linked for agents but excluded from human discovery", async () => {
   const setup = await readFile(new URL("setup.md", output), "utf8");
   const headers = await readFile(new URL("_headers", output), "utf8");

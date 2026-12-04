@@ -26,11 +26,8 @@ body {
   margin: 0;
   min-width: 320px;
 }
-button,
-textarea {
-  font: inherit;
-}
 button {
+  font: inherit;
   cursor: pointer;
 }
 a {
@@ -281,45 +278,6 @@ a {
   border-radius: 4px;
 }
 
-dialog {
-  width: min(540px, calc(100% - 40px));
-  padding: 32px;
-  border: 3px solid var(--theme-outline);
-  border-radius: 8px;
-  color: var(--theme-outline);
-  background: var(--theme-highlight);
-  box-shadow: -9px 9px 0 var(--theme-outline);
-}
-dialog::backdrop {
-  background: color-mix(in srgb, var(--theme-outline) 45%, transparent);
-}
-dialog h2 {
-  margin: 24px 0 16px;
-  font-size: 28px;
-  line-height: 1.15;
-}
-dialog p {
-  font-family: system-ui, sans-serif;
-  line-height: 1.5;
-  font-size: 16px;
-}
-textarea {
-  width: 100%;
-  padding: 14px;
-  resize: vertical;
-  min-height: 150px;
-  background: #fff;
-  color: var(--theme-outline);
-  font-family: system-ui, sans-serif;
-  border: 2px solid var(--theme-outline);
-  border-radius: 4px;
-  font-size: 16px;
-  line-height: 1.5;
-}
-dialog :is(button, a, textarea):focus-visible {
-  outline: 3px solid var(--theme-outline);
-  outline-offset: 4px;
-}
 .sr-only {
   position: absolute;
   width: 1px;
@@ -362,12 +320,6 @@ dialog :is(button, a, textarea):focus-visible {
   }
   .button-art {
     transform: scale(0.8);
-  }
-}
-
-@media (max-width: 350px) {
-  dialog {
-    padding: 24px;
   }
 }
 
@@ -462,10 +414,6 @@ dialog :is(button, a, textarea):focus-visible {
   transform: translateY(-50%);
   height: 14px;
   opacity: 0;
-}
-
-.source-label {
-  width: 50px;
 }
 
 .docs-label {

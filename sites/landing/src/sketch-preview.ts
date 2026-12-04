@@ -1,6 +1,6 @@
 import type { renderReaper, Settings } from "@podstead/inkfield";
 import { defaultBoil } from "./sketch-settings";
-import type { SketchRecipe } from "./sketch-settings";
+import type { LineBoil } from "./sketch-settings";
 
 type FrameCache =
   | { status: "empty" }
@@ -22,7 +22,6 @@ export function createSketchPreview(
 ) {
   const canvas = document.createElement("canvas");
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
-  const motionNote = document.querySelector<HTMLElement>("#sketch-boil-note");
   let cache: FrameCache = { status: "empty" };
   let boil = defaultBoil();
   let pendingFrame = 0;
@@ -85,10 +84,6 @@ export function createSketchPreview(
   function refresh() {
     cancelAnimationFrame(pendingFrame);
     pendingFrame = 0;
-
-    if (motionNote) {
-      motionNote.hidden = !reducedMotion.matches;
-    }
 
     if (cache.status === "empty") {
       return;
@@ -166,7 +161,7 @@ export function createSketchPreview(
 
   function update(
     settings: Settings,
-    nextBoil: SketchRecipe["boil"],
+    nextBoil: LineBoil,
     prepared?: ReadonlyArray<string>,
   ) {
     const monochrome: Settings = {

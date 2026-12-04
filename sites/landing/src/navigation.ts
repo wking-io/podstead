@@ -6,7 +6,6 @@ export const resourceNavigation = `
     </a>
     <a class="resource-link resource-source" href="https://github.com/wking-io/podstead" aria-label="Source on GitHub">
       <span class="resource-icon github-icon" aria-hidden="true"></span>
-      <span class="resource-label source-label" aria-hidden="true" hidden></span>
     </a>
   </nav>
 `;

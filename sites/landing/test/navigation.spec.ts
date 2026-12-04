@@ -40,14 +40,13 @@ test(
     await page.mouse.move(0, 0);
     await expect(label).toHaveCSS("opacity", "0");
     await source.hover();
-    await expect(source.locator(".resource-label")).toBeHidden();
+    await expect(source.locator(".resource-label")).toHaveCount(0);
     await page.mouse.move(0, 0);
 
     await source.focus();
     await page.keyboard.press(browserName === "webkit" ? "Alt+Shift+Tab" : "Shift+Tab");
     await expect(docs).toBeFocused();
     await expect(page.locator(".docs-label")).toHaveCSS("opacity", "1");
-    await expect(page.locator(".source-label")).toBeHidden();
     await expect(page.locator(".resource-links")).toHaveCSS("position", "static");
     await page.route("https://podstead.wking.dev/docs/", (route) =>
       route.fulfill({ body: "Docs destination" }),
@@ -85,7 +84,6 @@ test("icons and labels share prepared textured frames, theme ink and reduced mot
   for (const selector of [
     ".github-icon",
     ".docs-icon",
-    ".source-label",
     ".docs-label",
     ".footer-divider",
   ]) {
