@@ -1,5 +1,8 @@
 import { Effect, Schema } from "effect";
+import type { DomainError } from "@podstead/contracts";
 import { integrationError } from "./errors";
+import { progressLimitedBody, r2Limits, timedR2 } from "./r2-timeouts";
+import type { R2Limits } from "./r2-timeouts";
 
 export const json = <T>(value: T, status = 200) =>
   Response.json(value, { status, headers: { "Cache-Control": "no-store" } });
@@ -9,7 +12,10 @@ export class RequestBodyError extends Schema.TaggedError<RequestBodyError>()("Re
   message: Schema.String,
 }) {}
 
-export const readBytes = Effect.fn(function* (stream: Request["body"], limit: number) {
+export const readBytes = Effect.fn(function* (
+  stream: ReadableStream<unknown> | null,
+  limit: number,
+) {
   if (!stream) {
     return null;
   }
@@ -80,22 +86,65 @@ export const body = Effect.fn(function* (request: Request, limit: number = 128 *
   ).pipe(Effect.mapError(() => new RequestBodyError({ status: 400, message: "Invalid JSON." })));
 });
 
-export const serveObject = Effect.fn(function* (
-  request: Request,
-  bucket: R2Bucket,
-  key: string,
-  privateMedia: boolean = false,
-) {
-  if (!["GET", "HEAD"].includes(request.method)) {
-    return new Response(null, { status: 405 });
-  }
+export const serveObject = Effect.fn(
+  function* (
+    request: Request,
+    bucket: R2Bucket,
+    key: string,
+    privateMedia: boolean = false,
+    limits: R2Limits = r2Limits,
+  ) {
+    if (!["GET", "HEAD"].includes(request.method)) {
+      return new Response(null, { status: 405 });
+    }
 
-  const meta = yield* Effect.tryPromise({ try: () => bucket.head(key), catch: integrationError });
+    const meta = yield* timedR2(`Checking ${key}`, limits.lookupMs, () => bucket.head(key));
 
-  if (!meta) {
-    return new Response("Not published yet", { status: 404 });
-  }
+    if (!meta) {
+      return new Response("Not published yet", { status: 404 });
+    }
 
+    const headers = objectHeaders(meta, privateMedia);
+
+    if (request.headers.get("if-none-match") === meta.httpEtag) {
+      return new Response(null, { status: 304, headers });
+    }
+
+    const range = requestedRange(request, meta);
+
+    if (range === null) {
+      return new Response(null, {
+        status: 416,
+        headers: { "Content-Range": `bytes */${meta.size}` },
+      });
+    }
+
+    if (range) {
+      headers.set(
+        "Content-Range",
+        `bytes ${range.offset}-${range.offset + range.length - 1}/${meta.size}`,
+      );
+    }
+
+    headers.set("Content-Length", String(range ? range.length : meta.size));
+
+    if (request.method === "HEAD") {
+      return new Response(null, { headers });
+    }
+
+    const object = yield* timedR2(`Opening ${key}`, limits.lookupMs, () =>
+      bucket.get(key, { range }),
+    );
+
+    return new Response(
+      object ? progressLimitedBody(object.body, `Reading ${key}`, limits.chunkMs) : null,
+      { status: range ? 206 : 200, headers },
+    );
+  },
+  Effect.catchTag("DomainError", storageUnavailable),
+);
+
+function objectHeaders(meta: R2Object, privateMedia: boolean) {
   const headers = new Headers();
   meta.writeHttpMetadata(headers);
   headers.set("ETag", meta.httpEtag);
@@ -106,39 +155,17 @@ export const serveObject = Effect.fn(function* (
 
   headers.set("Accept-Ranges", "bytes");
 
-  if (request.headers.get("if-none-match") === meta.httpEtag) {
-    return new Response(null, { status: 304, headers });
-  }
+  return headers;
+}
 
-  const range = requestedRange(request, meta);
+const retryAfterSeconds = 10;
 
-  if (range === null) {
-    return new Response(null, {
-      status: 416,
-      headers: { "Content-Range": `bytes */${meta.size}` },
-    });
-  }
+function storageUnavailable(error: DomainError) {
+  const response = json({ error: error.message }, 503);
+  response.headers.set("Retry-After", String(retryAfterSeconds));
 
-  if (range) {
-    headers.set(
-      "Content-Range",
-      `bytes ${range.offset}-${range.offset + range.length - 1}/${meta.size}`,
-    );
-  }
-
-  headers.set("Content-Length", String(range ? range.length : meta.size));
-
-  if (request.method === "HEAD") {
-    return new Response(null, { headers });
-  }
-
-  const object = yield* Effect.tryPromise({
-    try: () => bucket.get(key, { range }),
-    catch: integrationError,
-  });
-
-  return new Response(object?.body, { status: range ? 206 : 200, headers });
-});
+  return Effect.succeed(response);
+}
 
 function byteRange(raw: string, size: number) {
   const match = /^bytes=(\d*)-(\d*)$/.exec(raw);

@@ -1,9 +1,9 @@
-import { integrationError } from "./errors";
 import { Effect, Schema } from "effect";
 import { defaulted, fail, integer } from "@podstead/contracts";
 import { readBytes } from "./http";
 import { createHash } from "node:crypto";
 import { publicKey, publicUrl, readiness } from "./model";
+import { r2Limits, timedR2 } from "./r2-timeouts";
 import type { Asset, Publication, Show } from "./model";
 import type { PublishedEpisode as Episode } from "./render";
 
@@ -188,16 +188,9 @@ export function checkDistribution(
 
     const [feed, cover, audio] = yield* Effect.all(
       [
-        Effect.tryPromise({
-          try: () => env.PUBLIC.head(`shows/${show.slug}/feed.xml`),
-          catch: integrationError,
-        }),
-        coverKey
-          ? Effect.tryPromise({ try: () => env.PUBLIC.head(coverKey), catch: integrationError })
-          : Effect.succeed(null),
-        audioKey
-          ? Effect.tryPromise({ try: () => env.PUBLIC.head(audioKey), catch: integrationError })
-          : Effect.succeed(null),
+        checkPublic(env, `shows/${show.slug}/feed.xml`),
+        coverKey ? checkPublic(env, coverKey) : Effect.succeed(null),
+        audioKey ? checkPublic(env, audioKey) : Effect.succeed(null),
       ],
       { concurrency: "unbounded" },
     );
@@ -218,6 +211,10 @@ export function checkDistribution(
         "Preflight checks cover Podstead settings and stored publication files. They do not verify external DNS/TLS, artwork dimensions, audio codecs, every older enclosure, or provider approval. Open the feed and preview your audio before submitting.",
     };
   });
+}
+
+function checkPublic(env: Env, key: string) {
+  return timedR2(`Checking public ${key}`, r2Limits.lookupMs, () => env.PUBLIC.head(key));
 }
 
 function metadataChecks(show: Show, feedUrl: string, latest: Episode | null) {

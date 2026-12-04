@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { env, exports } from "cloudflare:workers";
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
 import { reset, evictDurableObject, runInDurableObject } from "cloudflare:test";
 import {
   beginTransfer,
@@ -13,6 +13,7 @@ import { emptyDistribution } from "../src/distribution";
 import { distributionState, transitionDistribution } from "../src/distribution-state";
 import { normalizeMediaType } from "@podstead/contracts";
 import type { Actor } from "@podstead/contracts";
+import { uploads } from "../src/uploads";
 
 afterEach(reset);
 
@@ -319,4 +320,45 @@ it("normalizes m4a MIME aliases and skips failed finishTransfer on successful up
   expect(completed.status).toBe(200);
   expect(events).toEqual(["part_received", "validated", "completed"]);
   vi.restoreAllMocks();
+});
+
+it("times out a part upload that R2 stops accepting with a retryable error", async () => {
+  const key = `uploads/stalled-show/${crypto.randomUUID()}.mp3`;
+  const upload = await env.PRIVATE.createMultipartUpload(key);
+  vi.spyOn(upload, "uploadPart").mockReturnValue(new Promise(() => {}));
+  const resume = vi.spyOn(env.PRIVATE, "resumeMultipartUpload").mockReturnValue(upload);
+  const url = new URL("http://localhost:8787/api/transfers/stalled-show/part");
+  url.search = new URLSearchParams({ key, uploadId: upload.uploadId, part: "1" }).toString();
+
+  try {
+    const error = await Effect.runPromise(
+      Effect.flip(
+        uploads(
+          new Request(url, {
+            method: "PUT",
+            headers: { "Content-Length": "5" },
+            body: new Uint8Array(5),
+          }),
+          env,
+          "stalled-show",
+          "part",
+          url,
+          {
+            bytes: 5,
+            partBytes: 5,
+            onInvalidCompletion: () => Effect.void,
+            onCompletionReady: () => Effect.void,
+          },
+          { lookupMs: 100, writeMs: 100, chunkMs: 100, commitMs: 100 },
+        ),
+      ),
+    );
+
+    expect(error).toMatchObject({ code: "Storage", retryable: true });
+    expect(error.message).toMatch(
+      new RegExp(`^(Writing|Saving) upload part 1 of ${key} did not respond within 100 ms\\.$`),
+    );
+  } finally {
+    resume.mockRestore();
+  }
 });

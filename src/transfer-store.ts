@@ -5,6 +5,7 @@ import { authorize, fingerprint } from "@podstead/core";
 import { integrationError } from "./errors";
 import { tokenHash } from "./grants";
 import { publicKey } from "./model";
+import { r2Limits, timedR2 } from "./r2-timeouts";
 import { TransferRecord, beginTransfer, finishTransfer, transferState } from "./transfer-state";
 import type { Transfer, TransferEvent, TransferOperation } from "./transfer-state";
 import { startUpload } from "./uploads";
@@ -77,10 +78,9 @@ export class TransferStore {
         (created, exit) =>
           Exit.isSuccess(exit) && exit.value.key === created.key
             ? Effect.void
-            : Effect.tryPromise({
-                try: () => env.PRIVATE.resumeMultipartUpload(created.key, created.uploadId).abort(),
-                catch: integrationError,
-              }).pipe(Effect.orDie),
+            : timedR2(`Cancelling upload ${created.key}`, r2Limits.writeMs, () =>
+                env.PRIVATE.resumeMultipartUpload(created.key, created.uploadId).abort(),
+              ).pipe(Effect.orDie),
       );
     });
   }
@@ -204,14 +204,12 @@ export class TransferStore {
       const env = this.getEnv();
 
       if (
-        !(yield* Effect.tryPromise({
-          try: () => env.PRIVATE.head(key),
-          catch: integrationError,
-        })) &&
-        !(yield* Effect.tryPromise({
-          try: () => env.PUBLIC.head(publicKey(key)),
-          catch: integrationError,
-        }))
+        !(yield* timedR2(`Checking private ${key}`, r2Limits.lookupMs, () =>
+          env.PRIVATE.head(key),
+        )) &&
+        !(yield* timedR2(`Checking public ${publicKey(key)}`, r2Limits.lookupMs, () =>
+          env.PUBLIC.head(publicKey(key)),
+        ))
       ) {
         return yield* Effect.fail(fail("NotFound", "Asset not found."));
       }

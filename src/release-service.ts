@@ -1,4 +1,4 @@
-import { Deferred, Effect, Exit, Fiber, Schema } from "effect";
+import { Deferred, Effect, Exit, Fiber } from "effect";
 import {
   ActorContext,
   Assets,
@@ -23,7 +23,7 @@ import { fail, mediaKind, uploadKeyPattern } from "@podstead/contracts";
 import type { Actor, Asset, DomainError, Input, Manifest, Show } from "@podstead/contracts";
 import { releaseStore, storageError } from "@podstead/worker/storage/release-store";
 import { publicKey } from "./model";
-import { r2Limits, r2TimedOut, timedR2 } from "./r2-timeouts";
+import { copyChunks, r2Limits, r2TimedOut, timedR2 } from "./r2-timeouts";
 import type { R2Limits } from "./r2-timeouts";
 import { renderFeed, renderPage } from "./render";
 import type { PublishedEpisode } from "./render";
@@ -199,7 +199,12 @@ export class ReleaseService {
         }),
       );
 
-      yield* copyChunks(reader, writer, name, this.limits.chunkMs);
+      yield* copyChunks(
+        reader,
+        writer,
+        { read: `Reading private ${name}`, write: `Writing public ${name}` },
+        this.limits.chunkMs,
+      );
       yield* Fiber.join(upload).pipe(
         Effect.timeoutOrElse({
           duration: this.limits.commitMs,
@@ -438,26 +443,4 @@ const assetNames = { audio: "audio", image: "artwork", transcript: "transcript" 
 
 function assetName(asset: Asset) {
   return `${assetNames[mediaKind(asset.type)]} ${asset.key}`;
-}
-
-function copyChunks(
-  reader: ReadableStreamDefaultReader<unknown>,
-  writer: WritableStreamDefaultWriter<Uint8Array>,
-  name: string,
-  chunkMs: number,
-) {
-  return Effect.gen(function* () {
-    let chunk = yield* timedR2(`Reading private ${name}`, chunkMs, () => reader.read());
-
-    while (!chunk.done) {
-      const bytes = yield* Schema.decodeUnknownEffect(Schema.Uint8Array)(chunk.value).pipe(
-        Effect.mapError(() => fail("Storage", `Reading private ${name} returned invalid data.`)),
-      );
-
-      yield* timedR2(`Writing public ${name}`, chunkMs, () => writer.write(bytes));
-      chunk = yield* timedR2(`Reading private ${name}`, chunkMs, () => reader.read());
-    }
-
-    yield* timedR2(`Writing public ${name}`, chunkMs, () => writer.close());
-  });
 }

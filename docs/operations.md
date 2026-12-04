@@ -13,6 +13,17 @@ Inspect releases through `get_release`, `list_releases` or `podstead release get
 
 A media copy streams chunk by chunk. It fails only when one read or write makes no progress within its limit, so a large file on a slow connection keeps copying. The feed and page writes only replace an object uploaded before the attempt started. A write that timed out and lands later cannot overwrite a newer feed or page. Copied media and chapters use immutable keys, so a late copy writes the same bytes. A late page removal is not guarded; the next publication with pages enabled writes the page again. A `conflicted` release needs new preparation against current released references. Do not edit a job's pinned references directly.
 
+Requests have their own R2 limits, so an upload, preview or check never waits on R2 forever. A request that hits one gets the usual retryable `Storage` error naming the step, for example `Writing upload part 3 of uploads/show/ID.mp3 did not respond within 30 seconds.` Retry it with the same upload address or idempotency key.
+
+| R2 call during a request                                                                                       | Limit                     |
+| -------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| Preview and distribution checks (`head`), media and preview serving (`head`, opening the `get`), upload checks | 10 seconds                |
+| Starting, cancelling or removing an upload                                                                     | 30 seconds                |
+| Upload part body, served media body, upload header read                                                        | 30 seconds for each chunk |
+| Saving an upload part after its last byte                                                                      | 60 seconds                |
+
+Bodies stream chunk by chunk, so a large part or a long download on a slow connection keeps going; only a chunk that makes no progress within its limit fails. Served media that cannot be checked or opened in time answers `503` with `Retry-After: 10` instead of hanging. A body that stalls after the response started is cut off rather than left open; players can resume with a byte range.
+
 Revoking a collaborator or grant prevents new commands, transfer access and previews, including replay with old credentials. Accepted schedules survive revocation by policy. Owners can cancel queued/scheduled jobs explicitly. Cancellation after activation reports the real status; it does not pretend publication was prevented. Keep grant credentials, owner sessions, installation state and media backups private.
 
 ## Metadata and media backups
