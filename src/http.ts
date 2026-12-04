@@ -104,7 +104,7 @@ export const serveObject = Effect.fn(
       return new Response("Not published yet", { status: 404 });
     }
 
-    const headers = objectHeaders(meta, privateMedia);
+    const headers = objectHeaders(meta, privateMedia, key);
 
     if (request.headers.get("if-none-match") === meta.httpEtag) {
       return new Response(null, { status: 304, headers });
@@ -144,13 +144,22 @@ export const serveObject = Effect.fn(
   Effect.catchTag("DomainError", storageUnavailable),
 );
 
-function objectHeaders(meta: R2Object, privateMedia: boolean) {
+function objectHeaders(meta: R2Object, privateMedia: boolean, key: string) {
   const headers = new Headers();
   meta.writeHttpMetadata(headers);
   headers.set("ETag", meta.httpEtag);
 
   if (privateMedia) {
     headers.set("Cache-Control", "private, no-store");
+  }
+
+  if (privateMedia || key.startsWith("media/")) {
+    headers.set("X-Content-Type-Options", "nosniff");
+    headers.set("Content-Security-Policy", "sandbox; default-src 'none'");
+
+    if (headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() === "text/html") {
+      headers.set("Content-Type", "text/plain; charset=utf-8");
+    }
   }
 
   headers.set("Accept-Ranges", "bytes");

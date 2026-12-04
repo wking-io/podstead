@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Effect, Schema as S } from "effect";
 import {
   DistributionRecord,
@@ -17,7 +18,6 @@ import { storageError } from "@podstead/worker/storage/release-store";
 import { decodeStoredShow } from "@podstead/worker/storage/stored-show";
 import { timedR2 } from "./r2-timeouts";
 import type { ReleaseService } from "./release-service";
-import type { PublishedEpisode } from "./render";
 
 const BackupHeader = S.Struct({
   format: S.Literal(3),
@@ -85,22 +85,6 @@ const BackupRecord = S.Union([
   S.Struct({ table: S.Literal("distribution"), values: DistributionRow }),
 ]);
 
-type ParsedBackup = {
-  slug: string;
-  config: typeof ConfigRow.Type;
-  episodes: Array<typeof EpisodeRow.Type>;
-  revisions: Array<typeof RevisionRow.Type>;
-  manifestRow: typeof ManifestRow.Type | null;
-  manifest: typeof ManifestSchema.Type;
-  releases: Array<typeof ReleaseRow.Type>;
-  receipts: Array<typeof ReceiptRow.Type>;
-  audits: Array<typeof AuditRow.Type>;
-  publicAssets: Array<typeof PublicAssetRow.Type>;
-  distribution: Array<typeof DistributionRow.Type>;
-  releasedShow: Show | null;
-  releasedEpisodes: Array<PublishedEpisode>;
-};
-
 const decodeJson = <A>(schema: S.Decoder<A>, raw: string, context: string): A => {
   try {
     return S.decodeUnknownSync(S.fromJsonString(schema), { onExcessProperty: "error" })(raw);
@@ -127,93 +111,54 @@ const decodeJsonLoose = <A>(schema: S.Decoder<A>, raw: string, context: string):
   }
 };
 
-function addUnique(seen: Set<string>, value: string, label: string) {
-  if (seen.has(value)) {
-    throw fail("Validation", `Duplicate ${label} in backup: ${value}`);
-  }
-
-  seen.add(value);
-}
-
-function validateEpisodeRow(
-  row: typeof EpisodeRow.Type,
-  ids: Set<string>,
-  guids: Set<string>,
-  audioKeys: Set<string>,
-) {
+function episodeIdentity(row: typeof EpisodeRow.Type) {
   const episode = decodeJson(Episode, row.document, `episode ${row.id}`);
 
-  if (episode.id !== row.id) {
-    throw fail("Validation", `Episode row id mismatch for ${row.id}.`);
+  if (episode.id !== row.id || (episode.audio?.key ?? null) !== row.audio_key) {
+    throw fail("Validation", `Episode row mismatch for ${row.id}.`);
   }
 
-  if ((episode.audio?.key ?? null) !== row.audio_key) {
-    throw fail("Validation", `Episode audio_key mismatch for ${row.id}.`);
-  }
-
-  addUnique(ids, row.id, "episode id");
-  addUnique(guids, episode.guid, "episode guid");
-
-  if (row.audio_key) {
-    addUnique(audioKeys, row.audio_key, "episode audio_key");
-  }
+  return { id: row.id, guid: episode.guid, audio: row.audio_key };
 }
 
-function validateRevisionRow(
-  row: typeof RevisionRow.Type,
-  slug: string,
-  showRevisions: Map<number, Show>,
-  episodeRevisions: Map<string, Episode>,
-) {
+function revisionIdentity(row: typeof RevisionRow.Type, slug: string) {
   if (row.kind === "show") {
     const show = decodeShowJson(row.document, `show revision ${row.revision}`);
 
     if (row.resource_id !== slug || show.slug !== slug || show.revision !== row.revision) {
       throw fail("Validation", `Show revision mismatch at revision ${row.revision}.`);
     }
+  } else {
+    const episode = decodeJson(
+      Episode,
+      row.document,
+      `episode revision ${row.resource_id}@${row.revision}`,
+    );
 
-    if (showRevisions.has(row.revision)) {
-      throw fail("Validation", `Duplicate show revision ${row.revision} in backup.`);
+    if (episode.id !== row.resource_id || episode.revision !== row.revision) {
+      throw fail("Validation", `Episode revision mismatch for ${row.resource_id}@${row.revision}.`);
     }
-
-    showRevisions.set(row.revision, show);
-
-    return;
   }
 
-  const episode = decodeJson(
-    Episode,
-    row.document,
-    `episode revision ${row.resource_id}@${row.revision}`,
-  );
-
-  if (episode.id !== row.resource_id || episode.revision !== row.revision) {
-    throw fail("Validation", `Episode revision mismatch for ${row.resource_id}@${row.revision}.`);
-  }
-
-  const key = `${row.resource_id}:${row.revision}`;
-
-  if (episodeRevisions.has(key)) {
-    throw fail("Validation", `Duplicate episode revision ${key} in backup.`);
-  }
-
-  episodeRevisions.set(key, episode);
+  return { id: JSON.stringify([row.kind, row.resource_id, row.revision]) };
 }
 
 function resolveReleasedContent(
   manifest: typeof ManifestSchema.Type,
-  showRevisions: Map<number, Show>,
-  episodeRevisions: Map<string, Episode>,
+  revision: (kind: string, resource: string, version: number) => string | undefined,
+  slug: string,
 ) {
   if (manifest.show === null) {
     return { releasedShow: null, releasedEpisodes: [] };
   }
 
-  const releasedShow = showRevisions.get(manifest.show);
+  const showDocument = revision("show", slug, manifest.show);
 
-  if (!releasedShow) {
+  if (!showDocument) {
     throw fail("Validation", `Released show revision ${manifest.show} is missing from backup.`);
   }
+
+  const releasedShow = decodeShowJson(showDocument, "released show");
 
   const releasedEpisodes = Object.entries(manifest.episodes)
     .sort(
@@ -222,14 +167,16 @@ function resolveReleasedContent(
     )
     .slice(0, releasedShow.feedLimit)
     .map(([id, ref]) => {
-      const episode = episodeRevisions.get(`${id}:${ref.revision}`);
+      const document = revision("episode", id, ref.revision);
 
-      if (!episode) {
+      if (!document) {
         throw fail(
           "Validation",
           `Released episode revision ${id}@${ref.revision} is missing from backup.`,
         );
       }
+
+      const episode = decodeJson(Episode, document, "released episode");
 
       if (!episode.audio) {
         throw fail("Validation", `Released episode ${id}@${ref.revision} is missing audio.`);
@@ -241,84 +188,24 @@ function resolveReleasedContent(
   return { releasedShow, releasedEpisodes };
 }
 
-type Collector = {
-  configs: Array<typeof ConfigRow.Type>;
-  episodes: Array<typeof EpisodeRow.Type>;
-  revisions: Array<typeof RevisionRow.Type>;
-  manifests: Array<typeof ManifestRow.Type>;
-  releases: Array<typeof ReleaseRow.Type>;
-  receipts: Array<typeof ReceiptRow.Type>;
-  audits: Array<typeof AuditRow.Type>;
-  publicAssets: Array<typeof PublicAssetRow.Type>;
-  distribution: Array<typeof DistributionRow.Type>;
-  episodeIds: Set<string>;
-  episodeGuids: Set<string>;
-  audioKeys: Set<string>;
-  showRevisions: Map<number, Show>;
-  episodeRevisions: Map<string, Episode>;
-  releaseIds: Set<string>;
-  receiptKeys: Set<string>;
-  auditSeqs: Set<string>;
-  assetKeys: Set<string>;
-  providers: Set<string>;
-};
+type RecordIdentity = { id: string; guid?: string; audio?: string | null };
 
-function createCollector(): Collector {
-  return {
-    configs: [],
-    episodes: [],
-    revisions: [],
-    manifests: [],
-    releases: [],
-    receipts: [],
-    audits: [],
-    publicAssets: [],
-    distribution: [],
-    episodeIds: new Set(),
-    episodeGuids: new Set(),
-    audioKeys: new Set(),
-    showRevisions: new Map(),
-    episodeRevisions: new Map(),
-    releaseIds: new Set(),
-    receiptKeys: new Set(),
-    auditSeqs: new Set(),
-    assetKeys: new Set(),
-    providers: new Set(),
-  };
-}
-
-function collectRecord(record: typeof BackupRecord.Type, slug: string, state: Collector) {
+function recordIdentity(record: typeof BackupRecord.Type, slug: string): RecordIdentity {
   switch (record.table) {
-    case "config": {
-      const show = decodeShowJson(record.values.document, "config");
-
-      if (show.slug !== slug) {
-        throw fail("Validation", `Config slug "${show.slug}" does not match "${slug}".`);
+    case "config":
+      if (decodeShowJson(record.values.document, "config").slug !== slug) {
+        throw fail("Validation", `Config slug does not match "${slug}".`);
       }
 
-      state.configs.push(record.values);
-
-      return;
-    }
-
+      return { id: "1" };
     case "episodes":
-      validateEpisodeRow(record.values, state.episodeIds, state.episodeGuids, state.audioKeys);
-      state.episodes.push(record.values);
-
-      return;
-
+      return episodeIdentity(record.values);
     case "podcast_revisions":
-      validateRevisionRow(record.values, slug, state.showRevisions, state.episodeRevisions);
-      state.revisions.push(record.values);
-
-      return;
-
+      return revisionIdentity(record.values, slug);
     case "released_manifest":
       decodeJson(ManifestSchema, record.values.document, "released_manifest");
-      state.manifests.push(record.values);
 
-      return;
-
+      return { id: "1" };
     case "releases": {
       const release = decodeJson(
         ReleaseStateSchema,
@@ -330,26 +217,17 @@ function collectRecord(record: typeof BackupRecord.Type, slug: string, state: Co
         throw fail("Validation", `Release row mismatch for ${record.values.id}.`);
       }
 
-      addUnique(state.releaseIds, record.values.id, "release id");
-      state.releases.push(record.values);
-
-      return;
+      return { id: record.values.id };
     }
 
     case "command_receipts":
       decodeJsonLoose(S.Json, record.values.document, `command receipt ${record.values.key}`);
-      addUnique(state.receiptKeys, record.values.key, "command receipt");
-      state.receipts.push(record.values);
 
-      return;
-
+      return { id: record.values.key };
     case "audit_records":
       decodeJsonLoose(S.Json, record.values.document, `audit record ${record.values.seq}`);
-      addUnique(state.auditSeqs, String(record.values.seq), "audit seq");
-      state.audits.push(record.values);
 
-      return;
-
+      return { id: String(record.values.seq) };
     case "public_assets":
       if (!record.values.key.startsWith(`media/${slug}/`)) {
         throw fail(
@@ -358,95 +236,251 @@ function collectRecord(record: typeof BackupRecord.Type, slug: string, state: Co
         );
       }
 
-      addUnique(state.assetKeys, record.values.key, "public asset");
-      state.publicAssets.push(record.values);
-
-      return;
-
-    case "distribution": {
-      const dist = decodeJson(
-        DistributionRecord,
-        record.values.document,
-        `distribution ${record.values.provider}`,
-      );
-
-      if (dist.provider !== record.values.provider) {
+      return { id: record.values.key };
+    case "distribution":
+      if (
+        decodeJson(DistributionRecord, record.values.document, "distribution").provider !==
+        record.values.provider
+      ) {
         throw fail("Validation", `Distribution provider mismatch for ${record.values.provider}.`);
       }
 
-      addUnique(state.providers, record.values.provider, "distribution provider");
-      state.distribution.push(record.values);
-
-      return;
-    }
+      return { id: record.values.provider };
   }
 }
 
-export function parseBackup(slug: string, ndjson: string): ParsedBackup {
-  const normalized = ndjson.endsWith("\n") ? ndjson.slice(0, -1) : ndjson;
-  const lines = normalized.split("\n");
-
-  if (!lines.length || !lines[0]) {
-    throw fail("Validation", "Backup payload is empty.");
-  }
-
-  const header = decodeJson(BackupHeader, lines[0], "backup header");
-
-  if (header.slug !== slug) {
-    throw fail(
-      "Validation",
-      `Backup header slug "${header.slug}" does not match target "${slug}".`,
-    );
-  }
-
-  const state = createCollector();
-
-  for (let index = 1; index < lines.length; index++) {
-    const line = lines[index];
-
-    if (!line) {
-      throw fail("Validation", `Unexpected blank line at line ${index + 1}.`);
+function stageLine(sql: SqlStorage, session: string, slug: string, line: string, index: number) {
+  if (index === 0) {
+    if (decodeJson(BackupHeader, line, "backup header").slug !== slug) {
+      throw fail("Validation", `Backup header does not match target "${slug}".`);
     }
 
-    const record = decodeJson(BackupRecord, line, `record at line ${index + 1}`);
-    collectRecord(record, slug, state);
+    return;
   }
 
-  if (state.configs.length !== 1) {
+  const record = decodeJson(BackupRecord, line, `record at line ${index + 1}`);
+  const identity = recordIdentity(record, slug);
+
+  const result = sql.exec(
+    "INSERT OR IGNORE INTO restore_entries (session,kind,id,body,guid,audio) VALUES (?,?,?,?,?,?)",
+    session,
+    record.table,
+    identity.id,
+    JSON.stringify(record.values),
+    identity.guid ?? null,
+    identity.audio ?? null,
+  );
+
+  if (result.rowsWritten === 0) {
+    throw fail("Validation", `Duplicate ${record.table} record at line ${index + 1}.`);
+  }
+}
+
+const columns = {
+  config: ["id", "document"],
+  episodes: ["id", "document", "audio_key"],
+  podcast_revisions: ["kind", "resource_id", "revision", "document"],
+  released_manifest: ["id", "document", "published_at"],
+  releases: ["id", "document"],
+  command_receipts: ["key", "fingerprint", "document"],
+  audit_records: ["seq", "document"],
+  public_assets: ["key"],
+  distribution: ["provider", "document"],
+} satisfies Record<typeof BackupRecord.Type.table, Array<string>>;
+
+function stagedSummary(sql: SqlStorage, session: string, slug: string) {
+  const counts = {
+    config: 0,
+    episodes: 0,
+    podcast_revisions: 0,
+    released_manifest: 0,
+    releases: 0,
+    command_receipts: 0,
+    audit_records: 0,
+    public_assets: 0,
+    distribution: 0,
+  };
+
+  for (const row of sql.exec<{ kind: keyof typeof columns; n: number }>(
+    "SELECT kind, COUNT(*) AS n FROM restore_entries WHERE session=? GROUP BY kind",
+    session,
+  )) {
+    counts[row.kind] = row.n;
+  }
+
+  if (counts.config !== 1) {
     throw fail("Validation", "Backup must contain exactly one config record.");
   }
 
-  if (state.manifests.length > 1) {
-    throw fail("Validation", "Backup must contain at most one released_manifest record.");
-  }
+  const stored = sql
+    .exec<{ body: string }>(
+      "SELECT body FROM restore_entries WHERE session=? AND kind='released_manifest'",
+      session,
+    )
+    .toArray()[0];
 
-  const manifestRow = state.manifests[0] ?? null;
+  const manifestRow = stored ? decodeJson(ManifestRow, stored.body, "manifest row") : null;
 
   const manifest = manifestRow
-    ? decodeJson(ManifestSchema, manifestRow.document, "released_manifest")
+    ? decodeJson(ManifestSchema, manifestRow.document, "released manifest")
     : { generation: 0, show: null, episodes: {} };
 
-  const { releasedShow, releasedEpisodes } = resolveReleasedContent(
-    manifest,
-    state.showRevisions,
-    state.episodeRevisions,
-  );
+  const revision = (kind: string, resource: string, version: number) =>
+    sql
+      .exec<{ document: string }>(
+        "SELECT json_extract(body,'$.document') AS document FROM restore_entries WHERE session=? AND kind='podcast_revisions' AND id=?",
+        session,
+        JSON.stringify([kind, resource, version]),
+      )
+      .toArray()[0]?.document;
+
+  const publicAssets = sql
+    .exec<{ id: string }>(
+      "SELECT id FROM restore_entries WHERE session=? AND kind='public_assets' ORDER BY rowid",
+      session,
+    )
+    .toArray()
+    .map((row) => row.id);
 
   return {
-    slug,
-    config: state.configs[0],
-    episodes: state.episodes,
-    revisions: state.revisions,
+    counts,
     manifestRow,
     manifest,
-    releases: state.releases,
-    receipts: state.receipts,
-    audits: state.audits,
-    publicAssets: state.publicAssets,
-    distribution: state.distribution,
-    releasedShow,
-    releasedEpisodes,
+    publicAssets,
+    ...resolveReleasedContent(manifest, revision, slug),
   };
+}
+
+type Upload = { id: string; parts: number; line: number; carry: string; digest: string | null };
+
+function activeUpload(sql: SqlStorage) {
+  return sql
+    .exec<Upload>("SELECT id,parts,line,carry,digest FROM restore_upload LIMIT 1")
+    .toArray()[0];
+}
+
+function discardUpload(sql: SqlStorage, id: string) {
+  sql.exec("DELETE FROM restore_entries WHERE session=?", id);
+  sql.exec("DELETE FROM restore_upload WHERE id=?", id);
+  sql.exec("DELETE FROM restore_chunks");
+}
+
+function requireSealed(sql: SqlStorage, id: string, digest: string) {
+  const upload = activeUpload(sql);
+
+  if (upload?.id !== id || upload.digest !== digest) {
+    throw fail("Conflict", "The staged backup changed. Upload the backup again.");
+  }
+}
+
+function appendPage(
+  sql: SqlStorage,
+  slug: string,
+  upload: Upload,
+  page: { index: number; chunk: string },
+) {
+  if (page.index < upload.parts) {
+    const saved = sql
+      .exec<{ chunk: string }>("SELECT chunk FROM restore_chunks WHERE part=?", page.index)
+      .one();
+
+    if (saved.chunk === page.chunk) {
+      return { received: upload.parts };
+    }
+
+    throw fail("Conflict", "A different chunk already occupies this position.");
+  }
+
+  if (page.index !== upload.parts || upload.digest !== null) {
+    throw fail("Conflict", "Expected the next consecutive chunk of an open upload.");
+  }
+
+  const lines = (upload.carry + page.chunk).split("\n");
+  const carry = lines.pop() ?? "";
+  let index = upload.line;
+
+  for (const line of lines) {
+    stageLine(sql, upload.id, slug, line, index++);
+  }
+
+  sql.exec("INSERT INTO restore_chunks (part,chunk) VALUES (?,?)", page.index, page.chunk);
+  sql.exec(
+    "UPDATE restore_upload SET parts=parts+1,line=?,carry=? WHERE id=?",
+    index,
+    carry,
+    upload.id,
+  );
+
+  return { received: upload.parts + 1 };
+}
+
+export function stageRestore(storage: DurableObjectStorage, input: Input<"stage_restore">) {
+  return storage.transactionSync(() => {
+    const sql = storage.sql;
+    let upload = activeUpload(sql);
+
+    if (!input.page) {
+      if (upload?.id === input.uploadId) {
+        discardUpload(sql, upload.id);
+      }
+
+      return { received: 0 };
+    }
+
+    if (upload?.id !== input.uploadId) {
+      if (input.page.index !== 0) {
+        throw fail("Conflict", "Start a backup upload at chunk zero.");
+      }
+
+      if (upload) {
+        discardUpload(sql, upload.id);
+      }
+
+      upload = { id: input.uploadId, parts: 0, line: 0, carry: "", digest: null };
+      sql.exec("INSERT INTO restore_upload VALUES (?,0,0,'',NULL)", upload.id);
+    }
+
+    return appendPage(sql, input.slug, upload, input.page);
+  });
+}
+
+export function sealRestore(
+  storage: DurableObjectStorage,
+  slug: string,
+  archive: Exclude<Input<"restore_podcast">["ndjson"], string>,
+) {
+  return storage.transactionSync(() => {
+    const sql = storage.sql;
+    const upload = activeUpload(sql);
+
+    if (upload?.id !== archive.uploadId || upload.parts !== archive.parts) {
+      throw fail("Conflict", "The backup upload is incomplete or has been replaced.");
+    }
+
+    if (upload.digest === null) {
+      const hash = createHash("sha256");
+
+      for (const row of sql.exec<{ chunk: string }>(
+        "SELECT chunk FROM restore_chunks ORDER BY part",
+      )) {
+        hash.update(row.chunk);
+      }
+
+      if (hash.digest("hex") !== archive.sha256) {
+        throw fail("Validation", "Backup checksum mismatch.");
+      }
+
+      if (upload.carry) {
+        stageLine(sql, upload.id, slug, upload.carry, upload.line);
+      }
+
+      sql.exec("UPDATE restore_upload SET digest=?,carry='' WHERE id=?", archive.sha256, upload.id);
+    }
+
+    requireSealed(sql, archive.uploadId, archive.sha256);
+
+    return archive.sha256;
+  });
 }
 
 function assertEmptyShow(sql: SqlStorage) {
@@ -510,68 +544,16 @@ function restoreTarget(sql: SqlStorage, digest: string) {
   return { kind: "empty" as const };
 }
 
-function writeBackupRows(sql: SqlStorage, parsed: ParsedBackup, digest: string) {
-  sql.exec("INSERT INTO restored_backup (id, digest) VALUES (1, ?)", digest);
-  sql.exec(
-    "INSERT INTO config (id, document) VALUES (?, ?)",
-    parsed.config.id,
-    parsed.config.document,
-  );
+function writeBackupRows(sql: SqlStorage, session: string, digest: string) {
+  sql.exec("INSERT INTO restored_backup (id,digest) VALUES (1,?)", digest);
 
-  for (const row of parsed.episodes) {
+  for (const [table, fields] of Object.entries(columns)) {
+    const values = fields.map((field) => `json_extract(body,'$.${field}')`).join(",");
+    const insert = table === "released_manifest" ? "INSERT OR REPLACE" : "INSERT";
     sql.exec(
-      "INSERT INTO episodes (id, document, audio_key) VALUES (?, ?, ?)",
-      row.id,
-      row.document,
-      row.audio_key,
-    );
-  }
-
-  for (const row of parsed.revisions) {
-    sql.exec(
-      "INSERT INTO podcast_revisions (kind, resource_id, revision, document) VALUES (?, ?, ?, ?)",
-      row.kind,
-      row.resource_id,
-      row.revision,
-      row.document,
-    );
-  }
-
-  if (parsed.manifestRow) {
-    sql.exec(
-      "INSERT INTO released_manifest (id, document, published_at) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET document=excluded.document, published_at=excluded.published_at",
-      parsed.manifestRow.id,
-      parsed.manifestRow.document,
-      parsed.manifestRow.published_at,
-    );
-  }
-
-  for (const row of parsed.releases) {
-    sql.exec("INSERT INTO releases (id, document) VALUES (?, ?)", row.id, row.document);
-  }
-
-  for (const row of parsed.receipts) {
-    sql.exec(
-      "INSERT INTO command_receipts (key, fingerprint, document) VALUES (?, ?, ?)",
-      row.key,
-      row.fingerprint,
-      row.document,
-    );
-  }
-
-  for (const row of parsed.audits) {
-    sql.exec("INSERT INTO audit_records (seq, document) VALUES (?, ?)", row.seq, row.document);
-  }
-
-  for (const row of parsed.publicAssets) {
-    sql.exec("INSERT INTO public_assets (key) VALUES (?)", row.key);
-  }
-
-  for (const row of parsed.distribution) {
-    sql.exec(
-      "INSERT INTO distribution (provider, document) VALUES (?, ?)",
-      row.provider,
-      row.document,
+      `${insert} INTO ${table} (${fields.join(",")}) SELECT ${values} FROM restore_entries WHERE session=? AND kind=? ORDER BY rowid`,
+      session,
+      table,
     );
   }
 }
@@ -602,6 +584,34 @@ function verifyPublicAssets(bucket: R2Bucket, keys: ReadonlyArray<string>, looku
   });
 }
 
+function withBackupRows<A>(
+  storage: DurableObjectStorage,
+  input: Input<"restore_podcast">,
+  digest: string,
+  use: (session: string) => A,
+) {
+  return storage.transactionSync(() => {
+    if (!S.is(S.String)(input.ndjson)) {
+      requireSealed(storage.sql, input.ndjson.uploadId, digest);
+
+      return use(input.ndjson.uploadId);
+    }
+
+    const session = "inline:";
+    const ndjson = input.ndjson;
+    const lines = (ndjson.endsWith("\n") ? ndjson.slice(0, -1) : ndjson).split("\n");
+
+    for (const [index, line] of lines.entries()) {
+      stageLine(storage.sql, session, input.slug, line, index);
+    }
+
+    const result = use(session);
+    storage.sql.exec("DELETE FROM restore_entries WHERE session=?", session);
+
+    return result;
+  });
+}
+
 export function restorePodcast(
   storage: DurableObjectStorage,
   env: Env,
@@ -616,13 +626,16 @@ export function restorePodcast(
     });
 
     const parsed = yield* Effect.try({
-      try: () => parseBackup(input.slug, input.ndjson),
+      try: () =>
+        withBackupRows(storage, input, digest, (session) =>
+          stagedSummary(storage.sql, session, input.slug),
+        ),
       catch: storageError,
     });
 
     const verifiedAssets = yield* verifyPublicAssets(
       env.PUBLIC,
-      parsed.publicAssets.map((row) => row.key),
+      parsed.publicAssets,
       releases.limits.lookupMs,
     );
 
@@ -632,15 +645,22 @@ export function restorePodcast(
     if (!input.dryRun) {
       yield* Effect.try({
         try: () =>
-          storage.transactionSync(() => {
+          withBackupRows(storage, input, digest, (session) => {
             if (restoreTarget(storage.sql, digest).kind === "empty") {
-              writeBackupRows(storage.sql, parsed, digest);
+              writeBackupRows(storage.sql, session, digest);
             }
           }),
         catch: storageError,
       });
 
-      if (parsed.releasedShow) {
+      const ready = yield* Effect.try({
+        try: () =>
+          storage.sql.exec("SELECT digest FROM restored_artifacts WHERE digest=?", digest).toArray()
+            .length > 0,
+        catch: storageError,
+      });
+
+      if (parsed.releasedShow && !ready) {
         const at = parsed.manifestRow?.published_at ?? new Date().toISOString();
         yield* releases.publishArtifacts(
           parsed.releasedShow,
@@ -648,22 +668,16 @@ export function restorePodcast(
           parsed.manifest,
           at,
         );
+        yield* Effect.try({
+          try: () => storage.sql.exec("INSERT INTO restored_artifacts (digest) VALUES (?)", digest),
+          catch: storageError,
+        });
       }
     }
 
     const summary = {
       slug: input.slug,
-      counts: {
-        config: 1,
-        episodes: parsed.episodes.length,
-        podcast_revisions: parsed.revisions.length,
-        released_manifest: parsed.manifestRow ? 1 : 0,
-        releases: parsed.releases.length,
-        command_receipts: parsed.receipts.length,
-        audit_records: parsed.audits.length,
-        public_assets: parsed.publicAssets.length,
-        distribution: parsed.distribution.length,
-      },
+      counts: parsed.counts,
       verifiedAssets,
     };
 

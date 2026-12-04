@@ -1,6 +1,7 @@
+import { createHash } from "node:crypto";
 import { env, exports } from "cloudflare:workers";
-import { reset, runDurableObjectAlarm } from "cloudflare:test";
-import { afterEach, expect, it } from "vitest";
+import { reset, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { afterEach, expect, it, vi } from "vitest";
 import type { Actor, Operation } from "@podstead/contracts";
 import legacyBackup from "./fixtures/legacy-backup.ndjson?raw";
 import { operationData } from "./operation-response";
@@ -612,3 +613,146 @@ it("restores a backup written before show categories and copyright notices", asy
     copyrightNotice: { mode: "automatic", holder: "Ada Host" },
   });
 });
+
+it("restores the next wakeup for a scheduled release", async () => {
+  const { slug, nativeEpisode, publicAssets } = await createPublishedShow("review-schedule");
+  const { id, revision } = nativeEpisode;
+
+  const saved = await op("save_episode", {
+    slug,
+    id,
+    revision,
+    episode: { title: "Scheduled correction" },
+    idempotencyKey: key(),
+  });
+
+  expect(saved.status).toBe(200);
+
+  const prepared = await op("prepare_release", {
+    slug,
+    episodeId: id,
+    episodeRevision: saved.data.value.revision,
+    expectedShow: null,
+    expectedEpisode: revision,
+    idempotencyKey: key(),
+  });
+
+  expect(prepared.status).toBe(200);
+  const at = new Date(Date.now() + 3_600_000).toISOString();
+
+  const scheduled = await op("schedule_release", {
+    slug,
+    releaseId: prepared.data.value.id,
+    at,
+    idempotencyKey: key(),
+  });
+
+  expect(scheduled.status).toBe(200);
+
+  const readAlarm = () =>
+    runInDurableObject(env.PODCASTS.getByName(slug), (_, state) => state.storage.getAlarm());
+
+  expect(await readAlarm()).not.toBeNull();
+  const ndjson = await exportNdjson(slug);
+  await reset();
+  await seedPublicAssets(publicAssets);
+  expect((await op("restore_podcast", { slug, ndjson, dryRun: true })).status).toBe(200);
+  expect(await readAlarm()).toBeNull();
+  const restored = await op("restore_podcast", { slug, ndjson, dryRun: false });
+  expect(restored.status).toBe(200);
+  const listed = await op("list_releases", { slug });
+  expect(listed.data.value.items.find((job) => job.id === prepared.data.value.id)?.status).toBe(
+    "scheduled",
+  );
+  expect(await readAlarm()).toBe(Date.parse(at));
+  await runInDurableObject(env.PODCASTS.getByName(slug), (_, state) => state.storage.deleteAlarm());
+  expect((await op("restore_podcast", { slug, ndjson })).status).toBe(200);
+  expect(await readAlarm()).toBe(Date.parse(at));
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.parse(at) + 1000);
+
+  try {
+    await runDurableObjectAlarm(env.PODCASTS.getByName(slug));
+    const releases = await op("list_releases", { slug });
+    expect(releases.data.value.items.find((job) => job.id === prepared.data.value.id)?.status).toBe(
+      "completed",
+    );
+    expect((await op("restore_podcast", { slug, ndjson })).status).toBe(200);
+    const feed = await env.PUBLIC.get(`shows/${slug}/feed.xml`);
+    expect(await feed?.text()).toContain("Scheduled correction");
+  } finally {
+    clock.mockRestore();
+  }
+});
+
+it("validates chunk order, matching retries, completeness and checksum before restore", async () => {
+  const slug = "legacy-show";
+  const uploadId = key();
+  const source = legacyBackup.trimEnd();
+  const sha256 = await backupDigest(source);
+
+  const page = (index: number, chunk: string) =>
+    op("stage_restore", { slug, uploadId, page: { index, chunk } });
+
+  const finish = (parts: number, hash = sha256) =>
+    op("restore_podcast", { slug, ndjson: { uploadId, parts, sha256: hash }, dryRun: true });
+
+  const cut = source.indexOf("\n") + 5;
+  expect((await page(1, source.slice(cut))).status).toBe(409);
+  expect((await page(0, source.slice(0, cut))).status).toBe(200);
+  expect((await page(0, source.slice(0, cut))).data.value.received).toBe(1);
+  expect((await page(0, "different")).status).toBe(409);
+  expect((await finish(2)).status).toBe(409);
+  const duplicate = source.slice(cut) + "\n" + source.split("\n")[1] + "\n";
+  expect((await page(1, duplicate)).status).toBe(400);
+  expect((await page(1, source.slice(cut))).status).toBe(200);
+  expect((await finish(2, "0".repeat(64))).status).toBe(400);
+  expect((await finish(2)).status).toBe(200);
+  expect((await page(2, "extra")).status).toBe(409);
+  expect((await op("list_podcasts", {})).data.value.items).toEqual([]);
+  expect((await op("stage_restore", { slug, uploadId, page: null })).status).toBe(200);
+  expect((await finish(2)).status).toBe(409);
+});
+
+it("restores more than 16 MiB of metadata with bounded requests", async () => {
+  const slug = "large-backup";
+  expect(
+    (await op("create_podcast", { slug, title: "Large archive", idempotencyKey: key() })).status,
+  ).toBe(200);
+  const base = await exportNdjson(slug);
+  await reset();
+  const uploadId = key();
+  const hash = createHash("sha256");
+  let bytes = 0;
+  let parts = 0;
+
+  const append = async (chunk: string) => {
+    hash.update(chunk);
+    bytes += new TextEncoder().encode(chunk).length;
+    const response = await op("stage_restore", { slug, uploadId, page: { index: parts, chunk } });
+    expect(response.status).toBe(200);
+    parts++;
+  };
+
+  await append(base);
+  const document = JSON.stringify("é".repeat(60_000));
+
+  for (let id = 0; id < 142; id++) {
+    await append(
+      JSON.stringify({
+        table: "command_receipts",
+        values: { key: `large-${id}`, fingerprint: "backup", document },
+      }) + "\n",
+    );
+  }
+
+  expect(bytes).toBeGreaterThan(16 * 1024 * 1024);
+  const ndjson = { uploadId, parts, sha256: hash.digest("hex") };
+  const dry = await op("restore_podcast", { slug, ndjson, dryRun: true });
+  expect(dry.status).toBe(200);
+  expect((await op("list_podcasts", {})).data.value.items).toEqual([]);
+  const live = await op("restore_podcast", { slug, ndjson });
+  expect(live.status).toBe(200);
+  expect(live.data.value.counts).toEqual(dry.data.value.counts);
+  expect(live.data.value.counts.command_receipts).toBeGreaterThanOrEqual(142);
+  expect((await op("get_podcast", { slug })).data.value.show.title).toBe("Large archive");
+}, 120_000);

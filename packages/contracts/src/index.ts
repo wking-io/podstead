@@ -937,15 +937,34 @@ export const operations = {
     "podcasts:read",
     "Export consistent paginated metadata, immutable revisions and recovery mappings. R2 media requires a separate backup.",
   ),
+  stage_restore: op(
+    S.Struct({
+      ...scope,
+      uploadId: Id,
+      page: S.NullOr(
+        S.Struct({ index: integer(), chunk: S.String.check(S.isBetweenLength(1, 65_536)) }),
+      ),
+    }),
+    "grants:manage",
+    "Owner stages consecutive chunks of a large NDJSON backup. Start at index zero with a fresh uploadId. A null page discards that upload.",
+    true,
+  ),
   restore_podcast: op(
     S.Struct({
       ...scope,
-      ndjson: S.String.check(S.isMinLength(1)),
+      ndjson: S.Union([
+        S.String.check(S.isMinLength(1)),
+        S.Struct({
+          uploadId: Id,
+          parts: integer(1),
+          sha256: S.String.check(S.isPattern(/^[a-f0-9]{64}$/)),
+        }),
+      ]),
       dryRun: defaulted(S.Boolean, false),
       createdAt: S.optionalKey(Timestamp),
     }),
     "grants:manage",
-    'Owner restores a podcast from a metadata backup into an empty show after checking that every public R2 file it needs exists. ndjson is the file export_metadata pages make: a first line {"format":3,"slug"} followed by one {table,values} record per line. With dryRun the result reports wouldRegenerateFeed and wouldRegeneratePage and nothing is written; a live restore reports feedRegenerated and pageRegenerated. Running the same restore again finishes an interrupted one.',
+    'Owner restores a podcast from a metadata backup into an empty show after checking that every public R2 file it needs exists. ndjson is the file export_metadata pages make: a first line {"format":3,"slug"} followed by one {table,values} record per line. For large files, pass {uploadId,parts,sha256} after uploading chunks with stage_restore. With dryRun the result reports wouldRegenerateFeed and wouldRegeneratePage and nothing is written; a live restore reports feedRegenerated and pageRegenerated. Running the same restore again finishes an interrupted one.',
     true,
   ),
   save_podcast: op(
@@ -1300,6 +1319,7 @@ export const outputs = {
     next: S.NullOr(integer()),
     records: S.Array(S.Struct({ table: S.String, values: S.Record(S.String, S.Json) })),
   }),
+  stage_restore: S.Struct({ received: integer() }),
   restore_podcast: S.Union([
     S.Struct({
       ...restoreSummary,

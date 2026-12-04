@@ -16,6 +16,8 @@ import {
   saveShow,
   transitionAcceptance,
   idlePublisherAlarm,
+  planPublication,
+  publicationAlarm,
   transitionPublisherRun,
 } from "@podstead/core";
 import type { ReleaseAcceptance, AcceptanceState, PublisherRunState } from "@podstead/core";
@@ -346,6 +348,23 @@ export class ReleaseService {
   }
   retry(input: Input<"retry_release">, actor: Actor) {
     return this.provide(retryRelease(input), actor);
+  }
+  restoreAlarm() {
+    return Effect.tryPromise({
+      try: async () => {
+        if ((await this.storage.getAlarm()) !== null) {
+          return;
+        }
+
+        const now = Date.now();
+        const next = publicationAlarm(planPublication(this.pending(), now), now);
+
+        if (next.kind === "arm") {
+          await this.storage.setAlarm(next.at);
+        }
+      },
+      catch: storageError,
+    });
   }
   pending() {
     return this.store.tx.pendingReleases();

@@ -165,6 +165,52 @@ await test("CLI connect resets previously saved auth headers when switching serv
   }
 });
 
+await test("ordinary CLI calls scope saved headers to the profile origin", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "podstead-profile-origin-"));
+
+  try {
+    const profile = join(directory, "profile.json");
+    const mock = join(directory, "fetch.mjs");
+    await writeFile(
+      profile,
+      JSON.stringify({ url: "https://studio.example", headers: { "X-Profile-Test": "saved" } }),
+    );
+    await writeFile(
+      mock,
+      `import assert from "node:assert/strict";
+      globalThis.fetch = async (_, { headers }) => {
+        assert.equal(headers.get("X-Profile-Test"), process.env.EXPECT_SAVED || null);
+        assert.equal(headers.get("authorization"),process.env.EXPECT_BEARER || null);
+        return Response.json({value:{items:[],next:null}});
+      };`,
+    );
+
+    const run = (options, environment) =>
+      runCli(["podcast", "list", "--profile", profile, ...options], {
+        env: { ...cleanEnv, NODE_OPTIONS: `--import ${mock}`, ...environment },
+      });
+
+    for (const [options, environment] of [
+      [["--url", "https://STUDIO.example:443/"], { EXPECT_SAVED: "saved" }],
+      [["--url", "https://studio.example:8443"], {}],
+      [[], { PODSTEAD_URL: "http://localhost:8787" }],
+      [
+        [],
+        {
+          PODSTEAD_URL: "https://new.example",
+          PODSTEAD_MCP_TOKEN: "test-token",
+          EXPECT_BEARER: "Bearer test-token",
+        },
+      ],
+    ]) {
+      const result = run(options, environment);
+      assert.equal(result.status, 0, result.stderr);
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 await test("CLI supports -h, -v, plain-text and JSON help, subcommand help, validation errors, and stdin input", async () => {
   const help = runCli(["-h"]);
   assert.equal(help.status, 0);

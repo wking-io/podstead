@@ -126,7 +126,13 @@ function restoreShow(
 ) {
   return Effect.gen(function* () {
     const decodeResult = Schema.decodeUnknownEffect(Schema.fromJsonString(outputs.restore_podcast));
-    const digest = yield* backupDigest(input.ndjson);
+    const podcast = env.PODCASTS.getByName(input.slug);
+    const archive = input.ndjson;
+
+    const digest = Schema.is(Schema.String)(archive)
+      ? yield* backupDigest(archive)
+      : yield* rpc(() => podcast.sealRestore(input.slug, archive, actor));
+
     const claim = yield* claimRestore(directory, input, digest, actor);
 
     if (claim.kind === "conflict") {
@@ -136,10 +142,15 @@ function restoreShow(
     if (claim.kind === "registered") {
       const saved = yield* decodeResult(claim.result);
 
-      return input.dryRun ? alreadyRestored(saved) : saved;
+      if (input.dryRun) {
+        return alreadyRestored(saved);
+      }
+
+      yield* rpc(() => podcast.resumeRestoredReleases(actor));
+
+      return saved;
     }
 
-    const podcast = env.PODCASTS.getByName(input.slug);
     const restoredResult = yield* rpc(() => podcast.restore(input, actor, digest));
 
     const restored = yield* Effect.try({
@@ -154,6 +165,8 @@ function restoreShow(
     const completed = yield* rpc(() =>
       directory.completeRestore(input.slug, digest, actor, JSON.stringify(restored)),
     );
+
+    yield* rpc(() => podcast.resumeRestoredReleases(actor));
 
     return yield* decodeResult(completed);
   });
@@ -276,6 +289,10 @@ export function execute(
 
       case "list_podcasts":
         return yield* listPodcasts(directory, command.input.after, actor);
+      case "stage_restore":
+        return yield* rpc(() =>
+          env.PODCASTS.getByName(command.input.slug).stageRestore(command.input, actor),
+        );
       case "restore_podcast": {
         if (actor.kind !== "owner") {
           return yield* Effect.fail(fail("Forbidden", "Only the owner can restore a podcast."));
@@ -747,7 +764,11 @@ export function operationRoute(request: Request, env: Env, operation: string) {
       catch: integrationError,
     });
 
-    const bodyLimit = operation === "restore_podcast" ? 16 * 1024 * 1024 : 128 * 1024;
+    const bodyLimit = Match.value(operation).pipe(
+      Match.when("restore_podcast", () => 16 * 1024 * 1024),
+      Match.when("stage_restore", () => 512 * 1024),
+      Match.orElse(() => 128 * 1024),
+    );
 
     return json({
       value: yield* execute(
