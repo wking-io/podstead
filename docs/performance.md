@@ -1,6 +1,6 @@
 # Performance benchmarks
 
-The benchmarks cover the workflows in the [state-machine map](state-machines.md). Run from the repository root:
+Run from the repository root:
 
 ```sh
 npm ci
@@ -11,8 +11,6 @@ npx playwright install chromium
 npm --prefix sites/landing run build:artwork
 npm run bench:all
 ```
-
-`npm run bench` runs the state and SDK suites, `npm run bench:browser` the local HTTP, task-view and artwork workloads, and `npm run bench:cloudflare` the storage workloads in local workerd. No Cloudflare account or credentials are needed. Reports are written to `test-results/benchmarks/`.
 
 State and SDK percentiles describe batch-average operation time, not request tail latency. Browser timings are warm synthetic local runs, not Core Web Vitals or production latency. Keep network simulations, local Worker timings and browser timings separate.
 

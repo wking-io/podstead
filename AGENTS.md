@@ -24,5 +24,5 @@ Open-source podcast hosting that runs in the owner's Cloudflare account. Domain 
 - Multi-step workflows are named states with state-specific data and explicit events. Derive busy and error indicators from the state. Transition owners are listed in `docs/state-machines.md`.
 - Match async completions to their request identity. Terminal states never reopen.
 - Persist recovery information before irreversible effects.
-- Stored records are never rewritten. Renaming, reshaping or removing a stored field needs an ordered upgrade step at the storage boundary (`apps/worker/storage/stored-show.ts`) and a test for it. API inputs stay strict.
+- Stored records are never rewritten. Renaming, reshaping or removing a stored field needs an ordered upgrade step at the storage boundary (`apps/worker/storage/stored-show.ts`) and a test for it.
 - Never accept a faster benchmark result caused by skipped work.

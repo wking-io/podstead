@@ -2,17 +2,6 @@
 
 Podstead has one authorization and command vocabulary shared by HTTP, remote MCP, local stdio, CLI and task UI. Working content and released content are separate.
 
-| Path                          | Responsibility                                                                                                                     |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/contracts`          | Effect schemas, operation registry, capabilities, typed errors and outputs                                                         |
-| `packages/core`               | Effect services for transactions, assets, scheduler, runtime and actor; revision saves, validation, release transitions, publisher |
-| `apps/worker/storage`         | SQLite schema initialization, immutable history, manifest, releases, receipts and audit persistence                                |
-| `src`                         | Durable Object/R2 adapters, HTTP/MCP/OAuth, rendering, distribution                                                                |
-| `packages/sdk`                | Public Effect client, injected transport, schema decoding and bounded resumable transfer                                           |
-| `packages/cli`                | Headless product commands, checked local files, stdio and packaged installation                                                    |
-| `packages/ui`, `apps/task-ui` | Controlled Kumo primitives, task compositions, registry and browser/MCP Apps adapters                                              |
-| `infra`                       | Alchemy stack and shared validated installation configuration                                                                      |
-
 See [workflow state machines](state-machines.md) for transition owners and change rules.
 
 ## Revision and publication model

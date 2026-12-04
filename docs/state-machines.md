@@ -1,7 +1,5 @@
 # Workflow state machines
 
-Workflow state lives in a named union. Events describe what happened; transition functions decide whether the event is legal. Request and operation identities prevent late responses from advancing newer work.
-
 ## Where to read
 
 | Workflow                         | States / transition owner                                                                                                                                        |

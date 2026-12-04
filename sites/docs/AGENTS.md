@@ -1,6 +1,6 @@
 # Working on Podstead docs
 
-Read `README.md` and `../README.md` first. The canonical origin is `https://podstead.wking.dev`; the docs base is `/docs`.
+Read `../README.md` first.
 
 - Write plain language. Explain the task before the mechanism. Use exact operation names and commands from the current code.
 - Keep shipped task views separate from custom UI composition. Opening a view grants no permission and publishes nothing.

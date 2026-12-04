@@ -1,6 +1,6 @@
 # Podstead landing page
 
-A standalone Vite + TypeScript landing page. Designs: the [Podstead landing](https://www.figma.com/design/cdJi2li2HLuLc5HybDfHpM) Figma file (`Landing / Desktop 1512×982`, node 3:12; `Landing / Mobile 390×844`, node 3:214) and the finalized artwork colors in [Paper](https://app.paper.design/file/01M8SV5JCMS32MMAHQVKNZ4B1Y/p-1-0).
+Designs: the [Podstead landing](https://www.figma.com/design/cdJi2li2HLuLc5HybDfHpM) Figma file (`Landing / Desktop 1512×982`, node 3:12; `Landing / Mobile 390×844`, node 3:214) and the finalized artwork colors in [Paper](https://app.paper.design/file/01M8SV5JCMS32MMAHQVKNZ4B1Y/p-1-0).
 
 Requires Node.js 24.22.0+ LTS or 26.12.0+.
 
