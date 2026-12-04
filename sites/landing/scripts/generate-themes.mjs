@@ -9,6 +9,8 @@ const output = new URL("../public/themes/", import.meta.url);
 
 const generated = new URL("../src/generated/", import.meta.url);
 
+const pencil = await readFile(new URL("./pencil-cursor.svg", import.meta.url), "utf8");
+
 const inlineColors = {
   "#FFF521": "var(--theme-face, #FFF521)",
   "#44D3FF": "var(--theme-highlight, #44D3FF)",
@@ -113,6 +115,12 @@ for (const theme of themes) {
 </svg>
 `;
 
+  const cursor = Object.entries(theme.colors).reduce(
+    (source, [role, color]) => source.replaceAll(`var(--theme-${role})`, color),
+    pencil,
+  );
+
+  await writeGeneratedAsset(new URL("pencil-cursor.svg", directory), cursor);
   await writeGeneratedAsset(new URL("favicon.svg", directory), favicon);
 }
 

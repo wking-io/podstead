@@ -10,6 +10,8 @@ export function applyTheme(theme: Theme) {
     root.style.setProperty(`--theme-${role}`, color);
   }
 
+  root.style.setProperty("--theme-pencil-cursor", `url("/themes/${theme.id}/pencil-cursor.svg")`);
+
   document
     .querySelector('meta[name="theme-color"]')
     ?.setAttribute("content", theme.colors.background);

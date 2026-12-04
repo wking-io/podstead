@@ -378,7 +378,7 @@ dialog :is(button, a, textarea):focus-visible {
 }
 
 .pencil-paper {
-  cursor: url("/pencil-cursor.svg") 6 27, crosshair;
+  cursor: var(--theme-pencil-cursor, url("/themes/original/pencil-cursor.svg")) 6 27, crosshair;
   touch-action: pinch-zoom;
   user-select: none;
   -webkit-user-select: none;
