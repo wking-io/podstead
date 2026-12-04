@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-import { Effect, Schema } from "effect";
+import { Effect, FileSystem, Predicate, Schema } from "effect";
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
+import installationExample from "../../../infra/installation.example.json" with { type: "json" };
 import pkg from "../package.json" with { type: "json" };
 import { LocalError } from "./errors";
 import { dev } from "./dev";
@@ -101,9 +102,11 @@ const parseArgs = (argv: ReadonlyArray<string>) => {
 
 const argv = process.argv.slice(2);
 
+const initialize = argv.length === 1 && argv[0] === "init";
+
 const command = argv[0] === "dev" ? "dev" : undefined;
 
-const parsedArgs = parseArgs(command ? argv.slice(1) : argv);
+const parsedArgs = parseArgs(command ? argv.slice(1) : initialize ? [] : argv);
 
 const { flags } = parsedArgs;
 
@@ -119,13 +122,16 @@ const output = <T>(value: T) =>
   process.stdout.write(JSON.stringify(value, null, flags.json ? undefined : 2) + "\n");
 
 const helpText = [
-  "Usage: podstead-install [options]",
+  "Usage: podstead-install init",
+  "       podstead-install [options]",
   "       podstead-install dev [--dir DIR] [--port PORT]",
   "",
-  "Deploy or validate a Podstead Cloudflare installation using Alchemy,",
-  "or run a local Podstead server on this computer.",
+  "Use init to create installation.local.json without overwriting an existing file.",
+  "Use options to deploy or validate a Podstead Cloudflare installation using Alchemy.",
+  "Use dev to run a local Podstead server on this computer.",
   "",
   "Commands:",
+  "  init            Create installation.local.json in the current directory",
   "  dev             Run a local server with local sign-in and local media",
   "    --dir DIR     Folder for local config and data (default: .podstead/local)",
   "    --port PORT   Port to listen on (default: 8787)",
@@ -180,6 +186,31 @@ const runDev = Effect.gen(function* () {
   return yield* Effect.never;
 });
 
+const initializeInstallation = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const file = "installation.local.json";
+
+  yield* fs
+    .writeFileString(file, JSON.stringify(installationExample, null, 2) + "\n", {
+      flag: "wx",
+      mode: 0o600,
+    })
+    .pipe(
+      Effect.mapError(
+        (cause) =>
+          new LocalError({
+            operation: "installation.init",
+            message: Predicate.isTagged(cause.reason, "AlreadyExists")
+              ? "installation.local.json already exists. Edit it or run init in a different directory."
+              : "Cannot create installation.local.json. Check that the current directory is writable.",
+            cause,
+          }),
+      ),
+    );
+
+  process.stdout.write("Created installation.local.json. Edit it before planning a deployment.\n");
+});
+
 const main = Effect.gen(function* () {
   if (argError) {
     return yield* Effect.fail(
@@ -203,6 +234,7 @@ const main = Effect.gen(function* () {
         usage: "podstead-install [--file FILE] [--validate | --plan] [--yes] [--no-input]",
         devUsage: "podstead-install dev [--dir DIR] [--port PORT]",
         version: pkg.version,
+        init: "podstead-install init",
       });
     } else {
       process.stdout.write(`${helpText}\n`);
@@ -229,7 +261,7 @@ const main = Effect.gen(function* () {
 });
 
 NodeRuntime.runMain(
-  main.pipe(
+  (initialize ? initializeInstallation : main).pipe(
     Effect.scoped,
     Effect.provide(NodeServices.layer),
     Effect.match({

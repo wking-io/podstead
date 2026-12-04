@@ -2,6 +2,8 @@
 
 Podstead v0.1 uses a fresh installation schema and one Alchemy deployment path. The remote MCP server, authentication, task views and podcast state run in your Cloudflare account. You do not need a local server running to manage podcasts from another device.
 
+For an npm installation, follow the [public installation guide](https://podstead.wking.dev/docs/start/install/) to run `npx podstead-install`. The steps below are for contributors deploying from a checkout.
+
 ## Prerequisites
 
 Use Node.js 24.22+ (24.x) or 26.12+ (26.x). Enable R2, configure the DNS zone and establish a Cloudflare Zero Trust organization. This implementation deliberately requires its existing `teamDomain`; it does not create an organization or enable billing. Authenticate Alchemy for the intended Cloudflare account using its profile workflow (`npx alchemy profile create`, `npx alchemy profile edit`, and `npx alchemy profile --help`), or its supported environment credentials. The selected account must own the configured zone. See [Alchemy getting started](https://alchemy.run/getting-started/) and the installed CLI help for profile configuration.
@@ -26,7 +28,7 @@ npm run deploy -- --file installation.local.json
 
 Validation checks local configuration only. Planning uses the chosen account: it first checks that the domain of each hostname is in the account and that nothing else uses either hostname, then shows the plan. It recognizes this installation's own public bucket (`publicBucket`) and Worker (`name`), so re-running it on an existing install passes. Review the plan before applying. The stack creates a Worker, Directory and Podcast SQLite Durable Objects, two R2 buckets, OAuth KV, Access applications and optionally an email PIN provider. It disables `workers.dev` and preview URLs, protects managed resources from accidental removal, and checks discovery and authenticated API protection after deployment.
 
-Inspect the plan before applying. Alchemy performs the apply confirmation; `--yes` accepts it for an already reviewed noninteractive apply. `--no-input` prevents prompts. Both flags concern infrastructure only, never publishing authority. The equivalent packed commands are `podstead-install --plan --file installation.local.json`, followed by `podstead-install --file installation.local.json` (from `@podstead/installer`; `podstead install` also delegates to it when installed).
+Inspect the plan before applying. Alchemy performs the apply confirmation; `--yes` accepts it for an already reviewed noninteractive apply. `--no-input` prevents prompts. Both flags concern infrastructure only, never publishing authority.
 
 ## Connect and share
 

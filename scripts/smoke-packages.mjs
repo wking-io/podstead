@@ -47,13 +47,25 @@ const verifyInstallerArtifacts = Effect.fn(function* (directory, cli, installerB
     throw new Error("@podstead/cli must not depend on Alchemy packages.");
   }
 
-  yield* fs.copy("infra/installation.example.json", join(directory, "installation.json"));
-  yield* exec(process.execPath, [installerBin, "--validate", "--file", "installation.json"], {
-    cwd: directory,
-  });
-  yield* exec(process.execPath, [cli, "install", "--validate", "--file", "installation.json"], {
-    cwd: directory,
-  });
+  yield* exec(process.execPath, [installerBin, "init"], { cwd: directory });
+  const file = join(directory, "installation.local.json");
+
+  const example = (yield* fs.readFileString(file)).replace(
+    "owner@example.com",
+    "edited@example.com",
+  );
+
+  assert.match(example, /edited@example\.com/);
+  yield* fs.writeFileString(file, example);
+
+  const refusal = yield* exec(process.execPath, [installerBin, "init"], { cwd: directory }).pipe(
+    Effect.flip,
+  );
+
+  assert.match(String(refusal), /installation\.local\.json already exists/);
+  assert.equal(yield* fs.readFileString(file), example);
+  yield* exec(process.execPath, [installerBin, "--validate"], { cwd: directory });
+  yield* exec(process.execPath, [cli, "install", "--validate"], { cwd: directory });
   yield* exec(
     process.execPath,
     [
@@ -63,7 +75,7 @@ const verifyInstallerArtifacts = Effect.fn(function* (directory, cli, installerB
     ],
     {
       cwd: directory,
-      env: { ...process.env, PODSTEAD_INSTALLATION: join(directory, "installation.json") },
+      env: { ...process.env, PODSTEAD_INSTALLATION: file },
     },
   );
 
