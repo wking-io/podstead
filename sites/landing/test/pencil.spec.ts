@@ -83,6 +83,51 @@ test("a finished pencil stroke stays visible through every boil frame change", {
   await expect(ink.locator("g:first-child > path")).toBeVisible();
 });
 
+test("a sparsely sampled arc stays curved while drawing and in every finished pass", async ({ page }) => {
+  await page.goto("/");
+  const ink = page.locator(".pencil-ink");
+  await ink.waitFor({ state: "attached" });
+
+  const center = { x: 200, y: 185 };
+
+  const point = (step: number, radius = 100) => {
+    const angle = Math.PI + (Math.PI * step) / 8;
+
+    return { x: center.x + radius * Math.cos(angle), y: center.y + radius * Math.sin(angle) };
+  };
+
+  const start = point(0);
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+
+  for (let step = 1; step <= 8; step++) {
+    const { x, y } = point(step);
+    await page.mouse.move(Math.round(x), Math.round(y));
+  }
+
+  // Probe halfway between input events, allowing two CSS pixels for the textured outline.
+  const probes = Array.from({ length: 6 }, (_, i) =>
+    Array.from({ length: 9 }, (_, j) => point(i + 1.5, 98 + j / 2)),
+  );
+
+  const followsArc = (selector: string) => ink.evaluate((layer, { selector, probes }) => {
+    const paths = [...layer.querySelectorAll<SVGPathElement>(`:scope ${selector}`)];
+
+    return paths.length > 0 && paths.every((path) => {
+      const inverse = path.getScreenCTM()?.inverse();
+
+      return inverse && probes.every((probe) =>
+        probe.some(({ x, y }) => path.isPointInFill(new DOMPoint(x, y).matrixTransform(inverse))),
+      );
+    });
+  }, { selector, probes });
+
+  await expect.poll(() => followsArc("> path")).toBe(true);
+  await page.mouse.up();
+  await expect(ink.locator("> g > path")).toHaveCount(3);
+  await expect.poll(() => followsArc("> g > path")).toBe(true);
+});
+
 test("a narrow desktop window keeps the pencil cursor and draws without a toggle", async ({ page }) => {
   await page.goto("/");
   await page.locator(".pencil-ink").waitFor({ state: "attached" });

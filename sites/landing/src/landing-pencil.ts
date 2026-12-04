@@ -6,6 +6,8 @@ import {
   REAPER_CANVAS_WIDTH,
   REAPER_LINE_WIDTH,
 } from "@podstead/inkfield";
+import { createPencilGuide } from "./pencil-guide";
+import type { PencilSample } from "./pencil-guide";
 import { defaultRecipe } from "./sketch-settings";
 import { createSketchPreview } from "./sketch-preview";
 
@@ -13,8 +15,6 @@ const svg = "http://www.w3.org/2000/svg";
 
 const controls =
   "a,button,input,select,textarea,label,summary,[role=button],[role=link],[contenteditable]:not([contenteditable=false]),[onclick]";
-
-type Sample = [number, number, number];
 
 function pathData(points: Array<[number, number]>) {
   return points.length
@@ -61,8 +61,12 @@ export function initializeLandingPencil(paper: HTMLElement) {
   let nextId = 0;
   let redraw = 0;
 
-  let active: { pointer: number; pen: boolean; scale: number; samples: Array<Sample> } | null =
-    null;
+  let active: {
+    pointer: number;
+    pen: boolean;
+    scale: number;
+    guide: ReturnType<typeof createPencilGuide>;
+  } | null = null;
 
   function applyGrain() {
     const tile = document.createElement("canvas");
@@ -82,13 +86,9 @@ export function initializeLandingPencil(paper: HTMLElement) {
     for (const sample of [...coalesced, event]) {
       const x = (sample.clientX - bounds.left) / active.scale;
       const y = (sample.clientY - bounds.top) / active.scale;
-      const previous = active.samples.at(-1);
+      const previous = active.guide.points.at(-1);
 
-      if (previous && Math.hypot(previous[0] - x, previous[1] - y) * active.scale < 0.65) {
-        continue;
-      }
-
-      active.samples.push([x, y, sample.pressure || previous?.[2] || 0.5]);
+      active.guide.append([x, y, sample.pressure || previous?.[2] || 0.5]);
     }
   }
 
@@ -98,7 +98,7 @@ export function initializeLandingPencil(paper: HTMLElement) {
     if (active) {
       live.setAttribute(
         "d",
-        pathData(getStroke(active.samples, pencilOptions(active.pen, active.scale))),
+        pathData(getStroke(active.guide.points, pencilOptions(active.pen, active.scale))),
       );
     }
   }
@@ -177,7 +177,7 @@ export function initializeLandingPencil(paper: HTMLElement) {
     layer.style.maskSize = `${128 * scale}px`;
     live.setAttribute("transform", `scale(${scale})`);
     paper.setPointerCapture(event.pointerId);
-    active = { pointer: event.pointerId, pen: event.pointerType === "pen", scale, samples: [] };
+    active = { pointer: event.pointerId, pen: event.pointerType === "pen", scale, guide: createPencilGuide(scale) };
     collect(event);
     paintLive();
   });
@@ -200,10 +200,10 @@ export function initializeLandingPencil(paper: HTMLElement) {
     }
 
     collect(event);
-    const { scale, samples, pen } = active;
+    const { scale, guide, pen } = active;
     const options = pencilOptions(pen, scale);
 
-    const guide = getStrokePoints(samples, options).map(({ point, pressure }): Sample => [
+    const centerline = getStrokePoints(guide.points, options).map(({ point, pressure }): PencilSample => [
       point[0],
       point[1],
       pressure,
@@ -212,7 +212,7 @@ export function initializeLandingPencil(paper: HTMLElement) {
     const id = `pencil-${nextId++}`;
     frames.forEach((frame, index) => {
       const path = document.createElementNS(svg, "path");
-      const trace = retracePencilLine(guide, id, recipe.settings, index, recipe.boil.amount);
+      const trace = retracePencilLine(centerline, id, recipe.settings, index, recipe.boil.amount);
       path.setAttribute("transform", `scale(${scale})`);
       path.setAttribute("d", pathData(getStroke(trace, { ...options, streamline: 0 })));
       frame.append(path);
