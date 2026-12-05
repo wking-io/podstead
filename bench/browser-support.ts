@@ -70,7 +70,7 @@ export async function saveResults(name: string, results: Array<Result>, page: Pa
   ).toEqual([]);
 }
 
-export async function uploadFile(
+async function uploadFile(
   request: APIRequestContext,
   slug: string,
   data: Buffer,

@@ -101,7 +101,7 @@ await test("setup and deploy validate the same Alchemy configuration without rem
   fixture(async (root) => {
     await save(root);
 
-    for (const file of ["setup.mjs", "deploy.mjs"]) {
+    for (const file of ["setup.mjs", "install-alchemy.mjs"]) {
       const result = run(root, file, ["--validate"]);
       assert.equal(result.code, 0, result.output);
       assert.match(result.output, /livePlan: false/);
@@ -110,15 +110,15 @@ await test("setup and deploy validate the same Alchemy configuration without rem
 
 await test("production installation refuses absent or unsafe configuration", () =>
   fixture(async (root) => {
-    assert.equal(run(root, "deploy.mjs", ["--validate"]).code, 1);
+    assert.equal(run(root, "install-alchemy.mjs", ["--validate"]).code, 1);
     await save(root, { ...config, controlHost: config.mediaHost });
-    const result = run(root, "deploy.mjs", ["--validate"]);
+    const result = run(root, "install-alchemy.mjs", ["--validate"]);
     assert.equal(result.code, 1);
     assert.match(result.output, /controlHost and mediaHost must be distinct/);
     assert.match(result.output, /#choosing-your-hostnames/);
 
     await save(root, { ...config, mediaHost: `https://${config.mediaHost}` });
-    const invalidHost = run(root, "deploy.mjs", ["--validate"]);
+    const invalidHost = run(root, "install-alchemy.mjs", ["--validate"]);
     assert.equal(invalidHost.code, 1);
     assert.match(invalidHost.output, /#choosing-your-hostnames/);
   }));
@@ -130,7 +130,7 @@ await test("GitHub feedback configuration accepts a repository and rejects retir
       feedbackMode: "automatic",
       feedbackRepository: "example/ui-feedback",
     });
-    const valid = run(root, "deploy.mjs", ["--validate"]);
+    const valid = run(root, "install-alchemy.mjs", ["--validate"]);
     assert.equal(valid.code, 0, valid.output);
 
     for (const fields of [
@@ -141,7 +141,7 @@ await test("GitHub feedback configuration accepts a repository and rejects retir
       { feedbackRepository: "https://github.com/owner/repo" },
     ]) {
       await save(root, { ...config, ...fields });
-      assert.equal(run(root, "deploy.mjs", ["--validate"]).code, 1);
+      assert.equal(run(root, "install-alchemy.mjs", ["--validate"]).code, 1);
     }
   }));
 
@@ -164,7 +164,7 @@ await test("an existing apply lock prevents even a concurrent live plan", () =>
     await save(root);
     await mkdir(join(root, ".podstead"));
     await writeFile(join(root, ".podstead/install.lock"), "12345\n");
-    const result = run(root, "deploy.mjs", ["--plan"]);
+    const result = run(root, "install-alchemy.mjs", ["--plan"]);
     assert.equal(result.code, 1);
     assert.match(result.output, /Another installation/);
     assert.equal(await readFile(join(root, ".podstead/install.lock"), "utf8"), "12345\n");
@@ -199,17 +199,17 @@ await test("a live plan stops at a hostname conflict before Alchemy starts", () 
 await test("installation supports local and remote cloudflare state backends and rejects unknown backends", () =>
   fixture(async (root) => {
     await save(root, { ...config, state: { backend: "local" } });
-    assert.equal(run(root, "deploy.mjs", ["--validate"]).code, 0);
+    assert.equal(run(root, "install-alchemy.mjs", ["--validate"]).code, 0);
 
     await save(root, {
       ...config,
       state: { backend: "cloudflare", workerName: "podstead-state", domain: "state.example.com" },
     });
-    const remote = run(root, "deploy.mjs", ["--validate"]);
+    const remote = run(root, "install-alchemy.mjs", ["--validate"]);
     assert.equal(remote.code, 0, remote.output);
 
     await save(root, { ...config, state: { backend: "s3" } });
-    assert.equal(run(root, "deploy.mjs", ["--validate"]).code, 1);
+    assert.equal(run(root, "install-alchemy.mjs", ["--validate"]).code, 1);
   }));
 
 await test("cloudflare state uses an installation-specific Worker unless workerName is set", async () => {

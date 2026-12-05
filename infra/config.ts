@@ -48,7 +48,7 @@ export const Installation = Schema.Struct({
   ),
 });
 
-export const defaultStateWorkerName = (name: string) => `${name}-state`;
+const defaultStateWorkerName = (name: string) => `${name}-state`;
 
 type CloudflareStateOptions = { accountId?: string; domain?: string; workerName: string };
 

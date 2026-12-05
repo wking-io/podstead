@@ -38,7 +38,7 @@ const ReportSchema = Schema.Struct({
   results: Schema.Array(ResultSchema),
 });
 
-export type Report = typeof ReportSchema.Type;
+type Report = typeof ReportSchema.Type;
 
 export function benchmarkReport(profile: string, results: Array<Result>, runtime = "node"): Report {
   return {
@@ -102,7 +102,7 @@ export async function readReport(path: string) {
   return Schema.decodeUnknownSync(ReportSchema)(JSON.parse(await readFile(path, "utf8")));
 }
 
-export function markdown(report: Report) {
+function markdown(report: Report) {
   const rows = report.results.map(
     (r) =>
       `| ${r.id} | ${r.medianMs.toFixed(4)} | ${r.p95Ms.toFixed(4)} | ${r.samples} × ${r.iterations} |`,

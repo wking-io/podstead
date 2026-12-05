@@ -18,10 +18,6 @@ export type Result = {
   maxMs: number;
 };
 
-export function suite(name: string, states: Record<string, Cases>): Suite {
-  return { name, states };
-}
-
 export function scenario(name: string, expected: string, run: () => string): Scenario {
   return { name, expected, run };
 }

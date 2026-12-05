@@ -1,4 +1,3 @@
-import React from "react";
 import { createRoot } from "react-dom/client";
 import { Effect, Option, Schema } from "effect";
 import { App } from "@modelcontextprotocol/ext-apps";

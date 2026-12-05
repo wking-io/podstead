@@ -28,6 +28,7 @@ jobs:
       - run: npm run lint
       - run: npm run test:lint
       - run: npm run test:docs
+      - run: npm run test:ui-rules
   check:
     runs-on: ubuntu-latest
     strategy:
@@ -126,9 +127,7 @@ jobs:
           node-version-file: .node-version
           cache: npm
       - run: npm ci
-      - run: npm --prefix sites/landing ci
       - run: npx playwright install --with-deps chromium
-      - run: npm --prefix sites/landing run build:artwork
       - run: npm run setup -- --local
       - run: npm run build
       - run: npm run check:bench

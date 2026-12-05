@@ -130,7 +130,7 @@ const prepareWorkspace = Effect.fn(function* (directory: string, state: Workspac
   return prepared;
 });
 
-export type InitializeWorkspaceOptions = {
+type InitializeWorkspaceOptions = {
   readonly skipInstall?: boolean;
   readonly local?: boolean;
 };

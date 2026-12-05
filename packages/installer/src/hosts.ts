@@ -21,7 +21,7 @@ type BucketDomain = {
   readonly domain: string;
 };
 
-export type HostChangeConfirmations = {
+type HostChangeConfirmations = {
   readonly confirmMediaHostChange?: boolean;
   readonly confirmControlHostChange?: boolean;
 };

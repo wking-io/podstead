@@ -18,12 +18,6 @@ import { tokenHash } from "./grants";
 
 export { transitionConsent } from "./consent-state";
 
-export type { Consent } from "./consent-state";
-
-export { renderConsentPage } from "./consent-page";
-
-export type { ConsentPageInput } from "./consent-page";
-
 const grantMetadataSchema = Schema.Struct({ grantId: Schema.String });
 
 export function revokeOAuthGrants(
@@ -61,7 +55,7 @@ export function revokeOAuthGrants(
   });
 }
 
-export function oauthServer(origin: string) {
+function oauthServer(origin: string) {
   return new OAuthAuthorizationServer<Env>({
     issuer: origin,
     resources: [`${origin}/mcp`],

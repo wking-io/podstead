@@ -282,7 +282,7 @@ const TranscriptSource = Schema.Struct({
   captions: Schema.Boolean,
 });
 
-export type TranscriptSource = typeof TranscriptSource.Type;
+type TranscriptSource = typeof TranscriptSource.Type;
 
 function transcriptSources(item: Schema.JsonObject, where: string) {
   const sources: Array<TranscriptSource> = [];
@@ -488,7 +488,7 @@ export const inspectFeed = Effect.fn(function* (xml: string, feedUrl: string) {
   };
 });
 
-export type InspectedFeed = Effect.Success<ReturnType<typeof inspectFeed>>;
+type InspectedFeed = Effect.Success<ReturnType<typeof inspectFeed>>;
 
 type InspectedEpisode = InspectedFeed["episodes"][number];
 

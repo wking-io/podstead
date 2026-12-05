@@ -2,12 +2,12 @@ import { defaultAgentCapabilities } from "@podstead/contracts";
 import type { Capability } from "@podstead/contracts";
 import { escape } from "./render";
 
-export type CapabilityCopy = {
+type CapabilityCopy = {
   label: string;
   consequence?: string;
 };
 
-export const capabilityDescriptions: Record<Capability, CapabilityCopy> = {
+const capabilityDescriptions: Record<Capability, CapabilityCopy> = {
   "podcasts:read": { label: "View podcasts and episodes" },
   "podcasts:create": {
     label: "Create new podcasts",
@@ -34,7 +34,7 @@ export const capabilityDescriptions: Record<Capability, CapabilityCopy> = {
   "grants:manage": { label: "Manage who has access" },
 };
 
-export type ConsentPageInput = {
+type ConsentPageInput = {
   clientName: string;
   clientDomain?: string | null;
   redirectHost: string;

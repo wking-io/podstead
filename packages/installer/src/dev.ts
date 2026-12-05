@@ -7,12 +7,12 @@ import { createServer } from "vite";
 import { LocalError } from "./errors";
 import { localFeedPath, localWorker, localWorkerExports, localWorkerName } from "./local-worker";
 
-export type DevOptions = {
+type DevOptions = {
   readonly dir: string;
   readonly port: number;
 };
 
-export type DevServer = {
+type DevServer = {
   readonly url: string;
   readonly mcp: string;
   readonly feeds: string;
@@ -26,7 +26,7 @@ const devError = (operation: string, message: string) => (cause: unknown) =>
 
 const localPackage = { private: true, type: "module" };
 
-export const localConfigSource = (port: number, deployment: string) =>
+const localConfigSource = (port: number, deployment: string) =>
   `export default ${JSON.stringify(
     {
       worker: {

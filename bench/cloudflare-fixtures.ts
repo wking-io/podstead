@@ -6,7 +6,7 @@ import type { ReleaseService } from "../src/release-service";
 
 export const Fixture = Schema.Literals(["history", "episode-history", "archive", "active"]);
 
-export const time = "2026-11-28T12:00:00.000Z";
+const time = "2026-11-28T12:00:00.000Z";
 
 export const slug = "benchmark-show";
 

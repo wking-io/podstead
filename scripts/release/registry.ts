@@ -10,7 +10,7 @@ const Published = Schema.Struct({
   dist: Schema.Struct({ integrity: Schema.String }),
 });
 
-export type Published = typeof Published.Type;
+type Published = typeof Published.Type;
 
 export function publicationPlan(manifest: Manifest, published: ReadonlyArray<Published | null>) {
   if (published.length !== manifest.packages.length) {
@@ -72,6 +72,120 @@ export const registryVersion = Effect.fn(function* (
   );
 }, Effect.scoped);
 
+const npmRegistry = "https://registry.npmjs.org";
+
+export const trustedPublisherSetup =
+  "Each package needs an npm trusted publisher for GitHub owner wking-io, repository podstead, workflow release.yml and environment npm-release. npm only attaches one to a package that already exists: for a new package name, publish a bootstrap prerelease, configure the trusted publisher on it, and keep that version until the stable release is public. An unused trusted publisher expires after two days, so set it up close to the release.";
+
+const IdToken = Schema.Struct({ value: Schema.String.check(Schema.isMinLength(1)) });
+
+const registryStatus = Effect.fn(function* (url: string, init: RequestInit) {
+  const controller = yield* Effect.acquireRelease(
+    Effect.sync(() => new AbortController()),
+    (controller) => Effect.sync(() => controller.abort()),
+  );
+
+  const response = yield* Effect.acquireRelease(
+    Effect.tryPromise((signal) =>
+      fetch(url, {
+        ...init,
+        signal: AbortSignal.any([signal, controller.signal, AbortSignal.timeout(30_000)]),
+      }),
+    ).pipe(Effect.interruptible),
+    (response) =>
+      Effect.tryPromise(() => response.body?.cancel() ?? Promise.resolve()).pipe(Effect.ignore),
+  );
+
+  return response.status;
+}, Effect.scoped);
+
+export const requireRegisteredPackages = Effect.fn(function* (
+  names: ReadonlyArray<string>,
+  registry: string = npmRegistry,
+) {
+  const statuses = yield* Effect.forEach(names, (name) =>
+    registryStatus(`${registry}/${encodeURIComponent(name)}`, {
+      headers: { Accept: "application/vnd.npm.install-v1+json" },
+    }),
+  );
+
+  const unavailable = statuses.find((status) => status !== 404 && (status < 200 || status > 299));
+
+  if (unavailable !== undefined) {
+    return yield* Effect.fail(new Error(`Registry lookup failed with HTTP ${unavailable}.`));
+  }
+
+  const missing = names.filter((_, index) => statuses[index] === 404);
+
+  if (missing.length) {
+    return yield* Effect.fail(
+      new Error(`Not on npm yet: ${missing.join(", ")}. ${trustedPublisherSetup}`),
+    );
+  }
+});
+
+export const requireTrustedPublishers = Effect.fn(function* (
+  names: ReadonlyArray<string>,
+  env: NodeJS.ProcessEnv,
+  registry: string = npmRegistry,
+) {
+  const requestUrl = env.ACTIONS_ID_TOKEN_REQUEST_URL;
+  const requestToken = env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
+
+  if (!requestUrl || !requestToken) {
+    return yield* Effect.fail(
+      new Error(
+        `npm trusted publishing needs the id-token: write permission in the publish job. ${trustedPublisherSetup}`,
+      ),
+    );
+  }
+
+  const url = new URL(requestUrl);
+  url.searchParams.append("audience", `npm:${new URL(registry).hostname}`);
+
+  const response = yield* Effect.tryPromise(() =>
+    fetch(url, {
+      headers: { Accept: "application/json", Authorization: `Bearer ${requestToken}` },
+      signal: AbortSignal.timeout(30_000),
+    }),
+  );
+
+  if (!response.ok) {
+    return yield* Effect.fail(
+      new Error(`GitHub did not issue an OIDC token: HTTP ${response.status}.`),
+    );
+  }
+
+  const { value } = yield* Schema.decodeUnknownEffect(IdToken)(
+    yield* Effect.tryPromise(() => response.json()),
+  );
+
+  const statuses = yield* Effect.forEach(names, (name) =>
+    registryStatus(`${registry}/-/npm/v1/oidc/token/exchange/package/${name.replace("/", "%2f")}`, {
+      method: "POST",
+      headers: { Accept: "application/json", Authorization: `Bearer ${value}` },
+    }),
+  );
+
+  const unavailable = statuses.find((status) => status >= 500);
+
+  if (unavailable !== undefined) {
+    return yield* Effect.fail(
+      new Error(`npm trusted publishing check failed with HTTP ${unavailable}.`),
+    );
+  }
+
+  const rejected = names.filter((_, index) => (statuses[index] ?? 0) >= 300);
+
+  if (rejected.length) {
+    return yield* Effect.fail(
+      new Error(
+        `npm rejected trusted publishing for ${rejected.join(", ")}. ${trustedPublisherSetup}`,
+      ),
+    );
+  }
+});
+
 export function requireApprovedNotes(notes: string) {
   if (!notes.includes("\nStatus: approved\n")) {
     throw new Error("Release notes and launch evidence still need final owner approval.");
@@ -112,6 +226,13 @@ export const publishArtifacts = Effect.fn(function* (directory: string) {
 
   const published = yield* publishedVersions(manifest);
   const pending = yield* Effect.try(() => publicationPlan(manifest, published));
+
+  if (pending.length) {
+    yield* requireTrustedPublishers(
+      pending.map((pkg) => pkg.name),
+      process.env,
+    );
+  }
 
   for (const pkg of pending) {
     yield* runNpm(process.cwd(), [

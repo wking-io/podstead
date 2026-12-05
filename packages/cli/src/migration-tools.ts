@@ -346,10 +346,7 @@ export const downloadFeedAsset = Effect.fn(function* (
   );
 });
 
-export const verifyPodcastMigration = Effect.fn(function* (
-  root: string,
-  input: typeof VerifyInput.Type,
-) {
+const verifyPodcastMigration = Effect.fn(function* (root: string, input: typeof VerifyInput.Type) {
   const source = yield* readSnapshot(root, input.snapshot);
   const targetResponse = yield* readPublicFeed(input.targetUrl);
   const target = yield* inspectFeed(targetResponse.xml, input.targetUrl);
@@ -434,7 +431,7 @@ const checkArtwork = Effect.fn(function* (source: string, target: string) {
   );
 }, Effect.scoped);
 
-export const checkFeedRedirect = Effect.fn(function* (input: typeof RedirectInput.Type) {
+const checkFeedRedirect = Effect.fn(function* (input: typeof RedirectInput.Type) {
   if (input.oldUrl === input.newUrl) {
     return yield* Effect.fail(
       failure(

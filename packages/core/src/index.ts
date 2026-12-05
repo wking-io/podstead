@@ -173,7 +173,7 @@ export function validate(show: Show, episode?: Episode): ValidationReport {
   return { valid: !checks.length, checks };
 }
 
-export function validateMarkers(episode: EpisodeInput) {
+function validateMarkers(episode: EpisodeInput) {
   if (episode.markers.length && !episode.audio) {
     throw fail("Validation", "Markers require an audio asset.");
   }

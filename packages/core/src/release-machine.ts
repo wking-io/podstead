@@ -108,7 +108,7 @@ export const ReleaseStateSchema = Schema.Union([
 
 export type ReleaseState = typeof ReleaseStateSchema.Type;
 
-export type PreparedRelease = typeof Prepared.Type;
+type PreparedRelease = typeof Prepared.Type;
 
 export type AcceptedRelease = typeof Queued.Type | typeof Scheduled.Type;
 

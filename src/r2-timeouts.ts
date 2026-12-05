@@ -15,9 +15,9 @@ export const r2Limits: R2Limits = {
   commitMs: 60_000,
 };
 
-export type CopySteps = { readonly read: string; readonly write: string };
+type CopySteps = { readonly read: string; readonly write: string };
 
-export function durationText(ms: number) {
+function durationText(ms: number) {
   return ms % 1000 === 0 ? `${ms / 1000} seconds` : `${ms} ms`;
 }
 

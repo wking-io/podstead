@@ -44,6 +44,9 @@ jobs:
             git fetch origin "refs/tags/v$RELEASE_VERSION:refs/tags/v$RELEASE_VERSION"
             test "$(git rev-parse "v$RELEASE_VERSION^{commit}")" = "$GITHUB_SHA"
           fi
+      - name: Require every package to exist on npm before a trusted publish
+        if: inputs.publish
+        run: npm run release -- preflight
   checks:
     needs: validate
     uses: ./.github/workflows/check.yml
