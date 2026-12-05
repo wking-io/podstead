@@ -19,6 +19,8 @@ import {
   registryVersion,
   requirePublishAuthorization,
   requireApprovedNotes,
+  requireRegisteredPackages,
+  requireTrustedPublishers,
 } from "../scripts/release/registry.ts";
 
 const version = "0.1.0";
@@ -357,3 +359,110 @@ await test(
     }
   },
 );
+
+async function registryServer(respond: (method: string, path: string, auth: string) => number) {
+  const server = createServer((request, response) => {
+    request.resume();
+
+    const status = respond(
+      request.method ?? "",
+      request.url ?? "",
+      request.headers.authorization ?? "",
+    );
+
+    response.writeHead(status, { "Content-Type": "application/json" });
+    response.end(JSON.stringify({ value: "github-id-token", token: "npm-token" }));
+  });
+
+  await new Promise<void>((resolve) => {
+    server.listen(0, "127.0.0.1", resolve);
+  });
+
+  const { port } = Schema.decodeUnknownSync(Schema.Struct({ port: Schema.Number }))(
+    server.address(),
+  );
+
+  return {
+    origin: `http://127.0.0.1:${port}`,
+    close: () => {
+      server.closeAllConnections();
+
+      return new Promise<void>((resolve) => {
+        server.close(() => resolve());
+      });
+    },
+  };
+}
+
+await test("release preflight names packages that are not on npm yet", async () => {
+  let status = 200;
+  const missing = new Set<string>();
+
+  const registry = await registryServer((_, path) =>
+    missing.has(decodeURIComponent(path.slice(1))) ? 404 : status,
+  );
+
+  const names = manifest.packages.map((pkg) => pkg.name);
+  const check = () => Effect.runPromise(requireRegisteredPackages(names, registry.origin));
+
+  try {
+    await check();
+    missing.add("@podstead/installer");
+    await assert.rejects(check(), /Not on npm yet: @podstead\/installer\..*bootstrap prerelease/);
+    missing.clear();
+    status = 503;
+    await assert.rejects(check(), /HTTP 503/);
+  } finally {
+    await registry.close();
+  }
+});
+
+await test("publication stops before npm publish when a trusted publisher is missing", async () => {
+  const exchanged: Array<string> = [];
+  const untrusted = new Set<string>();
+  const prefix = "/-/npm/v1/oidc/token/exchange/package/";
+
+  const registry = await registryServer((method, path, auth) => {
+    if (method === "GET" && path === "/token?audience=npm%3A127.0.0.1") {
+      return auth === "Bearer request-token" ? 200 : 401;
+    }
+
+    if (method === "POST" && path.startsWith(prefix) && auth === "Bearer github-id-token") {
+      const name = path.slice(prefix.length);
+      exchanged.push(name);
+
+      return untrusted.has(name) ? 404 : 200;
+    }
+
+    return 400;
+  });
+
+  const names = manifest.packages.map((pkg) => pkg.name);
+
+  const env = {
+    ACTIONS_ID_TOKEN_REQUEST_URL: `${registry.origin}/token`,
+    ACTIONS_ID_TOKEN_REQUEST_TOKEN: "request-token",
+  };
+
+  const check = (environment: NodeJS.ProcessEnv) =>
+    Effect.runPromise(requireTrustedPublishers(names, environment, registry.origin));
+
+  try {
+    await assert.rejects(check({}), /id-token: write/);
+    await check(env);
+    assert.deepEqual(exchanged, [
+      "@podstead%2fsdk",
+      "@podstead%2fui",
+      "@podstead%2fcli",
+      "@podstead%2finstaller",
+    ]);
+    untrusted.add("@podstead%2fcli");
+    await assert.rejects(
+      check(env),
+      /rejected trusted publishing for @podstead\/cli\..*workflow release\.yml and environment npm-release/,
+    );
+    await assert.rejects(check({ ...env, ACTIONS_ID_TOKEN_REQUEST_TOKEN: "wrong" }), /HTTP 401/);
+  } finally {
+    await registry.close();
+  }
+});
