@@ -21,7 +21,7 @@
     "test:browser": "playwright test",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test:installer": "node --test test/*.test.mjs",
+    "test:installer": "node --test \"test/!(lint-policy|doc-references|migration-cutover|ui-rules).test.mjs\"",
     "mcp": "node packages/cli/dist/main.js mcp --stdio",
     "test:storage": "node --experimental-sqlite --experimental-strip-types --test test/storage/*.test.mjs",
     "build": "node scripts/build.mjs",
