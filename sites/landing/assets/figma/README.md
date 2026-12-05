@@ -17,9 +17,4 @@ Downloaded from the official Figma design-context exports on December 1, 2026. F
 | agent-1                | 2309:676            | First button icon           |
 | agent-2                | 2309:678            | Second button icon          |
 | agent-3                | 2309:680            | Third button icon           |
-| agent-4 / agent-4-mask | 2309:686 / 2309:683 | Fourth button icon and mask |
-| button-bottom          | 2311:779            | Yellow extrusion            |
-| button-left            | 2311:780            | Green extrusion             |
-| button-corner          | 2311:774            | Black corner                |
-| button-outline         | 2311:776            | Outer stroke                |
-| button-face-outline    | 2311:777            | Front-face stroke           |
+| agent-4                | 2309:686            | Fourth button icon          |
