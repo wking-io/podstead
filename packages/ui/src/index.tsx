@@ -1502,22 +1502,16 @@ function ContentTaskView({
       },
       success("Release prepared."),
       {
-        run: async (result) => {
-          const publish = await client.call("open_view", {
-            slug,
-            view: "release-publish",
-            releaseId: result.id,
+        run: (result) => {
+          const link = (view: ViewId) =>
+            `?${new URLSearchParams({ slug, view, releaseId: result.id }).toString()}`;
+
+          setReleaseLinks({
+            publish: link("release-publish"),
+            schedule: result.showRevision ? undefined : link("release-schedule"),
           });
 
-          const schedule = !result.showRevision
-            ? await client.call("open_view", {
-                slug,
-                view: "release-schedule",
-                releaseId: result.id,
-              })
-            : null;
-
-          setReleaseLinks({ publish: publish.url, schedule: schedule?.url });
+          return Promise.resolve();
         },
         failure: "Review links are unavailable.",
       },

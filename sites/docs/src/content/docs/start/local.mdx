@@ -23,10 +23,10 @@ In another terminal, in the same folder:
 ```sh
 npx podstead connect http://localhost:8787
 npx podstead podcast create my-show --title "My Show" --key create-my-show
-npx podstead view show-setup --show my-show
+npx podstead podcast get my-show
 ```
 
-Open the URL returned by `view`. The root URL only shows service information.
+Or connect an agent and ask it to create the show. The root URL only shows service information.
 
 ## Find the feed
 
@@ -40,7 +40,7 @@ http://localhost:8787/local/shows/my-show/feed.xml
 
 ## What you can try
 
-Create drafts, upload finished media, review episodes, publish a local feed, schedule releases, and open task views. Use the same [first-episode workflow](/start/first-episode/). To let an agent upload files from this computer, [connect local MCP](/start/connect/#local-mcp-with-file-uploads) to `http://localhost:8787`.
+Create drafts, upload finished media, review episodes, publish a local feed, schedule releases, and build temporary views with a [local workspace](/architecture/local-workspace/). Use the same [first-episode workflow](/start/first-episode/). To let an agent upload files from this computer, [connect local MCP](/start/connect/#local-mcp-with-file-uploads) to `http://localhost:8787`.
 
 Local owner access only works from this computer (loopback addresses). Do not expose the local server to the internet as a production installation.
 

@@ -5,9 +5,9 @@ sidebar:
   order: 1
 ---
 
-Start in chat. Use a focused visual when it helps the user inspect data, compare options, or make a change. Custom UI continues the current task; it does not need a permanent dashboard. The SDK and UI kit support local agents composing these views. [Shipped views and local composition](/agents/task-views/).
+Do the work in chat through MCP or the CLI. Do not send the user to a web page to finish a step. Build temporary local UI only when the user asks to see something visually. [Temporary local UI](/agents/local-ui/)
 
-Text, CLI, and views use the same operations and permissions. Opening a view grants no extra authority.
+Chat, CLI, and local views use the same operations and permissions. A view grants no extra authority.
 
 ## Read the right state first
 
@@ -26,15 +26,15 @@ Save private drafts first. Prepare an exact release when the user is ready. Only
 
 After publishing, read the release until it reaches `completed` or a state that needs attention. A successful request is not the same as completed publication.
 
-## Open a view when it helps
+## Show something when asked
 
-Call `list_views`, choose a shipped view, then call `open_view` with the show's slug and the relevant episode or release ID. Use task context to keep the copy short. Do not infer permission or saved data from the conversation.
+When the user asks to see data or edit it visually, a local coding agent builds a temporary view with the SDK and UI kit, previews it locally, and closes it afterward. Without local build tools, keep the result in chat. Follow the [UI package guide](/agents/ui-package/); the [optional local workspace](/architecture/local-workspace/) installs everything together.
 
-These are the views the MCP server can open directly. For another layout, a local coding agent can use the SDK, UI kit, shared rules, and its normal build/preview tools. Follow the [UI package guide](/agents/ui-package/) and review the result. The [optional local workspace](/architecture/local-workspace/) installs these dependencies and guidance together.
+If the user cannot share a file with you, call `create_upload_link` and send the link. Read the draft again after they say the upload is done.
 
 ## Know the boundaries
 
-- A remote agent cannot read local files without a client-provided upload path.
+- A remote agent cannot read local files. Use `create_upload_link` or a local MCP connection.
 - A chat-only agent can use an existing remote installation; initial deployment needs a terminal-capable environment.
 - The docs site's Markdown endpoints are read-only documentation. They are not your podcast's MCP server.
 - Revoking a credential stops new work, not already accepted schedules.

@@ -79,28 +79,16 @@ const verifyInstallerArtifacts = Effect.fn(function* (directory, cli, installerB
     },
   );
 
-  const cliInline = yield* fs.readFileString(
-    join(directory, "node_modules/@podstead/cli/dist/task/inline.html"),
+  yield* fs.readFileString(
+    join(directory, "node_modules/@podstead/installer/dist/deployment/public/upload/index.html"),
   );
-
-  if (!cliInline.includes('<script type="module">')) {
-    throw new Error("Missing CLI inline task artifact");
-  }
-
-  const assets = yield* fs.readFileString(
-    join(directory, "node_modules/@podstead/installer/dist/deployment/public/task/inline.html"),
-  );
-
-  if (!assets.includes('<script type="module">')) {
-    throw new Error("Missing inline task artifact");
-  }
 
   const shipped = yield* fs.readDirectory(
     join(directory, "node_modules/@podstead/installer/dist/deployment/public"),
   );
 
-  if (["index.html", "app.js", "style.css"].some((file) => shipped.includes(file))) {
-    throw new Error("Deployment must not include the permanent admin dashboard.");
+  if (["index.html", "app.js", "style.css", "task"].some((file) => shipped.includes(file))) {
+    throw new Error("Deployment must ship only the upload page, not task views or a dashboard.");
   }
 });
 

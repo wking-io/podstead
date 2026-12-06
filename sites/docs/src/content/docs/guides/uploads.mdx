@@ -11,7 +11,7 @@ Use MP3 or M4A for audio and JPG or PNG for artwork. Cover art must be square an
 
 **From your computer:** ask a local MCP agent to use `upload_file`, or use the CLI with an explicit upload root.
 
-**From a chat client:** ask for the `episode-create` or `episode-review` view and pick a file there. The view can read only the file you pick.
+**From a chat client or phone:** ask your agent for an upload link. Open it, sign in, and pick the file. The page uploads it, saves it on the draft, and can read only the file you pick.
 
 Files upload directly, outside the chat. Do not paste audio into chat or into a tool's JSON input.
 
@@ -25,7 +25,7 @@ Save the returned asset object on the episode. An upload by itself does not publ
 
 ## Preview privately
 
-Ask your agent to open the episode review, or request `preview_asset`. Preview links expire after five minutes and support seeking. A revoked credential also loses preview access.
+Ask your agent for a preview link (`preview_asset`). Preview links expire after five minutes and support seeking. A revoked credential also loses preview access.
 
 A preview URL is for review, not the permanent enclosure URL in the RSS feed.
 

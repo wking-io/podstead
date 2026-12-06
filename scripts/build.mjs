@@ -137,13 +137,12 @@ NodeRuntime.runMain(
     }
 
     yield* fs.writeFileString("public/task/inline.html", html);
+    yield* Effect.tryPromise(() => viteBuild({ configFile: "apps/upload/vite.config.ts" }));
     const deploymentAssets = ".podstead/assets";
     yield* fs.remove(deploymentAssets, { recursive: true, force: true });
     yield* fs.makeDirectory(deploymentAssets, { recursive: true });
-    yield* fs.copy("public/task", `${deploymentAssets}/task`);
+    yield* fs.copy("public/upload", `${deploymentAssets}/upload`);
     yield* fs.copy("public/_headers", `${deploymentAssets}/_headers`);
-    yield* fs.makeDirectory("packages/cli/dist/task", { recursive: true });
-    yield* fs.copy("public/task/inline.html", "packages/cli/dist/task/inline.html");
     yield* fs.makeDirectory("packages/installer/dist/deployment", { recursive: true });
     yield* Effect.tryPromise(() =>
       bundle({
@@ -172,6 +171,7 @@ NodeRuntime.runMain(
       "packages/installer/dist/deployment/alchemy.run.mjs",
       `import {fileURLToPath} from 'node:url';\nimport {podcastStack} from './stack.js';\nimport {Effect} from 'effect';\nimport {NodeFileSystem} from '@effect/platform-node';\nexport default await Effect.runPromise(podcastStack(process.env.PODSTEAD_INSTALLATION ?? 'installation.local.json',fileURLToPath(new URL('./worker.js',import.meta.url)),fileURLToPath(new URL('./public',import.meta.url))).pipe(Effect.provide(NodeFileSystem.layer)));\n`,
     );
+    yield* fs.remove("packages/installer/dist/deployment/public", { recursive: true, force: true });
     yield* fs.copy(deploymentAssets, "packages/installer/dist/deployment/public");
     yield* fs.copy("skills/podstead-migrate", "packages/cli/dist/skills/podstead-migrate");
     yield* fs.copy("packages/cli/workspace", "packages/cli/dist/workspace");
@@ -186,6 +186,6 @@ NodeRuntime.runMain(
       ]);
     }
 
-    console.log("Built SDK, CLI, UI, installer, inline task resources, and deployment artifacts.");
+    console.log("Built SDK, CLI, UI, installer, the upload page, and deployment artifacts.");
   }).pipe(Effect.provide(NodeServices.layer)),
 );

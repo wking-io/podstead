@@ -29,7 +29,7 @@ export const designSystem = {
     "Verify screenshots at 320px, 390px and desktop in light and dark modes. Check hierarchy, first-screen usefulness, long text, keyboard behavior and errors, not just overflow.",
   ],
   generationPolicy:
-    "Use open_view for a shipped view. A local coding agent can compose an ad hoc view with @podstead/sdk and @podstead/ui using its build and preview tools. Follow shared recipes, source checks and visual review; new layouts do not inherit a recipe's tested status. Use task/session context to remove repeated copy, never to infer permission or saved state. For distribution, use DistributionRecipe with typed data and named callbacks. open_view accepts registered view IDs and context, not generated source. Without local authoring tools, use a shipped view or text/tool results. Never infer authorization from UI state.",
+    "Podstead ships no hosted pages. Build a temporary view only when the user asks to see or edit something visually. A local coding agent composes it with @podstead/sdk and @podstead/ui using its build and preview tools, then closes the preview when the task ends. Follow shared recipes, source checks and visual review; new layouts do not inherit a recipe's tested status. Use task/session context to remove repeated copy, never to infer permission or saved state. For distribution, use DistributionRecipe with typed data and named callbacks. Without local authoring tools, keep the result in chat. Never infer authorization from UI state.",
   standaloneRecipes: [],
   recipes: [
     {
@@ -154,7 +154,6 @@ export const designSystem = {
 export const registry = {
   version: "1",
   apiVersion: "0.1.0",
-  resourceUri: "ui://podstead/task-v1.html",
   design: designSystem,
   views: viewIds.map((id) => ({
     id,
