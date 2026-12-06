@@ -18,7 +18,7 @@ export default defineConfig({
   ],
   webServer: {
     gracefulShutdown: { signal: "SIGTERM", timeout: 5000 },
-    command: `npm run preview -- --port ${port} --strictPort --bypass-lock --mode browser`,
+    command: `pnpm run preview --port ${port} --strictPort --bypass-lock --mode browser`,
     url: baseURL,
     reuseExistingServer: false,
   },

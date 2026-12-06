@@ -8,29 +8,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/setup
         with:
-          node-version-file: .node-version
-          cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            sites/package-lock.json
-            sites/docs/package-lock.json
-            sites/landing/package-lock.json
-      - run: npm ci
-      - run: npm --prefix sites ci
-      - run: npm --prefix sites/landing ci
-      - run: npm --prefix sites/docs ci
-      - run: npx playwright install --with-deps chromium webkit
-      - run: npm --prefix sites audit --audit-level=high
-      - run: npm --prefix sites/landing audit --audit-level=high
-      - run: npm --prefix sites/docs audit --audit-level=high
-      - run: npm --prefix sites/landing run test:artwork
-      - run: npm --prefix sites run build
-      - run: npm --prefix sites run check
-      - run: npm --prefix sites run test:browser
-      - run: npm --prefix sites/landing test
-      - run: npm --prefix sites/landing run test:production
+          filter: ""
+      - uses: ./.github/actions/playwright
+        with:
+          browsers: chromium webkit
+      - run: pnpm audit --audit-level high
+      - run: pnpm --dir sites/landing run test:artwork
+      - run: pnpm --dir sites run build
+      - run: pnpm --dir sites run check
+      - run: pnpm --dir sites run test:browser
+      - run: pnpm --dir sites/landing test
+      - run: pnpm --dir sites/landing run test:production
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

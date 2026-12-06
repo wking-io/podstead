@@ -13,8 +13,8 @@ Authenticate Alchemy for the intended Cloudflare account with `npx podstead-inst
 The provisioning identity needs Workers scripts/routes, R2 storage, Workers KV, Access applications/policies, DNS/zone access, and identity-provider permission if creating email PIN login. Scope it to the intended account/zone. Keep secrets in Alchemy's profile/secret mechanism or private environment files; the installation JSON is configuration, not a secret store.
 
 ```sh
-npm ci
-npm run build
+pnpm install
+pnpm run build
 cp infra/installation.example.json installation.local.json
 ```
 
@@ -23,9 +23,9 @@ Authenticate for the intended account with `node packages/installer/dist/main.js
 Set `name`, `stage`, `controlHost`, `mediaHost`, `teamDomain`, `ownerEmail`, `publicBucket` and `privateBucket`. Read [Choosing your hostnames](https://podstead.wking.dev/docs/start/install/#choosing-your-hostnames) before editing the example: use distinct, unused hostnames on a domain you plan to keep, such as `studio.example.com` for `controlHost` and `podcasts.example.com` for `mediaHost`. `infra:plan` and `deploy` check both for existing DNS records, R2 custom domains on buckets in every jurisdiction, and Worker routes or custom domains before creating anything, and stop with what uses a taken hostname. On an existing install they also stop if `mediaHost` or `controlHost` differs from the one in use, because the old address is removed with no redirect; pass `--confirm-media-host-change` or `--confirm-control-host-change` to move it anyway. All shows share `mediaHost`. Studio sign-in uses the account's Cloudflare identity provider when it exists (`cloudflareSignIn`, default on). Set `createEmailIdentityProvider: true` for email codes too, or supply `identityProviderIds`. Use distinct bucket names.
 
 ```sh
-npm run infra:validate -- --file installation.local.json
-npm run infra:plan -- --file installation.local.json
-npm run deploy -- --file installation.local.json
+pnpm run infra:validate --file installation.local.json
+pnpm run infra:plan --file installation.local.json
+pnpm run deploy --file installation.local.json
 ```
 
 Validation checks local configuration only. Planning uses the chosen account: it first checks that the domain of each hostname is in the account and that nothing else uses either hostname, then shows the plan. It recognizes this installation's own public bucket (`publicBucket`) and Worker (`name`), so re-running it on an existing install passes. Review the plan before applying. The stack creates a Worker, Directory and Podcast SQLite Durable Objects, two R2 buckets, OAuth KV, Access applications and optionally an email PIN provider. It disables `workers.dev` and preview URLs, protects managed resources from accidental removal, and checks discovery and authenticated API protection after deployment.

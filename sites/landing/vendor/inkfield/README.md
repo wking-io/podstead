@@ -7,9 +7,9 @@ The landing page and artwork generator import `src/landing/index.js` directly. `
 From the repository root:
 
 ```sh
-npm --prefix sites/landing run build:artwork
-npm --prefix sites/landing run test:artwork
-npm --prefix sites/landing run build
+pnpm --dir sites/landing run build:artwork
+pnpm --dir sites/landing run test:artwork
+pnpm --dir sites/landing run build
 ```
 
 No separate tool checkout or server is required. The package is private and is not a Podstead distribution package.
