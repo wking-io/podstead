@@ -50,6 +50,12 @@ const reply = (response: ServerResponse, status: number, message: string) => {
   response.end(page(message));
 };
 
+const pasteHint =
+  'After you approve, the browser returns to http://127.0.0.1 on this computer.\nIf it shows "can\'t connect" or "site can\'t be reached" (for example on a phone or another computer),\ncopy the full address from its address bar, paste it here and press Enter. Still listening...\n';
+
+const pasteRetry =
+  "That address does not finish this sign-in. Paste the full address from the browser's address bar, starting with http://127.0.0.1.\n";
+
 const sameState = (expected: string, actual: string | null) =>
   actual !== null &&
   actual.length === expected.length &&
@@ -201,6 +207,12 @@ const waitForCode = (origin: string, clientId: string, challenge: string, open: 
 
       if (Option.isSome(code)) {
         finish(Effect.succeed({ code: code.value, redirectUri }));
+
+        return;
+      }
+
+      if (line.trim()) {
+        process.stderr.write(pasteRetry);
       }
     });
 
@@ -232,7 +244,7 @@ const waitForCode = (origin: string, clientId: string, challenge: string, open: 
       const url = authorizeUrl(origin, { clientId, redirectUri, state, challenge });
 
       process.stderr.write(
-        `${open ? "Opening your browser to sign in. If it does not open, visit" : "Sign in by visiting"}:\n${url}\n\nIf the browser is on another computer, paste the address it ends up on here.\n`,
+        `${open ? "Opening your browser to sign in. If it does not open, visit" : "Sign in by visiting"}:\n${url}\n\n${pasteHint}`,
       );
 
       if (open) {

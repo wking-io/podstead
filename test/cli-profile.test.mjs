@@ -541,7 +541,7 @@ await test("podstead login signs in with OAuth PKCE, refreshes the session and l
         retryErr += chunk;
         const match = /(http:\/\/127\.0\.0\.1:\d+\/authorize\?\S+)/.exec(retryErr);
 
-        if (match) {
+        if (match && retryErr.includes("Still listening")) {
           resolve(new URL(match[1]));
         }
       });
@@ -550,6 +550,17 @@ await test("podstead login signs in with OAuth PKCE, refreshes the session and l
     const returned = new URL(retryLink.searchParams.get("redirect_uri"));
     returned.searchParams.set("code", "good-code");
     returned.searchParams.set("state", retryLink.searchParams.get("state"));
+    assert.match(retryErr, /can't connect/);
+    retry.stdin.write("http://127.0.0.1/callback?code=wrong\n");
+
+    await new Promise((resolve) => {
+      retry.stderr.on("data", () => {
+        if (/does not finish this sign-in/.test(retryErr)) {
+          resolve();
+        }
+      });
+    });
+
     retry.stdin.write(`${returned.href}\n`);
 
     assert.equal(await retryClosed, 0, retryErr);
