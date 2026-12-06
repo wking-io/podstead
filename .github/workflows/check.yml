@@ -1,10 +1,14 @@
 name: Check
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_call:
 permissions:
   contents: read
+concurrency:
+  group: check-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
 jobs:
   lint:
     runs-on: ubuntu-latest
@@ -29,6 +33,11 @@ jobs:
       - run: npm run test:lint
       - run: npm run test:docs
       - run: npm run test:ui-rules
+      - run: npm audit --audit-level=high
+      - run: npm run check
+      - run: npm run check:release
+      - run: npm run check:ui
+      - run: npm --workspace @podstead/worker run check:deploy
   check:
     runs-on: ubuntu-latest
     strategy:
@@ -42,14 +51,10 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
-      - run: npm audit --audit-level=high
       - run: npm run setup -- --local
       - run: npm run types
       - run: npm run build
-      - run: npm run check
-      - run: npm run check:release
       - run: npm run test:release
-      - run: npm run check:ui
       - run: npm run test:storage
       - run: npm test
       - run: npm run test:installer
@@ -59,26 +64,43 @@ jobs:
       - run: npm run test:resources
       - run: npm run test:evals
       - run: node scripts/smoke-packages.mjs
-      - run: npm run dry-run
-      - run: npx playwright install --with-deps chromium webkit
-      - run: npm run test:browser
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: browser-failures-${{ matrix.node }}
-          path: test-results/
-  windows:
-    runs-on: windows-latest
-    timeout-minutes: 35
-    strategy:
-      fail-fast: false
-      matrix:
-        node: [24.22.0, 26.12.0]
+  browser:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: ${{ matrix.node }}
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium webkit
+      - run: npm run setup -- --local
+      - run: npm run types
+      - run: npm run build
+      - run: npm run test:browser
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: browser-failures
+          path: test-results/
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: samypr100/setup-dev-drive@v4
+        with:
+          drive-size: 12GB
+          drive-format: ReFS
+          drive-type: Dynamic
+          env-mapping: |
+            TEMP,{{ DEV_DRIVE }}/temp
+            TMP,{{ DEV_DRIVE }}/temp
+            npm_config_cache,{{ DEV_DRIVE }}/npm-cache
+      - run: New-Item -ItemType Directory -Force "$env:TEMP", "$env:npm_config_cache" | Out-Null
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
           cache: npm
       - run: npm ci
       - run: npm run setup -- --local
@@ -98,7 +120,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: windows-failures-${{ matrix.node }}
+          name: windows-failures
           path: test-results/
   visual:
     runs-on: macos-26
