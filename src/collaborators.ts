@@ -31,6 +31,9 @@ export class CollaboratorStore {
 
     return row ? Schema.decodeUnknownSync(Collaborator)(JSON.parse(row.document)) : null;
   }
+  email(id: string) {
+    return this.get(id)?.email ?? "";
+  }
   principal(id: string): Actor | null {
     const member = this.get(id);
 

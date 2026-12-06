@@ -958,7 +958,7 @@ export const operations = {
   create_podcast: op(
     S.Struct({ ...mutation, title: text(200, 1) }),
     "podcasts:create",
-    "Create a private podcast; no publication. Its contact email starts as the studio owner's email, which appears in the public feed as the iTunes owner once the show is released; tell the user and change it with save_podcast if they want another address.",
+    "Create a private podcast; no publication. Its contact email starts as the email of the person creating it (for an agent, the person who connected it), which appears in the public feed as the iTunes owner once the show is released; tell the user and change it with save_podcast if they want another address.",
     true,
   ),
   get_podcast: op(

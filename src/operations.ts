@@ -59,7 +59,7 @@ export function actorFor(request: Request, env: Env): Effect.Effect<Actor | null
 
 const contactEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-const ownerContact = (email: string) => (contactEmail.test(email) ? email : "");
+const contactFor = (email: string) => (contactEmail.test(email) ? email : "");
 
 export const errorStatus = {
   Validation: 400,
@@ -300,7 +300,8 @@ export function execute(
         }
 
         const podcast = env.PODCASTS.getByName(d.slug);
-        yield* rpc(() => podcast.initialize(d.slug, d.title, false, ownerContact(env.OWNER_EMAIL)));
+        const creator = yield* rpc(() => directory.creatorEmail(actor));
+        yield* rpc(() => podcast.initialize(d.slug, d.title, false, contactFor(creator)));
 
         const created = yield* Effect.gen(function* () {
           const input_2 = yield* rpc(() =>
