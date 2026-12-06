@@ -210,6 +210,28 @@ it("delivers queued reports to the private intake in the background and retries 
   expect(bodies[1]?.installation).toBe(bodies[0]?.installation);
 });
 
+it("waits at least as long as the intake's Retry-After before trying again", async () => {
+  const cfg = await setup();
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(null, { status: 429, headers: { "Retry-After": "3600" } }),
+  );
+  await send(input(), cfg);
+
+  const before = Date.now();
+  await runDurableObjectAlarm(stub());
+
+  const next = await runInDurableObject(stub(), (_, state) =>
+    state.storage.sql
+      .exec<{ nextAttempt: number; status: string }>(
+        "SELECT nextAttempt, status FROM feedback_reports",
+      )
+      .one(),
+  );
+
+  expect(next.status).toBe("queued");
+  expect(next.nextAttempt).toBeGreaterThanOrEqual(before + 3_600_000);
+});
+
 it("marks a report failed after repeated delivery errors and stops sending when turned off", async () => {
   const cfg = await setup();
   const { spy } = intakeResponses(500, 500, 500, 500, 500, 500);
