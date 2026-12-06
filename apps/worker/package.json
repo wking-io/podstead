@@ -7,8 +7,8 @@
     "./storage/*": "./storage/*.ts"
   },
   "dependencies": {
-    "@podstead/contracts": "0.1.0",
-    "@podstead/core": "0.1.0",
+    "@podstead/contracts": "workspace:*",
+    "@podstead/core": "workspace:*",
     "effect": "4.1.6"
   },
   "scripts": {

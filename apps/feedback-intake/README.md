@@ -13,13 +13,12 @@ It accepts only `POST /v1/reports` with a JSON content type and a body up to 16 
 
 ## Retention
 
-Reports are kept for 30 days. The bucket lifecycle rule in `lifecycle.json` deletes anything under `reports/` older than that; R2 applies it within about a day. `npm run deploy` applies the rule after each deploy, and `npm run retention` applies it alone.
+Reports are kept for 30 days. The bucket lifecycle rule in `lifecycle.json` deletes anything under `reports/` older than that; R2 applies it within about a day. The `deploy` script applies the rule after each deploy, and the `retention` script applies it alone.
 
 ## Deploy
 
 ```sh
-cd apps/feedback-intake
-npm run deploy
+pnpm --filter @podstead/feedback-intake run deploy
 ```
 
 Then give the Worker the custom domain `feedback.podstead.wking.dev`, which studios use by default (`defaultFeedbackIntake` in `src/feedback.ts`). A studio can point elsewhere with `feedbackIntakeUrl` in its installation file.

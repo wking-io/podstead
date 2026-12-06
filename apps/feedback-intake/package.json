@@ -4,12 +4,12 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@podstead/contracts": "0.1.0",
+    "@podstead/contracts": "workspace:*",
     "effect": "4.1.6"
   },
   "scripts": {
     "dev": "cf dev",
-    "deploy": "cf deploy && npm run retention",
+    "deploy": "cf deploy && pnpm run retention",
     "check:deploy": "cf deploy --dry-run",
     "retention": "cf r2 buckets lifecycle update podstead-feedback-reports --rules @lifecycle.json --force"
   },
