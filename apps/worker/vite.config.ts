@@ -1,5 +1,6 @@
 import { cloudflare } from "@cloudflare/vite-plugin";
 import { defineConfig } from "vite";
+import { cloudflareChunks } from "vite-plugin-cloudflare-chunks";
 
 export default defineConfig(({ mode }) => ({
   plugins: [
@@ -10,6 +11,7 @@ export default defineConfig(({ mode }) => ({
           ? false
           : { path: "../../.cloudflare/state" },
     }),
+    cloudflareChunks(),
   ],
   publicDir: mode === "browser" ? "../../public" : "../../.podstead/assets",
   envDir: "../..",
