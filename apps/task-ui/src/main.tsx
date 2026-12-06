@@ -3,8 +3,7 @@ import { Effect, Option, Schema } from "effect";
 import { App } from "@modelcontextprotocol/ext-apps";
 import { TaskView, TaskFrame, ErrorState, LoadingState } from "../../../packages/ui/src/index";
 import type { OperationClient } from "../../../packages/ui/src/index";
-import { operations } from "../../../packages/contracts/src/index";
-import type { Input } from "../../../packages/contracts/src/index";
+import { TaskViewContext } from "../../../packages/contracts/src/index";
 import { createClient, call, upload } from "../../../packages/sdk/src/index";
 import { mcpTransport } from "./mcp-transport";
 import { hostTransition } from "./host-state";
@@ -35,7 +34,7 @@ if (!container) {
 
 const root = createRoot(container);
 
-const render = (context: Option.Option<Input<"open_view">>, client: OperationClient) => {
+const render = (context: Option.Option<TaskViewContext>, client: OperationClient) => {
   if (Option.isNone(context)) {
     root.render(
       <TaskFrame>
@@ -49,7 +48,7 @@ const render = (context: Option.Option<Input<"open_view">>, client: OperationCli
   root.render(<TaskView {...context.value} client={client} />);
 };
 
-const decodeContext = Schema.decodeUnknownOption(operations.open_view.input);
+const decodeContext = Schema.decodeUnknownOption(TaskViewContext);
 
 if (window.parent === window) {
   const sdk = createClient({ url: location.origin });

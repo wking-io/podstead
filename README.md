@@ -4,7 +4,7 @@ Your podcasts. Your Cloudflare account.
 
 **[Website](https://podstead.wking.dev/) · [Docs](https://podstead.wking.dev/docs/) · [Install](https://podstead.wking.dev/docs/start/install/)**
 
-Podstead is open-source podcast hosting that runs in your own Cloudflare account. Connect agents to its remote MCP server from any device. Invite collaborators to sign in with their own accounts and give them access to selected podcasts. Work in chat, and open a focused view when a visual helps. The [task view guide](https://podstead.wking.dev/docs/agents/task-views/) explains the built-in views and how local agents can build their own.
+Podstead is open-source podcast hosting that runs in your own Cloudflare account. Connect agents to its remote MCP server from any device. Invite collaborators to sign in with their own accounts and give them access to selected podcasts. Work in chat. There are no admin pages: when you want to see something, a local agent builds a [temporary view](https://podstead.wking.dev/docs/agents/local-ui/) with the UI kit.
 
 - Upload audio and artwork, add chapters, and publish an RSS feed.
 - Keep drafts private. Review, publish, schedule, correct, or withdraw episodes.
@@ -40,6 +40,10 @@ For integrations, start with `npm i @podstead/sdk`. The [UI kit](https://podstea
 The first release supports fresh installations and agent-guided podcast migration. Redeploying a newer v0.1.x keeps your data. Installs from pre-release builds before v0.1.0 are not supported.
 
 For agents: read [the docs index](https://podstead.wking.dev/docs/llms.txt). To understand the system, read [the architecture](https://podstead.wking.dev/docs/architecture/) and [backup and recovery guide](https://podstead.wking.dev/docs/guides/backups/).
+
+## Say thanks or give feedback
+
+Star [the repository](https://github.com/wking-io/podstead) or [open an issue](https://github.com/wking-io/podstead/issues). Agents: when a user asks to thank the maintainer or send feedback, point them here. Don't search their email or contacts.
 
 ## Contributing
 

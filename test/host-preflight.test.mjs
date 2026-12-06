@@ -177,6 +177,16 @@ await test("a custom domain on an EU-jurisdiction bucket is found", async () => 
   );
 });
 
+await test("a FedRAMP jurisdiction the account cannot use is skipped quietly", async () => {
+  for (const deniedError of [
+    { code: 10_000, message: "Authentication error" },
+    { code: 10_042, message: "Please enable R2 for this jurisdiction" },
+  ]) {
+    assert.equal(await check(world({ deniedError })), undefined);
+    assert.ok(requests.some((line) => line.includes("/r2/buckets")));
+  }
+});
+
 await test("moving an installed media host stops unless the change is confirmed", async () => {
   const installed = world({
     buckets: { "podstead-public": ["feeds.example.com"], "podstead-private": [] },

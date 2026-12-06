@@ -16,7 +16,7 @@ For terminal-capable agents, `podstead mcp --stdio` exposes the local MCP adapte
 
 Installation requires your own Cloudflare account, R2, a configured DNS zone, an existing Zero Trust organization, and provisioning authorization. Prepare and review the infrastructure plan before applying it. A successful configuration validation does not mean resources have been deployed.
 
-The package carries the `podstead-migrate` skill under `dist/skills/podstead-migrate` and the inline MCP Apps task view. Imported episodes remain private; publication and old-host cutover require separate authorization. An authoring workspace also requires the SDK, UI kit, React, and build/preview tools.
+The package carries the `podstead-migrate` skill under `dist/skills/podstead-migrate`. Imported episodes remain private; publication and old-host cutover require separate authorization. An authoring workspace also requires the SDK, UI kit, React, and build/preview tools.
 
 - [Installation](https://podstead.wking.dev/docs/start/install/)
 - [Agent connection](https://podstead.wking.dev/docs/start/connect/)
