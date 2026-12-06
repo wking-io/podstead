@@ -17,7 +17,7 @@ import type { TaskFeedback } from "./task-action";
 
 type Provider = Destination["id"];
 
-export type DistributionRecipeProps = {
+type DistributionLayoutProps = {
   slug: string;
   state:
     | { kind: "loading" }
@@ -41,7 +41,7 @@ export type DistributionRecipeProps = {
       };
 };
 
-export function DistributionRecipe({ slug, state }: DistributionRecipeProps) {
+export function DistributionLayout({ slug, state }: DistributionLayoutProps) {
   return (
     <TaskFrame>
       <ResourceHeader
@@ -53,7 +53,7 @@ export function DistributionRecipe({ slug, state }: DistributionRecipeProps) {
   );
 }
 
-function DistributionContent({ state }: Pick<DistributionRecipeProps, "state">) {
+function DistributionContent({ state }: Pick<DistributionLayoutProps, "state">) {
   if (state.kind === "loading") {
     return <LoadingState />;
   }

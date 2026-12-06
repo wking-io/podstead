@@ -2,7 +2,7 @@
 
 An on-demand view should feel like one considered tool: clear context, visible state, a useful next action and only the detail needed for that action. The same rules apply when a human or an agent assembles it. A list of component names is not a layout specification.
 
-This guide is the project policy. It is implemented by [composition primitives](../packages/ui/src/composition.tsx), [shared styles](../packages/ui/src/style.css) and the [registry](../packages/ui/src/registry.ts). `list_views` includes the rules and task recipes so connected agents receive them too.
+This guide is the project policy. It is implemented by [composition primitives](../packages/ui/src/composition.tsx), [shared styles](../packages/ui/src/style.css) and the [registry](../packages/ui/src/registry.ts). Local agents read the same rules from `@podstead/ui/registry` and the guidance shipped in the package.
 
 ## Use the task context; spend fewer words
 
@@ -80,25 +80,21 @@ Use semantic tokens for canvas, base surface, text, subtle text, line, success a
 
 Do not make every link a prominent button. Do not color a platform's untouched status as an error. Decorative icons use `aria-hidden`; icon-only controls require a name. Use Kumo's Phosphor family with consistent sizing and align icons to the first text line. Badges contain state, not instructions. A successful save belongs in local feedback, not a permanent banner repeated four times.
 
-## Start from a task recipe
+## Shape the view around the request
 
-Choose a recipe before choosing components. State the user's decision, the data required for that decision, the primary action, and the detail that can wait.
+There are no recipes or templates. Each view is composed for what the user asked to see in that moment, and the same request on another day may need a different view. Before choosing components, state the user's decision, the data required for that decision, the primary action (if any), and the detail that can wait.
 
-**Edit:** context → grouped fields → save feedback → save and supporting action. Preserve entered data on failure and edits made while saving. Validate fields before submitting and focus the first invalid input. Show a read-only notice and keep read-only fields selectable when edit access is absent. A committed save stays successful if readiness, preview or host delivery fails; show a warning and retry only the failed follow-up. Keep upload recovery separate from metadata edits, preserve existing markers when audio is replaced, and retain the specific conflict message. Show upload progress, Cancel and the upload result beside the file control, and return focus to it after a cancel. Keep action feedback beside `ActionBar`; do not scatter several equally prominent save buttons across one form.
+The behavior below applies whenever a view does the thing described, whatever its layout.
 
-**Review:** context → playback and working/live state → editable notes or markers → optional human-readable revision details behind `DisclosureRow`. Put the media and the decision before internal metadata.
+**Editing data:** preserve entered data on failure and edits made while saving. Validate fields before submitting and focus the first invalid input. Show a read-only notice and keep read-only fields selectable when edit access is absent. A committed save stays successful if readiness, preview or host delivery fails; show a warning and retry only the failed follow-up. Keep upload recovery separate from metadata edits, preserve existing markers when audio is replaced, and retain the specific conflict message. Show upload progress, Cancel and the upload result beside the file control, and return focus to it after a cancel. Keep action feedback beside `ActionBar`; do not scatter several equally prominent save buttons across one form.
 
-**Release:** context → exact frozen content → readiness/blockers → `ScheduleField` (`datetime-local`) with `TimezoneSelect` and `SchedulePreview` when scheduling → publish or schedule action. Preview only a future time; once the release is scheduled, its status line replaces the schedule fields. Visual emphasis does not change authorization; expanding a panel must never publish anything.
+**Reviewing media:** put the media and the decision before internal metadata. Optional human-readable revision details can sit behind `DisclosureRow`.
 
-**Distribution:** use the typed `DistributionRecipe`. It owns feed and copy action → compact readiness summary → platform rows → one expanded progress form. Successful checks stay collapsed initially; new blockers open the checks. All platforms and their saved states are visible before expanding. The selected row has platform/setup-help links and labeled fields; it does not repeat a tutorial. Failed checks explain the problem; passed checks need only their label and state. A submitted/listed badge describes saved state, not unsaved form input. Single-open disclosure is specific to this task, not a rule for comparison or review views.
+**Publishing or scheduling:** show the exact frozen content and its readiness/blockers before the action. When scheduling, use `ScheduleField` (`datetime-local`) with `TimezoneSelect` and `SchedulePreview`. Preview only a future time; once the release is scheduled, its status line replaces the schedule fields. Visual emphasis does not change authorization; expanding a panel must never publish anything.
 
-```tsx
-<DistributionRecipe slug={slug} state={distributionState} />
-```
+**Tracking several items, such as directory platforms:** keep draft state above collapsible rows. Keep one item's form open at a time when forms are long; switching rows preserves drafts and marks unsaved progress. A submitted/listed badge describes saved server state, not unsaved form input. Opening, closing and inspecting must be free of write side effects. Saving progress and registering with a platform remain different actions. Failed checks explain the problem; passed checks need only their label and state.
 
-Spacing is supplied by the shared composition classes; a recipe example is structural, not permission to invent new component padding. Keep draft state above collapsible rows. Switching rows preserves drafts and marks unsaved progress. Opening, closing and inspecting must be free of write side effects. Saving progress and registering with a platform remain different actions.
-
-The ready recipe state requires its report, drafts and named actions; it accepts no arbitrary child markup. `TaskActions` owns one optional primary action and up to two supporting actions. Use typed feedback with explicit success/information/warning intent. Failed platform actions reopen their row and focus the nearby recovery message; field errors focus and describe the affected input. Success must not steal focus. Read-only text remains selectable. See [the implemented checks and remaining limits](ui-verification.md).
+Spacing is supplied by the shared composition classes; do not invent new component padding. `TaskActions` owns one optional primary action and up to two supporting actions. Use typed feedback with explicit success/information/warning intent. Failed actions reopen their row and focus the nearby recovery message; field errors focus and describe the affected input. Success must not steal focus. Read-only text remains selectable. See [the implemented checks and remaining limits](ui-verification.md).
 
 ## Mobile and visual acceptance
 
@@ -114,4 +110,4 @@ Review copy in the context of the agent request, not as an isolated landing page
 
 The baseline follows Cloudflare's [Kumo design guidance](https://kumo-ui.com/skill/), [Text API](https://kumo-ui.com/components/text/), [semantic colors](https://kumo-ui.com/colors/), [LayerCard](https://kumo-ui.com/components/layer-card/) and [Collapsible](https://kumo-ui.com/components/collapsible/). The pinned package is 2.19.1. Use its actual TypeScript declarations to settle API details: the bundled quick-reference file includes some older examples, such as deprecated Surface and heading variants.
 
-The mobile input exception, page width, spacing roles, task recipes and default disclosure behavior are Podstead decisions. Update the guide, shared components and registry together when they change. Prefer improving a shared recipe over adding another special-case stylesheet.
+The mobile input exception, page width, spacing roles and default disclosure behavior are Podstead decisions. Update the guide, shared components and registry together when they change. Prefer improving a shared component over adding another special-case stylesheet.

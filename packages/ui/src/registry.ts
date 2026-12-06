@@ -11,144 +11,25 @@ export const viewIds = [
 export type ViewId = (typeof viewIds)[number];
 
 export const designSystem = {
-  version: "5",
+  version: "6",
   guide: "docs/ui-design.md",
   foundation: "Kumo 2.19.1; @podstead/ui/style.css",
   rules: [
     "Use the requesting agent task and session as context. Show only what is needed to identify, decide and act; do not repeat the conversation or explain obvious controls. Descriptions and helper text are absent by default. Keep labels, current state, errors and consequential action details visible; offer setup help on demand. Use short, everyday language.",
-    "Start with a task recipe, one user decision and the next action; do not build a dashboard shell.",
+    "Compose what the user asked to see in this moment: one user decision and the next action. Do not build a dashboard shell or a reusable admin page.",
     "Use ResourceHeader for one 20px/600 h1, Section for 16px/600 h2, and Kumo Text for 14px body copy. Use sentence case and normal letter spacing.",
     "Use semantic Kumo colors, actual Text variants and shared CSS. Do not invent colors, typography or spacing per view.",
     "Use 4px within related text, 8px between controls, 16px between fields, and 24px between sections. Layout width is at most 760px.",
     "Show summary, state and next action first. Put detailed checks and optional forms behind DisclosureRow or Kumo Collapsible; open blockers by default.",
     "Use one primary action in the active task, secondary for supporting actions, ghost for refresh/reload, and LinkButton for navigation. Badge communicates status; Banner explains a problem.",
     "Group related content in one LayerCard; use rows and dividers inside it. Do not nest cards or turn every paragraph into a panel.",
-    "Distribution keeps one platform form open and preserves other drafts. Other recipes must choose disclosure for their task; never hide required decisions or blockers.",
+    "Choose disclosure for the task at hand; never hide required decisions or blockers. When editing several items, keep one form open and preserve the other drafts.",
     "A completed save stays successful if refresh, preview or host delivery fails. Show a warning and retry only unfinished follow-up work. Preserve edits made during requests, keep upload recovery separate from form edits, and retain the specific conflict message. Show upload progress, Cancel and the upload result beside the file control.",
     "At phone widths use one column, 16px page gutters, 44px interactive targets and 16px form input text. Preserve browser zoom and keyboard focus.",
     "Verify screenshots at 320px, 390px and desktop in light and dark modes. Check hierarchy, first-screen usefulness, long text, keyboard behavior and errors, not just overflow.",
   ],
   generationPolicy:
-    "Podstead ships no hosted pages. Build a temporary view only when the user asks to see or edit something visually. A local coding agent composes it with @podstead/sdk and @podstead/ui using its build and preview tools, then closes the preview when the task ends. Follow shared recipes, source checks and visual review; new layouts do not inherit a recipe's tested status. Use task/session context to remove repeated copy, never to infer permission or saved state. For distribution, use DistributionRecipe with typed data and named callbacks. Without local authoring tools, keep the result in chat. Never infer authorization from UI state.",
-  standaloneRecipes: [],
-  recipes: [
-    {
-      id: "edit",
-      purpose: "Create or update private metadata.",
-      composition: [
-        "TaskFrame",
-        "ResourceHeader",
-        "Section",
-        "ShowFields",
-        "EpisodeFields",
-        "ActionBar",
-        "TaskStatus",
-      ],
-      responsive: "One field column on phones; save is the sole primary action.",
-    },
-    {
-      id: "review",
-      purpose: "Inspect media before deciding what to change.",
-      composition: [
-        "TaskFrame",
-        "ResourceHeader",
-        "AudioPlayer",
-        "WorkingLiveIndicator",
-        "Section",
-        "MarkerEditor",
-        "DisclosureRow",
-        "ContentLinkEditor",
-        "TranscriptEditor",
-      ],
-      responsive:
-        "Playback and revision state first; video links, transcripts and detailed differences below disclosures that summarize their current value.",
-    },
-    {
-      id: "release",
-      purpose: "Authorize a specific frozen release.",
-      composition: [
-        "TaskFrame",
-        "ResourceHeader",
-        "ReleaseSummary",
-        "ReadinessReport",
-        "ScheduleField",
-        "TimezoneSelect",
-        "SchedulePreview",
-        "ActionBar",
-      ],
-      responsive: "Show what will become public before the single publish or schedule action.",
-    },
-    {
-      id: "distribution",
-      purpose: "Prepare a feed and track platform setup.",
-      composition: [
-        "TaskFrame",
-        "ResourceHeader",
-        "FeedAddress",
-        "DistributionReadiness",
-        "Section",
-        "DisclosureRow",
-        "DistributionDestination",
-        "TaskStatus",
-      ],
-      responsive:
-        "Compact feed/readiness summary above platform rows. One platform form open at a time.",
-    },
-  ].map((recipe) => ({
-    ...recipe,
-    version: "1",
-    maturity: recipe.id === "distribution" ? "tested" : "guidance",
-    owner: "Podstead maintainers",
-    implementation:
-      recipe.id === "distribution"
-        ? "@podstead/ui#DistributionRecipe"
-        : "Existing TaskView; typed recipe migration pending",
-    supportedHosts: ["browser", "mcp-app"],
-    testedStates:
-      recipe.id === "distribution"
-        ? [
-            "loading",
-            "unavailable",
-            "empty",
-            "ready",
-            "read-only",
-            "dirty",
-            "saving",
-            "success",
-            "validation-error",
-            "conflict",
-            "error",
-            "handoff-warning",
-          ]
-        : [],
-    evidence:
-      recipe.id === "distribution"
-        ? [
-            "test/browser/distribution-task.spec.ts",
-            "test/browser/ui-guardrails.spec.ts",
-            "test/visual/recipes.spec.ts",
-            "test/ui/recipe-types.ts",
-          ]
-        : [],
-    limitations:
-      recipe.id === "distribution"
-        ? [
-            "Shipped podcast platforms only",
-            "No automated directory registration",
-            "Automated checks do not replace real-device or assistive-technology review",
-          ]
-        : ["Composition remains advisory; use the shipped TaskView"],
-    constraints:
-      recipe.id === "distribution"
-        ? [
-            "Required report, drafts and named action callbacks in ready state",
-            "One open platform; one primary save action",
-            "At most two supporting actions per TaskActions",
-            "No children, arbitrary markup, styles or action variants in recipe props",
-            "Saved badges derive from the server record",
-          ]
-        : [],
-  })),
+    "Podstead ships no hosted pages and no recipes. Build a temporary view only when the user asks to see or edit something visually, and shape it around that request. A local coding agent composes it from @podstead/sdk and the @podstead/ui components using its build and preview tools, then closes the preview when the task ends. Follow the design rules, source checks and visual review. Use task/session context to remove repeated copy, never to infer permission or saved state. Without local authoring tools, keep the result in chat. Never infer authorization from UI state.",
 };
 
 export const registry = {
@@ -258,7 +139,6 @@ export const registry = {
     TaskActions: "Feedback region paired with one primary action and up to two supporting actions.",
     TaskFeedbackRegion:
       "Focused error alert, pending spinner or polite status notice beside an action.",
-    DistributionRecipe: "Complete typed recipe for feed readiness and directory listing progress.",
   }).map(([id, purpose]) => ({
     id,
     purpose,
