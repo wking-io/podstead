@@ -37,6 +37,10 @@ export const Installation = Schema.Struct({
   publicBucket: Name,
   privateBucket: Name,
   createEmailIdentityProvider: Schema.Boolean,
+  cloudflareSignIn: Schema.optionalKey(Schema.Boolean),
+  sessionDuration: Schema.optionalKey(
+    Schema.String.check(Schema.isPattern(/^(?:\d+h)?(?:\d+m)?$/), Schema.isMinLength(2)),
+  ),
   identityProviderIds: Schema.optionalKey(Schema.Array(Schema.String.check(Schema.isMinLength(1)))),
   state: Schema.optionalKey(StateConfig),
   agentPublishing: Schema.optionalKey(Schema.Literals(["review", "agent"])),
@@ -48,6 +52,11 @@ export const Installation = Schema.Struct({
     ),
   ),
 });
+
+const allowsSignIn = (input: typeof Installation.Type) =>
+  input.createEmailIdentityProvider ||
+  !!input.identityProviderIds?.length ||
+  input.cloudflareSignIn !== false;
 
 const defaultStateWorkerName = (name: string) => `${name}-state`;
 
@@ -108,11 +117,11 @@ export const readInstallation = Effect.fn(function* (path: string) {
     );
   }
 
-  if (!input.createEmailIdentityProvider && !input.identityProviderIds?.length) {
+  if (!allowsSignIn(input)) {
     return yield* Effect.fail(
       new ConfigurationError({
         message:
-          "Create email sign-in or provide at least one Cloudflare Access identity provider ID.",
+          "Allow Cloudflare sign-in, create email sign-in, or provide at least one Cloudflare Access identity provider ID.",
       }),
     );
   }

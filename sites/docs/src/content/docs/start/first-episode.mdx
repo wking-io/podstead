@@ -7,6 +7,26 @@ sidebar:
 
 Start with a finished MP3 or M4A recording and square JPG or PNG artwork, 1400–3000 pixels wide. Podstead hosts finished media; recording and editing happen in your audio tools.
 
+## Make a test recording
+
+No recording yet? Any of these gives you a file to try the flow with:
+
+- **QuickTime Player (Mac):** File > New Audio Recording, record, then File > Export As > Audio Only. That saves an M4A.
+- **Voice Memos (Mac, iPhone):** record, then Share > Save to Files. Memos are M4A.
+- **Any phone recorder app** that saves M4A or MP3.
+- **A generated clip, no microphone needed.** On a Mac:
+
+  ```sh
+  say -o test.aiff "This is a test episode of my new podcast."
+  afconvert -f m4af -d aac test.aiff test.m4a
+  ```
+
+  With [FFmpeg](https://ffmpeg.org/) installed: `ffmpeg -f lavfi -i "sine=frequency=440:duration=10" -c:a libmp3lame -b:a 128k test.mp3`
+
+For trial artwork, any square PNG works, for example `magick -size 1400x1400 xc:"#1f6feb" cover.png` with ImageMagick.
+
+A published test episode is public on your feed. [Withdraw it](/guides/corrections/) before you add the feed to podcast apps, or keep it private and only prepare the release.
+
 ## Ask your agent
 
 > Create a podcast called My Show. Upload the cover and first episode, and keep everything private until I approve publishing.

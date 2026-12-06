@@ -38,17 +38,57 @@ Create a dedicated directory for the installation and run:
 
 ```sh
 npm init -y
-npm i @podstead/installer
+npm i --no-audit --no-fund @podstead/installer
 npx podstead-install init
 ```
+
+The installer brings Alchemy and the Cloudflare tooling, so the first `npm i` takes 2 to 5 minutes on a typical connection. Agents should allow at least 5 minutes before treating it as stuck, or run it in the background. If it times out, run the same command again; npm keeps what it already downloaded.
 
 This creates `installation.local.json` without overwriting an existing file. Run the rest of the installer commands from this directory. Keep the configuration and deployment state private.
 
 ## Choose the account and settings
 
-Podstead uses Alchemy to create and update its Cloudflare resources. Sign Alchemy in to the Cloudflare account you want to use, with an Alchemy profile or environment credentials. Run `npx alchemy profile --help` for the current options. Keep credentials in Alchemy's private credential store, not in chat or Git.
+Podstead uses Alchemy to create and update its Cloudflare resources. Sign in once:
 
-[Choose your hostnames](#choosing-your-hostnames), then edit `installation.local.json` with those names, your team domain, owner email, and unique bucket names. Set `createEmailIdentityProvider` true for email PIN login. To reuse existing providers, set it false and supply their `identityProviderIds`. [Configuration reference](/reference/configuration/)
+```sh
+npx podstead-install login
+```
+
+It prints one link. Open it, check the code, and approve. The command finishes on its own and saves the sign-in to Alchemy's private credential store (the `default` profile, or `ALCHEMY_PROFILE`). It asks for every permission the plan and the deployment need, so there is no second link. The link expires after 5 minutes. If your login can see several Cloudflare accounts, it lists them and saves nothing; run it again with `--account-id ID` for the account that owns your domain. Add `--json` for one JSON line with the link and one when it is connected.
+
+Agents: run `login` in the background, send the user the printed link right away, and wait for the command to exit. Do not drive `npx alchemy profile` prompts.
+
+### Without a browser: an API token
+
+For CI, or if you prefer a token, [create an API token](https://dash.cloudflare.com/profile/api-tokens) on the account with these permissions, then export it before running the installer. Keep it out of chat and Git.
+
+| Scope | Permission |
+| --- | --- |
+| Account | Workers Scripts: Edit |
+| Account | Workers KV Storage: Edit |
+| Account | Workers R2 Storage: Edit |
+| Account | Secrets Store: Edit (Cloudflare state only) |
+| Account | Access: Apps and Policies: Edit |
+| Account | Access: Organizations, Identity Providers, and Groups: Edit |
+| Account | Account Settings: Read |
+| Zone (your domain) | Zone: Read |
+| Zone (your domain) | DNS: Edit |
+| Zone (your domain) | Workers Routes: Edit |
+
+```sh
+export CLOUDFLARE_ACCOUNT_ID=your-account-id
+export CLOUDFLARE_API_TOKEN=your-token
+```
+
+Environment credentials take precedence over the saved profile.
+
+[Choose your hostnames](#choosing-your-hostnames), then edit `installation.local.json` with those names, your team domain, owner email, and unique bucket names. [Configuration reference](/reference/configuration/)
+
+### Sign-in to your studio
+
+By default you sign in with your Cloudflare account. New Zero Trust organizations already have this sign-in method (**Cloudflare**, under Zero Trust > Integrations > Identity providers), and the installer finds and uses it without changing it. If you are signed in to the Cloudflare dashboard, opening your studio needs no code.
+
+If your organization doesn't have it, the plan stops before creating anything. Add it in the dashboard with **Restrict to account members** turned on, or set `createEmailIdentityProvider` to `true` for one-time email codes. To reuse other providers, list their `identityProviderIds`. Set `cloudflareSignIn` to `false` to leave Cloudflare sign-in off. Sign-in lasts 24 hours unless you set `sessionDuration`, for example `"720h"`.
 
 ## Decide who publishes
 
@@ -92,10 +132,12 @@ npx podstead-install
 
 The stack creates two R2 buckets, a Worker, SQLite-backed Durable Objects, an OAuth KV namespace, and Cloudflare Access applications. With Cloudflare state, it also creates the state Worker described below. It can also create email PIN sign-in.
 
+After deploying, the installer checks the new management hostname on public DNS (1.1.1.1) before it requests anything from it. Looking up a hostname too early makes your computer remember the miss, sometimes for an hour. Once it resolves, the installer checks MCP discovery and sign-in protection, then waits up to five minutes for the media hostname to finish activating (until then Cloudflare answers 403 with error 1014). It reports `next: "Ready to connect: …"` with your MCP URL and `media: "ready"`, or `media: "activating"` if the media hostname needs a few more minutes before feeds work. Don't open or share the MCP link before that. If it says public DNS resolves but this computer does not yet, your computer cached an earlier miss: wait, or flush its DNS cache.
+
 ## Check that it works
 
-1. Let DNS and TLS become ready.
-2. Open your management hostname. Its root shows service information, not a dashboard.
+1. Wait for the installer's "Ready to connect" result.
+2. Open your management hostname. Its root shows service information, not a dashboard. Your media hostname's root (`https://podcasts.example.com/`) is empty and returns 404 by design; feeds live at `/shows/<slug>/feed.xml`.
 3. Connect an agent to `https://YOUR_MANAGEMENT_HOST/mcp` and sign in as the configured owner.
 4. [Create a show and publish a test episode](/start/first-episode/).
 5. Open the feed at the returned `feedUrl` and play its audio.

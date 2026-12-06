@@ -61,17 +61,91 @@ export function transitionHealth(
   throw new Error(`Cannot ${event.type} health check in ${state.phase}.`);
 }
 
+export const publicResolver = "https://1.1.1.1/dns-query";
+
+export type PublicDns = "resolved" | "missing" | "unknown";
+
+export function resolvePublicly(
+  host: string,
+  request: typeof fetch = fetch,
+): Effect.Effect<PublicDns> {
+  const lookup = (type: "A" | "AAAA") =>
+    Effect.tryPromise(async () => {
+      const response = await request(
+        `${publicResolver}?name=${encodeURIComponent(host)}&type=${type}`,
+        { headers: { accept: "application/dns-json" }, signal: AbortSignal.timeout(5000) },
+      );
+
+      if (!response.ok) {
+        throw new Error(`DNS over HTTPS returned ${response.status}`);
+      }
+
+      return Schema.decodeUnknownSync(
+        Schema.Struct({
+          Status: Schema.Number,
+          Answer: Schema.optional(Schema.Array(Schema.Struct({ type: Schema.Number }))),
+        }),
+      )(await response.json());
+    });
+
+  return Effect.all([lookup("A"), lookup("AAAA")], { concurrency: 2 }).pipe(
+    Effect.map((answers): PublicDns =>
+      answers.some((answer) => answer.Status === 0 && (answer.Answer?.length ?? 0) > 0)
+        ? "resolved"
+        : "missing",
+    ),
+    Effect.catch(() => Effect.succeed<PublicDns>("unknown")),
+  );
+}
+
+const waitForPublicDns = Effect.fn(function* (
+  host: string,
+  resolve: (host: string) => Effect.Effect<PublicDns>,
+  wait: (ms: number) => Effect.Effect<void>,
+  attempts: number,
+) {
+  for (let attempt = 1; ; attempt++) {
+    const answer = yield* resolve(host);
+
+    if (answer !== "missing") {
+      return answer;
+    }
+
+    if (attempt >= attempts) {
+      return yield* Effect.fail(
+        new LocalError({
+          operation: "installation.health",
+          message: unavailable(
+            `${host} does not resolve on public DNS (1.1.1.1) yet. Do not open or share the MCP link until it does`,
+          ),
+        }),
+      );
+    }
+
+    yield* wait(5000);
+  }
+});
+
 export const verifyInstallationHealth = Effect.fn(function* (
   origin: string,
   options: {
     fetch?: typeof fetch;
     wait?: (ms: number) => Effect.Effect<void>;
     attempts?: number;
+    resolve?: (host: string) => Effect.Effect<PublicDns>;
+    dnsAttempts?: number;
   } = {},
 ) {
   const request = options.fetch ?? fetch;
   const wait = options.wait ?? Effect.sleep;
   const attempts = options.attempts ?? 12;
+
+  const publicDns = yield* waitForPublicDns(
+    new URL(origin).hostname,
+    options.resolve ?? ((host) => resolvePublicly(host)),
+    wait,
+    options.dnsAttempts ?? 60,
+  );
 
   let state: DeploymentHealth =
     attempts > 0
@@ -81,7 +155,11 @@ export const verifyInstallationHealth = Effect.fn(function* (
   while (true) {
     switch (state.phase) {
       case "discovery":
-        state = transitionHealth(state, yield* discoveryHealth(origin, request), attempts);
+        state = transitionHealth(
+          state,
+          yield* discoveryHealth(origin, request, publicDns),
+          attempts,
+        );
         break;
       case "owner":
         state = transitionHealth(state, yield* ownerHealth(origin, request), attempts);
@@ -141,7 +219,11 @@ function ownerHealth(origin: string, request: typeof fetch): Effect.Effect<Healt
   );
 }
 
-function discoveryHealth(origin: string, request: typeof fetch): Effect.Effect<HealthEvent> {
+function discoveryHealth(
+  origin: string,
+  request: typeof fetch,
+  publicDns: PublicDns,
+): Effect.Effect<HealthEvent> {
   return Effect.gen(function* () {
     const response = yield* requestHealth(
       request,
@@ -181,8 +263,53 @@ function discoveryHealth(origin: string, request: typeof fetch): Effect.Effect<H
 
       return Effect.succeed<HealthEvent>({
         type: "unavailable",
-        detail: dnsFailure ? "the hostname is not resolving yet" : "MCP discovery is unreachable",
+        detail: !dnsFailure
+          ? "MCP discovery is unreachable"
+          : publicDns === "resolved"
+            ? "public DNS resolves the hostname, but this computer's resolver does not yet. It may have cached an earlier miss: wait, or flush the DNS cache (macOS: sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder)"
+            : "the hostname is not resolving yet",
       });
     }),
   );
 }
+
+export type MediaHealth = "ready" | "activating";
+
+const mediaServed = (status: number) => [200, 204, 404].includes(status);
+
+export const verifyMediaHealth = Effect.fn(function* (
+  origin: string,
+  options: {
+    fetch?: typeof fetch;
+    wait?: (ms: number) => Effect.Effect<void>;
+    attempts?: number;
+    resolve?: (host: string) => Effect.Effect<PublicDns>;
+  } = {},
+) {
+  const request = options.fetch ?? fetch;
+  const wait = options.wait ?? Effect.sleep;
+  const attempts = options.attempts ?? 60;
+  const resolve = options.resolve ?? ((host: string) => resolvePublicly(host));
+  const host = new URL(origin).hostname;
+
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    const served =
+      (yield* resolve(host)) !== "missing" &&
+      (yield* requestHealth(request, `${origin}/`, { method: "HEAD" }).pipe(
+        Effect.map((response) => mediaServed(response.status)),
+        Effect.scoped,
+        Effect.timeout(10_000),
+        Effect.catch(() => Effect.succeed(false)),
+      ));
+
+    if (served) {
+      return "ready" satisfies MediaHealth;
+    }
+
+    if (attempt < attempts) {
+      yield* wait(5000);
+    }
+  }
+
+  return "activating" satisfies MediaHealth;
+});
