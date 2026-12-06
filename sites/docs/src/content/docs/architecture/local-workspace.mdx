@@ -17,7 +17,7 @@ The local agent is the generator, and it builds a view only when the user asks t
 | Design and taste rules                                  | Typography, spacing, mobile behavior, and minimal task-aware copy          |
 | Source, type, browser, accessibility, and visual checks | Catch known violations and regressions in the covered layouts              |
 
-There are no recipes or templates; the checks cover the shared components and existing task views, not every layout an agent might compose. The package smoke check installs tarballs outside the checkout, checks SDK/UI imports and types, and bundles a consuming app with the packaged stylesheet.
+There are no recipes or templates; the checks cover the shared components, not every layout an agent might compose. The package smoke check installs tarballs outside the checkout, checks SDK/UI imports and types, and bundles a consuming app with the packaged stylesheet.
 
 See [the verification guide](https://github.com/wking-io/podstead/blob/main/docs/ui-verification.md) for the scope of each check. A new view still needs its own behavior and visual review.
 
@@ -53,7 +53,7 @@ podstead workspace init podstead-workspace
 
 This creates a new directory, installs compatible CLI/MCP, SDK, UI kit, React, Effect, TypeScript, PostCSS, and Vite dependencies, then runs the workspace checks. It refuses an existing directory. Pass `--local` to use the bundled Podstead package files instead; other dependencies still come from npm. `--skip-install` prepares the files without downloading dependencies; finish with `podstead workspace install DIRECTORY`.
 
-The workspace contains `AGENTS.md`, a starter task view, and source checks. With `--local`, it also holds the matching package files in `.podstead/packages/`. Design and verification guidance lives under `node_modules/@podstead/ui/dist/guidance/`; the component list and design rules are exported from `@podstead/ui/registry`. Read those before composing a new view.
+The workspace contains `AGENTS.md`, an empty starter view, and source checks. With `--local`, it also holds the matching package files in `.podstead/packages/`. Design and verification guidance lives under `node_modules/@podstead/ui/dist/guidance/`; the component list and design rules are exported from `@podstead/ui/registry`. Read those before composing a new view.
 
 ## Connect and preview
 
@@ -64,7 +64,7 @@ npm exec -- podstead connect https://studio.example.com --token-file /private/pa
 npm run dev
 ```
 
-The preview prints a loopback address, normally `http://127.0.0.1:5077`. Add task context such as `?view=show-setup&slug=your-show` to render an existing task view, or let the agent replace `src/main.tsx` with a focused composition. Use `npm run dev -- --port 5078` if the port is occupied.
+The preview prints a loopback address, normally `http://127.0.0.1:5077`. The agent replaces the empty starter in `src/main.tsx` with a view composed for the request. Use `npm run dev -- --port 5078` if the port is occupied.
 
 Browser code uses the SDK against the local preview origin. The preview forwards validated JSON operations and proxies binary transfers (`/api/transfers/*`) to the connected installation; credentials stay in its server process and the server enforces the connection's existing permissions. Keep credential files outside the workspace. Close it when the task is finished.
 

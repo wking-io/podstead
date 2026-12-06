@@ -80,7 +80,7 @@ test("a clean workspace previews and saves a real private revision, then renders
         )
         .toBe(200);
       await page.goto(preview);
-      await expect(page.getByRole("heading", { name: "Open a task" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Nothing to show yet" })).toBeVisible();
 
       for (const colorScheme of ["light", "dark"] as const) {
         await page.emulateMedia({ colorScheme });
@@ -99,11 +99,24 @@ test("a clean workspace previews and saves a real private revision, then renders
 
       expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 
-      await page.goto(`${preview}/?view=show-setup&slug=${slug}`);
-      await expect(page.getByLabel("Show title")).toHaveValue("Workspace rehearsal");
-      await page.getByLabel("Show title").fill("Saved from the workspace");
-      await page.getByRole("button", { name: "Save private revision", exact: true }).click();
-      await expect(page.getByRole("status").filter({ hasText: "Saved." })).toBeVisible();
+      const status = await page.evaluate(
+        async (input) =>
+          (
+            await fetch("/api/v1/save_podcast", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(input),
+            })
+          ).status,
+        {
+          slug,
+          idempotencyKey: crypto.randomUUID(),
+          revision: 1,
+          show: { title: "Saved from the workspace" },
+        },
+      );
+
+      expect(status).toBe(200);
       await page.goto("about:blank");
 
       const saved = await exec(
