@@ -64,13 +64,6 @@ test("CLI publishes without a studio; task edits stay private and run in an MCP 
     return path;
   };
 
-  const op = async <K extends Operation, T>(name: K, data: T) => {
-    const result = await request.post(`/api/v1/${name}`, { headers: { Origin: origin }, data });
-    expect(result.ok(), await result.text()).toBe(true);
-
-    return (await operationData(name, result)).value;
-  };
-
   try {
     await run(
       outputs.create_podcast,
@@ -154,8 +147,6 @@ test("CLI publishes without a studio; task edits stay private and run in an MCP 
       (await run(outputs.validate, "episode", "validate", slug, "--id", episode.id)).valid,
     ).toBe(true);
     expect((await run(outputs.validate, "episode", "validate", slug)).valid).toBe(true);
-    const openedShow = await run(outputs.open_view, "view", "show-setup", "--show", slug);
-    expect(new URL(openedShow.url).searchParams.get("view")).toBe("show-setup");
 
     const release = await run(
       outputs.prepare_release,
@@ -200,33 +191,11 @@ test("CLI publishes without a studio; task edits stay private and run in an MCP 
     expect(await (await request.get(`/local/shows/${slug}/feed.xml`)).text()).not.toContain(
       "Private browser correction",
     );
-    let linkRequestsFail = true;
-    let preparations = 0;
-    page.on("request", (request) => {
-      if (request.url().endsWith("/api/v1/prepare_release")) {
-        preparations += 1;
-      }
-    });
-    await page.route("**/api/v1/open_view", async (route) => {
-      if (linkRequestsFail) {
-        await route.fulfill({
-          status: 503,
-          json: { error: { code: "Storage", message: "Unavailable", retryable: true } },
-        });
-      } else {
-        await route.continue();
-      }
-    });
     await page.getByRole("button", { name: "Prepare release", exact: true }).click();
-    await expect(page.getByRole("status").filter({ hasText: /^Release prepared/ })).toContainText(
-      "Release prepared. Review links are unavailable.",
+    await expect(page.getByRole("link", { name: "Review publication" })).toHaveAttribute(
+      "href",
+      /view=release-publish/,
     );
-    expect(preparations).toBe(1);
-    linkRequestsFail = false;
-    await page.getByRole("button", { name: "Retry follow-up", exact: true }).click();
-    await expect(page.getByRole("link", { name: "Review publication" })).toBeVisible();
-    expect(preparations).toBe(1);
-    await page.unroute("**/api/v1/open_view");
     await page.setViewportSize({ width: 320, height: 844 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
@@ -295,8 +264,7 @@ test("CLI publishes without a studio; task edits stay private and run in an MCP 
           stale.structuredContent,
         ).error.code,
       ).toBe("Conflict");
-      const resource = await local.readResource({ uri: "ui://podstead/task-v1.html" });
-      expect(resource.contents[0].mimeType).toContain("text/html");
+      expect((await local.listTools()).tools.map((t) => t.name)).not.toContain("open_view");
     } finally {
       await local.close();
     }
@@ -337,8 +305,6 @@ test("CLI publishes without a studio; task edits stay private and run in an MCP 
     await expect(frame.getByLabel("Episode title")).toHaveValue("Private browser correction");
     await frame.getByRole("button", { name: "Return to agent" }).click();
     await expect.poll(() => page.evaluate(() => Boolean(window.result))).toBe(true);
-    const registry = await op("list_views", {});
-    expect(registry.views).toHaveLength(7);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

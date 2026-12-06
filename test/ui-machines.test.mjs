@@ -20,7 +20,7 @@ const { uploadAttemptTransition } = await tsImport(
 
 const { hostTransition } = await tsImport("../apps/task-ui/src/host-state.ts", import.meta.url);
 
-const { Show, DistributionReport, operations } = await tsImport(
+const { Show, DistributionReport, TaskViewContext } = await tsImport(
   "../packages/contracts/src/index.ts",
   import.meta.url,
 );
@@ -309,7 +309,7 @@ await test("uploads reuse interrupted attempts, restart terminal failures, and r
 });
 
 await test("inline host preserves early context and makes connection failure terminal", () => {
-  const context = Schema.decodeUnknownSync(operations.open_view.input)({
+  const context = Schema.decodeUnknownSync(TaskViewContext)({
     slug: "machine-show",
     view: "show-setup",
   });

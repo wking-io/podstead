@@ -1,4 +1,3 @@
-import { assert } from "vitest";
 import { publishedText } from "./published";
 import { Schema } from "effect";
 import { Asset } from "../packages/contracts/src/index";
@@ -176,27 +175,12 @@ it("publishes a new podcast entirely through scoped MCP and binary transfer, wit
   expect(feed).toContain(episode.guid);
   expect(feed).toContain(`<copyright>© ${new Date().getUTCFullYear()} Owner</copyright>`);
   expect(await env.PUBLIC.head(publicKey(audio.key))).not.toBeNull();
-  const viewCatalog = await call("list_views", {});
-  expect(viewCatalog.views).toHaveLength(7);
-  assert.ok(viewCatalog.design);
-  expect(viewCatalog.design.recipes.some((r) => r.id === "distribution")).toBe(true);
-  expect(viewCatalog.design.rules.join(" ")).toContain("Kumo Text");
-
-  const distributionRecipe = viewCatalog.design.recipes.find((r) => r.id === "distribution");
-
-  assert.ok(distributionRecipe);
-  expect(distributionRecipe.maturity).toBe("tested");
-  expect(distributionRecipe.implementation).toBe("@podstead/ui#DistributionRecipe");
-  expect(distributionRecipe.testedStates).toContain("conflict");
-  expect(distributionRecipe.evidence).toContain("test/browser/ui-guardrails.spec.ts");
-  expect(viewCatalog.design.generationPolicy).toContain("A local coding agent can compose");
-  expect(viewCatalog.design.generationPolicy).toContain("@podstead/sdk and @podstead/ui");
-  expect(viewCatalog.design.generationPolicy).toContain("not generated source");
-  expect((await call("open_view", { slug, view: "distribution" })).url).toContain(
-    "view=distribution",
-  );
-  const opened = await call("open_view", { slug, view: "episode-review", id: episode.id });
-  expect(opened.url).toContain("/task/index.html");
+  const tools = (await client.listTools()).tools.map((t) => t.name);
+  expect(tools).not.toContain("open_view");
+  expect(tools).not.toContain("list_views");
+  expect(client.getInstructions()).toContain("do not send the user to a web page");
+  const uploadLink = await call("create_upload_link", { slug, target: "audio", id: episode.id });
+  expect(uploadLink.url).toContain(`/upload/?slug=${slug}&target=audio&id=${episode.id}`);
   expect(
     (await client.listTools()).tools.find((t) => t.name === "get_episode")?._meta,
   ).toBeUndefined();

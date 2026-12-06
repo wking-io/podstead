@@ -12,7 +12,7 @@
     "dev": "npm --workspace @podstead/worker run dev",
     "setup": "node scripts/setup.mjs",
     "types": "node scripts/types.mjs",
-    "check": "tsc --noEmit && tsc --noEmit -p apps/task-ui/tsconfig.json && tsc --noEmit -p infra/tsconfig.json && npm run check:tests && npm run check:bench",
+    "check": "tsc --noEmit && tsc --noEmit -p apps/task-ui/tsconfig.json && tsc --noEmit -p apps/upload/tsconfig.json && tsc --noEmit -p infra/tsconfig.json && npm run check:tests && npm run check:bench",
     "test": "vitest run",
     "deploy": "node scripts/install-alchemy.mjs",
     "dry-run": "npm run build && npm --workspace @podstead/worker run check:deploy",

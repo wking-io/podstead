@@ -1,7 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { Effect, Schema } from "effect";
 import { fail, operations } from "@podstead/contracts";
-import type { Actor, Input } from "@podstead/contracts";
+import type { Actor, Input, TaskViewContext } from "@podstead/contracts";
 import { authorize, fingerprint } from "@podstead/core";
 import { integrationError } from "./errors";
 import { FeedbackStore } from "./feedback";
@@ -58,7 +58,7 @@ export class Directory extends DurableObject<Env> {
     this.grants = new GrantStore(ctx.storage.sql);
     this.feedback = new FeedbackStore(ctx.storage);
   }
-  feedbackContext(input: Input<"open_view">, actor: Actor) {
+  feedbackContext(input: TaskViewContext, actor: Actor) {
     return rpcAsync(
       Effect.gen({ self: this }, function* () {
         const result = yield* Effect.try({

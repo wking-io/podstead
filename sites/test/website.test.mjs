@@ -136,17 +136,18 @@ await test("onboarding is linked for agents but excluded from human discovery", 
 
 await test("agent documentation and search ship alongside the human pages", async () => {
   const index = await readFile(new URL("docs/llms.txt", output), "utf8");
-  const taskViews = await readFile(new URL("docs/agents/task-views/index.md", output), "utf8");
+  const localUi = await readFile(new URL("docs/agents/local-ui/index.md", output), "utf8");
 
   const operationNames = Object.keys(
     JSON.parse(await readFile(new URL("docs/operations.json", output), "utf8")),
   );
 
   assert.match(index, /https:\/\/podstead\.wking\.dev\/docs\/start\/llms\.txt/);
-  assert.match(taskViews, /choose a shipped view and supply its context/);
-  assert.match(taskViews, /The local agent is the generator/);
+  assert.match(localUi, /Podstead has no admin pages/);
+  assert.match(localUi, /Only when the user asks to see or edit something visually/);
   assert.ok(operationNames.includes("prepare_release"));
-  assert.ok(operationNames.includes("open_view"));
+  assert.ok(!operationNames.includes("open_view"));
+  assert.ok(operationNames.includes("create_upload_link"));
   assert.ok(operationNames.includes("prepare_ui_feedback"));
   assert.ok(operationNames.includes("import_episode"));
   await access(new URL("docs/architecture/local-workspace/index.md", output));
