@@ -22,7 +22,7 @@ podstead --help
 To try Podstead locally without Cloudflare, in an empty folder:
 
 ```sh
-npm install @podstead/cli @podstead/installer
+npm install @podstead/cli @podstead/installer vite@8.4.0 @cloudflare/vite-plugin@2.0.0-rc.9
 npx podstead-install dev
 ```
 

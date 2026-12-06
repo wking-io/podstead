@@ -237,6 +237,7 @@ NodeRuntime.runMain(
       "--no-audit",
       "--no-fund",
       ...tarballs,
+      "@cloudflare/vite-plugin@2.0.0-rc.9",
       "@types/react@19.3.3",
       "@types/react-dom@19.3.0",
     ]);
