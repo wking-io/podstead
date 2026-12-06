@@ -1254,6 +1254,35 @@ it("grants private access to newly created shows without expanding publishing sc
   expect((await op("get_podcast", { slug }, grant.token)).status).toBe(401);
 });
 
+it("lets an agent publish shows it creates when its own grant already allows publishing", async () => {
+  const grant = (
+    await op("create_grant", {
+      shows: [],
+      capabilities: ["podcasts:create", "releases:publish"],
+      idempotencyKey: key(),
+    })
+  ).data.value;
+
+  const slug = "published-by-agent";
+  expect(
+    (
+      await op(
+        "create_podcast",
+        { slug, title: "Agent published", idempotencyKey: key() },
+        grant.token,
+      )
+    ).status,
+  ).toBe(200);
+
+  const permissions = await op("capabilities", { slug }, grant.token);
+
+  const available = (name: string) =>
+    permissions.data.value.operations.find((o: { name: string }) => o.name === name)?.available;
+
+  expect(available("publish_release")).toBe(true);
+  expect(available("schedule_release")).toBe(false);
+});
+
 it("cannot attach media in the gap between multipart completion and validation", async () => {
   const { slug } = await setup();
 
