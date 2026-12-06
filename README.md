@@ -26,13 +26,13 @@ npm install @podstead/cli @podstead/installer vite@8.4.0 @cloudflare/vite-plugin
 npx podstead-install dev
 ```
 
-To run it from a checkout instead:
+To run it from a checkout instead, use [pnpm](https://pnpm.io/installation) (`corepack enable pnpm` picks up the pinned version):
 
 ```sh
-npm ci
-npm run setup -- --local
-npm run build
-npm run dev
+pnpm install
+pnpm run setup --local
+pnpm run build
+pnpm run dev
 ```
 
 For integrations, start with `npm i @podstead/sdk`. The [UI kit](https://podstead.wking.dev/docs/agents/ui-package/) is available as `@podstead/ui`.

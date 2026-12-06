@@ -12,7 +12,7 @@ export default defineConfig({
   use: { baseURL, trace: "retain-on-failure" },
   webServer: {
     gracefulShutdown: { signal: "SIGTERM", timeout: 5000 },
-    command: `npm run preview -- --port ${port} --strictPort --bypass-lock`,
+    command: `pnpm run preview --port ${port} --strictPort --bypass-lock`,
     url: `${baseURL}/docs/`,
     reuseExistingServer: false,
     timeout: 90_000,

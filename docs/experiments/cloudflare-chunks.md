@@ -9,7 +9,7 @@ Startup is the plugin's cold `workerd` boot + module evaluation, median of
 
 ## Where it applies
 
-Only the Vite path (`cf dev`, `cf deploy`, `npm run dry-run`). Installed
+Only the Vite path (`cf dev`, `cf deploy`, `pnpm run dry-run`). Installed
 Podstead does not use it: `scripts/build.mjs` bundles `src/index.ts` with
 esbuild into `packages/installer/dist/deployment/worker.js`, and Alchemy
 re-bundles that with Rolldown at `minify: "dce-only"` before upload.
@@ -53,9 +53,9 @@ cd apps/worker
 rm -rf .cloudflare/chunk-report
 for s in baseline adaptive vendor-split; do
   CF_CHUNKS_CASE=reference CF_CHUNKS_STRATEGY=$s CF_CHUNKS_BENCH_STARTUP=1 \
-    npx vite build -c vite.minify.config.ts
+    pnpm exec vite build -c vite.minify.config.ts
 done
-npx cf-chunks-report
+pnpm exec cf-chunks-report
 ```
 
 ## Needs a live deploy

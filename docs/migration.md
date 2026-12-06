@@ -2,7 +2,7 @@
 
 Use the [podstead-migrate skill](../skills/podstead-migrate/SKILL.md) with the local stdio MCP. Import keeps content private; publishing and switching the old feed remain separate actions. The importer preserves original episode GUIDs, their `isPermaLink` semantics, publication dates, season/episode numbers, HTML show notes, episode `podcast:contentLink` entries (address and link text), episode `podcast:transcript` files (type, language and captions flag), and the podcast namespace show GUID when supplied.
 
-Build with `npm run build`. Install the skill by copying `skills/podstead-migrate` into your agent's skill directory (Codex: `~/.codex/skills/`). The packed CLI also carries it at `dist/skills/podstead-migrate`. Configure the [local MCP](mcp.md#local-stdio-and-files) and set `PODSTEAD_UPLOAD_ROOT` to an existing private folder for snapshots and downloads. Restart an already-running MCP server after upgrading.
+Build with `pnpm run build`. Install the skill by copying `skills/podstead-migrate` into your agent's skill directory (Codex: `~/.codex/skills/`). The packed CLI also carries it at `dist/skills/podstead-migrate`. Configure the [local MCP](mcp.md#local-stdio-and-files) and set `PODSTEAD_UPLOAD_ROOT` to an existing private folder for snapshots and downloads. Restart an already-running MCP server after upgrading.
 
 Example request:
 
@@ -52,4 +52,4 @@ Lock the Podstead feed before unlocking the old one. Hosts often require unlocki
 
 No migration operation changes the old hosting account, DNS, redirect rules, or directory listings. Keep existing directory identities, retain old media URLs, and follow the [skill's cutover procedure](../skills/podstead-migrate/SKILL.md#cut-over-and-follow-through). Apple requires keeping the redirect and migration tag for at least four weeks. [Apple's RSS change instructions](https://podcasters.apple.com/support/837-change-the-rss-feed-url)
 
-Run `npm run test:migration` for parser, local MCP, snapshot, and network boundary tests; `npm test` includes import/publication/remote MCP integration. The workflow reuses the existing release state machine and durable command receipts.
+Run `pnpm run test:migration` for parser, local MCP, snapshot, and network boundary tests; `pnpm test` includes import/publication/remote MCP integration. The workflow reuses the existing release state machine and durable command receipts.

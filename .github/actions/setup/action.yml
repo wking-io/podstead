@@ -1,0 +1,39 @@
+name: Set up pnpm and Node
+description: Installs pnpm from packageManager, Node with a cached pnpm store, and only the workspace packages a job needs.
+inputs:
+  node-version:
+    description: Node version. Defaults to .node-version.
+    required: false
+    default: ""
+  filter:
+    description: pnpm --filter selector. The default installs the app packages and skips the landing and docs sites. "*" installs everything.
+    required: false
+    default: "!./sites/**"
+  install-args:
+    description: Extra pnpm install arguments, such as --ignore-scripts.
+    required: false
+    default: ""
+  registry-url:
+    description: Registry for npm publish authentication.
+    required: false
+    default: ""
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@v6
+    - uses: actions/setup-node@v4
+      with:
+        node-version: ${{ inputs.node-version }}
+        node-version-file: ${{ inputs.node-version == '' && '.node-version' || '' }}
+        cache: pnpm
+        registry-url: ${{ inputs.registry-url }}
+    - shell: bash
+      env:
+        FILTER: ${{ inputs.filter }}
+        INSTALL_ARGS: ${{ inputs.install-args }}
+      run: |
+        if [ -n "$FILTER" ]; then
+          pnpm install --frozen-lockfile --filter "$FILTER" $INSTALL_ARGS
+        else
+          pnpm install --frozen-lockfile $INSTALL_ARGS
+        fi

@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { spawnSync } from "node:child_process";
 import { tsImport } from "tsx/esm/api";
+import { Effect } from "effect";
+import { NodeServices } from "@effect/platform-node";
 
 async function fixture(task) {
   const root = await mkdtemp(join(tmpdir(), "podstead-installer-"));
@@ -23,7 +25,10 @@ async function fixture(task) {
       await cp(path, join(root, path), { recursive: true });
     }
 
-    await symlink(join(process.cwd(), "node_modules"), join(root, "node_modules"), "dir");
+    for (const path of ["node_modules", "packages/installer/node_modules"]) {
+      await symlink(join(process.cwd(), path), join(root, path), "dir");
+    }
+
     await task(root);
   } finally {
     await rm(root, { recursive: true, force: true });
@@ -54,6 +59,25 @@ const config = {
 
 const save = (root, value = config) =>
   writeFile(join(root, "installation.local.json"), JSON.stringify(value));
+
+const accepts = async (value) => {
+  const { readInstallation } = await tsImport("../infra/config.ts", import.meta.url);
+  const directory = await mkdtemp(join(tmpdir(), "podstead-config-"));
+  const file = join(directory, "installation.local.json");
+
+  try {
+    await writeFile(file, JSON.stringify(value));
+
+    return await Effect.runPromise(
+      readInstallation(file).pipe(
+        Effect.provide(NodeServices.layer),
+        Effect.match({ onSuccess: () => true, onFailure: () => false }),
+      ),
+    );
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+};
 
 await test("installation accepts the declared Node lines and rejects unsupported runtimes before planning", () =>
   fixture(async (root) => {
@@ -145,25 +169,24 @@ await test("GitHub feedback configuration accepts a repository and rejects retir
     }
   }));
 
-await test("sign-in requires an identity provider and rejects unknown configuration", () =>
-  fixture(async (root) => {
-    await save(root, { ...config, createEmailIdentityProvider: false, cloudflareSignIn: false });
-    assert.equal(run(root, "setup.mjs", ["--validate"]).code, 1);
-    await save(root, { ...config, createEmailIdentityProvider: false });
-    assert.equal(run(root, "setup.mjs", ["--validate"]).code, 0);
-    await save(root, { ...config, sessionDuration: "720h" });
-    assert.equal(run(root, "setup.mjs", ["--validate"]).code, 0);
-    await save(root, { ...config, sessionDuration: "a month" });
-    assert.equal(run(root, "setup.mjs", ["--validate"]).code, 1);
-    await save(root, {
+await test("sign-in requires an identity provider and rejects unknown configuration", async () => {
+  assert.equal(
+    await accepts({ ...config, createEmailIdentityProvider: false, cloudflareSignIn: false }),
+    false,
+  );
+  assert.equal(await accepts({ ...config, createEmailIdentityProvider: false }), true);
+  assert.equal(await accepts({ ...config, sessionDuration: "720h" }), true);
+  assert.equal(await accepts({ ...config, sessionDuration: "a month" }), false);
+  assert.equal(
+    await accepts({
       ...config,
       createEmailIdentityProvider: false,
       identityProviderIds: ["provider-id"],
-    });
-    assert.equal(run(root, "setup.mjs", ["--validate"]).code, 0);
-    await save(root, { ...config, unknown: true });
-    assert.equal(run(root, "setup.mjs", ["--validate"]).code, 1);
-  }));
+    }),
+    true,
+  );
+  assert.equal(await accepts({ ...config, unknown: true }), false);
+});
 
 await test("an existing apply lock prevents even a concurrent live plan", () =>
   fixture(async (root) => {
@@ -226,21 +249,17 @@ await test("a live plan stops before Alchemy when no sign-in method exists", () 
     await assert.rejects(access(join(root, ".alchemy")));
   }));
 
-await test("installation supports local and remote cloudflare state backends and rejects unknown backends", () =>
-  fixture(async (root) => {
-    await save(root, { ...config, state: { backend: "local" } });
-    assert.equal(run(root, "install-alchemy.mjs", ["--validate"]).code, 0);
-
-    await save(root, {
+await test("installation supports local and remote cloudflare state backends and rejects unknown backends", async () => {
+  assert.equal(await accepts({ ...config, state: { backend: "local" } }), true);
+  assert.equal(
+    await accepts({
       ...config,
       state: { backend: "cloudflare", workerName: "podstead-state", domain: "state.example.com" },
-    });
-    const remote = run(root, "install-alchemy.mjs", ["--validate"]);
-    assert.equal(remote.code, 0, remote.output);
-
-    await save(root, { ...config, state: { backend: "s3" } });
-    assert.equal(run(root, "install-alchemy.mjs", ["--validate"]).code, 1);
-  }));
+    }),
+    true,
+  );
+  assert.equal(await accepts({ ...config, state: { backend: "s3" } }), false);
+});
 
 await test("cloudflare state uses an installation-specific Worker unless workerName is set", async () => {
   const { cloudflareStateOptions } = await tsImport("../infra/config.ts", import.meta.url);
