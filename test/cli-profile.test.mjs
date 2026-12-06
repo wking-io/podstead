@@ -317,12 +317,7 @@ const checkStdioParity = async (canUpload, feedbackMode) => {
     if (request.url === "/api/v1/feedback_policy") {
       response.end(
         JSON.stringify({
-          value: {
-            mode: feedbackMode,
-            repository: feedbackMode === "off" ? null : "example/repo",
-            configured: feedbackMode !== "off",
-            delivery: "host-github",
-          },
+          value: { mode: feedbackMode, delivery: "podstead-intake" },
         }),
       );
 
@@ -348,6 +343,13 @@ const checkStdioParity = async (canUpload, feedbackMode) => {
               mutates: true,
               available: canUpload,
               description: "Start or resume a binary upload.",
+            },
+            {
+              name: "send_feedback",
+              capability: "podcasts:read",
+              mutates: true,
+              available: true,
+              description: "Report friction.",
             },
           ],
           features: {},
@@ -380,6 +382,7 @@ const checkStdioParity = async (canUpload, feedbackMode) => {
 
     return {
       hasUploadFile: tools.some((tool) => tool.name === "upload_file"),
+      hasSendFeedback: tools.some((tool) => tool.name === "send_feedback"),
       instructions: client.getInstructions() ?? "",
     };
   } finally {
@@ -391,15 +394,17 @@ const checkStdioParity = async (canUpload, feedbackMode) => {
   }
 };
 
-await test("stdio MCP gates upload_file on prepare_upload capability and omits feedback instructions when feedback is off", async () => {
+await test("stdio MCP gates upload_file on prepare_upload capability and shows send_feedback only when the owner turned feedback on", async () => {
   const readOnlyOff = await checkStdioParity(false, "off");
   assert.equal(readOnlyOff.hasUploadFile, false);
-  assert.equal(readOnlyOff.instructions.includes("prepare_ui_feedback"), false);
+  assert.equal(readOnlyOff.instructions.includes("send_feedback"), false);
+  assert.equal(readOnlyOff.hasSendFeedback, false);
   assert.match(readOnlyOff.instructions, /ask the user to confirm the hostnames/);
   assert.match(readOnlyOff.instructions, /podcasts\.example\.com for public feeds/);
   assert.match(readOnlyOff.instructions, /#choosing-your-hostnames/);
 
-  const uploadReview = await checkStdioParity(true, "review");
-  assert.equal(uploadReview.hasUploadFile, true);
-  assert.equal(uploadReview.instructions.includes("prepare_ui_feedback"), true);
+  const uploadOn = await checkStdioParity(true, "on");
+  assert.equal(uploadOn.hasUploadFile, true);
+  assert.equal(uploadOn.hasSendFeedback, true);
+  assert.equal(uploadOn.instructions.includes("send_feedback"), true);
 });

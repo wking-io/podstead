@@ -15,12 +15,7 @@ export async function verifyStdio(cli, directory) {
     if (request.url === "/api/v1/feedback_policy") {
       response.end(
         JSON.stringify({
-          value: {
-            mode: "off",
-            repository: null,
-            configured: false,
-            delivery: "host-github",
-          },
+          value: { mode: "off", delivery: "podstead-intake" },
         }),
       );
 
@@ -95,7 +90,7 @@ export async function verifyStdio(cli, directory) {
     pid = transport.pid;
     assert.ok(pid);
     const instructions = client.getInstructions() ?? "";
-    assert.equal(instructions.includes("prepare_ui_feedback"), false);
+    assert.equal(instructions.includes("send_feedback"), false);
     const { tools } = await client.listTools();
     assert.ok(tools.some((tool) => tool.name === "list_podcasts"));
     assert.equal(

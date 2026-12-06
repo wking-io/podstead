@@ -41,7 +41,7 @@ ${rows.join("\n")}
 
 Use the operation's \`input\` JSON Schema in [operations.json](/operations.json) for required fields, defaults, limits, and allowed values. Its \`output\` schema describes the result. These are operation payloads; the HTTP transport wraps responses in a result or error envelope.
 
-Most mutations require an \`idempotencyKey\`. Use a fresh key for a new intent and keep the same key and input when retrying an uncertain request. Check each schema: \`delete_ui_feedback\`, for example, takes only its draft ID. Keys do not bypass permissions, revision checks, or changed state.
+Most mutations require an \`idempotencyKey\`. Use a fresh key for a new intent and keep the same key and input when retrying an uncertain request. Check each schema: \`delete_feedback\`, for example, takes only its report ID. Keys do not bypass permissions, revision checks, or changed state.
 
 Read current revisions before saving or preparing a release. Do not guess revision numbers. Read release status after a timeout before making another publication request.
 
@@ -55,7 +55,7 @@ The capability column is the first permission check, not a complete authorizatio
 
 The stdio adapter also offers local file upload. It reads only inside its configured upload root. Raw audio never needs to pass through the conversation.
 
-Preparing a UI feedback draft does not submit a GitHub issue. [Feedback rules](/agents/feedback/) still apply.
+\`send_feedback\` only appears when the owner turned on [agent feedback](/agents/feedback/).
 `;
 
 await mkdir(new URL("../public", import.meta.url), { recursive: true });

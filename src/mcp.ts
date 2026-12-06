@@ -71,7 +71,10 @@ function createServer(env: Env, origin: string, actor: Actor) {
   for (const name of operationNames) {
     const definition = operations[name];
 
-    if (!allowed(actor, definition.capability, undefined, Date.now())) {
+    if (
+      !allowed(actor, definition.capability, undefined, Date.now()) ||
+      (name === "send_feedback" && feedbackPolicy(env).mode === "off")
+    ) {
       continue;
     }
 
@@ -81,11 +84,9 @@ function createServer(env: Env, origin: string, actor: Actor) {
       annotations: {
         readOnlyHint: !definition.mutates,
         destructiveHint:
-          name === "publish_release" ||
-          name === "schedule_release" ||
-          name === "delete_ui_feedback",
+          name === "publish_release" || name === "schedule_release" || name === "delete_feedback",
         idempotentHint: definition.mutates,
-        openWorldHint: name === "distribution_action",
+        openWorldHint: name === "distribution_action" || name === "send_feedback",
       },
     };
 

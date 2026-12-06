@@ -1,7 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { Effect, Schema } from "effect";
 import { fail, operations } from "@podstead/contracts";
-import type { Actor, Input, TaskViewContext } from "@podstead/contracts";
+import type { Actor, Input } from "@podstead/contracts";
 import { authorize, fingerprint } from "@podstead/core";
 import { integrationError } from "./errors";
 import { FeedbackStore } from "./feedback";
@@ -58,64 +58,54 @@ export class Directory extends DurableObject<Env> {
     this.grants = new GrantStore(ctx.storage.sql);
     this.feedback = new FeedbackStore(ctx.storage);
   }
-  feedbackContext(input: TaskViewContext, actor: Actor) {
+  sendFeedback(input: Input<"send_feedback">, actor: Actor, terms: ReadonlyArray<string>) {
     return rpcAsync(
       Effect.gen({ self: this }, function* () {
         const result = yield* Effect.try({
           try: () =>
-            this.ctx.storage.transactionSync(() => this.feedback.context(input, actor, this.env)),
+            this.ctx.storage.transactionSync(() =>
+              this.feedback.send(input, actor, this.env, [...terms, ...this.slugs()]),
+            ),
           catch: integrationError,
         });
 
-        if (result.contextId) {
-          yield* this.feedback.scheduleCleanup();
-        }
-
-        return result;
-      }),
-    );
-  }
-  prepareFeedback(input: Input<"prepare_ui_feedback">, actor: Actor) {
-    return rpcAsync(
-      Effect.gen({ self: this }, function* () {
-        const result = yield* Effect.try({
-          try: () =>
-            this.ctx.storage.transactionSync(() => this.feedback.prepare(input, actor, this.env)),
-          catch: integrationError,
-        });
-
-        yield* this.feedback.scheduleCleanup();
+        yield* this.feedback.scheduleDelivery();
 
         return result;
       }),
     );
   }
   reviewFeedback(
-    operation: "list_ui_feedback" | "delete_ui_feedback",
+    operation: "list_feedback" | "delete_feedback",
     input: Input<typeof operation>,
     actor: Actor,
   ) {
     return rpcSync(() => {
       if (actor.kind !== "owner") {
-        throw fail("Forbidden", "Only the owner can manage local feedback drafts.");
+        throw fail("Forbidden", "Only the owner can manage agent feedback.");
       }
 
-      if (operation === "list_ui_feedback") {
+      if (operation === "list_feedback") {
         return this.feedback.list(
-          Schema.decodeUnknownSync(operations.list_ui_feedback.input)(input).after,
-          this.env,
+          Schema.decodeUnknownSync(operations.list_feedback.input)(input).after,
         );
       }
 
       return this.feedback.remove(
-        Schema.decodeUnknownSync(operations.delete_ui_feedback.input)(input).id,
+        Schema.decodeUnknownSync(operations.delete_feedback.input)(input).id,
       );
     });
+  }
+  private slugs() {
+    return this.ctx.storage.sql
+      .exec<{ slug: string }>("SELECT slug FROM shows")
+      .toArray()
+      .map((row) => row.slug);
   }
   alarm() {
     return Effect.runPromise(
       Effect.gen({ self: this }, function* () {
-        yield* this.feedback.alarm();
+        yield* this.feedback.alarm(this.env);
       }),
     );
   }

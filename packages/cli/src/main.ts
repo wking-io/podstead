@@ -417,7 +417,7 @@ const stdio = Effect.fn(function* (config: Profile) {
 
   const server = new McpServer({ name: "podstead", version: pkg.version }, { instructions });
 
-  for (const name of available) {
+  for (const name of available.filter((tool) => includeFeedback || tool !== "send_feedback")) {
     const definition = operations[name];
 
     const toolConfig = {
@@ -426,11 +426,9 @@ const stdio = Effect.fn(function* (config: Profile) {
       annotations: {
         readOnlyHint: !definition.mutates,
         idempotentHint: definition.mutates,
-        openWorldHint: name === "distribution_action",
+        openWorldHint: name === "distribution_action" || name === "send_feedback",
         destructiveHint:
-          name === "publish_release" ||
-          name === "schedule_release" ||
-          name === "delete_ui_feedback",
+          name === "publish_release" || name === "schedule_release" || name === "delete_feedback",
       },
     };
 

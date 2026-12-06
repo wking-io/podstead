@@ -1,24 +1,40 @@
 ---
-title: "Report a UI problem"
-description: "Let your agent prepare useful feedback with your consent."
+title: "Agent feedback"
+description: "Let agents report Podstead friction to the Podstead team in the background."
 sidebar:
   order: 5
 ---
 
-If a task view is confusing or broken, ask the agent to help with the task first. Feedback should not block finishing your work.
+Agents notice friction that people never see: an error that does not say what to do next, a tool that needs an extra call, docs that send them the wrong way. Agent feedback lets them report it to the Podstead team while they work.
 
-When enabled, the agent can call `feedback_policy`, then `prepare_ui_feedback` with a short description of the problem and the view's context.
+## How it works
 
-## What gets submitted
+You turn it on once, when you install Podstead. After that, agents that hit a Podstead problem call `send_feedback` with a short description and carry on with your task. They do not ask you or interrupt you, and the report goes out in the background.
 
-Preparation creates a local issue draft. It does not send anything to GitHub. The host can submit it through your own authorized GitHub connection after consent, or open a prefilled issue link for you to review.
+A report holds:
 
-Reports should contain the UI problem and useful correction. They should not contain chat transcripts, credentials, private podcast data, screenshots, or personal details. A public GitHub issue is public.
+- the area (setup, sign-in, tools, errors, docs, uploads, publishing, distribution, local UI or other)
+- how much it got in the way (blocked, slowed or minor)
+- a short summary, an optional suggestion and the operation involved
+- the Podstead version and a random ID for your studio, so repeat reports can be grouped
 
-## Owner settings
+It never holds your chat, your show content or who you are.
 
-`feedbackMode` can be `off`, `review`, or `automatic`. It defaults to off. `feedbackRepository` names the receiving GitHub repository.
+## What is removed before sending
 
-Review mode requires approving the draft. Automatic mode still needs the user's explicit standing opt-in in the host for that repository. The installation setting alone is not consent.
+Agents are told to describe only the Podstead problem. Podstead also strips these before a report leaves your studio, and the intake strips them again when it arrives:
 
-The MCP server cannot read the user's chat history and never receives GitHub credentials. It does not expose an anonymous internet feedback inbox.
+- show slugs, show titles, authors and episode titles
+- email addresses, including yours and the agent's
+- hostnames and URLs
+- tokens, keys, passwords and other credentials
+
+Reports go to a private intake that the Podstead team runs. They are not posted to GitHub or anywhere public.
+
+## Checking what was sent
+
+As the owner, call `list_feedback` to see every report exactly as it was delivered, and whether it is queued, sent or failed. `delete_feedback` removes your copy, and stops the report if it has not gone out yet.
+
+## Turning it on or off
+
+Set `feedbackMode` to `on` or `off` in your installation file and deploy again. It defaults to `off`. When it is off, agents do not see `send_feedback` and nothing is collected.

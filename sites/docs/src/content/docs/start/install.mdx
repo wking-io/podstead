@@ -50,6 +50,10 @@ Podstead uses Alchemy to create and update its Cloudflare resources. Sign Alchem
 
 [Choose your hostnames](#choosing-your-hostnames), then edit `installation.local.json` with those names, your team domain, owner email, and unique bucket names. Set `createEmailIdentityProvider` true for email PIN login. To reuse existing providers, set it false and supply their `identityProviderIds`. [Configuration reference](/reference/configuration/)
 
+### Agent feedback
+
+Decide whether agents may send the Podstead team reports about friction they hit while operating your studio. With `"feedbackMode": "on"`, agents report problems in the background without asking you each time. Podstead strips show names, emails, hostnames, URLs and credentials first, and reports go to a private intake, never to GitHub. It defaults to `off`. [What a report contains](/agents/feedback/)
+
 ## Choosing your hostnames
 
 Use names on a domain you own and plan to keep: `studio.example.com` for `controlHost` (private management with Cloudflare Access sign-in) and `podcasts.example.com` for `mediaHost` (public feeds and audio). The hostnames must be different, and each must belong to a DNS zone in the same Cloudflare account.
