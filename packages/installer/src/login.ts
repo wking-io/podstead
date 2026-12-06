@@ -76,6 +76,24 @@ const listAccounts = (accessToken: string) =>
       }),
   });
 
+const CloudflareUser = Schema.Struct({
+  result: Schema.Struct({ email: Schema.optional(Schema.NullOr(Schema.String)) }),
+});
+
+const accountEmail = (accessToken: string) =>
+  Effect.tryPromise({
+    try: async () => {
+      const response = await fetch("https://api.cloudflare.com/client/v4/user", {
+        headers: { authorization: `Bearer ${accessToken}` },
+      });
+
+      return response.ok
+        ? (Schema.decodeUnknownSync(CloudflareUser)(await response.json()).result.email ?? null)
+        : null;
+    },
+    catch: () => null,
+  }).pipe(Effect.orElseSucceed(() => null));
+
 export const pickAccount = (
   accounts: ReadonlyArray<Account>,
   accountId: string | undefined,
@@ -142,6 +160,7 @@ export type LoginEvent =
       readonly event: "connected";
       readonly account: Account;
       readonly profile: string;
+      readonly email: string | null;
     };
 
 export const login = Effect.fn(
@@ -214,7 +233,9 @@ export const login = Effect.fn(
     const store = yield* CredentialsStore;
     yield* clearStoreCredentials(store, profile).pipe(Effect.ignore);
 
-    options.report({ event: "connected", account, profile });
+    const email = yield* accountEmail(Redacted.value(credentials.access));
+
+    options.report({ event: "connected", account, profile, email });
   },
   Effect.provide(
     Layer.mergeAll(ProfileStoreLive, CredentialsStoreLive).pipe(

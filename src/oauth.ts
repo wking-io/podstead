@@ -137,9 +137,10 @@ export const oauthRoute = Effect.fn(function* (request: Request, env: Env, ctx: 
   });
 
   if (!actor) {
-    return new Response("Ask the podcast owner to add your email as a collaborator.", {
-      status: 403,
-    });
+    return new Response(
+      `You're signed in as ${user.email}, which isn't this studio's owner or a collaborator. Sign in with the owner's account, or ask the owner to add ${user.email} as a collaborator.`,
+      { status: 403, headers: { "Content-Type": "text/plain; charset=utf-8" } },
+    );
   }
 
   const api = server.getOAuthApi(env);

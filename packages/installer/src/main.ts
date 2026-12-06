@@ -7,6 +7,7 @@ import { LocalError } from "./errors";
 import { dev } from "./dev";
 import { install } from "./install";
 import { login } from "./login";
+import { fillOwnerEmail } from "./owner-email";
 
 const booleanFlags = new Set([
   "help",
@@ -274,6 +275,52 @@ const initializeInstallation = Effect.gen(function* () {
   process.stdout.write("Created installation.local.json. Edit it before planning a deployment.\n");
 });
 
+type ConnectedAccount = { email: string | null };
+
+const runLogin = Effect.gen(function* () {
+  const connected: ConnectedAccount = { email: null };
+
+  yield* login({
+    accountId: Schema.is(Schema.String)(flags["account-id"]) ? flags["account-id"] : undefined,
+    report: (event) => {
+      if (flags.json) {
+        output(event);
+      } else if (event.event === "authorize") {
+        process.stdout.write(
+          [
+            "Open this link to let Podstead's installer use your Cloudflare account:",
+            "",
+            `  ${event.url}`,
+            "",
+            `Confirm the code ${event.code} on that page. Waiting up to ${Math.round(event.expiresInSeconds / 60)} minutes...`,
+            "",
+          ].join("\n"),
+        );
+      } else {
+        process.stdout.write(
+          `Connected to Cloudflare account ${event.account.name} (${event.account.id}) in Alchemy profile "${event.profile}". Next: npx podstead-install --plan\n`,
+        );
+      }
+
+      if (event.event === "connected") {
+        connected.email = event.email;
+      }
+    },
+  });
+
+  const { email } = connected;
+
+  if (email && (yield* fillOwnerEmail(option("file", "installation.local.json"), email))) {
+    const message = `Set ownerEmail to ${email}, your Cloudflare account email. Change it in installation.local.json if someone else owns the studio.`;
+
+    if (flags.json) {
+      output({ event: "ownerEmail", email });
+    } else {
+      process.stdout.write(`${message}\n`);
+    }
+  }
+});
+
 const main = Effect.gen(function* () {
   if (argError) {
     return yield* Effect.fail(
@@ -310,29 +357,7 @@ const main = Effect.gen(function* () {
   }
 
   if (command === "login") {
-    return yield* login({
-      accountId: Schema.is(Schema.String)(flags["account-id"]) ? flags["account-id"] : undefined,
-      report: (event) => {
-        if (flags.json) {
-          output(event);
-        } else if (event.event === "authorize") {
-          process.stdout.write(
-            [
-              "Open this link to let Podstead's installer use your Cloudflare account:",
-              "",
-              `  ${event.url}`,
-              "",
-              `Confirm the code ${event.code} on that page. Waiting up to ${Math.round(event.expiresInSeconds / 60)} minutes...`,
-              "",
-            ].join("\n"),
-          );
-        } else {
-          process.stdout.write(
-            `Connected to Cloudflare account ${event.account.name} (${event.account.id}) in Alchemy profile "${event.profile}". Next: npx podstead-install --plan\n`,
-          );
-        }
-      },
-    });
+    return yield* runLogin;
   }
 
   output(
