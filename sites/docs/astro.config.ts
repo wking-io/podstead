@@ -31,7 +31,7 @@ const nimbusConfig = defineNimbusConfig({
       { label: "Start here", autogenerate: { directory: "start" } },
       { label: "Features", link: "/features/" },
       { label: "Guides", autogenerate: { directory: "guides" } },
-      { label: "Agents and task views", autogenerate: { directory: "agents" } },
+      { label: "Agents and local UI", autogenerate: { directory: "agents" } },
       { label: "Reference", autogenerate: { directory: "reference" } },
       { label: "Architecture", autogenerate: { directory: "architecture" } },
       "contributing",

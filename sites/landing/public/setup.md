@@ -15,7 +15,7 @@ If the conversation already establishes the user's goal, follow that path. Other
 
 If the user names a domain or Cloudflare zone, for example “set it up on my domain” or “try it on example.com”, take the hosted path (choice 2) even if they say “try”. A local trial cannot use their domain.
 
-For a **local trial**, follow https://podstead.wking.dev/docs/start/local/index.md and open the first show setup view. Skip the hosted account, domain and billing questions. For a **new podcast**, use the hosted installation guide below if the user needs an installation, or connect to the one they already have. For a **move**, ask for the current RSS URL if needed and follow https://podstead.wking.dev/docs/guides/migration/index.md. Use the hosted steps only if the user needs a destination.
+For a **local trial**, follow https://podstead.wking.dev/docs/start/local/index.md and create the first show for the user. Skip the hosted account, domain and billing questions. For a **new podcast**, use the hosted installation guide below if the user needs an installation, or connect to the one they already have. For a **move**, ask for the current RSS URL if needed and follow https://podstead.wking.dev/docs/guides/migration/index.md. Use the hosted steps only if the user needs a destination.
 
 Check what tools this session actually provides. If the chosen path needs a terminal and this session lacks one, help the user continue in a terminal-capable agent with their choice intact. A phone can connect to an installed remote MCP server.
 
@@ -47,11 +47,9 @@ Read https://podstead.wking.dev/docs/start/connect/index.md. Prefer remote MCP w
 
 Read effective capabilities for the show you are working on. Match publishing to the user's answer to “who publishes”; if the installation predates that question, ask it now. If the agent publishes, the user approves publishing on the connection screen, and that permission also covers shows the agent creates. If the user reviews, prepare releases and give them the exact `podstead release publish` command. Do not ask for other permissions the task does not need.
 
-The root management URL shows service information. Chat is the default interface; use a focused visual when it helps the user understand their data or finish the current task. Read https://podstead.wking.dev/docs/agents/task-views/index.md before explaining or opening UI.
+Do the work yourself through MCP or the CLI and report results in chat. Do not send the user to a web page to finish a step, and do not build or open UI unless the user asks to see something visually. If the user cannot share a file with you, send a link from `create_upload_link`; it is the only page Podstead serves. The root management URL shows service information.
 
-Local coding agents compose ad hoc views with the existing SDK, UI kit, design rules, and their build/preview tools. MCP can directly open the shipped views. The `podstead workspace init DIRECTORY` command installs matching packages, authoring dependencies, guidance, checks, and a local preview together. For a source build, use the checkout's CLI and pass `--local` to workspace initialization. Read https://podstead.wking.dev/docs/architecture/local-workspace/index.md before setting up that workspace. A remote MCP connection does not install local authoring tools or host new layouts automatically.
-
-Local authoring dependencies are optional; remote podcast management does not require a workspace on each device.
+When the user asks for a visual, a local coding agent can build a temporary view with the SDK and UI kit and close it when the task ends. `podstead workspace init DIRECTORY` installs them with design guidance, checks, and a local preview; read https://podstead.wking.dev/docs/architecture/local-workspace/index.md first. For a source build, use the checkout's CLI and pass `--local`. Remote podcast management never needs a workspace.
 
 ## Prove the installation works
 
@@ -59,8 +57,8 @@ Read https://podstead.wking.dev/docs/start/first-episode/index.md. Use a small r
 
 1. Create private show and episode drafts.
 2. Upload artwork and audio, and validate the saved revisions.
-3. Open a review view, or present a compact review if the client cannot render it.
-4. Prepare a release of the exact reviewed revisions. Publish it yourself if the user chose agent publishing and asked you to; otherwise hand them the publish command.
+3. Review the drafts in chat: title, description, duration, artwork, and a private preview link for the audio.
+4. Prepare a release of the exact reviewed revisions. Publish it yourself if the user chose agent publishing and approves in chat; otherwise hand them the publish command.
 5. Wait for the release to complete. Fetch the public RSS and play its enclosure URL.
 6. If requested, test scheduling, cancellation, chapters, corrections, withdrawal, and metadata export. Track which checks actually passed and clean up test content only with the user's authorization.
 

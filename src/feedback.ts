@@ -2,7 +2,7 @@ import { integrationError } from "./errors";
 import { Effect, Option, Schema } from "effect";
 import { authorize, fingerprint } from "@podstead/core";
 import { fail, GitHubRepository, feedbackInstructions, FeedbackPayload } from "@podstead/contracts";
-import type { Actor, FeedbackDraft, Input } from "@podstead/contracts";
+import type { Actor, FeedbackDraft, Input, TaskViewContext } from "@podstead/contracts";
 import { registry } from "../packages/ui/src/registry";
 import ui from "../packages/ui/package.json" with { type: "json" };
 
@@ -178,7 +178,7 @@ export class FeedbackStore {
       }
     });
   }
-  context(input: Input<"open_view">, actor: Actor, env: Env) {
+  context(input: TaskViewContext, actor: Actor, env: Env) {
     const policy = feedbackPolicy(env);
 
     if (policy.mode === "off") {

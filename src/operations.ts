@@ -22,7 +22,6 @@ import { body, json, readBytes, serveObject, RequestBodyError } from "./http";
 import { uploads } from "./uploads";
 import { publicKey } from "./model";
 import { progressLimitedBody, r2Limits, timedR2 } from "./r2-timeouts";
-import { registry } from "../packages/ui/src/registry";
 import worker from "../apps/worker/package.json" with { type: "json" };
 import { oauthActor } from "./oauth";
 import { feedbackPolicy } from "./feedback";
@@ -209,40 +208,6 @@ export function execute(
         return yield* rpc(() => directory.reviewFeedback(command.operation, command.input, actor));
       }
 
-      case "list_views": {
-        const query = command.input.query.toLowerCase();
-
-        return yield* Effect.try({
-          try: () =>
-            Schema.decodeUnknownSync(outputs.list_views)({
-              ...registry,
-              views: registry.views.filter((v) =>
-                `${v.id} ${v.purpose}`.toLowerCase().includes(query),
-              ),
-              components: registry.components.filter((c) =>
-                `${c.id} ${c.purpose}`.toLowerCase().includes(query),
-              ),
-            }),
-          catch: integrationError,
-        });
-      }
-
-      case "open_view": {
-        const d = command.input;
-
-        const params = new URLSearchParams(
-          Object.entries(d).filter((entry): entry is [string, string] => entry[1] !== undefined),
-        );
-
-        return {
-          view: d.view,
-          url: `${origin}/task/index.html?${params.toString()}`,
-          resourceUri: registry.resourceUri,
-          context: d,
-          feedback: yield* rpc(() => directory.feedbackContext(d, actor)),
-        };
-      }
-
       case "capabilities": {
         return {
           version: worker.version,
@@ -351,6 +316,10 @@ export function execute(
     const podcast = env.PODCASTS.getByName(slug);
 
     switch (command.operation) {
+      case "create_upload_link": {
+        return yield* uploadLink(command.input, origin);
+      }
+
       case "prepare_upload":
       case "get_upload": {
         const transfer =
@@ -408,19 +377,8 @@ export function execute(
       return yield* Effect.try({ try: () => unwrap(input_5), catch: integrationError });
     });
 
-    const value =
-      operation === "get_distribution"
-        ? {
-            ...(yield* Effect.try({
-              try: () => Schema.decodeUnknownSync(Schema.JsonObject)(result),
-              catch: integrationError,
-            })),
-            taskUrl: `${origin}/task/index.html?slug=${slug}&view=distribution`,
-          }
-        : result;
-
     return yield* Effect.try({
-      try: () => Schema.decodeUnknownSync(outputs[operation])(value),
+      try: () => Schema.decodeUnknownSync(outputs[operation])(result),
       catch: integrationError,
     });
   });
@@ -811,4 +769,24 @@ export function operationRoute(request: Request, env: Env, operation: string) {
       }),
     ),
   );
+}
+
+function uploadLink(input: Input<"create_upload_link">, origin: string) {
+  if (input.target === "audio" && !input.id) {
+    return Effect.fail(fail("Validation", "Pass the episode id to upload its audio."));
+  }
+
+  const params = new URLSearchParams({ slug: input.slug, target: input.target });
+  const id = input.target === "audio" ? (input.id ?? null) : null;
+
+  if (id) {
+    params.set("id", id);
+  }
+
+  return Effect.succeed({
+    url: `${origin}/upload/?${params.toString()}`,
+    slug: input.slug,
+    target: input.target,
+    id,
+  });
 }

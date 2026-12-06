@@ -1,15 +1,15 @@
 ---
-title: "Compose a task view"
+title: "Build with the UI kit"
 description: "Use the UI kit to show the data a task needs."
 sidebar:
   order: 3
 ---
 
-The UI kit gives local agents and developers the components, styles, and recipes for focused views of Podstead data. The SDK supplies the data and supported actions. A view continues the current task when chat alone is awkward.
+The UI kit gives local agents and developers the components, styles, and recipes for focused views of Podstead data. The SDK supplies the data and supported actions. An agent builds a temporary view only when the user asks to see something; a developer can also use the kit for a permanent page they host themselves. [Temporary local UI](/agents/local-ui/)
 
 Run `podstead workspace init DIRECTORY` to install matching versions of both packages in a [local workspace](/architecture/local-workspace/), or use `npm i @podstead/ui` in an existing React app. Keep the React, React DOM, and Effect peer versions aligned with the package manifest.
 
-## Render a shipped task
+## Render a ready-made task recipe
 
 ```tsx
 import { Effect } from "effect";
@@ -23,7 +23,7 @@ const operations: OperationClient = {
 <TaskView view="episode-review" slug="my-show" id={episodeId} client={operations} />;
 ```
 
-Here `client` is an SDK client whose transport is authorized for the current user. Use a same-origin authenticated backend or the MCP Apps bridge in a browser. Never bundle an owner token or privileged API key into frontend code. [SDK guide](/agents/sdk/)
+Here `client` is an SDK client whose transport is authorized for the current user. Use the local workspace preview or your own authenticated backend. Never bundle an owner token or privileged API key into frontend code. [SDK guide](/agents/sdk/)
 
 ## Compose a focused task
 

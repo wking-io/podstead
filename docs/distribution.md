@@ -1,14 +1,8 @@
 # Distribute a podcast
 
-Ask your agent to open distribution for your podcast, or run:
+Ask your agent whether your podcast is ready for directories. It reads `get_distribution({slug: "my-show"})` and reports in chat. Podstead hosts no distribution page; a local agent can build one with `DistributionRecipe` when the user asks to see it.
 
-```sh
-podstead view distribution --show my-show
-```
-
-The canonical operation is `open_view({slug: "my-show", view: "distribution"})`. It returns an authenticated browser link and an inline MCP Apps resource. This is a focused, on-demand Kumo view; no permanent dashboard is deployed. It works from 320 px wide and uses the same controlled components in both deliveries.
-
-The view provides a copyable RSS feed, verification email, readiness checks, official platform links and instructions, and saved listing progress for Apple Podcasts, Spotify, Amazon Music and Podcast Index. Saving a status only updates Podstead. Opening or refreshing the view does not submit a feed or call a directory API. Platform sign-in, verification and final registration happen in the platform's own flow. The Podcast Index API remains a separate explicit agent operation.
+The operation provides a copyable RSS feed, verification email, readiness checks, official platform links and instructions, and saved listing progress for Apple Podcasts, Spotify, Amazon Music and Podcast Index. Saving a status only updates Podstead. Reading or refreshing readiness does not submit a feed or call a directory API. Platform sign-in, verification and final registration happen in the platform's own flow. The Podcast Index API remains a separate explicit agent operation.
 
 ## Before submitting
 
@@ -63,7 +57,7 @@ To disable the integration, run `npx cf workers secrets delete PODCAST_INDEX_KEY
 
 ## MCP and API
 
-Both MCP transports expose `get_distribution({slug})`, returning readiness, submission links, owner steps and saved records. Use `open_view({slug, view: "distribution"})` when you want the focused UI. It reads local state and storage only: it does not call directory APIs or submit feeds. Example prompt:
+Both MCP transports expose `get_distribution({slug})`, returning readiness, submission links, owner steps and saved records. Build a local `DistributionRecipe` view when you want the focused UI. It reads local state and storage only: it does not call directory APIs or submit feeds. Example prompt:
 
 > Check whether `my-podcast` is ready for distribution and give me the remaining steps and submission links.
 

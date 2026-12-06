@@ -162,6 +162,7 @@ export default defineConfig({
     "coverage/**",
     "backups/**",
     "public/task/**",
+    "public/upload/**",
     "worker-configuration.d.ts",
     "tools/oxlint/anti-slop/**",
     "sites/docs/vendor/nimbus/**",

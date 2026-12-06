@@ -1,0 +1,32 @@
+---
+title: "Temporary local UI"
+description: "Build a view for the current task only when the user asks for one."
+sidebar:
+  order: 2
+---
+
+Podstead has no admin pages. Your agent does the work through MCP or the CLI and reports back in chat. When you want to see something, ask:
+
+> Show me the episode details side by side with what is live.
+
+A local coding agent then builds a view for that request, previews it on your computer, and closes it when the task ends. Saved data and permissions still come from Podstead.
+
+## When an agent builds UI
+
+- Only when the user asks to see or edit something visually.
+- Never to finish a step the agent can do itself. "Click Publish here" is not a reason to open a page.
+- Without local build and preview tools, the agent keeps the result in chat.
+
+## How it is built
+
+The agent reads data through [the SDK](/agents/sdk/) and composes the view from [the UI kit](/agents/ui-package/). The kit's recipes, components and design rules keep a one-off view consistent and readable. The [local workspace](/architecture/local-workspace/) installs both with checks and a loopback preview.
+
+A view gets only the permissions already granted to its connection. Opening one never saves, publishes, schedules or grants access.
+
+## Want a permanent page?
+
+Build it yourself with the SDK and UI kit and host it wherever you like. Podstead does not ship or host it.
+
+## The one page Podstead serves
+
+`create_upload_link` returns a link to a small upload page on your management host. Use it when your agent cannot read your files, for example from a phone. Pick the file, and the page uploads it and saves it on the draft. Then tell your agent it is done.

@@ -11,7 +11,7 @@ export default defineConfig(({ mode }) => ({
           : { path: "../../.cloudflare/state" },
     }),
   ],
-  publicDir: "../../.podstead/assets",
+  publicDir: mode === "browser" ? "../../public" : "../../.podstead/assets",
   envDir: "../..",
   server: {
     host: "127.0.0.1",

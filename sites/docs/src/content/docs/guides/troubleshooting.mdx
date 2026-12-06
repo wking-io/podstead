@@ -9,8 +9,8 @@ Start with the operation's error and the current release or upload state. Keep t
 
 | What happened                                   | What to do                                                                                   |
 | ----------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| The management URL shows JSON                   | That is service information. Ask for a task view or use the CLI.                             |
-| The client cannot show a form                   | Open the authenticated browser URL returned by `open_view`. Tool-only workflows still work.  |
+| The management URL shows JSON                   | That is service information. Ask your agent, or use the CLI.                             |
+| The agent cannot read your file | Ask it for an upload link (`create_upload_link`), or connect a local MCP server. |
 | Publishing is forbidden                         | Check `capabilities` for the show. The owner must grant publishing separately.               |
 | A preview link expired                          | Request a new preview. Links last five minutes.                                              |
 | An upload stopped                               | Retry the same unchanged file with the same key and upload root.                             |

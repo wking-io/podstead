@@ -127,13 +127,6 @@ const subcommands = new Map<string, CommandHelp>([
     },
   ],
   [
-    "view",
-    {
-      usage: "podstead view VIEW --show SHOW [--episode ID] [--release ID]",
-      summary: "Return a link to a focused task view.",
-    },
-  ],
-  [
     "mcp",
     {
       usage: "podstead mcp --stdio [--upload-root DIR]",
@@ -176,7 +169,8 @@ const subcommands = new Map<string, CommandHelp>([
     {
       usage:
         "podstead workspace init|install|dev [DIRECTORY] [--local] [--skip-install] [--port 5077]",
-      summary: "Create, install, or preview a local workspace for building task views.",
+      summary:
+        "Create, install, or preview a local workspace for building temporary UI on request.",
       options: [
         "--local                 Use the Podstead packages bundled with this CLI instead of npm (init)",
         "--skip-install          Write the workspace files without running npm install (init)",

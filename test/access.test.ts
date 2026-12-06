@@ -98,7 +98,6 @@ it("serves machine-readable discovery at the control-plane root, without a dashb
     name: "Podstead",
     version: workerPackage.version,
     mcp: `${origin}/mcp`,
-    ui: "on-demand task views",
   });
   expect(await (await call("/", {}, "HEAD")).text()).toBe("");
 });

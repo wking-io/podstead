@@ -10,7 +10,7 @@ There are two paths: managing the podcast and listening to it.
 ## Managing the podcast
 
 ```text
-Agent, CLI, or task view
+Agent, CLI, or local view
           ↓
 Cloudflare Worker: authentication and operation routing
           ↓
@@ -20,15 +20,15 @@ Podcast Durable Object: one per show, with SQLite storage
 R2: private uploads and published files
 ```
 
-MCP, HTTP, CLI, SDK, and task views use the same operation contracts. They do not each have a separate publishing implementation.
+MCP, HTTP, CLI, SDK, and local views use the same operation contracts. They do not each have a separate publishing implementation.
 
 The Directory records shows and permission grants. Each podcast gets its own Durable Object to coordinate revisions, release jobs, and publishing. OAuth protocol state lives in KV.
 
 ## Views for the current task
 
-Chat is the main interface. A task view helps when the user wants a visual of their data or a form for a specific change. The SDK and UI kit provide data access and shared components for these views.
+Chat is the main interface. Podstead hosts no admin pages. When the user asks to see something, a local coding agent builds a temporary view with the SDK and UI kit.
 
-MCP opens seven shipped views. Local coding agents can also build views from the SDK and UI kit, follow the shared rules, and use their own build and preview tools. The local workspace is optional. Remote connections and shipped views run on the user's own Cloudflare deployment. [Local workspace and packaging](/architecture/local-workspace/).
+The agent follows the shared rules and uses its own build and preview tools. The local workspace is optional. The only page the deployment serves is the upload page from `create_upload_link`. [Local workspace and packaging](/architecture/local-workspace/).
 
 ## Listening
 
@@ -69,6 +69,8 @@ Cloudflare alarms wake scheduled and retrying jobs. The object sleeps when it ha
 | `packages/sdk` | Effect client and upload transport |
 | `packages/cli` | Commands, local file access, stdio MCP, and the local workspace |
 | `packages/installer` | Installation checks and deployment (`podstead-install`) |
-| `packages/ui` and `apps/task-ui` | Kumo components, task views, and host adapters |
+| `packages/ui` | Kumo components, recipes, and design rules for local views |
+| `apps/upload` | The upload page behind `create_upload_link` |
+| `apps/task-ui` | Development harness for testing UI kit recipes; not deployed |
 | `infra` | Alchemy installation stack |
 | `sites/landing` and `sites/docs` | One public Worker: landing at `/`, docs at `/docs/` |
