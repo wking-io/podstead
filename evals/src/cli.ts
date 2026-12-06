@@ -29,11 +29,9 @@ const usage = `Usage:
 See evals/README.md.
 `;
 
-const decodeTrace = (json: string): Trace =>
-  Schema.decodeUnknownSync(Schema.fromJsonString(TraceSchema))(json);
+const decodeTrace = (json: Schema.Json): Trace => Schema.decodeUnknownSync(TraceSchema)(json);
 
-const decodeReport = (json: string): Report =>
-  Schema.decodeUnknownSync(Schema.fromJsonString(ReportSchema))(json);
+const decodeReport = (json: Schema.Json): Report => Schema.decodeUnknownSync(ReportSchema)(json);
 
 const print = (text: string) => process.stdout.write(`${text}\n`);
 

@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import assert from "node:assert/strict";
 import { readFile, stat } from "node:fs/promises";
-import { homedir } from "node:os";
+import { homedir, userInfo } from "node:os";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { URL, fileURLToPath } from "node:url";
@@ -420,9 +420,41 @@ await test("saved traces drop emails and home folders but keep local studio URLs
   };
 
   const saved = JSON.stringify(
-    redactJson(trace, (json) => Schema.decodeUnknownSync(Schema.fromJsonString(TraceSchema))(json)),
+    redactJson(trace, (json) => Schema.decodeUnknownSync(TraceSchema)(json)),
   );
 
   assert.doesNotMatch(saved, /runner@wking\.io|\/Users\/runner/);
   assert.match(saved, /http:\/\/localhost:8788\/local\/shows\/a\/feed\.xml/);
+});
+
+await test("redacting a trace keeps escaped quotes and backslashes valid", () => {
+  const user = userInfo().username;
+
+  const command = String.raw`curl -X POST http://localhost:8788/api/complete --data '[{\"partNumber\":1,\"etag\":\"a\\b\"}]' -H "From: runner@example.org" /Users/runner/podstead`;
+
+  const trace: Trace = {
+    agent: "x",
+    events: [
+      {
+        kind: "tool",
+        turn: 0,
+        name: "Bash",
+        via: "shell",
+        input: command,
+        output: `drwxr-xr-x 3 ${user} staff 96 file`,
+      },
+    ],
+  };
+
+  const saved = redactJson(trace, (json) => Schema.decodeUnknownSync(TraceSchema)(json));
+  const [event] = saved.events;
+  assert.equal(event.kind, "tool");
+  assert.ok(event.kind === "tool");
+  assert.ok(event.input.includes(String.raw`[{\"partNumber\":1,\"etag\":\"a\\b\"}]`));
+  assert.ok(event.input.includes("http://localhost:8788/api/complete"));
+  assert.doesNotMatch(event.input, /runner@example\.org|\/Users\/runner/);
+
+  if (user.length >= 3) {
+    assert.ok(!(event.output ?? "").includes(user));
+  }
 });
