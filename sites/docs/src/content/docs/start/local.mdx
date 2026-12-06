@@ -48,13 +48,13 @@ When you are ready for a public feed, [install on Cloudflare](/start/install/). 
 
 ## From a source checkout
 
-To work on Podstead itself, run the same local server from a clone:
+To work on Podstead itself, run the same local server from a clone with [pnpm](https://pnpm.io/installation) (`corepack enable pnpm` picks up the pinned version):
 
 ```sh
-npm ci
-npm run setup -- --local
-npm run build
-npm run dev
+pnpm install
+pnpm run setup --local
+pnpm run build
+pnpm run dev
 ```
 
 Then use `node packages/cli/dist/main.js` in place of `npx podstead`. Its data is saved in `.cloudflare/state` in the checkout.

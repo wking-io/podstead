@@ -10,10 +10,10 @@
     "typecheck": "astro check",
     "lint:docs": "nimbus-docs lint",
     "lint:docs:fix": "nimbus-docs lint --fix",
-    "preview:cf": "npm --prefix .. run preview",
-    "deploy": "npm --prefix .. run deploy",
+    "preview:cf": "pnpm --dir .. run preview",
+    "deploy": "pnpm --dir .. run deploy",
     "prebuild": "node scripts/patch-nimbus.mjs && node --import tsx scripts/generate-reference.mjs",
-    "check": "npm run typecheck && nimbus-docs check --json",
+    "check": "pnpm run typecheck && nimbus-docs check --json",
     "postinstall": "node scripts/patch-nimbus.mjs",
     "predev": "node --import tsx scripts/generate-reference.mjs"
   },
@@ -37,10 +37,5 @@
     "pagefind": "^1.6.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^5.9.3"
-  },
-  "overrides": {
-    "cross-spawn": "8.0.0",
-    "ws": "8.23.1",
-    "fflate": "0.8.3"
   }
 }
