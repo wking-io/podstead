@@ -49,12 +49,12 @@ jobs:
         run: npm run release -- preflight
   checks:
     needs: validate
+    permissions:
+      contents: read
+      pull-requests: read
     uses: ./.github/workflows/check.yml
-  website:
-    needs: validate
-    uses: ./.github/workflows/website.yml
   prepare:
-    needs: [checks, website]
+    needs: [checks]
     runs-on: ubuntu-latest
     outputs:
       artifact-id: ${{ steps.upload.outputs.artifact-id }}
