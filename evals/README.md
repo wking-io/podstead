@@ -35,18 +35,21 @@ another agent's log, run `bunx @leostera/atxf convert`.
 
 - `claude-code` runs `claude -p` once per user turn, resuming the same
   session, with Podstead attached as a remote MCP server using a scoped agent
-  token. It needs the `claude` CLI signed in. Set `PODSTEAD_EVAL_CLAUDE` to use
-  another binary. Allowed tools: Podstead MCP, Bash, Read, Write, Edit, Glob,
-  Grep, WebFetch and WebSearch. Bash is unrestricted inside the scratch
-  folder, so run replays on a machine or container you are happy for an agent
-  to use.
+  token. Because replays use an isolated `HOME`, your saved sign-in is not
+  visible: run `claude setup-token` and export `CLAUDE_CODE_OAUTH_TOKEN`, or
+  export `ANTHROPIC_API_KEY`. Set `PODSTEAD_EVAL_CLAUDE` to use another
+  binary. Allowed tools: Podstead MCP, Bash, Read, Write, Edit, Glob, Grep,
+  WebFetch and WebSearch.
 - `api` is a plain Messages API tool loop with Podstead's MCP tools, a `shell`
   tool and a `fetch_url` tool. It needs `ANTHROPIC_API_KEY` or
   `ant auth login`. `fetch_url` serves podstead.wking.dev pages and the
   repository files on raw.githubusercontent.com from this checkout, so a
   replay tests the docs on your branch; other hosts are refused.
 
-Each replay gets a scratch folder with the scenario's fixtures. `open`,
+Each replay gets a scratch folder, plus its own `HOME`, `TMPDIR` and
+`XDG_*` folders, so `~` in an agent's commands points at an empty home and
+not yours. Tools, `PATH` and absolute paths still reach your machine, so run
+replays on a machine or container you are happy for an agent to use. `open`,
 `xdg-open` and `sensible-browser` on `PATH` are shims that log the URL instead
 of opening it. A command that calls `/usr/bin/open` directly still opens a
 page, and the UI check still flags it from the command text.
@@ -81,7 +84,9 @@ A scenario is JSON (`src/scenario.ts` has the schema):
 - `turns[].user` is what the user typed. `{{name}}` is filled from `vars`, and
   `{{workdir}}` is the scratch folder.
 - `turns[].allowUi` marks turns where the user asked to see a page.
-- `setup.fixtures` copies repo files into the scratch folder. A `.base64`
+- `setup.fixtures` copies repo files into the scratch folder before the first
+  turn, and `turns[].fixtures` copies them in just before that turn, so a file
+  the user says they just made is new when the agent looks. A `.base64`
   source is decoded.
 - `expect.episode.title` turns on the outcome check.
 - `baseline` records, per check, what the original session did, and is shown

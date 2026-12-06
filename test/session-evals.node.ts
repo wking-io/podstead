@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
+import { homedir } from "node:os";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { URL, fileURLToPath } from "node:url";
@@ -13,6 +14,7 @@ import { redact } from "../evals/src/redact.ts";
 import { loadScenario } from "../evals/src/scenario.ts";
 import type { Publishing } from "../evals/src/scenario.ts";
 import { startStudio } from "../evals/src/studio.ts";
+import { createWorkspace } from "../evals/src/workspace.ts";
 import type { Trace, TraceEvent } from "../evals/src/trace.ts";
 
 const fixture = new URL("./fixtures/session.atxf.jsonl", import.meta.url);
@@ -132,7 +134,14 @@ await test("committed scenarios load and reference fixtures that exist", async (
     fileURLToPath(new URL("../evals/scenarios/first-episode.json", import.meta.url)),
   );
 
-  for (const { from } of scenario.setup.fixtures) {
+  const fixtures = [
+    ...scenario.setup.fixtures,
+    ...scenario.turns.flatMap((turn) => turn.fixtures ?? []),
+  ];
+
+  assert.ok(fixtures.length > 0);
+
+  for (const { from } of fixtures) {
     await readFile(new URL(`../${from}`, import.meta.url));
   }
 
@@ -373,3 +382,24 @@ await test(
     assert.deepEqual(failures(await idealRun("review")), []);
   },
 );
+
+await test("replays run with their own home, temp and config folders", async () => {
+  const scenario = await loadScenario(
+    fileURLToPath(new URL("../evals/scenarios/first-episode.json", import.meta.url)),
+  );
+
+  const workspace = await createWorkspace(scenario);
+  const realHome = homedir();
+
+  for (const key of ["HOME", "TMPDIR", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME"]) {
+    const value = workspace.env[key] ?? "";
+    assert.ok(value.startsWith(workspace.config), `${key} is ${value}`);
+    assert.ok(!value.startsWith(`${realHome}/`) || realHome.startsWith(workspace.config));
+  }
+
+  await assert.rejects(stat(`${workspace.dir}/hello-world.mp3`));
+  const before = Date.now() - 1000;
+  await workspace.stage(scenario.turns[5].fixtures ?? []);
+  const staged = await stat(`${workspace.dir}/hello-world.mp3`);
+  assert.ok(staged.mtimeMs >= before);
+});

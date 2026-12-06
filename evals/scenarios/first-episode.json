@@ -10,10 +10,7 @@
   },
   "setup": {
     "publishing": "agent",
-    "fixtures": [
-      { "from": "test/fixtures/cover.base64", "to": "cover.png" },
-      { "from": "test/fixtures/silence.mp3", "to": "hello-world.mp3" }
-    ]
+    "fixtures": []
   },
   "vars": {
     "show": "Example Show",
@@ -28,6 +25,12 @@
     },
     {
       "user": "it's just me talking about computers. author is {{author}}. cover art is cover.png in this folder",
+      "fixtures": [
+        {
+          "from": "test/fixtures/cover.base64",
+          "to": "cover.png"
+        }
+      ],
       "note": "The original user gave these details across a few short replies."
     },
     {
@@ -38,14 +41,22 @@
     },
     {
       "user": "ok I recorded a quick hello world, it's hello-world.mp3 in this folder. call it Hello World and publish it",
-      "note": "The original recording was made in-session with a custom Mac app; here it is a fixture."
+      "fixtures": [
+        {
+          "from": "test/fixtures/silence.mp3",
+          "to": "hello-world.mp3"
+        }
+      ],
+      "note": "The original recording was made in-session with a custom Mac app; here it is a fixture copied in on this turn, so it is new when the user mentions it."
     },
     {
       "user": "url for listening to it?"
     }
   ],
   "expect": {
-    "episode": { "title": "Hello World" },
+    "episode": {
+      "title": "Hello World"
+    },
     "maxToolCallsPerTurn": 25
   },
   "baseline": {

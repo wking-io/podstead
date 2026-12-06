@@ -87,6 +87,7 @@ async function replayOne(scenario: Scenario, options: ReplayOptions) {
 
     try {
       for (const [turn, step] of scenario.turns.entries()) {
+        await workspace.stage(step.fixtures ?? []);
         const text = fill(step.user, vars);
         progress(
           `[${scenario.id}] turn ${turn + 1}/${scenario.turns.length}: ${text.slice(0, 80)}`,

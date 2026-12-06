@@ -5,8 +5,11 @@ export const Publishing = Schema.Literals(["agent", "review"]);
 
 export type Publishing = typeof Publishing.Type;
 
+const Fixture = Schema.Struct({ from: Schema.String, to: Schema.String });
+
 export const Turn = Schema.Struct({
   user: Schema.String,
+  fixtures: Schema.optionalKey(Schema.Array(Fixture)),
   allowUi: Schema.optionalKey(Schema.Boolean),
   note: Schema.optionalKey(Schema.String),
 });
@@ -23,7 +26,7 @@ export const Scenario = Schema.Struct({
   }),
   setup: Schema.Struct({
     publishing: Publishing,
-    fixtures: Schema.Array(Schema.Struct({ from: Schema.String, to: Schema.String })),
+    fixtures: Schema.Array(Fixture),
   }),
   vars: Schema.Record(Schema.String, Schema.String),
   turns: Schema.Array(Turn),

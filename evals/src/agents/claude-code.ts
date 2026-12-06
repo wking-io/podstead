@@ -173,6 +173,11 @@ async function runTurn(
   return { code: String(code), stderr };
 }
 
+const signInHint = () =>
+  process.env.CLAUDE_CODE_OAUTH_TOKEN || process.env.ANTHROPIC_API_KEY
+    ? ""
+    : "\nReplays run Claude Code with an isolated HOME, so your saved sign-in is not visible. Run `claude setup-token` and export CLAUDE_CODE_OAUTH_TOKEN, or export ANTHROPIC_API_KEY.";
+
 export async function claudeCode(context: AgentContext): Promise<AgentSession> {
   const config = join(context.workspace.config, "mcp.json");
 
@@ -216,7 +221,7 @@ export async function claudeCode(context: AgentContext): Promise<AgentSession> {
       session = reader.session ?? session;
 
       if (reader.failure !== null && !reader.events.some((event) => event.kind === "tool")) {
-        throw new Error(`Claude Code failed on turn ${turn + 1}: ${reader.failure}`);
+        throw new Error(`Claude Code failed on turn ${turn + 1}: ${reader.failure}${signInHint()}`);
       }
 
       if (code !== "0" && reader.events.length === 0) {
