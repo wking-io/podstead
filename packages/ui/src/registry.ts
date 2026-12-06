@@ -1,15 +1,3 @@
-export const viewIds = [
-  "show-setup",
-  "episode-create",
-  "episode-review",
-  "release-publish",
-  "release-schedule",
-  "episode-correct",
-  "distribution",
-] as const;
-
-export type ViewId = (typeof viewIds)[number];
-
 export const designSystem = {
   version: "6",
   guide: "docs/ui-design.md",
@@ -36,52 +24,6 @@ export const registry = {
   version: "1",
   apiVersion: "0.1.0",
   design: designSystem,
-  views: viewIds.map((id) => ({
-    id,
-    purpose: {
-      "show-setup": "Create and configure private show metadata and artwork.",
-      "episode-create": "Upload finished audio and save a private draft.",
-      "episode-review":
-        "Listen, inspect revisions and edit timestamp markers, video links and transcripts.",
-      "release-publish": "Review exact frozen revisions and authorize publication.",
-      "release-schedule": "Schedule or cancel a pinned episode release.",
-      "episode-correct": "Compare working and released content; prepare a correction.",
-      distribution: "Check the public feed, follow platform steps and track listing progress.",
-    }[id],
-    props: {
-      slug: "string",
-      id: "episode ID when applicable",
-      releaseId: "release ID for release views",
-    },
-    operations:
-      id === "distribution"
-        ? ["get_distribution", "save_distribution"]
-        : id.startsWith("release")
-          ? ["get_release", "publish_release", "schedule_release", "cancel_release"]
-          : [
-              "get_podcast",
-              "get_episode",
-              "save_podcast",
-              "save_episode",
-              "prepare_upload",
-              "preview_asset",
-              "validate",
-            ],
-    permission: {
-      distribution: "distribution:write",
-      "release-publish": "releases:publish",
-      "release-schedule": "releases:schedule",
-      "show-setup": "drafts:write",
-      "episode-create": "drafts:write",
-      "episode-review": "drafts:write",
-      "episode-correct": "drafts:write",
-    }[id],
-    states: ["loading", "empty", "ready", "saving", "conflict", "forbidden", "error"],
-    delivery: ["react", "browser", "mcp-app"],
-    minWidth: 320,
-    accessibility: "Keyboard labeled controls, live status and native audio playback.",
-    example: { view: id, slug: "my-show" },
-  })),
   components: Object.entries({
     PodcastPicker: "Select a podcast from a list of options.",
     EpisodePicker: "Select an episode from a list of options.",

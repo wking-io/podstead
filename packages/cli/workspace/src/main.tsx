@@ -1,8 +1,6 @@
 import { createRoot } from "react-dom/client";
-import { Option, Schema } from "effect";
-import { createClient, TaskViewContext, toOperationClient } from "@podstead/sdk";
-import { TaskView, TaskFrame, EmptyState, ResourceHeader } from "@podstead/ui";
-import type { OperationClient } from "@podstead/ui";
+import { createClient } from "@podstead/sdk";
+import { TaskFrame, EmptyState, ResourceHeader } from "@podstead/ui";
 import "@podstead/ui/style.css";
 
 const theme = window.matchMedia("(prefers-color-scheme: dark)");
@@ -18,24 +16,14 @@ theme.addEventListener("change", syncTheme);
 const container = document.getElementById("root");
 
 if (!container) {
-  throw new Error("Task view container is missing.");
+  throw new Error("View container is missing.");
 }
 
-const sdk = createClient({ url: location.origin });
-
-const client: OperationClient = toOperationClient(sdk);
-
-const context = Schema.decodeUnknownOption(TaskViewContext)(
-  Object.fromEntries(new URL(location.href).searchParams),
-);
+export const sdk = createClient({ url: location.origin });
 
 createRoot(container).render(
-  Option.isSome(context) ? (
-    <TaskView {...context.value} client={client} />
-  ) : (
-    <TaskFrame>
-      <ResourceHeader title="Open a task" application="Podstead" />
-      <EmptyState message="Ask your agent to open a podcast task." />
-    </TaskFrame>
-  ),
+  <TaskFrame>
+    <ResourceHeader title="Nothing to show yet" application="Podstead" />
+    <EmptyState message="Ask your agent to show you something." />
+  </TaskFrame>,
 );
