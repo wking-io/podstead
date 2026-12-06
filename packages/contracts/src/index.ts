@@ -636,12 +636,28 @@ export const Grant = S.Struct({
   principal: Id,
   collaboratorId: S.optionalKey(Id),
   shows: S.Array(Slug),
+  allShows: S.optionalKey(S.Boolean),
   capabilities: S.Array(Capability),
   expiresAt: S.NullOr(Timestamp),
   revokedAt: S.NullOr(Timestamp),
 });
 
 export type Grant = typeof Grant.Type;
+
+export const AgentMode = S.Literals(["review", "agent"]);
+
+export type AgentMode = typeof AgentMode.Type;
+
+export const selfServiceCapabilities: Array<Capability> = capabilities.filter(
+  (capability) => capability !== "grants:manage",
+);
+
+export const reviewedCapabilities: Array<Capability> = [
+  "releases:publish",
+  "releases:schedule",
+  "releases:cancel",
+  "releases:withdraw",
+];
 
 export const Collaborator = S.Struct({
   id: Id,
@@ -1072,7 +1088,7 @@ export const operations = {
   prepare_upload: op(
     S.Struct({ ...mutation, type: MediaTypeInput, bytes: integer(1, assetMaxBytes) }),
     "assets:upload",
-    `Prepare bounded binary upload outside model context. Types: MP3/M4A audio, JPEG/PNG artwork, and transcripts up to ${formatFileSize(transcriptMaxBytes)} as SRT (application/x-subrip), WebVTT (text/vtt), JSON transcript (application/json), HTML or plain text; transcripts must be UTF-8 and SRT/WebVTT/JSON must parse. Returns signed HTTP PUT/POST/DELETE URLs for external upload. Agents that cannot read the user's files can send a create_upload_link link; local agents can use the CLI or the stdio upload_file tool.`,
+    `Prepare bounded binary upload outside model context. Types: MP3/M4A audio, JPEG/PNG artwork, and transcripts up to ${formatFileSize(transcriptMaxBytes)} as SRT (application/x-subrip), WebVTT (text/vtt), JSON transcript (application/json), HTML or plain text; transcripts must be UTF-8 and SRT/WebVTT/JSON must parse. Returns signed URLs for upload outside this chat. Set bytes to the exact file size. With a shell, upload with curl: split -b PARTBYTES -a 4 FILE part. && n=1 && for f in part.*; do curl -sf -X PUT --data-binary @"$f" "PARTURL&part=$n"; n=$((n+1)); done. Each PUT returns {partNumber, etag}. Then curl -sf -X POST -H "Content-Type: application/json" --data '[{"partNumber":1,"etag":"..."}]' "COMPLETEURL" with every receipt in order. Completion returns {key, bytes, type}: save that object as the episode audio, show cover or transcript file. Resend a failed part to the same URL; get_upload lists completed parts and returns fresh URLs. Without a shell, send a create_upload_link link if you cannot read the user's files; local agents can use the CLI or the stdio upload_file tool.`,
     true,
   ),
   create_upload_link: op(
@@ -1145,6 +1161,7 @@ export const operations = {
     S.Struct({
       idempotencyKey: Key,
       shows: S.Array(Slug),
+      allShows: S.optionalKey(S.Boolean),
       capabilities: defaulted(S.Array(Capability), defaultAgentCapabilities),
       expiresAt: defaulted(S.NullOr(Timestamp), null),
     }),
@@ -1158,10 +1175,27 @@ export const operations = {
     "Revoke new commands; accepted schedules require explicit cancellation.",
     true,
   ),
+  update_access: op(
+    S.Struct({
+      idempotencyKey: Key,
+      capabilities: S.optionalKey(S.Array(Capability)),
+      shows: S.optionalKey(S.Array(Slug)),
+      allShows: S.optionalKey(S.Boolean),
+    }),
+    "podcasts:read",
+    "Change this agent's own access. Omitted fields stay as they are; capabilities and shows replace the current lists. allShows covers every show, including ones created later. In agent mode any change applies at once. In review mode, publish, schedule, cancel and withdraw need a person; the error gives the command.",
+    true,
+  ),
+  set_agent_mode: op(
+    S.Struct({ idempotencyKey: Key, mode: AgentMode }),
+    "grants:manage",
+    "Owner only. agent: agents get full access and can change their own permissions. review: a person publishes and approves release permissions.",
+    true,
+  ),
   capabilities: op(
     S.Struct({ slug: S.optionalKey(Slug) }),
     "podcasts:read",
-    "Describe effective permissions and installed features.",
+    "Describe effective permissions and installed features. publishing.shows says, per show, whether you can publish, schedule, cancel or withdraw, and what your person should do when you can't. Pass slug to check one show.",
   ),
   feedback_policy: op(
     S.Record(S.String, S.Never),
@@ -1374,6 +1408,8 @@ export const outputs = {
   create_grant: S.Struct({ grant: Grant, token: S.String }),
   list_grants: S.Array(Grant),
   revoke_grant: Grant,
+  update_access: S.Struct({ mode: AgentMode, grant: Grant }),
+  set_agent_mode: S.Struct({ mode: AgentMode }),
   get_distribution: DistributionReport,
   save_distribution: DistributionRecord,
   distribution_action: DistributionRecord,
@@ -1391,6 +1427,21 @@ export const outputs = {
     ),
     features: S.Record(S.String, S.Boolean),
     scheduleRevocationPolicy: S.String,
+    publishing: S.optionalKey(
+      S.Struct({
+        mode: AgentMode,
+        shows: S.Array(
+          S.Struct({
+            slug: Slug,
+            publish: S.Boolean,
+            schedule: S.Boolean,
+            cancel: S.Boolean,
+            withdraw: S.Boolean,
+            explanation: S.String,
+          }),
+        ),
+      }),
+    ),
   }),
   feedback_policy: FeedbackPolicy,
   send_feedback: S.Struct({

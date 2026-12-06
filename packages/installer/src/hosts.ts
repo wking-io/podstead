@@ -63,14 +63,22 @@ const routeMatches = (pattern: string, host: string) =>
       .join(".*")}$`,
   ).test(host);
 
+const deniedJurisdiction = Schema.is(
+  Schema.Union([
+    Schema.Struct({ _tag: Schema.Literals(["Forbidden", "Unauthorized"]) }),
+    Schema.Struct({ status: Schema.Literals([401, 403]) }),
+  ]),
+);
+
 const listJurisdictionBucketDomains = Effect.fn(function* (
   accountId: string,
   jurisdiction: string,
 ) {
   const listed = yield* listBuckets({ accountId, jurisdiction, perPage: 1000 }).pipe(
     Effect.map(Option.some),
-    Effect.catchTag("Forbidden", (error) =>
-      jurisdiction === "default" ? Effect.fail(error) : Effect.succeed(Option.none()),
+    Effect.catchIf(
+      (error) => jurisdiction !== "default" && deniedJurisdiction(error),
+      () => Effect.succeed(Option.none()),
     ),
   );
 

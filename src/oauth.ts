@@ -1,5 +1,5 @@
 import type { Actor } from "@podstead/contracts";
-import { allowed, authorize, readableShows } from "@podstead/core";
+import { allowed, authorize, readableShows, seesAllShows } from "@podstead/core";
 import { integrationError } from "./errors";
 import { rpc } from "./rpc";
 import { Effect, Option, Schema } from "effect";
@@ -12,7 +12,8 @@ import { capabilities, Capability } from "@podstead/contracts";
 import { transitionConsent } from "./consent-state";
 import type { Consent } from "./consent-state";
 import { identity, checkOrigin } from "./auth";
-import { agentPublishingMode, renderConsentPage } from "./consent-page";
+import { renderConsentPage } from "./consent-page";
+import { agentMode } from "./publishing";
 import { json, readBytes } from "./http";
 import { tokenHash } from "./grants";
 
@@ -193,7 +194,7 @@ function consentOptions(env: Env, actor: Actor) {
     const shows: Array<{ slug: string }> = [];
     let after = "";
 
-    if (actor.kind === "owner") {
+    if (seesAllShows(actor)) {
       do {
         const page = yield* rpc(() => directory.list(after));
         shows.push(...page.items);
@@ -213,7 +214,12 @@ function consentOptions(env: Env, actor: Actor) {
       (c) => c !== "grants:manage" && allowed(actor, c, undefined, Date.now()),
     );
 
-    return { shows, capabilities: availableCapabilities };
+    return {
+      shows,
+      capabilities: availableCapabilities,
+      offerAllShows: actor.kind === "owner",
+      mode: yield* agentMode(env),
+    };
   });
 }
 
@@ -226,6 +232,7 @@ function consentValidationError(
     handle: string;
     selectedShows: ReadonlyArray<string>;
     selectedCapabilities: ReadonlyArray<Capability>;
+    selectedAllShows: boolean;
     error: string;
   },
 ) {
@@ -256,7 +263,9 @@ function consentValidationError(
         capabilities: options.capabilities,
         selectedShows: input.selectedShows,
         selectedCapabilities: input.selectedCapabilities,
-        agentPublishing: agentPublishingMode(env.AGENT_PUBLISHING),
+        selectedAllShows: input.selectedAllShows,
+        offerAllShows: options.offerAllShows,
+        agentPublishing: options.mode,
         error: input.error,
       }),
       { status: 400, headers: { "Content-Type": "text/html; charset=utf-8" } },
@@ -299,7 +308,8 @@ function consentPage(
         handle: consent.handle,
         shows: options.shows,
         capabilities: options.capabilities,
-        agentPublishing: agentPublishingMode(env.AGENT_PUBLISHING),
+        offerAllShows: options.offerAllShows,
+        agentPublishing: options.mode,
       }),
       { headers: consent.headers },
     );
@@ -333,6 +343,7 @@ function issueConsent(
   directory: ReturnType<Env["DIRECTORY"]["getByName"]>,
   input: {
     shows: Array<string>;
+    allShows?: boolean;
     capabilities: Array<Capability>;
     handle: string;
     email: string;
@@ -346,6 +357,7 @@ function issueConsent(
             directory.connectionGrant(
               {
                 shows: input.shows,
+                allShows: input.allShows === true,
                 capabilities: input.capabilities,
                 expiresAt: null,
                 idempotencyKey: tokenHash(input.handle),
@@ -436,7 +448,8 @@ function completeConsent(
       });
     }
 
-    const shows = form.getAll("show").map(String);
+    const allShows = form.get("allShows") === "1" && actor.kind === "owner";
+    const shows = allShows ? [] : form.getAll("show").map(String);
 
     const selected = form
       .getAll("capability")
@@ -448,15 +461,17 @@ function completeConsent(
         handle,
         selectedShows: shows,
         selectedCapabilities: selected,
+        selectedAllShows: allShows,
         error: "Choose at least one permission.",
       });
     }
 
-    if (!shows.length && !selected.includes("podcasts:create")) {
+    if (!allShows && !shows.length && !selected.includes("podcasts:create")) {
       return yield* consentValidationError(request, env, api, actor, {
         handle,
         selectedShows: shows,
         selectedCapabilities: selected,
+        selectedAllShows: allShows,
         error: "Choose at least one podcast.",
       });
     }
@@ -477,6 +492,7 @@ function completeConsent(
           handle,
           selectedShows: shows,
           selectedCapabilities: selected,
+          selectedAllShows: allShows,
           error: "One of the selected podcasts no longer exists. Choose again.",
         });
       }
@@ -510,6 +526,7 @@ function completeConsent(
 
     return yield* issueConsent(approved, api, env.DIRECTORY.getByName("directory"), {
       shows,
+      allShows,
       capabilities: selected,
       handle,
       email,
