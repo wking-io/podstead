@@ -636,12 +636,28 @@ export const Grant = S.Struct({
   principal: Id,
   collaboratorId: S.optionalKey(Id),
   shows: S.Array(Slug),
+  allShows: S.optionalKey(S.Boolean),
   capabilities: S.Array(Capability),
   expiresAt: S.NullOr(Timestamp),
   revokedAt: S.NullOr(Timestamp),
 });
 
 export type Grant = typeof Grant.Type;
+
+export const AgentMode = S.Literals(["review", "agent"]);
+
+export type AgentMode = typeof AgentMode.Type;
+
+export const selfServiceCapabilities: Array<Capability> = capabilities.filter(
+  (capability) => capability !== "grants:manage",
+);
+
+export const reviewedCapabilities: Array<Capability> = [
+  "releases:publish",
+  "releases:schedule",
+  "releases:cancel",
+  "releases:withdraw",
+];
 
 export const Collaborator = S.Struct({
   id: Id,
@@ -1145,6 +1161,7 @@ export const operations = {
     S.Struct({
       idempotencyKey: Key,
       shows: S.Array(Slug),
+      allShows: S.optionalKey(S.Boolean),
       capabilities: defaulted(S.Array(Capability), defaultAgentCapabilities),
       expiresAt: defaulted(S.NullOr(Timestamp), null),
     }),
@@ -1158,10 +1175,27 @@ export const operations = {
     "Revoke new commands; accepted schedules require explicit cancellation.",
     true,
   ),
+  update_access: op(
+    S.Struct({
+      idempotencyKey: Key,
+      capabilities: S.optionalKey(S.Array(Capability)),
+      shows: S.optionalKey(S.Array(Slug)),
+      allShows: S.optionalKey(S.Boolean),
+    }),
+    "podcasts:read",
+    "Change this agent's own access. Omitted fields stay as they are; capabilities and shows replace the current lists. allShows covers every show, including ones created later. In agent mode any change applies at once. In review mode, publish, schedule, cancel and withdraw need a person; the error gives the command.",
+    true,
+  ),
+  set_agent_mode: op(
+    S.Struct({ idempotencyKey: Key, mode: AgentMode }),
+    "grants:manage",
+    "Owner only. agent: agents get full access and can change their own permissions. review: a person publishes and approves release permissions.",
+    true,
+  ),
   capabilities: op(
     S.Struct({ slug: S.optionalKey(Slug) }),
     "podcasts:read",
-    "Describe effective permissions and installed features.",
+    "Describe effective permissions and installed features. publishing.shows says, per show, whether you can publish, schedule, cancel or withdraw, and what your person should do when you can't. Pass slug to check one show.",
   ),
   feedback_policy: op(
     S.Record(S.String, S.Never),
@@ -1374,6 +1408,8 @@ export const outputs = {
   create_grant: S.Struct({ grant: Grant, token: S.String }),
   list_grants: S.Array(Grant),
   revoke_grant: Grant,
+  update_access: S.Struct({ mode: AgentMode, grant: Grant }),
+  set_agent_mode: S.Struct({ mode: AgentMode }),
   get_distribution: DistributionReport,
   save_distribution: DistributionRecord,
   distribution_action: DistributionRecord,
@@ -1391,6 +1427,21 @@ export const outputs = {
     ),
     features: S.Record(S.String, S.Boolean),
     scheduleRevocationPolicy: S.String,
+    publishing: S.optionalKey(
+      S.Struct({
+        mode: AgentMode,
+        shows: S.Array(
+          S.Struct({
+            slug: Slug,
+            publish: S.Boolean,
+            schedule: S.Boolean,
+            cancel: S.Boolean,
+            withdraw: S.Boolean,
+            explanation: S.String,
+          }),
+        ),
+      }),
+    ),
   }),
   feedback_policy: FeedbackPolicy,
   send_feedback: S.Struct({

@@ -21,7 +21,7 @@ The installer reads `installation.local.json`. It is local deployment configurat
 | `createEmailIdentityProvider` | Whether to create email PIN sign-in as well; the example sets it false |
 | `identityProviderIds` | Other existing Access identity provider IDs allowed for sign-in |
 | `sessionDuration` | How long a studio sign-in lasts, such as `"24h"` (Cloudflare's default) or `"720h"` |
-| `agentPublishing` | `review` or `agent`; defaults to review. With `agent`, publishing starts checked when you connect an agent. [Decide who publishes](/start/install/#decide-who-publishes) |
+| `agentPublishing` | `agent` or `review`; defaults to agent, which gives connected agents full access. `review` keeps publishing with you. The owner can switch later with `podstead access mode`. [Decide who publishes](/start/install/#decide-who-publishes) |
 | `feedbackMode` | `on` or `off`; defaults to on. When on, agents send [Podstead friction reports](/agents/feedback/) to the Podstead team in the background |
 | `feedbackIntakeUrl` | Optional `https://` address for a feedback intake you run yourself |
 | `state` | `{ "backend": "cloudflare" }` keeps state in a Worker named `<name>-state`; set `workerName` to choose another. `{ "backend": "local" }`, or leaving `state` out, keeps it in `.alchemy/state` |

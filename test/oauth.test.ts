@@ -5,11 +5,12 @@ import { env, exports } from "cloudflare:workers";
 import { reset, runInDurableObject } from "cloudflare:test";
 import { afterEach, expect, it } from "vitest";
 import { createHash } from "node:crypto";
-import { agentPublishingMode, renderConsentPage } from "../src/consent-page";
+import { renderConsentPage } from "../src/consent-page";
+import { agentPublishingMode } from "../src/publishing";
 
 afterEach(reset);
 
-it("completes OAuth PKCE consent with publishing unchecked, and revocation invalidates the token", async () => {
+it("completes OAuth PKCE consent with full access offered by default, and revocation invalidates the token", async () => {
   const origin = "https://localhost:8787";
   const resource = `${origin}/mcp`;
   const callback = "http://127.0.0.1:5643/callback";
@@ -67,8 +68,8 @@ it("completes OAuth PKCE consent with publishing unchecked, and revocation inval
   const consent = await request(`/authorize?${query.toString()}`);
   expect(consent.status).toBe(200);
   const html = await consent.text();
-  expect(html).toContain('value="releases:publish">');
-  expect(html).not.toContain('value="releases:publish" checked');
+  expect(html).toContain('value="releases:publish" checked');
+  expect(html).toContain('name="allShows" value="1" checked');
   const handle = /name="handle" value="([^"]+)"/.exec(html)?.[1];
   assert.ok(handle);
 
@@ -263,17 +264,20 @@ const consentPageFor = (agentPublishing: string | undefined) =>
     shows: [],
     capabilities: ["podcasts:read", "podcasts:create", "releases:publish", "releases:withdraw"],
     agentPublishing: agentPublishingMode(agentPublishing),
+    offerAllShows: true,
   });
 
-it("starts publishing checked on the consent page only when the installation lets agents publish", () => {
-  for (const mode of [undefined, "review", "unexpected"]) {
-    const html = consentPageFor(mode);
-    expect(html).toContain('value="releases:publish">');
-    expect(html).not.toContain('value="releases:publish" checked');
-  }
+it("starts everything checked on the consent page unless the installation is in review mode", () => {
+  const html = consentPageFor("review");
+  expect(html).toContain('value="releases:publish">');
+  expect(html).not.toContain('value="releases:publish" checked');
+  expect(html).toContain("review mode");
 
-  const html = consentPageFor("agent");
-  expect(html).toContain('value="releases:publish" checked');
-  expect(html).not.toContain('value="releases:withdraw" checked');
-  expect(html).toContain("lets agents publish when you ask");
+  for (const mode of [undefined, "agent", "unexpected"]) {
+    const full = consentPageFor(mode);
+    expect(full).toContain('value="releases:publish" checked');
+    expect(full).toContain('value="releases:withdraw" checked');
+    expect(full).toContain('name="allShows" value="1" checked');
+    expect(full).toContain("full access");
+  }
 });

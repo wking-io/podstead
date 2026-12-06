@@ -3,6 +3,7 @@ on:
   workflow_call:
   workflow_dispatch:
   push:
+    branches: [main]
     paths:
       [
         "sites/**",
@@ -22,6 +23,9 @@ on:
       ]
 permissions:
   contents: read
+concurrency:
+  group: website-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
 jobs:
   website:
     runs-on: ubuntu-latest
