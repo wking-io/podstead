@@ -2,7 +2,7 @@
 
 Build a view only because the user asked to see or edit something visually. Use the user's task and session to compose one focused, temporary view. Keep text to resource identity, labels, state, decisions, and action consequences. Do not add permanent dashboard navigation or invented data.
 
-Before changing a view, read `node_modules/@podstead/ui/dist/guidance/ui-design.md` and `ui-verification.md` beside it. Use the exported composition primitives and `@podstead/ui/registry`. The installed Kumo declarations are the component API reference. Import `@podstead/ui/style.css`; the consumer needs no Tailwind setup. Do not add inline styles or local CSS to bypass the shared foundation.
+Before changing a view, read `node_modules/@podstead/ui/dist/guidance/ui-design.md` and `ui-verification.md` beside it. There are no recipes or templates: compose what this request needs from the exported components, following `@podstead/ui/registry`. The installed Kumo declarations are the component API reference. Import `@podstead/ui/style.css`; the consumer needs no Tailwind setup. Do not add inline styles or local CSS to bypass the shared foundation.
 
 Read actual data and permissions through `@podstead/sdk`. Call the local preview origin; it forwards canonical operations with the connected profile in its server process. Never put tokens, Access credentials, or a saved connection profile in browser source, Vite variables, public files, or generated output. Keep credentials outside this directory. Do not expose this preview on the network. A view receives only the permissions already granted to its connection.
 
