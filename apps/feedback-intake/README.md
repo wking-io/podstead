@@ -7,8 +7,7 @@ It accepts only `POST /v1/reports` with a body up to 16 KB. It answers 202 for a
 ## Deploy
 
 ```sh
-cd apps/feedback-intake
-npx cf deploy
+pnpm --filter @podstead/feedback-intake run deploy
 ```
 
 Then give the Worker the custom domain `feedback.podstead.wking.dev`, which studios use by default (`defaultFeedbackIntake` in `src/feedback.ts`). A studio can point elsewhere with `feedbackIntakeUrl` in its installation file.
