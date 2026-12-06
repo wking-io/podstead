@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@podstead/contracts": "0.1.0",
+    "@podstead/contracts": "workspace:*",
     "effect": "4.1.6"
   },
   "scripts": {

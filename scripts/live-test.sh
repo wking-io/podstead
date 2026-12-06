@@ -106,8 +106,12 @@ step_build() {
     record SKIP "build" "SKIP_BUILD=1"
     return
   fi
+  if ! command -v pnpm >/dev/null; then
+    record FAIL "build" "install pnpm first (corepack enable pnpm, or npm install -g pnpm)"
+    summary
+  fi
   local started=$SECONDS
-  if (cd "$ROOT" && npm ci --no-audit --no-fund && npm run build) >"$WORK/build.log" 2>&1; then
+  if (cd "$ROOT" && pnpm install --frozen-lockfile && pnpm run build) >"$WORK/build.log" 2>&1; then
     record PASS "build" "$((SECONDS - started))s"
   else
     record FAIL "build" "see $WORK/build.log"
