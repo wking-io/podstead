@@ -9,7 +9,7 @@
   "privateBucket": "podstead-private",
   "createEmailIdentityProvider": true,
   "state": { "backend": "cloudflare" },
-  "agentPublishing": "review",
+  "agentPublishing": "agent",
   "feedbackMode": "off",
   "feedbackRepository": "wking-io/podstead"
 }

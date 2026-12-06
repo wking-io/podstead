@@ -109,7 +109,23 @@ export function allowed(
         !g.revokedAt &&
         (!g.expiresAt || Date.parse(g.expiresAt) > now) &&
         g.capabilities.includes(capability) &&
-        (capability === "podcasts:create" || slug === undefined || g.shows.includes(slug)),
+        (capability === "podcasts:create" ||
+          slug === undefined ||
+          g.allShows === true ||
+          g.shows.includes(slug)),
+    )
+  );
+}
+
+export function seesAllShows(actor: Actor, now = Date.now()) {
+  return (
+    actor.kind === "owner" ||
+    actor.grants.some(
+      (g) =>
+        g.allShows === true &&
+        !g.revokedAt &&
+        (!g.expiresAt || Date.parse(g.expiresAt) > now) &&
+        g.capabilities.includes("podcasts:read"),
     )
   );
 }
@@ -735,7 +751,7 @@ function releaseAuthority(actor: Actor, capability: Capability, slug: string, no
 
   return actor.grants.flatMap((grant) =>
     grant.capabilities.includes(capability) &&
-    grant.shows.includes(slug) &&
+    (grant.allShows === true || grant.shows.includes(slug)) &&
     !grant.revokedAt &&
     (!grant.expiresAt || Date.parse(grant.expiresAt) > now)
       ? [grant.id]

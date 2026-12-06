@@ -636,12 +636,28 @@ export const Grant = S.Struct({
   principal: Id,
   collaboratorId: S.optionalKey(Id),
   shows: S.Array(Slug),
+  allShows: S.optionalKey(S.Boolean),
   capabilities: S.Array(Capability),
   expiresAt: S.NullOr(Timestamp),
   revokedAt: S.NullOr(Timestamp),
 });
 
 export type Grant = typeof Grant.Type;
+
+export const AgentMode = S.Literals(["review", "agent"]);
+
+export type AgentMode = typeof AgentMode.Type;
+
+export const selfServiceCapabilities: Array<Capability> = capabilities.filter(
+  (capability) => capability !== "grants:manage",
+);
+
+export const reviewedCapabilities: Array<Capability> = [
+  "releases:publish",
+  "releases:schedule",
+  "releases:cancel",
+  "releases:withdraw",
+];
 
 export const Collaborator = S.Struct({
   id: Id,
@@ -1132,6 +1148,7 @@ export const operations = {
     S.Struct({
       idempotencyKey: Key,
       shows: S.Array(Slug),
+      allShows: S.optionalKey(S.Boolean),
       capabilities: defaulted(S.Array(Capability), defaultAgentCapabilities),
       expiresAt: defaulted(S.NullOr(Timestamp), null),
     }),
@@ -1143,6 +1160,23 @@ export const operations = {
     S.Struct({ id: Id, idempotencyKey: Key }),
     "grants:manage",
     "Revoke new commands; accepted schedules require explicit cancellation.",
+    true,
+  ),
+  update_access: op(
+    S.Struct({
+      idempotencyKey: Key,
+      capabilities: S.optionalKey(S.Array(Capability)),
+      shows: S.optionalKey(S.Array(Slug)),
+      allShows: S.optionalKey(S.Boolean),
+    }),
+    "podcasts:read",
+    "Change this agent's own access. Omitted fields stay as they are; capabilities and shows replace the current lists. allShows covers every show, including ones created later. In agent mode any change applies at once. In review mode, publish, schedule, cancel and withdraw need a person; the error gives the command.",
+    true,
+  ),
+  set_agent_mode: op(
+    S.Struct({ idempotencyKey: Key, mode: AgentMode }),
+    "grants:manage",
+    "Owner only. agent: agents get full access and can change their own permissions. review: a person publishes and approves release permissions.",
     true,
   ),
   capabilities: op(
@@ -1378,6 +1412,8 @@ export const outputs = {
   create_grant: S.Struct({ grant: Grant, token: S.String }),
   list_grants: S.Array(Grant),
   revoke_grant: Grant,
+  update_access: S.Struct({ mode: AgentMode, grant: Grant }),
+  set_agent_mode: S.Struct({ mode: AgentMode }),
   get_distribution: DistributionReport,
   save_distribution: DistributionRecord,
   distribution_action: DistributionRecord,
@@ -1397,7 +1433,7 @@ export const outputs = {
     scheduleRevocationPolicy: S.String,
     publishing: S.optionalKey(
       S.Struct({
-        mode: S.Literals(["review", "agent"]),
+        mode: AgentMode,
         shows: S.Array(
           S.Struct({
             slug: Slug,

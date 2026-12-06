@@ -30,7 +30,7 @@ export const localWorker = <const TWorker>(worker: TWorker, port: number) => ({
     AUTH_MODE: text<string>("local"),
     ACCESS_TEAM_DOMAIN: text<string>(""),
     ACCESS_AUD: text<string>(""),
-    AGENT_PUBLISHING: text<string>("review"),
+    AGENT_PUBLISHING: text<string>("agent"),
     FEEDBACK_MODE: text<string>("off"),
     FEEDBACK_REPOSITORY: text<string>(""),
     OWNER_EMAIL: text<string>("owner@example.com"),

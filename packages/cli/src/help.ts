@@ -103,6 +103,20 @@ const subcommands = new Map<string, CommandHelp>([
     },
   ],
   [
+    "access",
+    {
+      usage: "podstead access [show|full|set|mode] [review|agent] [--file FILE|-]",
+      summary: "See or change this agent's own access, or switch the installation's agent mode.",
+      options: [
+        "show                    Report effective permissions per show (default)",
+        "full                    Give this agent every show and every permission it may hold",
+        "set --file FILE|-       Apply capabilities, shows and allShows from JSON",
+        "mode review|agent       Owner only: require review for releases, or give agents full access",
+        "--key KEY               Idempotency key; reuse it to retry safely",
+      ],
+    },
+  ],
+  [
     "backup",
     {
       usage: "podstead backup [--out DIR] [--show SHOW]",

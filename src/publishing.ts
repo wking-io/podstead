@@ -1,13 +1,21 @@
+import { Effect } from "effect";
 import { fail } from "@podstead/contracts";
-import type { Actor, Capability, DomainError } from "@podstead/contracts";
-import { allowed, readableShows } from "@podstead/core";
-import { agentPublishingMode } from "./consent-page";
-import type { AgentPublishing } from "./consent-page";
+import type { Actor, AgentMode, Capability, DomainError, Input } from "@podstead/contracts";
+import { allowed, authorize, readableShows, seesAllShows } from "@podstead/core";
+import { integrationError } from "./errors";
+import { rpc } from "./rpc";
 
-export type { AgentPublishing };
+type AgentPublishing = AgentMode;
 
-export const publishingMode = (env: { AGENT_PUBLISHING?: string }) =>
-  agentPublishingMode(env.AGENT_PUBLISHING);
+export function agentPublishingMode(value: string | undefined): AgentMode {
+  return value === "review" ? "review" : "agent";
+}
+
+export function agentMode(env: Env) {
+  return rpc(() =>
+    env.DIRECTORY.getByName("directory").agentMode(agentPublishingMode(env.AGENT_PUBLISHING)),
+  );
+}
 
 type ReleaseCapability = "releases:publish" | "releases:schedule" | "releases:cancel";
 
@@ -57,13 +65,13 @@ export function releaseForbidden(
   if (mode === "review") {
     return fail(
       "Forbidden",
-      `This agent can't ${verb} releases for ${slug}: this installation requires a person to review releases before they go out (agentPublishing is "review"). Nothing changed. Keep the prepared release and ask your person to review it with \`podstead release get --show ${slug} --id ${releaseId ?? "RELEASE_ID"}\`, then run \`${next}\`.`,
+      `This agent can't ${verb} releases for ${slug}: this installation is in review mode, so a person reviews releases before they go out. Nothing changed. Keep the prepared release and ask your person to review it with \`podstead release get --show ${slug} --id ${releaseId ?? "RELEASE_ID"}\`, then run \`${next}\`. To let agents publish, they can run \`podstead access mode agent\`.`,
     );
   }
 
   return fail(
     "Forbidden",
-    `This agent can't ${verb} releases for ${slug}: its grant doesn't include ${capability} for this show. Agents on this installation may publish shows they created, or shows their grant names. Nothing changed. Ask your person to run \`${next}\`, or to reconnect this agent and allow ${capability} for ${slug}.`,
+    `This agent can't ${verb} releases for ${slug}: its access doesn't include ${capability} for this show. Nothing changed. Add it with update_access (for example \`{"allShows": true, "capabilities": [..., "${capability}"]}\`), or run \`podstead access full\`, then retry.`,
   );
 }
 
@@ -103,7 +111,61 @@ export function showPublishing(
 }
 
 export function publishingReport(actor: Actor, slug: string | undefined, mode: AgentPublishing) {
-  const shows = slug ? [slug] : actor.kind === "owner" ? [] : readableShows(actor);
+  const shows = slug ? [slug] : seesAllShows(actor) ? [] : readableShows(actor);
 
   return { mode, shows: shows.map((show) => showPublishing(actor, show, mode)) };
+}
+
+export function authorizeOperation(
+  env: Env,
+  actor: Actor,
+  operation: string,
+  capability: Capability,
+  slug: string | undefined,
+  releaseId: string | undefined,
+) {
+  return Effect.try({
+    try: () => authorize(actor, capability, slug, Date.now()),
+    catch: (error) => error,
+  }).pipe(
+    Effect.catch((error) =>
+      agentMode(env).pipe(
+        Effect.flatMap((mode) =>
+          Effect.fail(
+            releaseForbidden(actor, operation, capability, slug, releaseId, mode) ??
+              integrationError(error),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+export function updateAccess(env: Env, actor: Actor, input: Input<"update_access">) {
+  if (actor.kind !== "agent") {
+    return Effect.fail(
+      fail(
+        "Forbidden",
+        actor.kind === "owner"
+          ? "The owner already has full access."
+          : "Collaborator access is set by the owner. Ask them to change it.",
+      ),
+    );
+  }
+
+  return rpc(() =>
+    env.DIRECTORY.getByName("directory").updateAccess(
+      input,
+      actor.id,
+      agentPublishingMode(env.AGENT_PUBLISHING),
+    ),
+  );
+}
+
+export function setAgentMode(env: Env, actor: Actor, input: Input<"set_agent_mode">) {
+  if (actor.kind !== "owner") {
+    return Effect.fail(fail("Forbidden", "Only the owner can change the agent mode."));
+  }
+
+  return rpc(() => env.DIRECTORY.getByName("directory").setAgentMode(input.mode));
 }

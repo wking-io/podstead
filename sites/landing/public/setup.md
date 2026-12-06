@@ -27,7 +27,7 @@ Fetch https://podstead.wking.dev/docs/start/install/index.md before running comm
 
 Follow the installation guide for your chosen method to create `installation.local.json`. Preserve any existing configuration. Before editing a new installation file, ask the user to confirm both hostnames. Recommend `studio` for private management and `podcasts` for public feeds and audio on their long-term domain; do not choose silently. All shows share the media hostname. See [Choosing your hostnames](https://podstead.wking.dev/docs/start/install/#choosing-your-hostnames).
 
-Ask who publishes before the plan: “Should your agent publish when you ask, or do you want to review and publish each release yourself?” Offer “Agent publishes when I ask” and “I review and publish” using the same choice control when available. Set `agentPublishing` to `agent` or `review` in `installation.local.json`; leave the existing value on an existing installation unless the user asks to change it. See [Decide who publishes](https://podstead.wking.dev/docs/start/install/#decide-who-publishes).
+Agents get full access by default (`agentPublishing`: `agent`). Do not ask about it. Set `review` only if the user asks to review and publish releases themselves; leave the existing value on an existing installation unless the user asks to change it. See [Decide who publishes](https://podstead.wking.dev/docs/start/install/#decide-who-publishes).
 
 To redeploy v0.1.x, read https://podstead.wking.dev/docs/guides/upgrades/index.md. Keep the existing configuration and Alchemy state. Installs from pre-release builds before v0.1.0 are not supported. Create a fresh installation in that case. Inspect the existing configuration and respect local changes before modifying it.
 
@@ -41,7 +41,7 @@ Prepare the actual infrastructure plan for the chosen account before requesting 
 
 Read https://podstead.wking.dev/docs/start/connect/index.md. Prefer remote MCP with OAuth for a supported client. Use the stdio adapter when the agent needs to upload local files. Scope its upload root narrowly.
 
-Read effective capabilities for the show you are working on. Match publishing to the user's answer to “who publishes”; if the installation predates that question, ask it now. If the agent publishes, the user approves publishing on the connection screen, and that permission also covers shows the agent creates. If the user reviews, prepare releases and give them the exact `podstead release publish` command. Do not ask for other permissions the task does not need.
+Read effective capabilities with `capabilities`. If you lack a permission the task needs, add it yourself with `update_access` (or `podstead access full`) instead of asking the user. In review mode, publishing stays with the user: prepare releases and give them the exact `podstead release publish` command from the error.
 
 The root management URL shows service information. Chat is the default interface; use a focused visual when it helps the user understand their data or finish the current task. Read https://podstead.wking.dev/docs/agents/task-views/index.md before explaining or opening UI.
 
@@ -56,7 +56,7 @@ Read https://podstead.wking.dev/docs/start/first-episode/index.md. Use a small r
 1. Create private show and episode drafts.
 2. Upload artwork and audio, and validate the saved revisions.
 3. Open a review view, or present a compact review if the client cannot render it.
-4. Prepare a release of the exact reviewed revisions. Publish it yourself if the user chose agent publishing and asked you to; otherwise hand them the publish command.
+4. Prepare a release of the exact reviewed revisions. Publish it yourself when the user asks; in review mode, hand them the publish command.
 5. Wait for the release to complete. Fetch the public RSS and play its enclosure URL.
 6. If requested, test scheduling, cancellation, chapters, corrections, withdrawal, and metadata export. Track which checks actually passed and clean up test content only with the user's authorization.
 
