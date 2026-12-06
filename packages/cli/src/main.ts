@@ -29,7 +29,7 @@ import {
   Operation,
   transcriptMaxBytes,
 } from "../../sdk/src/index";
-import type { ConnectionHeaders, EncodedInput } from "../../sdk/src/index";
+import type { ConnectionHeaders, EncodedInput, Output } from "../../sdk/src/index";
 import { McpServer } from "@modelcontextprotocol/server";
 import type { ServerContext } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
@@ -730,9 +730,20 @@ const grantCommand = Effect.fn(function* (action: string, id: string, key: strin
   return yield* Effect.fail(validationError("command", "Unknown grant action."));
 });
 
+function accessSummary(report: typeof outputs.capabilities.Type) {
+  return {
+    actor: report.actor,
+    mode: report.publishing?.mode ?? null,
+    canChangeOwnAccess: report.actor.kind === "agent",
+    shows: report.publishing?.shows ?? [],
+  };
+}
+
 const accessCommand = Effect.fn(function* (action: string, mode: string, key: string) {
   if (action === "" || action === "show") {
-    return yield* decodeCommand("capabilities", {});
+    const slug = option("show");
+
+    return yield* decodeCommand("capabilities", slug ? { slug } : {});
   }
 
   if (action === "full") {
@@ -1045,6 +1056,34 @@ const workspaceCommand = Effect.fn(function* (action: string, directory?: string
   yield* Effect.never;
 });
 
+const outputSpecial = Effect.fn(function* (
+  family: string,
+  name: Operation,
+  result: Output<Operation>,
+) {
+  if (name === "create_grant") {
+    const created = yield* Schema.decodeUnknownEffect(outputs.create_grant)(result);
+
+    const path = option(
+      "output-credential",
+      resolve(dirname(configPath), `grant-${created.grant.id}.json`),
+    );
+
+    yield* privateWrite(path, { token: created.token });
+    output({ grant: created.grant, credentialFile: path });
+
+    return true;
+  }
+
+  if (family === "access" && name === "capabilities") {
+    output(accessSummary(yield* Schema.decodeUnknownEffect(outputs.capabilities)(result)));
+
+    return true;
+  }
+
+  return false;
+});
+
 const invokeCommand = Effect.fn(function* (
   client: ReturnType<typeof createClient>,
   family: string,
@@ -1110,17 +1149,7 @@ const invokeCommand = Effect.fn(function* (
 
   let result = yield* client.call(name, input);
 
-  if (name === "create_grant") {
-    const created = yield* Schema.decodeUnknownEffect(outputs.create_grant)(result);
-
-    const path = option(
-      "output-credential",
-      resolve(dirname(configPath), `grant-${created.grant.id}.json`),
-    );
-
-    yield* privateWrite(path, { token: created.token });
-    output({ grant: created.grant, credentialFile: path });
-
+  if (yield* outputSpecial(family, name, result)) {
     return;
   }
 

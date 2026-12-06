@@ -110,11 +110,38 @@ export function showPublishing(
   return { ...result, explanation };
 }
 
-export function publishingReport(actor: Actor, slug: string | undefined, mode: AgentPublishing) {
-  const shows = slug ? [slug] : seesAllShows(actor) ? [] : readableShows(actor);
+const allShowSlugs = Effect.fn(function* (env: Env) {
+  const directory = env.DIRECTORY.getByName("directory");
+  const slugs: Array<string> = [];
+  let after = "";
+
+  do {
+    const page = yield* rpc(() => directory.list(after));
+    slugs.push(...page.items.map((item) => item.slug));
+    after = page.next ?? "";
+  } while (after);
+
+  return slugs;
+});
+
+const reportedShows = (env: Env, actor: Actor, slug: string | undefined) => {
+  if (slug) {
+    return Effect.succeed([slug]);
+  }
+
+  return seesAllShows(actor) ? allShowSlugs(env) : Effect.succeed(readableShows(actor));
+};
+
+export const publishingReport = Effect.fn(function* (
+  env: Env,
+  actor: Actor,
+  slug: string | undefined,
+) {
+  const mode = yield* agentMode(env);
+  const shows = yield* reportedShows(env, actor, slug);
 
   return { mode, shows: shows.map((show) => showPublishing(actor, show, mode)) };
-}
+});
 
 export function authorizeOperation(
   env: Env,

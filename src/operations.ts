@@ -25,13 +25,7 @@ import { progressLimitedBody, r2Limits, timedR2 } from "./r2-timeouts";
 import worker from "../apps/worker/package.json" with { type: "json" };
 import { oauthActor } from "./oauth";
 import { feedbackPolicy } from "./feedback";
-import {
-  agentMode,
-  authorizeOperation,
-  publishingReport,
-  setAgentMode,
-  updateAccess,
-} from "./publishing";
+import { authorizeOperation, publishingReport, setAgentMode, updateAccess } from "./publishing";
 import { artworkHeaderBytes, inspectMediaHeader, inspectTranscript } from "./media";
 
 export function actorFor(request: Request, env: Env): Effect.Effect<Actor | null, Error> {
@@ -246,7 +240,7 @@ export function execute(
           },
           scheduleRevocationPolicy:
             "Accepted schedules survive credential revocation; cancel explicitly.",
-          publishing: publishingReport(actor, slug, yield* agentMode(env)),
+          publishing: yield* publishingReport(env, actor, slug),
         };
       }
 

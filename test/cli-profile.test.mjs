@@ -165,6 +165,80 @@ await test("CLI connect resets previously saved auth headers when switching serv
   }
 });
 
+await test("CLI access show prints a per-show summary instead of every operation", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "podstead-access-"));
+  const bodies = [];
+
+  const server = createServer((request, response) => {
+    const chunks = [];
+    request.on("data", (chunk) => chunks.push(chunk));
+    request.on("end", () => {
+      bodies.push({ url: request.url, body: Buffer.concat(chunks).toString("utf8") });
+      response.writeHead(200, { "Content-Type": "application/json" });
+      response.end(
+        JSON.stringify({
+          value: {
+            version: "0.1.0",
+            actor: { id: "agent-1", kind: "agent" },
+            operations: [
+              {
+                name: "publish_release",
+                description: "Publish",
+                available: true,
+                capability: "releases:publish",
+                mutates: true,
+              },
+            ],
+            features: {},
+            scheduleRevocationPolicy: "accepted",
+            publishing: {
+              mode: "agent",
+              shows: [
+                {
+                  slug: "my-show",
+                  publish: true,
+                  schedule: true,
+                  cancel: true,
+                  withdraw: true,
+                  explanation: "You can publish releases for my-show.",
+                },
+              ],
+            },
+          },
+        }),
+      );
+    });
+  });
+
+  await new Promise((resolve) => {
+    server.listen(0, "127.0.0.1", resolve);
+  });
+
+  const { port } = server.address();
+  const profile = join(directory, "connection.json");
+
+  try {
+    await writeFile(profile, JSON.stringify({ url: `http://127.0.0.1:${port}` }));
+
+    const shown = await runCliAsync(["access", "--show", "my-show", "--profile", profile]);
+    assert.equal(shown.status, 0, shown.stderr);
+
+    const summary = JSON.parse(shown.stdout);
+    assert.deepEqual(Object.keys(summary).sort(), ["actor", "canChangeOwnAccess", "mode", "shows"]);
+    assert.equal(summary.mode, "agent");
+    assert.equal(summary.canChangeOwnAccess, true);
+    assert.equal(summary.shows[0].slug, "my-show");
+    assert.match(bodies[0].url, /capabilities$/);
+    assert.deepEqual(JSON.parse(bodies[0].body), { slug: "my-show" });
+  } finally {
+    server.closeAllConnections();
+    await new Promise((resolve) => {
+      server.close(() => resolve());
+    });
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 await test("ordinary CLI calls scope saved headers to the profile origin", async () => {
   const directory = await mkdtemp(join(tmpdir(), "podstead-profile-origin-"));
 
@@ -216,6 +290,7 @@ await test("CLI supports -h, -v, plain-text and JSON help, subcommand help, vali
   assert.equal(help.status, 0);
   assert.match(help.stdout, /^Usage: podstead/);
   assert.match(help.stdout, /release prepare\|publish\|schedule\|cancel\|retry\|get\|list/);
+  assert.match(help.stdout, /^ {2}access \[show\|full\|set\|mode review\|agent\]/m);
 
   const jsonHelp = runCli(["--help", "--json"]);
   assert.equal(jsonHelp.status, 0);

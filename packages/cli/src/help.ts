@@ -125,10 +125,10 @@ const subcommands = new Map<string, CommandHelp>([
   [
     "access",
     {
-      usage: "podstead access [show|full|set|mode] [review|agent] [--file FILE|-]",
+      usage: "podstead access [show|full|set|mode] [review|agent] [--show SHOW] [--file FILE|-]",
       summary: "See or change this agent's own access, or switch the installation's agent mode.",
       options: [
-        "show                    Report effective permissions per show (default)",
+        "show [--show SHOW]      Per-show summary of what you can publish, schedule, cancel and withdraw (default)",
         "full                    Give this agent every show and every permission it may hold",
         "set --file FILE|-       Apply capabilities, shows and allShows from JSON",
         "mode review|agent       Owner only: require review for releases, or give agents full access",
@@ -420,7 +420,7 @@ const topLevelCommands = [
   "upload [--show] SHOW FILE --upload-root DIR [--key KEY]",
   "release prepare|publish|schedule|cancel|retry|get|list --show SHOW",
   "grant list|create|revoke",
-  "view VIEW --show SHOW [--episode ID]",
+  "access [show|full|set|mode review|agent] [--show SHOW]",
   "backup [--out DIR] [--show SHOW]",
   "restore DIR [--dry-run] [--show SHOW]",
   "mcp --stdio",
