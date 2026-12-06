@@ -21,6 +21,7 @@ To set up Cloudflare hosting, follow the [installation guide](/start/install/). 
 | Command                                            | Purpose                                           |
 | -------------------------------------------------- | ------------------------------------------------- |
 | `login`                                            | Sign in through your browser                      |
+| `logout`                                           | End the saved sign-in session                     |
 | `connect`                                          | Save a connection profile                         |
 | `podcast list`, `get`, `create`, `update`          | Manage shows and private settings                 |
 | `episode create`, `update`, `get`, `validate`      | Manage private episode drafts                     |
@@ -28,13 +29,13 @@ To set up Cloudflare hosting, follow the [installation guide](/start/install/). 
 | `release prepare`, `publish`, `schedule`, `cancel` | Plan and authorize public changes                 |
 | `release get`, `list`, `retry`                     | Inspect publication and recover an accepted job   |
 | `grant list`, `create`, `revoke`                   | Manage agent access as the owner                  |
+| `access show`, `full`, `set`, `mode`               | Read or change this agent's access; `mode` switches review or agent mode |
 | `backup [--out DIR] [--show SHOW]`                 | Save podcast metadata to a private folder         |
 | `restore DIR [--dry-run] [--show SHOW]`            | Restore podcasts from a backup folder             |
 | `call`                                             | Run any operation with a JSON file                |
 | `mcp --stdio`                                      | Start a local MCP server                          |
 | `migration inspect`, `download`, `verify`, `redirect` | Copy an existing RSS feed into private drafts and check the result |
 | `workspace init`, `install`, `dev`                 | Set up and preview a local workspace for building views |
-| `install`                                          | Run `@podstead/installer` (`podstead-install`)    |
 
 Use `podstead podcast create --slug my-show --title "My Show"` to set the slug when you create a show. On `create`, `--slug` takes precedence over a positional slug or `--show`.
 
@@ -85,6 +86,6 @@ A successful publish command can return an accepted job that is still running. R
 
 - `podstead workspace init DIRECTORY [--local] [--skip-install]` creates a new workspace that uses matching npm versions. With `--local`, it uses the package files bundled with the CLI.
 - `podstead workspace install DIRECTORY` runs the dependency install and checks again. It keeps the files you wrote.
-- `podstead workspace dev [DIRECTORY] [--port 5077]` starts a preview on this computer that uses your connection profile.
+- `podstead workspace dev [DIRECTORY] [--port 5077]` starts a preview on this computer that uses your connection profile. It uses the workspace's own Vite, so start it with `npm run dev` inside the workspace.
 
 Read the [workspace guide](/architecture/local-workspace/) for credentials, checks, recovery, and preview limits.

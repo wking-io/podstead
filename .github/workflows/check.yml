@@ -30,7 +30,7 @@ jobs:
               - "!docs/**"
               - "!sites/landing/**"
               - "!bench/**"
-              - "!test/{browser,visual}/**"
+              - "!test/browser/**"
               - "!{AGENTS,THIRD_PARTY_NOTICES}.md"
               - "!LICENSE"
               - "!.github/workflows/release.yml"
@@ -40,7 +40,7 @@ jobs:
         with:
           filters: |
             browser:
-              - "{apps,packages,src,public,scripts,test/browser,test/ui,test/fixtures}/**"
+              - "{apps,packages,src,public,scripts,test/browser,test/fixtures}/**"
               - "test/browser-server.ts"
               - "playwright.config.ts"
               - "{package,tsconfig}.json"
@@ -65,7 +65,7 @@ jobs:
         run: pnpm run check
       - if: github.event_name != 'workflow_dispatch'
         run: |
-          for project in tsconfig.json apps/task-ui/tsconfig.json apps/upload/tsconfig.json infra/tsconfig.json test/tsconfig.json test/browser/tsconfig.json bench/tsconfig.json; do
+          for project in tsconfig.json packages/ui/tsconfig.json apps/upload/tsconfig.json infra/tsconfig.json test/tsconfig.json test/browser/tsconfig.json bench/tsconfig.json; do
             pnpm exec tsrs --noEmit -p "$project"
           done
       - run: pnpm run check:release
@@ -160,21 +160,6 @@ jobs:
         with:
           name: windows-failures
           path: test-results/
-  visual:
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: macos-26
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup
-      - run: pnpm run setup --local
-      - run: pnpm run build
-      - uses: ./.github/actions/playwright
-      - run: pnpm run test:visual
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: visual-diffs
-          path: test-results/
   benchmarks:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
@@ -199,7 +184,7 @@ jobs:
           retention-days: 30
   required:
     if: ${{ !cancelled() }}
-    needs: [changes, lint, check, browser, windows, visual, benchmarks]
+    needs: [changes, lint, check, browser, windows, benchmarks]
     runs-on: ubuntu-latest
     steps:
       - name: Fail if any job failed or was cancelled

@@ -1,12 +1,12 @@
 # MCP connections
 
-The current CLI and remote server expose the canonical operations listed in [the operations reference](https://podstead.wking.dev/docs/reference/operations/). Agents can publish only with explicit per-show grants. New credentials are draft-only by default; owners need not use the studio for publishing.
+The current CLI and remote server expose the canonical operations listed in [the operations reference](https://podstead.wking.dev/docs/reference/operations/). Connected agents get full access by default (every show and every permission except `grants:manage`) and can change it with `update_access`. In review mode a person publishes each release. Scoped credentials from `create_grant` carry only what the owner lists.
 
 The server runs in the user’s Cloudflare account. Remote connections work independently of any local CLI process. Collaborators sign in individually; see [Share podcast management](https://podstead.wking.dev/docs/guides/permissions/).
 
 ## Remote OAuth
 
-Connect an MCP client to `https://studio.example.com/mcp`. The server advertises protected-resource and authorization-server metadata. The client registers, uses PKCE, and sends the signed-in owner or collaborator to `/authorize` behind Cloudflare Access. Consent shows the client/redirect identity, offers only shows and capabilities available to that person, and leaves publishing/scheduling unchecked. Complete the consent only for the requested scopes.
+Connect an MCP client to `https://studio.example.com/mcp`. The server advertises protected-resource and authorization-server metadata. The client registers, uses PKCE, and sends the signed-in owner or collaborator to `/authorize` behind Cloudflare Access. Consent shows the client/redirect identity, offers only shows and capabilities available to that person, and starts with all of them checked (release permissions stay unchecked in review mode). Complete the consent only for the requested scopes.
 
 OAuth tokens resolve to the same Directory principal/grants as scoped credentials. Revoke the grant with `revoke_grant` or the CLI to stop new tool calls and previews. Accepted schedules require explicit cancellation. OAuth refresh tokens do not bypass a revoked application grant. Dynamic client registration is supported; Client ID Metadata Documents are disabled. KV stores OAuth protocol state.
 

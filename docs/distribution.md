@@ -61,7 +61,7 @@ Both MCP transports expose `get_distribution({slug})`, returning readiness, subm
 
 > Check whether `my-podcast` is ready for distribution and give me the remaining steps and submission links.
 
-Default agent credentials cannot publish or change distribution. An explicit `distribution:write` grant enables the canonical `save_distribution` and `distribution_action` operations, including supported Podcast Index calls. Publishing remains a separate capability. The HTTP API uses the same operations and permission checks:
+`distribution:write` enables the canonical `save_distribution` and `distribution_action` operations, including supported Podcast Index calls. Connected agents have it by default; scoped grants need it listed. Publishing is a separate capability. The HTTP API uses the same operations and permission checks:
 
 | Method | Path                          | Purpose                                                                                   |
 | ------ | ----------------------------- | ----------------------------------------------------------------------------------------- |

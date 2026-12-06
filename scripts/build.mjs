@@ -44,7 +44,7 @@ NodeRuntime.runMain(
         noExternal: ["@podstead/contracts"],
         external: ["react", "react-dom", "effect", "@cloudflare/kumo"],
         clean: true,
-        tsconfig: "apps/task-ui/tsconfig.json",
+        tsconfig: "packages/ui/tsconfig.json",
         esbuildOptions(options) {
           options.jsx = "automatic";
         },
@@ -87,10 +87,8 @@ NodeRuntime.runMain(
           "effect",
           "@effect/platform-node",
           "@modelcontextprotocol/server",
-          "@modelcontextprotocol/ext-apps",
           "vite",
           "cross-spawn",
-          "@podstead/installer",
         ],
         clean: true,
         tsconfig: "tsconfig.json",
@@ -119,24 +117,6 @@ NodeRuntime.runMain(
         tsconfig: "tsconfig.json",
       }),
     );
-    yield* Effect.tryPromise(() => viteBuild({ configFile: "apps/task-ui/vite.config.ts" }));
-    let html = yield* fs.readFileString("public/task/index.html");
-
-    for (const match of html.matchAll(/<script[^>]*src="([^"]+)"[^>]*><\/script>/g)) {
-      const js = yield* fs.readFileString(`public${match[1]}`);
-      html = html.replace(
-        match[0],
-        () =>
-          `<script type="module">${js.replaceAll(/<\/script/gi, String.raw`<\/script`)}</script>`,
-      );
-    }
-
-    for (const match of html.matchAll(/<link[^>]*href="([^"]+\.css)"[^>]*>/g)) {
-      const css = yield* fs.readFileString(`public${match[1]}`);
-      html = html.replace(match[0], () => `<style>${css}</style>`);
-    }
-
-    yield* fs.writeFileString("public/task/inline.html", html);
     yield* Effect.tryPromise(() => viteBuild({ configFile: "apps/upload/vite.config.ts" }));
     const deploymentAssets = ".podstead/assets";
     yield* fs.remove(deploymentAssets, { recursive: true, force: true });
@@ -154,6 +134,7 @@ NodeRuntime.runMain(
         target: "es2022",
         external: ["cloudflare:workers", "node:*"],
         conditions: ["workerd", "worker", "browser"],
+        minify: true,
       }),
     );
     yield* Effect.tryPromise(() =>

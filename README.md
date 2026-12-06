@@ -8,7 +8,7 @@ Podstead is open-source podcast hosting that runs in your own Cloudflare account
 
 - Upload audio and artwork, add chapters, and publish an RSS feed.
 - Keep drafts private. Review, publish, schedule, correct, or withdraw episodes.
-- Give agents access to specific shows and tasks. Publishing is off by default.
+- Agents get full access by default and can narrow it themselves. Switch to review mode to publish each release yourself.
 - Serve released media directly from Cloudflare R2.
 - Track directory setup for Apple Podcasts, Spotify, Amazon Music, and Podcast Index.
 

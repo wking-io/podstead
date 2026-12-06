@@ -177,6 +177,14 @@
   padding: 0;
   gap: var(--podstead-gap-text);
 }
+.podstead-markers button {
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  min-height: 36px;
+  white-space: normal;
+  text-align: start;
+}
 .podstead-markers button[aria-current="true"] {
   background: var(--color-kumo-tint);
 }

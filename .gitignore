@@ -15,7 +15,6 @@ audio/
 *.tmp
 .alchemy/
 .podstead/
-public/task/
 public/upload/
 *.tgz
 .DS_Store

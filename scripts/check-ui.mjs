@@ -199,7 +199,7 @@ const sources = Effect.fn(function* (dir) {
 export const checkUi = Effect.fn(function* () {
   const fs = yield* FileSystem.FileSystem;
 
-  const files = (yield* Effect.forEach(["packages/ui/src", "apps/task-ui/src"], sources, {
+  const files = (yield* Effect.forEach(["packages/ui/src"], sources, {
     concurrency: "unbounded",
   })).flat();
 

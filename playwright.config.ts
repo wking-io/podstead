@@ -12,7 +12,7 @@ export default defineConfig({
     { name: "chromium", use: { browserName: "chromium" } },
     {
       name: "webkit",
-      testMatch: /(?:ui-guardrails|distribution-task)\.spec\.ts/,
+      testMatch: /ui-kit\.spec\.ts/,
       use: { browserName: "webkit" },
     },
   ],
