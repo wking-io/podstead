@@ -9,7 +9,7 @@ const { taskActionTransition, taskActionFeedback } = await tsImport(
 );
 
 const { contentLoadTransition, distributionLoadTransition } = await tsImport(
-  "../packages/ui/src/task-load-state.ts",
+  "../apps/task-ui/src/task-load-state.ts",
   import.meta.url,
 );
 

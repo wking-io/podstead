@@ -10,14 +10,22 @@ import {
   EmptyState,
   TaskFeedbackRegion,
   TaskActions,
-} from "./composition";
-import { FeedAddress, DistributionReadiness, DistributionDestination } from "./distribution";
-import type { DistributionReport, DistributionDraft, Destination } from "./distribution";
-import type { TaskFeedback } from "./task-action";
+} from "../../../packages/ui/src/composition";
+import {
+  FeedAddress,
+  DistributionReadiness,
+  DistributionDestination,
+} from "../../../packages/ui/src/distribution";
+import type {
+  DistributionReport,
+  DistributionDraft,
+  Destination,
+} from "../../../packages/ui/src/distribution";
+import type { TaskFeedback } from "../../../packages/ui/src/task-action";
 
 type Provider = Destination["id"];
 
-export type DistributionRecipeProps = {
+type DistributionLayoutProps = {
   slug: string;
   state:
     | { kind: "loading" }
@@ -41,7 +49,7 @@ export type DistributionRecipeProps = {
       };
 };
 
-export function DistributionRecipe({ slug, state }: DistributionRecipeProps) {
+export function DistributionLayout({ slug, state }: DistributionLayoutProps) {
   return (
     <TaskFrame>
       <ResourceHeader
@@ -53,7 +61,7 @@ export function DistributionRecipe({ slug, state }: DistributionRecipeProps) {
   );
 }
 
-function DistributionContent({ state }: Pick<DistributionRecipeProps, "state">) {
+function DistributionContent({ state }: Pick<DistributionLayoutProps, "state">) {
   if (state.kind === "loading") {
     return <LoadingState />;
   }

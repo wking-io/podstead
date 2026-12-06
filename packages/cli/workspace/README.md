@@ -9,7 +9,7 @@ podstead connect https://studio.example.com --token-file /private/path/agent-tok
 npm run dev
 ```
 
-Open the printed local address. Your agent can add task context to the URL (`?view=show-setup&slug=your-show`) or compose a new view in `src/main.tsx`. Read `AGENTS.md` before authoring. The browser calls the local preview, which forwards validated JSON operations and proxies binary transfers while keeping credentials in its server process. Server permissions still control every action.
+Open the printed local address. Your agent composes the view the user asked for in `src/main.tsx`; the starter is an empty frame. Read `AGENTS.md` before authoring. The browser calls the local preview, which forwards validated JSON operations and proxies binary transfers while keeping credentials in its server process. Server permissions still control every action.
 
 `npm run check` validates types and known UI source rules. `npm run build` also verifies bundling. Review behavior and phone/desktop layouts with the agent's browser tools before considering a view complete. Build output is an authoring check; a static deployment needs its own authenticated transport.
 
