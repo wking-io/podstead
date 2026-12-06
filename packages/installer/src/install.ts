@@ -1,4 +1,4 @@
-import { Effect, FileSystem } from "effect";
+import { Effect, FileSystem, Option } from "effect";
 import { ChildProcess } from "effect/process";
 import type { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
 import { resolve } from "node:path";
@@ -6,6 +6,7 @@ import { URL, fileURLToPath } from "node:url";
 import { readInstallation } from "../../../infra/config";
 import { verifyInstallationHealth } from "./health";
 import { CloudflareApi, checkHostnames } from "./hosts";
+import { cloudflareIdentityProviderEnv, findCloudflareSignIn } from "./sign-in";
 import { LocalError } from "./errors";
 
 export type InstallOptions = {
@@ -32,6 +33,9 @@ export type InstallResult =
       readonly name: string;
       readonly stage: string;
       readonly health: string | undefined;
+      readonly mcp?: string;
+      readonly feeds?: string;
+      readonly next?: string;
     };
 
 export type Installation =
@@ -160,6 +164,19 @@ export function install(
               ),
             );
 
+            const cloudflareSignIn = yield* findCloudflareSignIn(config).pipe(
+              Effect.provide(CloudflareApi),
+              Effect.mapError((cause) =>
+                cause instanceof LocalError
+                  ? cause
+                  : new LocalError({
+                      operation: "installation.sign-in",
+                      message: "Cannot load the Cloudflare credentials.",
+                      cause,
+                    }),
+              ),
+            );
+
             const alchemy = fileURLToPath(new URL("../bin/cli.js", import.meta.resolve("alchemy")));
 
             const stack =
@@ -184,7 +201,10 @@ export function install(
               stdout: "inherit",
               stderr: "inherit",
               extendEnv: true,
-              env: { PODSTEAD_INSTALLATION: file },
+              env: {
+                PODSTEAD_INSTALLATION: file,
+                [cloudflareIdentityProviderEnv]: Option.getOrElse(cloudflareSignIn, () => ""),
+              },
               forceKillAfter: 2000,
             }).pipe(
               Effect.mapError(
@@ -226,15 +246,26 @@ export function install(
               );
             }
 
-            return {
+            const result = {
               applied: state.status === "ready",
               planned: state.status === "planned",
               name: config.name,
               stage: config.stage,
               health:
                 state.status === "ready"
-                  ? "MCP discovery and owner route protection verified"
+                  ? "Public DNS, MCP discovery and owner route protection verified"
                   : undefined,
+            } satisfies InstallResult;
+
+            if (state.status !== "ready") {
+              return result;
+            }
+
+            return {
+              ...result,
+              mcp: `https://${config.controlHost}/mcp`,
+              feeds: `https://${config.mediaHost}/shows/<slug>/feed.xml`,
+              next: `Ready to connect: ${config.controlHost} resolves and answers. Share https://${config.controlHost}/mcp now. https://${config.mediaHost}/ itself stays empty (404); each show's feed lives under /shows/<slug>/feed.xml.`,
             } satisfies InstallResult;
           }),
         ),
