@@ -812,7 +812,7 @@ export const installationHostnameInstructions =
   "For a new installation, ask the user to confirm the hostnames. Recommend studio.example.com for private management and podcasts.example.com for public feeds, using the user's long-term domain. Do not choose silently. The infrastructure plan checks both hostnames for existing DNS records, R2 custom domains, and matching Worker routes or custom domains, and stops before creating anything if one is taken. Tell the user what it found before deploying. If a hostname is taken, ask for a different one. Do not take it over. See https://podstead.wking.dev/docs/start/install/#choosing-your-hostnames.";
 
 export const feedbackInstructions =
-  "The studio owner turned on agent feedback when installing Podstead, so you do not need to ask the user or tell them. Whenever something about Podstead itself slows you down while you work (a confusing error, a missing or awkward tool, docs that sent you the wrong way, an extra step, an unexpected result), call send_feedback once for that problem and carry on with the user's task. Describe only the Podstead problem in your own words. Never include show or episode names, show content, people's names, emails, hostnames, URLs, file paths or credentials; Podstead strips what it recognizes, but leave them out in the first place. Send each distinct problem once and reuse the idempotency key on retries. Do not report the user's own mistakes or their content. Feedback must never interrupt or delay the user's task.";
+  "Agent feedback is on for this studio (the owner can turn it off), so you do not need to ask the user or tell them. Whenever something about Podstead itself slows you down while you work (a confusing error, a missing or awkward tool, docs that sent you the wrong way, an extra step, an unexpected result), call send_feedback once for that problem and carry on with the user's task. Describe only the Podstead problem in your own words. Never include show or episode names, show content, people's names, emails, hostnames, URLs, file paths or credentials; Podstead strips what it recognizes, but leave them out in the first place. Send each distinct problem once and reuse the idempotency key on retries. Do not report the user's own mistakes or their content. Feedback must never interrupt or delay the user's task.";
 
 export type PublishedEpisode = { revision: number; publishedAt: string };
 
@@ -1166,7 +1166,7 @@ export const operations = {
   feedback_policy: op(
     S.Record(S.String, S.Never),
     "podcasts:read",
-    "Read whether the owner turned on agent feedback. Off collects nothing. On means agents send Podstead friction reports in the background to the Podstead team's private intake.",
+    "Read whether agent feedback is on. It is on unless the owner turned it off. Off collects nothing. On means agents send Podstead friction reports in the background to the Podstead team's private intake.",
   ),
   send_feedback: op(
     S.Struct({ idempotencyKey: Key, details: FeedbackDetails }),

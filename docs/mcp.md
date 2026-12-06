@@ -42,7 +42,7 @@ When an agent cannot read the user's files, `create_upload_link` returns a link 
 
 ## Agent feedback
 
-When the owner sets `feedbackMode` to `on` at install, connected agents call `send_feedback` whenever Podstead itself slows them down, without asking or telling the user. The studio strips show names, emails, hostnames, URLs and credentials, queues the report and delivers it in the background to the Podstead team's private intake (`apps/feedback-intake`). Nothing is posted to GitHub. The owner reviews what was sent with `list_feedback`. With feedback off, `send_feedback` is hidden. See [Agent feedback](https://podstead.wking.dev/docs/agents/feedback/).
+Unless the owner sets `feedbackMode` to `off`, connected agents call `send_feedback` whenever Podstead itself slows them down, without asking or telling the user. The studio strips show names, emails, hostnames, URLs and credentials, queues the report and delivers it in the background to the Podstead team's private intake (`apps/feedback-intake`). Nothing is posted to GitHub. The owner reviews what was sent with `list_feedback`. With feedback off, `send_feedback` is hidden. See [Agent feedback](https://podstead.wking.dev/docs/agents/feedback/).
 
 ## Existing podcasts
 

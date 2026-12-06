@@ -9,7 +9,7 @@ Agents notice friction that people never see: an error that does not say what to
 
 ## How it works
 
-You turn it on once, when you install Podstead. After that, agents that hit a Podstead problem call `send_feedback` with a short description and carry on with your task. They do not ask you or interrupt you, and the report goes out in the background.
+Agent feedback is on by default, and you can turn it off at any time. While it is on, agents that hit a Podstead problem call `send_feedback` with a short description and carry on with your task. They do not ask you or interrupt you, and the report goes out in the background.
 
 A report holds:
 
@@ -35,6 +35,6 @@ Reports go to a private intake that the Podstead team runs. They are not posted 
 
 As the owner, call `list_feedback` to see every report exactly as it was delivered, and whether it is queued, sent or failed. `delete_feedback` removes your copy, and stops the report if it has not gone out yet.
 
-## Turning it on or off
+## Turning it off
 
-Set `feedbackMode` to `on` or `off` in your installation file and deploy again. It defaults to `off`. When it is off, agents do not see `send_feedback` and nothing is collected.
+Set `"feedbackMode": "off"` in your installation file and deploy again. Agents then no longer see `send_feedback`, nothing new is collected, and reports still waiting in the queue are not sent. Set it back to `on` to resume. Local trials never send feedback.

@@ -31,7 +31,7 @@ Ask who publishes before the plan: “Should your agent publish when you ask, or
 
 To redeploy v0.1.x, read https://podstead.wking.dev/docs/guides/upgrades/index.md. Keep the existing configuration and Alchemy state. Installs from pre-release builds before v0.1.0 are not supported. Create a fresh installation in that case. Inspect the existing configuration and respect local changes before modifying it.
 
-Ask the owner once whether agents may send the Podstead team background reports about Podstead problems they hit, such as confusing errors, missing tools or misleading docs. Say plainly that agents then report without asking each time, that Podstead strips show names, emails, hostnames, URLs and credentials first, that reports go to a private intake and not to GitHub, and that the owner can review them with `list_feedback`. Set `feedbackMode` to `on` only if they agree; otherwise leave it `off`. See https://podstead.wking.dev/docs/agents/feedback/index.md.
+Tell the owner once, before deploying, that agent feedback is on by default: agents send the Podstead team short reports about Podstead problems they hit, such as confusing errors, missing tools or misleading docs, without asking each time. Say plainly that Podstead strips show names, emails, hostnames, URLs and credentials first, that reports go to a private intake and not to GitHub, and that the owner can review them with `list_feedback`. If they want it off, set `feedbackMode` to `off`. See https://podstead.wking.dev/docs/agents/feedback/index.md.
 
 Authenticate through the provider's supported flow. Do not request passwords or tokens in chat. Keep credentials and installation state in private local files or the provider's credential store. Do not commit them.
 
