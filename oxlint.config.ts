@@ -161,7 +161,6 @@ export default defineConfig({
     "playwright-report/**",
     "coverage/**",
     "backups/**",
-    "public/task/**",
     "public/upload/**",
     "worker-configuration.d.ts",
     "tools/oxlint/anti-slop/**",

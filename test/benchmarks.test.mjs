@@ -12,7 +12,7 @@ const { compare } = await tsImport("../bench/report.ts", import.meta.url);
 const { suites } = await tsImport("../bench/catalog.ts", import.meta.url);
 
 await test("every registered state benchmark exercises its production outcome", () => {
-  assert.equal(coverage(suites).length, 122);
+  assert.equal(coverage(suites).length, 105);
 
   for (const suite of suites) {
     for (const [state, cases] of Object.entries(suite.states)) {

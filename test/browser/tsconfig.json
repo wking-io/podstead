@@ -5,5 +5,5 @@
     "lib": ["ES2024", "DOM"],
     "jsx": "react-jsx"
   },
-  "include": ["**/*.ts"]
+  "include": ["**/*.ts", "**/*.tsx"]
 }

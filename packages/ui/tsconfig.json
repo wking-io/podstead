@@ -11,5 +11,5 @@
     "esModuleInterop": true,
     "ignoreDeprecations": "6.0"
   },
-  "include": ["src", "../../packages/ui/src"]
+  "include": ["src"]
 }

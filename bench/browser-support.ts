@@ -42,17 +42,6 @@ export async function repeated(
   return summarize(id, values);
 }
 
-export async function paint(page: Page) {
-  await page.evaluate(
-    () =>
-      new Promise<void>((resolve) => {
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => resolve());
-        });
-      }),
-  );
-}
-
 export async function saveResults(name: string, results: Array<Result>, page: Page) {
   const browser = page.context().browser();
   expect(browser).not.toBeNull();
