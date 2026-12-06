@@ -44,13 +44,8 @@ export const Installation = Schema.Struct({
   identityProviderIds: Schema.optionalKey(Schema.Array(Schema.String.check(Schema.isMinLength(1)))),
   state: Schema.optionalKey(StateConfig),
   agentPublishing: Schema.optionalKey(Schema.Literals(["review", "agent"])),
-  feedbackMode: Schema.optionalKey(Schema.Literals(["off", "review", "automatic"])),
-  feedbackRepository: Schema.optionalKey(
-    Schema.String.check(
-      Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}$/),
-      Schema.makeFilter((value) => ![".", ".."].includes(value.split("/")[1])),
-    ),
-  ),
+  feedbackMode: Schema.optionalKey(Schema.Literals(["off", "on"])),
+  feedbackIntakeUrl: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^https:\/\/\S+$/))),
 });
 
 const allowsSignIn = (input: typeof Installation.Type) =>
@@ -108,12 +103,6 @@ export const readInstallation = Effect.fn(function* (path: string) {
   if (input.publicBucket === input.privateBucket) {
     return yield* Effect.fail(
       new ConfigurationError({ message: "publicBucket and privateBucket must be distinct." }),
-    );
-  }
-
-  if (input.feedbackMode === "automatic" && !input.feedbackRepository) {
-    return yield* Effect.fail(
-      new ConfigurationError({ message: "Automatic feedback requires feedbackRepository." }),
     );
   }
 

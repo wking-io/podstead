@@ -148,7 +148,7 @@ await test("agent documentation and search ship alongside the human pages", asyn
   assert.ok(operationNames.includes("prepare_release"));
   assert.ok(!operationNames.includes("open_view"));
   assert.ok(operationNames.includes("create_upload_link"));
-  assert.ok(operationNames.includes("prepare_ui_feedback"));
+  assert.ok(operationNames.includes("send_feedback"));
   assert.ok(operationNames.includes("import_episode"));
   await access(new URL("docs/architecture/local-workspace/index.md", output));
   await access(new URL("docs/guides/migration/index.md", output));

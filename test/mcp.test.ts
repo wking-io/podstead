@@ -184,7 +184,7 @@ it("publishes a new podcast entirely through scoped MCP and binary transfer, wit
   expect(
     (await client.listTools()).tools.find((t) => t.name === "get_episode")?._meta,
   ).toBeUndefined();
-  expect(client.getInstructions()).not.toContain("prepare_ui_feedback");
+  expect(client.getInstructions()).not.toContain("send_feedback");
 
   const patchedShow = await call("save_podcast", {
     slug,

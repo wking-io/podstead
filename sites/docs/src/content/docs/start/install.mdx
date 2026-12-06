@@ -101,6 +101,10 @@ By default your agent gets full access: every show, including ones created later
 
 You can uncheck anything on the approval screen. To switch later without deploying, run `podstead access mode review` or `podstead access mode agent` as the owner.
 
+## Agent feedback
+
+Agents send the Podstead team short reports about friction they hit while operating your studio, in the background and without asking you each time. Podstead strips show names, emails, hostnames, URLs and credentials first, and reports go to a private intake, never to GitHub. This is on by default. To turn it off, set `"feedbackMode": "off"`. [What a report contains](/agents/feedback/)
+
 ## Choosing your hostnames
 
 Use names on a domain you own and plan to keep: `studio.example.com` for `controlHost` (private management with Cloudflare Access sign-in) and `podcasts.example.com` for `mediaHost` (public feeds and audio). The hostnames must be different, and each must belong to a DNS zone in the same Cloudflare account.

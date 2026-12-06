@@ -15,6 +15,7 @@
   "include": [
     "src/**/*.ts",
     "apps/worker/**/*.ts",
+    "apps/feedback-intake/**/*.ts",
     "packages/contracts/**/*.ts",
     "packages/core/**/*.ts",
     "packages/sdk/**/*.ts",

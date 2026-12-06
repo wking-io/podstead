@@ -32,7 +32,7 @@ export const localWorker = <const TWorker>(worker: TWorker, port: number) => ({
     ACCESS_AUD: text<string>(""),
     AGENT_PUBLISHING: text<string>("agent"),
     FEEDBACK_MODE: text<string>("off"),
-    FEEDBACK_REPOSITORY: text<string>(""),
+    FEEDBACK_INTAKE_URL: text<string>(""),
     OWNER_EMAIL: text<string>("owner@example.com"),
     OAUTH_KV: { type: "kv", id: "local-oauth-only" } as const,
     PUBLIC: { type: "r2", name: "podstead-public" } as const,
