@@ -126,6 +126,7 @@ export const podcastStack = Effect.fn(function* (
           OWNER_EMAIL: config.ownerEmail.toLowerCase(),
           ACCESS_TEAM_DOMAIN: config.teamDomain,
           ACCESS_AUD: owner.aud,
+          AGENT_PUBLISHING: config.agentPublishing ?? "review",
           FEEDBACK_MODE: config.feedbackMode ?? "off",
           FEEDBACK_INTAKE_URL: config.feedbackIntakeUrl ?? "",
         },
@@ -137,7 +138,7 @@ export const podcastStack = Effect.fn(function* (
         media: `https://${config.mediaHost}`,
         mcp: `https://${config.controlHost}/mcp`,
         connect:
-          "Use OAuth, or sign in as owner and create a per-show grant. No agent can publish by default.",
+          "Use OAuth, or sign in as owner and create a per-show grant. Agents publish only if you allow it when you connect them.",
       };
     }),
   );

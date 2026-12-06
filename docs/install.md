@@ -36,7 +36,7 @@ Inspect the plan before applying. Alchemy performs the apply confirmation; `--ye
 
 Add `https://YOUR_MANAGEMENT_HOST/mcp` to an OAuth-capable MCP client. Sign in as the configured owner and approve only the requested capabilities. Use an owner-authenticated CLI/API session and `add_collaborator` to give another email scoped access; share the same MCP URL and have them sign in individually. See [Share podcast management](https://podstead.wking.dev/docs/guides/permissions/).
 
-The CLI and stdio adapter are optional conveniences for local files, scripting and development. They are not the hosted MCP server and need not run for remote connections. A remote client can upload through a task view's file picker.
+The CLI and stdio adapter are optional conveniences for local files, scripting and development. They are not the hosted MCP server and need not run for remote connections. A remote client can get a one-time upload link with `create_upload_link` and hand it to the user.
 
 ## Deployment state
 

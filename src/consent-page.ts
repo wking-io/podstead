@@ -11,7 +11,8 @@ const capabilityDescriptions: Record<Capability, CapabilityCopy> = {
   "podcasts:read": { label: "View podcasts and episodes" },
   "podcasts:create": {
     label: "Create new podcasts",
-    consequence: "New shows start private and do not grant publishing.",
+    consequence:
+      "New shows start private. Publishing permissions you allow here also apply to shows this app creates.",
   },
   "drafts:write": { label: "Edit private drafts" },
   "assets:upload": { label: "Upload audio and artwork" },
@@ -44,8 +45,21 @@ type ConsentPageInput = {
   capabilities: ReadonlyArray<Capability>;
   selectedShows?: ReadonlyArray<string>;
   selectedCapabilities?: ReadonlyArray<Capability>;
+  agentPublishing?: AgentPublishing;
   error?: string | null;
 };
+
+export type AgentPublishing = "review" | "agent";
+
+const agentPublishingCapabilities: ReadonlyArray<Capability> = [
+  "releases:publish",
+  "releases:schedule",
+  "releases:cancel",
+];
+
+export function agentPublishingMode(value: string | undefined): AgentPublishing {
+  return value === "agent" ? "agent" : "review";
+}
 
 const consentStyles = `
 :root {
@@ -243,7 +257,14 @@ button {
 export function renderConsentPage(input: ConsentPageInput): string {
   const selectedShows = new Set(input.selectedShows ?? []);
 
-  const selectedCapabilities = new Set(input.selectedCapabilities ?? defaultAgentCapabilities);
+  const agentPublishes = input.agentPublishing === "agent";
+
+  const selectedCapabilities = new Set(
+    input.selectedCapabilities ??
+      (agentPublishes
+        ? [...defaultAgentCapabilities, ...agentPublishingCapabilities]
+        : defaultAgentCapabilities),
+  );
 
   const showsMarkup = input.shows.length
     ? input.shows
@@ -296,7 +317,7 @@ ${input.error ? `<div class="banner" role="alert">${escape(input.error)}</div>` 
     <legend>Permissions</legend>
     <div class="card">${capabilitiesMarkup}</div>
   </fieldset>
-  <p class="secondary">Publishing is off by default. Scheduled releases still publish if you disconnect this app later. Cancel them separately.</p>
+  <p class="secondary">${agentPublishes ? "This installation lets agents publish when you ask, so publishing starts checked. Uncheck it to review and publish yourself." : "Publishing is off by default, so you review and publish each release yourself."} Scheduled releases still publish if you disconnect this app later. Cancel them separately.</p>
   <div class="actions">
     <button class="btn-primary" type="submit" name="decision" value="approve">Allow selected access</button>
     <button class="btn-secondary" type="submit" name="decision" value="deny">Deny</button>

@@ -9,5 +9,6 @@
   "privateBucket": "podstead-private",
   "createEmailIdentityProvider": true,
   "state": { "backend": "cloudflare" },
+  "agentPublishing": "review",
   "feedbackMode": "off"
 }
