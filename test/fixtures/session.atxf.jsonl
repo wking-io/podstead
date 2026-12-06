@@ -1,0 +1,10 @@
+{"type":"transcript","atxf":"0.1","id":"fixture","time":"2026-12-05T00:00:00.000Z","title":"fixture","source":{"agent":"pi"}}
+{"type":"settings","id":"settings","time":"2026-12-05T00:00:00.000Z","model":{"provider":"example","id":"example-model"},"parentId":null}
+{"type":"message","id":"u1","time":"2026-12-05T00:00:01.000Z","role":"user","content":"publish [redacted:resource-identifier] please","parentId":"settings"}
+{"type":"message","id":"a1","time":"2026-12-05T00:00:02.000Z","role":"assistant","content":[{"type":"tool_call","id":"c1","name":"bash","kind":"function","arguments":{"command":"rg -n validPartReceipts node_modules/@podstead/cli/dist"}}],"parentId":"u1"}
+{"type":"message","id":"c1:result","time":"2026-12-05T00:00:03.000Z","role":"tool","toolCallId":"c1","toolName":"bash","content":"node_modules/@podstead/cli/dist/chunk-ABC123.js:12:function validPartReceipts(session) {","parentId":"a1"}
+{"type":"message","id":"a2","time":"2026-12-05T00:00:04.000Z","role":"assistant","content":[{"type":"text","text":"It's ready. Click **Publish** in the review page."}],"parentId":"c1:result"}
+{"type":"message","id":"u2","time":"2026-12-05T00:00:05.000Z","role":"user","content":"[From Axo Session x] follow up later","parentId":"a2"}
+{"type":"message","id":"a3","time":"2026-12-05T00:00:06.000Z","role":"assistant","content":[{"type":"tool_call","id":"c2","name":"codemode","kind":"function","arguments":{}},{"type":"tool_call","id":"c3","name":"bash","kind":"function","arguments":{"command":"/usr/bin/open 'https://studio.example.com/task/index.html?view=release-publish'"}}],"parentId":"u2"}
+{"type":"message","id":"c2:result","time":"2026-12-05T00:00:07.000Z","role":"tool","toolCallId":"c2","toolName":"codemode","content":"// packages/installer/src/errors.ts\nimport { Schema } from \"effect\";","parentId":"a3"}
+{"type":"message","id":"a4","time":"2026-12-05T00:00:08.000Z","role":"assistant","content":[{"type":"text","text":"Opened it for you."}],"parentId":"c2:result"}

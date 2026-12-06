@@ -57,6 +57,7 @@ jobs:
       - run: npm run test:migration
       - run: npm run test:workspace
       - run: npm run test:resources
+      - run: npm run test:evals
       - run: node scripts/smoke-packages.mjs
       - run: npm run dry-run
       - run: npx playwright install --with-deps chromium webkit

@@ -19,3 +19,4 @@ public/task/
 *.tgz
 .DS_Store
 .openai/
+evals/results/
