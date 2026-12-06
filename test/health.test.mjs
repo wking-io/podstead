@@ -10,12 +10,15 @@ const { verifyInstallationHealth } = await tsImport(
 
 const origin = "https://studio.example.com";
 
+const resolved = () => Effect.succeed("resolved");
+
 await test("deployment health waits through DNS and domain activation, then verifies owner protection", async () => {
   let discovery = 0;
   let waits = 0;
   await Effect.runPromise(
     verifyInstallationHealth(origin, {
       attempts: 3,
+      resolve: resolved,
       wait: () =>
         Effect.sync(() => {
           waits++;
@@ -49,6 +52,7 @@ await test("deployment health reports retained resources when DNS never resolves
     Effect.runPromise(
       verifyInstallationHealth(origin, {
         attempts: 2,
+        resolve: () => Effect.succeed("unknown"),
         wait: () => Effect.void,
         fetch: async () => {
           throw new TypeError("fetch failed", { cause: { code: "ENOTFOUND" } });
@@ -63,6 +67,7 @@ await test("deployment health never accepts an unprotected owner route or incorr
   await assert.rejects(
     Effect.runPromise(
       verifyInstallationHealth(origin, {
+        resolve: resolved,
         fetch: async (url) =>
           url.endsWith("/api/v1/list_grants")
             ? Response.json({ items: [] })
@@ -79,9 +84,105 @@ await test("deployment health never accepts an unprotected owner route or incorr
     Effect.runPromise(
       verifyInstallationHealth(origin, {
         attempts: 1,
+        resolve: resolved,
         fetch: async () => Response.json({ resource: "https://other.example/mcp" }),
       }),
     ),
     /without the expected resource/,
+  );
+});
+
+await test("deployment health waits for public DNS before touching the hostname", async () => {
+  const answers = ["missing", "missing", "resolved"];
+  const asked = [];
+  let fetched = 0;
+  await Effect.runPromise(
+    verifyInstallationHealth(origin, {
+      wait: () => Effect.void,
+      resolve: (host) =>
+        Effect.sync(() => {
+          asked.push(host);
+          assert.equal(fetched, 0, "No request may reach the hostname before it resolves");
+
+          return answers.shift();
+        }),
+      fetch: async (url) => {
+        fetched++;
+
+        return url.endsWith("/api/v1/list_grants")
+          ? new Response(null, { status: 302 })
+          : Response.json({ resource: `${origin}/mcp` });
+      },
+    }),
+  );
+  assert.deepEqual(asked, ["studio.example.com", "studio.example.com", "studio.example.com"]);
+});
+
+await test("deployment health stops before the hostname when public DNS never resolves", async () => {
+  await assert.rejects(
+    Effect.runPromise(
+      verifyInstallationHealth(origin, {
+        dnsAttempts: 2,
+        wait: () => Effect.void,
+        resolve: () => Effect.succeed("missing"),
+        fetch: async () => assert.fail("The hostname must not be requested"),
+      }),
+    ),
+    /does not resolve on public DNS.*Do not open or share the MCP link/,
+  );
+});
+
+await test("deployment health names a stale local DNS cache when public DNS already resolves", async () => {
+  await assert.rejects(
+    Effect.runPromise(
+      verifyInstallationHealth(origin, {
+        attempts: 1,
+        resolve: resolved,
+        fetch: async () => {
+          throw new TypeError("fetch failed", { cause: { code: "ENOTFOUND" } });
+        },
+      }),
+    ),
+    /this computer's resolver does not yet/,
+  );
+});
+
+await test("public DNS lookups use 1.1.1.1 and treat an unreachable resolver as unknown", async () => {
+  const { resolvePublicly } = await tsImport(
+    "../packages/installer/src/health.ts",
+    import.meta.url,
+  );
+
+  const urls = [];
+
+  const answer = await Effect.runPromise(
+    resolvePublicly("studio.example.com", async (url) => {
+      urls.push(url);
+
+      return Response.json(
+        url.includes("type=A&") || url.endsWith("type=A")
+          ? { Status: 0, Answer: [{ type: 1 }] }
+          : { Status: 0 },
+      );
+    }),
+  );
+
+  assert.equal(answer, "resolved");
+  assert.ok(
+    urls.every((url) => url.startsWith("https://1.1.1.1/dns-query?name=studio.example.com")),
+  );
+  assert.equal(
+    await Effect.runPromise(
+      resolvePublicly("studio.example.com", async () => Response.json({ Status: 3 })),
+    ),
+    "missing",
+  );
+  assert.equal(
+    await Effect.runPromise(
+      resolvePublicly("studio.example.com", async () => {
+        throw new TypeError("fetch failed");
+      }),
+    ),
+    "unknown",
   );
 });

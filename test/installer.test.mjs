@@ -147,7 +147,13 @@ await test("GitHub feedback configuration accepts a repository and rejects retir
 
 await test("sign-in requires an identity provider and rejects unknown configuration", () =>
   fixture(async (root) => {
+    await save(root, { ...config, createEmailIdentityProvider: false, cloudflareSignIn: false });
+    assert.equal(run(root, "setup.mjs", ["--validate"]).code, 1);
     await save(root, { ...config, createEmailIdentityProvider: false });
+    assert.equal(run(root, "setup.mjs", ["--validate"]).code, 0);
+    await save(root, { ...config, sessionDuration: "720h" });
+    assert.equal(run(root, "setup.mjs", ["--validate"]).code, 0);
+    await save(root, { ...config, sessionDuration: "a month" });
     assert.equal(run(root, "setup.mjs", ["--validate"]).code, 1);
     await save(root, {
       ...config,
@@ -194,6 +200,30 @@ await test("a live plan stops at a hostname conflict before Alchemy starts", () 
     assert.match((await readFile(requests, "utf8")).trim(), /^(GET [^\n]+\n?)+$/);
     await assert.rejects(access(join(root, ".alchemy")));
     await assert.rejects(access(join(root, ".podstead/install.lock")));
+  }));
+
+await test("a live plan stops before Alchemy when no sign-in method exists", () =>
+  fixture(async (root) => {
+    await save(root, { ...config, createEmailIdentityProvider: false });
+
+    const result = run(root, "install-alchemy.mjs", ["--plan", "--no-input"], {
+      NODE_OPTIONS: `--import ${join(process.cwd(), "test/fixtures/cloudflare-api.mjs")}`,
+      CLOUDFLARE_ACCOUNT_ID: "0123456789abcdef0123456789abcdef",
+      CLOUDFLARE_API_TOKEN: "test-token",
+      PODSTEAD_TEST_REQUESTS: join(root, "requests.log"),
+      PODSTEAD_TEST_CLOUDFLARE: JSON.stringify({
+        zones: [{ id: "a1b2c3d4e5f60718293a4b5c6d7e8f90", name: "example.com" }],
+        records: [],
+        buckets: {},
+        workerDomains: [],
+        routes: [],
+        identityProviders: [{ id: "pin", name: "PIN", type: "onetimepin" }],
+      }),
+    });
+
+    assert.equal(result.code, 1, result.output);
+    assert.match(result.output, /No sign-in method is available/);
+    await assert.rejects(access(join(root, ".alchemy")));
   }));
 
 await test("installation supports local and remote cloudflare state backends and rejects unknown backends", () =>

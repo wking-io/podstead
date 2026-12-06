@@ -17,8 +17,10 @@ The installer reads `installation.local.json`. It is local deployment configurat
 | `ownerEmail` | The single installation owner; other sign-ins require collaborator membership |
 | `publicBucket` | R2 bucket for published files |
 | `privateBucket` | Separate R2 bucket for originals and draft uploads |
-| `identityProviderIds` | Existing Access identity provider IDs allowed for sign-in; required when `createEmailIdentityProvider` is false |
-| `createEmailIdentityProvider` | Whether to create email PIN sign-in |
+| `cloudflareSignIn` | Use the account's Cloudflare sign-in method (sign in with your Cloudflare account) when it exists; defaults to true |
+| `createEmailIdentityProvider` | Whether to create email PIN sign-in as well; the example sets it false |
+| `identityProviderIds` | Other existing Access identity provider IDs allowed for sign-in |
+| `sessionDuration` | How long a studio sign-in lasts, such as `"24h"` (Cloudflare's default) or `"720h"` |
 | `agentPublishing` | `review` or `agent`; defaults to review. With `agent`, publishing starts checked when you connect an agent. [Decide who publishes](/start/install/#decide-who-publishes) |
 | `feedbackMode` | `off`, `review`, or `automatic`; defaults to off |
 | `feedbackRepository` | GitHub `owner/repository` for opt-in UI feedback; required for `automatic` |
@@ -27,6 +29,10 @@ The installer reads `installation.local.json`. It is local deployment configurat
 | `state.domain` | Optional custom hostname for the state Worker, in a DNS zone in its account. Without it, Alchemy uses the Worker’s `workers.dev` address. Only for the `cloudflare` backend. |
 
 [Choose distinct, unused hostnames](/start/install/#choosing-your-hostnames) in DNS zones owned by the selected account. For example, use `studio.example.com` for `controlHost` and `podcasts.example.com` for `mediaHost`. The two bucket names must be different. Reuse an existing sign-in provider unless you want to create another one.
+
+## Sign-in
+
+At least one sign-in method must exist. With `cloudflareSignIn` left on, the installer looks up the account's **Cloudflare** identity provider (read-only) and offers it first; when it is the only method, the studio skips the chooser. If the organization has none and the file doesn't create email sign-in or list other providers, the plan stops before creating anything. [Sign-in to your studio](/start/install/#sign-in-to-your-studio)
 
 ## Keep these private
 

@@ -20,6 +20,7 @@ Start with the operation's error and the current release or upload state. Keep t
 | A revoked agent still has a scheduled episode   | Revoking access does not cancel accepted schedules. Cancel the release itself.               |
 | A directory cannot read the feed                | Verify the public HTTPS URL, DNS/TLS, RSS, and audio. Localhost feeds are not public.        |
 | Deployment reports a failed health check        | Inspect DNS/TLS and Access settings. Existing resources and state are retained.              |
+| Public DNS resolves but this computer does not  | Your computer cached an earlier miss. Wait, or flush its DNS cache, then open the studio.    |
 | An installation lock remains after a crash      | Confirm the previous process has stopped, then remove `.podstead/install.lock`. Keep deployment state. |
 
 ## Inspect a release

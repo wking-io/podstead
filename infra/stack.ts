@@ -57,9 +57,11 @@ export const podcastStack = Effect.fn(function* (
       }).pipe(protect());
 
       const oauth = yield* KV.Namespace("OAuth", { title: `${config.name}-oauth` }).pipe(protect());
+      const cloudflareSignIn = process.env.PODSTEAD_CLOUDFLARE_IDP;
 
       const identityProviders: Array<string | Output<string, never>> = [
-        ...(config.identityProviderIds ?? []),
+        ...(cloudflareSignIn ? [cloudflareSignIn] : []),
+        ...(config.identityProviderIds ?? []).filter((id) => id !== cloudflareSignIn),
       ];
 
       if (config.createEmailIdentityProvider) {
@@ -77,6 +79,8 @@ export const podcastStack = Effect.fn(function* (
         name: `${config.name} sign in`,
         domain: config.controlHost,
         allowedIdps: identityProviders,
+        autoRedirectToIdentity: identityProviders.length === 1,
+        sessionDuration: config.sessionDuration,
         policies: [
           { decision: "allow", include: identityProviders.map((loginMethod) => ({ loginMethod })) },
         ],
