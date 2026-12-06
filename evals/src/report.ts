@@ -1,4 +1,22 @@
+import { Schema } from "effect";
 import type { CheckResult } from "./checks.ts";
+
+const Finding = Schema.Struct({ turn: Schema.Number, evidence: Schema.String });
+
+export const ReportSchema = Schema.Struct({
+  scenario: Schema.String,
+  agent: Schema.String,
+  publishing: Schema.String,
+  checks: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      title: Schema.String,
+      pass: Schema.Boolean,
+      findings: Schema.Array(Finding),
+    }),
+  ),
+  baseline: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
+});
 
 export type Report = {
   readonly scenario: string;

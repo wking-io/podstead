@@ -163,6 +163,12 @@ export async function startStudio(publishing: Publishing): Promise<Studio> {
 
   const owner = ownerClient(origin);
 
+  await owner(
+    "set_agent_mode",
+    { idempotencyKey: crypto.randomUUID(), mode: publishing },
+    Schema.Json,
+  );
+
   const grant = await owner(
     "create_grant",
     { idempotencyKey: crypto.randomUUID(), shows: [], capabilities: grantFor(publishing) },

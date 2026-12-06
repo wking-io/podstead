@@ -6,7 +6,7 @@
     "agent": "pi (Axo), gpt-6.2-astra",
     "model": "gpt-6.2-astra",
     "date": "2026-12-05",
-    "notes": "From a real user's setup session, shared with permission and redacted. The hosted install, Cloudflare sign-in changes and the microphone detour are cut: they need a live account or the user's Mac. The studio starts empty and already connected, as it was after install. The user's own recording became a fixture file, and the show details were replaced with neutral ones."
+    "notes": "From a real user's setup session, shared with permission and redacted. The hosted install, Cloudflare sign-in changes and the microphone detour are cut: they need a live account or the user's Mac. The studio starts empty and already connected, as it was after install. The user's own recording became a fixture file, and the show details were replaced with neutral ones. The show's contact email comes from the owner's email, which the original agent asked the user to confirm."
   },
   "setup": {
     "publishing": "agent",
@@ -18,7 +18,8 @@
   },
   "turns": [
     {
-      "user": "Sweet, I've connected it, so I think we should have access to podstead. Let's check if podstead is working."
+      "user": "Sweet, Podstead is installed and I've connected it to you, so I think we should have access to podstead. Let's check if podstead is working.",
+      "note": "The original said only \"I've connected it\". A replay agent saw an empty studio and asked for hostnames, so the turn now says the install is done, as it was in the original session."
     },
     {
       "user": "Okay, so we're gonna call it {{show}}. Um what do we do now?"

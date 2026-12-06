@@ -48,9 +48,9 @@ export class Podcast extends DurableObject<Env> {
       () => this.publication(),
     );
   }
-  initialize(slug: string, title = slug, publicPages = true) {
+  initialize(slug: string, title = slug, publicPages = true, email = "") {
     const document = JSON.stringify({
-      ...Schema.decodeUnknownSync(ShowInput)({ title, publicPages }),
+      ...Schema.decodeUnknownSync(ShowInput)({ title, publicPages, email }),
       slug,
       revision: 1,
     });

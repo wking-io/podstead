@@ -1,3 +1,4 @@
+import { Schema } from "effect";
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import { URL, fileURLToPath } from "node:url";
@@ -7,13 +8,15 @@ import { claudeCode } from "./agents/claude-code.ts";
 import { parseAtxf } from "./atxf.ts";
 import { runChecks } from "./checks.ts";
 import { draftScenario } from "./draft.ts";
-import { fill } from "./redact.ts";
+import { fill, redactJson } from "./redact.ts";
 import { markdown } from "./report.ts";
 import type { Report } from "./report.ts";
+import { ReportSchema } from "./report.ts";
 import { loadScenario, parsePublishing } from "./scenario.ts";
 import type { Publishing, Scenario } from "./scenario.ts";
 import { startStudio } from "./studio.ts";
 import type { Trace } from "./trace.ts";
+import { TraceSchema } from "./trace.ts";
 import { createWorkspace } from "./workspace.ts";
 
 const evalsRoot = fileURLToPath(new URL("../", import.meta.url));
@@ -25,6 +28,12 @@ const usage = `Usage:
                          [--publishing agent|review] [--out DIR]
 See evals/README.md.
 `;
+
+const decodeTrace = (json: string): Trace =>
+  Schema.decodeUnknownSync(Schema.fromJsonString(TraceSchema))(json);
+
+const decodeReport = (json: string): Report =>
+  Schema.decodeUnknownSync(Schema.fromJsonString(ReportSchema))(json);
 
 const print = (text: string) => process.stdout.write(`${text}\n`);
 
@@ -108,7 +117,10 @@ async function replayOne(scenario: Scenario, options: ReplayOptions) {
       baseline: scenario.baseline,
     };
 
-    return { report, trace };
+    return {
+      report: redactJson(report, decodeReport),
+      trace: redactJson(trace, decodeTrace),
+    };
   } finally {
     await studio.close();
   }

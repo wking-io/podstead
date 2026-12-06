@@ -824,6 +824,9 @@ export function redactFeedbackDetails(
   };
 }
 
+export const connectedStudioInstructions =
+  "You are connected to a studio that is already installed and running. An empty list_podcasts result only means there are no shows yet: create one with create_podcast. Do not ask about hostnames or installation for this studio; the hostname guidance below applies only when installing a new studio.";
+
 export const installationHostnameInstructions =
   "For a new installation, ask the user to confirm the hostnames. Recommend studio.example.com for private management and podcasts.example.com for public feeds, using the user's long-term domain. Do not choose silently. The infrastructure plan checks both hostnames for existing DNS records, R2 custom domains, and matching Worker routes or custom domains, and stops before creating anything if one is taken. Tell the user what it found before deploying. If a hostname is taken, ask for a different one. Do not take it over. See https://podstead.wking.dev/docs/start/install/#choosing-your-hostnames.";
 
@@ -955,7 +958,7 @@ export const operations = {
   create_podcast: op(
     S.Struct({ ...mutation, title: text(200, 1) }),
     "podcasts:create",
-    "Create a podcast; no publication.",
+    "Create a private podcast; no publication. Its contact email starts as the studio owner's email, which appears in the public feed as the iTunes owner once the show is released; tell the user and change it with save_podcast if they want another address.",
     true,
   ),
   get_podcast: op(

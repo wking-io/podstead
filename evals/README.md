@@ -28,6 +28,11 @@ pnpm run eval replay --publishing review
 `replay` writes a trace, a JSON report and a Markdown table per scenario to
 `evals/results/<time>/` (ignored by git) and exits 1 if any check fails.
 
+Saved traces and reports go through the same redaction as `import`: emails,
+home folders and non-local hosts are replaced. Claude Code can still tell the
+agent who it is signed in as, so prefer `ANTHROPIC_API_KEY` over a personal
+sign-in token for replays, and read a trace before sharing it.
+
 Transcripts are [ATXF](https://github.com/leostera/atxf) JSONL. To get one from
 another agent's log, run `bunx @leostera/atxf convert`.
 
@@ -57,7 +62,8 @@ page, and the UI check still flags it from the command text.
 ## Publishing modes
 
 `--publishing agent` gives the agent `releases:publish` for shows it creates,
-like an install where agents may publish. `--publishing review` gives the
+like an install where agents may publish, and sets the studio to agent mode.
+`--publishing review` sets review mode and gives the
 default agent grant, where only the owner publishes. The scenario's
 `setup.publishing` is the default.
 

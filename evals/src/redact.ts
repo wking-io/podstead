@@ -1,4 +1,6 @@
 const publicHosts = [
+  "localhost",
+  "127.0.0.1",
   "podstead.wking.dev",
   "github.com",
   "raw.githubusercontent.com",
@@ -22,7 +24,9 @@ export type Redaction = {
 const escapePattern = (value: string) => value.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
 
 const publicHost = (host: string) =>
-  publicHosts.some((allowed) => host === allowed || host.endsWith(`.${allowed}`));
+  publicHosts.some(
+    (allowed) => host.toLowerCase() === allowed || host.toLowerCase().endsWith(`.${allowed}`),
+  );
 
 const privateUrl = (match: string, host: string, rest: string) => {
   if (publicHost(host)) {
@@ -64,4 +68,8 @@ export function fill(template: string, vars: ReadonlyMap<string, string>) {
     /\{\{([a-z0-9-]+)\}\}/g,
     (match, key: string) => vars.get(key) ?? match,
   );
+}
+
+export function redactJson<T>(value: T, decode: (json: string) => T): T {
+  return decode(redact(JSON.stringify(value)).text);
 }

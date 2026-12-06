@@ -23,6 +23,35 @@ export type Trace = {
   readonly events: Array<TraceEvent>;
 };
 
+const ToolEventSchema = Schema.Struct({
+  kind: Schema.Literal("tool"),
+  turn: Schema.Number,
+  name: Schema.String,
+  via: Schema.Literals(["mcp", "shell", "fetch", "read", "other"]),
+  input: Schema.String,
+  output: Schema.optionalKey(Schema.String),
+  isError: Schema.optionalKey(Schema.Boolean),
+});
+
+export const TraceSchema = Schema.Struct({
+  agent: Schema.String,
+  events: Schema.mutable(
+    Schema.Array(
+      Schema.Union([
+        Schema.Struct({ kind: Schema.Literal("user"), turn: Schema.Number, text: Schema.String }),
+        Schema.Struct({ kind: Schema.Literal("text"), turn: Schema.Number, text: Schema.String }),
+        ToolEventSchema,
+        Schema.Struct({
+          kind: Schema.Literal("ui-open"),
+          turn: Schema.Number,
+          url: Schema.String,
+          via: Schema.String,
+        }),
+      ]),
+    ),
+  ),
+});
+
 export const tools = (trace: Trace) =>
   trace.events.filter((event): event is ToolEvent => event.kind === "tool");
 

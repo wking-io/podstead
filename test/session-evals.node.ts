@@ -10,12 +10,13 @@ import { parseAtxf } from "../evals/src/atxf.ts";
 import { runChecks } from "../evals/src/checks.ts";
 import { draftScenario } from "../evals/src/draft.ts";
 import { localDoc } from "../evals/src/agents/api.ts";
-import { redact } from "../evals/src/redact.ts";
+import { redact, redactJson } from "../evals/src/redact.ts";
 import { loadScenario } from "../evals/src/scenario.ts";
 import type { Publishing } from "../evals/src/scenario.ts";
 import { startStudio } from "../evals/src/studio.ts";
 import { createWorkspace } from "../evals/src/workspace.ts";
 import type { Trace, TraceEvent } from "../evals/src/trace.ts";
+import { TraceSchema } from "../evals/src/trace.ts";
 
 const fixture = new URL("./fixtures/session.atxf.jsonl", import.meta.url);
 
@@ -402,4 +403,26 @@ await test("replays run with their own home, temp and config folders", async () 
   await workspace.stage(scenario.turns[5].fixtures ?? []);
   const staged = await stat(`${workspace.dir}/hello-world.mp3`);
   assert.ok(staged.mtimeMs >= before);
+});
+
+await test("saved traces drop emails and home folders but keep local studio URLs", () => {
+  const trace: Trace = {
+    agent: "x",
+    events: [
+      { kind: "text", turn: 0, text: "Signed in as runner@wking.io in /Users/runner/podstead" },
+      {
+        kind: "ui-open",
+        turn: 0,
+        url: "http://localhost:8788/local/shows/a/feed.xml",
+        via: "open",
+      },
+    ],
+  };
+
+  const saved = JSON.stringify(
+    redactJson(trace, (json) => Schema.decodeUnknownSync(Schema.fromJsonString(TraceSchema))(json)),
+  );
+
+  assert.doesNotMatch(saved, /runner@wking\.io|\/Users\/runner/);
+  assert.match(saved, /http:\/\/localhost:8788\/local\/shows\/a\/feed\.xml/);
 });
