@@ -16,6 +16,7 @@ audio/
 .alchemy/
 .podstead/
 public/task/
+public/upload/
 *.tgz
 .DS_Store
 .openai/

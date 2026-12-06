@@ -844,7 +844,6 @@ export const DistributionRecord = S.Struct({
 });
 
 export const DistributionReport = S.Struct({
-  taskUrl: S.optionalKey(S.String),
   feedUrl: S.String,
   title: S.String,
   ownerEmail: S.String,
@@ -865,69 +864,30 @@ export const DistributionReport = S.Struct({
   ),
 });
 
-export const ViewRegistry = S.Struct({
-  version: S.String,
-  apiVersion: S.String,
-  resourceUri: S.String,
-  design: S.optionalKey(
-    S.Struct({
-      version: S.String,
-      guide: S.String,
-      foundation: S.String,
-      generationPolicy: S.optionalKey(S.String),
-      rules: S.Array(S.String),
-      recipes: S.Array(
-        S.Struct({
-          id: S.String,
-          purpose: S.String,
-          composition: S.Array(S.String),
-          responsive: S.String,
-          version: S.optionalKey(S.String),
-          maturity: S.optionalKey(S.Literals(["guidance", "tested", "deprecated"])),
-          owner: S.optionalKey(S.String),
-          implementation: S.optionalKey(S.String),
-          supportedHosts: S.optionalKey(S.Array(S.String)),
-          testedStates: S.optionalKey(S.Array(S.String)),
-          evidence: S.optionalKey(S.Array(S.String)),
-          limitations: S.optionalKey(S.Array(S.String)),
-          constraints: S.optionalKey(S.Array(S.String)),
-        }),
-      ),
-    }),
-  ),
-  views: S.Array(
-    S.Struct({
-      id: S.String,
-      purpose: S.String,
-      props: S.Record(S.String, S.String),
-      operations: S.Array(S.String),
-      permission: S.String,
-      states: S.Array(S.String),
-      delivery: S.Array(S.String),
-      minWidth: S.Number,
-      accessibility: S.String,
-      example: S.Record(S.String, S.String),
-    }),
-  ),
-  components: S.Array(
-    S.Struct({
-      id: S.String,
-      purpose: S.String,
-      controlled: S.Boolean,
-      propsTypes: S.String,
-      states: S.Array(S.String),
-      compatibility: S.String,
-      sizing: S.String,
-      accessibility: S.String,
-    }),
-  ),
-});
-
 const scope = { slug: Slug };
 
 const mutation = { ...scope, idempotencyKey: Key };
 
 const episodeRef = { ...scope, id: Id };
+
+export const TaskViewContext = S.Struct({
+  ...scope,
+  view: S.Literals([
+    "show-setup",
+    "episode-create",
+    "episode-review",
+    "release-publish",
+    "release-schedule",
+    "episode-correct",
+    "distribution",
+  ]),
+  id: S.optionalKey(Id),
+  releaseId: S.optionalKey(Id),
+});
+
+export type TaskViewContext = typeof TaskViewContext.Type;
+
+export const UploadLinkTarget = S.Literals(["cover", "audio"]);
 
 const releaseRef = { ...mutation, releaseId: Id };
 
@@ -1080,8 +1040,13 @@ export const operations = {
   prepare_upload: op(
     S.Struct({ ...mutation, type: MediaTypeInput, bytes: integer(1, assetMaxBytes) }),
     "assets:upload",
-    `Prepare bounded binary upload outside model context. Types: MP3/M4A audio, JPEG/PNG artwork, and transcripts up to ${formatFileSize(transcriptMaxBytes)} as SRT (application/x-subrip), WebVTT (text/vtt), JSON transcript (application/json), HTML or plain text; transcripts must be UTF-8 and SRT/WebVTT/JSON must parse. Returns signed HTTP PUT/POST/DELETE URLs for external upload. Remote agents without direct HTTP upload can call open_view (episode-create or show-setup) for browser file upload, or use the local CLI/stdio upload_file tool.`,
+    `Prepare bounded binary upload outside model context. Types: MP3/M4A audio, JPEG/PNG artwork, and transcripts up to ${formatFileSize(transcriptMaxBytes)} as SRT (application/x-subrip), WebVTT (text/vtt), JSON transcript (application/json), HTML or plain text; transcripts must be UTF-8 and SRT/WebVTT/JSON must parse. Returns signed HTTP PUT/POST/DELETE URLs for external upload. Agents that cannot read the user's files can send a create_upload_link link; local agents can use the CLI or the stdio upload_file tool.`,
     true,
+  ),
+  create_upload_link: op(
+    S.Struct({ ...scope, target: UploadLinkTarget, id: S.optionalKey(Id) }),
+    "assets:upload",
+    "Get a link where the signed-in owner or collaborator picks a file in their browser: show artwork (target cover) or an existing episode draft's audio (target audio with the episode id). The page uploads the file and saves it on the working draft. Use it when you cannot read the user's files. Send the link, wait for the user to say they are done, then read get_podcast or get_episode to confirm.",
   ),
   get_upload: op(
     S.Struct({ ...scope, key: Key, uploadId: UploadId }),
@@ -1184,11 +1149,6 @@ export const operations = {
     "podcasts:read",
     "Describe effective permissions and installed features. publishing.shows says, per show, whether you can publish, schedule, cancel or withdraw, and what your person should do when you can't. Pass slug to check one show.",
   ),
-  list_views: op(
-    S.Struct({ query: defaulted(text(100), "") }),
-    "podcasts:read",
-    "Search optional task views and reusable components.",
-  ),
   feedback_policy: op(
     S.Record(S.String, S.Never),
     "podcasts:read",
@@ -1210,24 +1170,6 @@ export const operations = {
     "grants:manage",
     "Owner deletes a local feedback draft. This does not delete any GitHub issue.",
     true,
-  ),
-  open_view: op(
-    S.Struct({
-      ...scope,
-      view: S.Literals([
-        "show-setup",
-        "episode-create",
-        "episode-review",
-        "release-publish",
-        "release-schedule",
-        "episode-correct",
-        "distribution",
-      ]),
-      id: S.optionalKey(Id),
-      releaseId: S.optionalKey(Id),
-    }),
-    "podcasts:read",
-    "Explicitly open a focused task view; opening never authorizes publication.",
   ),
 } as const;
 
@@ -1404,6 +1346,12 @@ export const outputs = {
   retry_release: ReleaseSchema,
   list_releases: S.Struct({ items: S.Array(ReleaseSchema), next: S.NullOr(S.String) }),
   prepare_upload: TransferSchema,
+  create_upload_link: S.Struct({
+    url: S.String,
+    slug: Slug,
+    target: UploadLinkTarget,
+    id: S.NullOr(Id),
+  }),
   get_upload: TransferSchema,
   preview_asset: S.Struct({ url: S.String, expiresAt: Timestamp }),
   list_collaborators: S.Array(Collaborator),
@@ -1447,18 +1395,10 @@ export const outputs = {
       }),
     ),
   }),
-  list_views: ViewRegistry,
   feedback_policy: FeedbackPolicy,
   prepare_ui_feedback: FeedbackDraft,
   list_ui_feedback: S.Struct({ items: S.Array(FeedbackDraft), next: S.NullOr(Id) }),
   delete_ui_feedback: S.Struct({ deleted: S.Boolean }),
-  open_view: S.Struct({
-    view: S.String,
-    url: S.String,
-    resourceUri: S.String,
-    context: operations.open_view.input,
-    feedback: S.optionalKey(S.Struct({ ...FeedbackPolicy.fields, contextId: S.NullOr(Id) })),
-  }),
 } satisfies Record<Operation, S.Constraint>;
 
 export type Output<K extends Operation> = (typeof outputs)[K]["Type"];

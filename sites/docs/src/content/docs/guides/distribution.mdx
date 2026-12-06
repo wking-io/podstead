@@ -11,15 +11,15 @@ Publishing makes your feed public. Directory registration is a separate step.
 
 Ask:
 
-> Open distribution for my show. Check what is ready and tell me what is missing before I submit it.
+> Check whether my show is ready for podcast directories and tell me what is missing before I submit it.
 
 Or use:
 
 ```sh
-podstead view distribution --show my-show
+echo '{"slug":"my-show"}' | podstead call get_distribution --file -
 ```
 
-The view checks required metadata, a public HTTPS feed address, published content, and the stored feed, artwork, and latest audio metadata.
+The readiness check covers required metadata, a public HTTPS feed address, published content, and the stored feed, artwork, and latest audio metadata.
 
 These checks do not prove that DNS and TLS work, that every older episode's audio is valid, or that a directory will approve the show. Open the feed and play the audio yourself before submitting.
 
@@ -33,7 +33,7 @@ These checks do not prove that DNS and TLS work, that every older episode's audi
 
 After submitting, record **Submitted · awaiting listing**. Once listed, save the listening link and mark **Listed**. These are your records, not live verification from the provider.
 
-Opening the view, refreshing readiness, or saving a status never submits to those directories. If a listing already exists, use the provider's claim or update flow instead of submitting a duplicate.
+Checking readiness or saving a status never submits to those directories. If a listing already exists, use the provider's claim or update flow instead of submitting a duplicate.
 
 ## Podcast Index
 

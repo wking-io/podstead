@@ -41,7 +41,6 @@ test("distribution task tracks progress, preserves conflicts, and fits a phone w
     title: "Distribution task show",
     idempotencyKey: crypto.randomUUID(),
   });
-  const opened = await op("open_view", { slug, view: "distribution" });
   const calls: Array<string> = [];
   const errors: Array<string> = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -51,7 +50,7 @@ test("distribution task tracks progress, preserves conflicts, and fits a phone w
     }
   });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(opened.url);
+  await page.goto(`/task/index.html?slug=${slug}&view=distribution`);
   await expect(
     page.getByRole("heading", { name: "Distribute podcast", exact: true }),
   ).toBeVisible();

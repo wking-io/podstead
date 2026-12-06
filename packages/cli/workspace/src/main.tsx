@@ -1,6 +1,6 @@
 import { createRoot } from "react-dom/client";
 import { Option, Schema } from "effect";
-import { createClient, operations, toOperationClient } from "@podstead/sdk";
+import { createClient, TaskViewContext, toOperationClient } from "@podstead/sdk";
 import { TaskView, TaskFrame, EmptyState, ResourceHeader } from "@podstead/ui";
 import type { OperationClient } from "@podstead/ui";
 import "@podstead/ui/style.css";
@@ -25,7 +25,7 @@ const sdk = createClient({ url: location.origin });
 
 const client: OperationClient = toOperationClient(sdk);
 
-const context = Schema.decodeUnknownOption(operations.open_view.input)(
+const context = Schema.decodeUnknownOption(TaskViewContext)(
   Object.fromEntries(new URL(location.href).searchParams),
 );
 
