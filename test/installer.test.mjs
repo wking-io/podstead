@@ -147,22 +147,25 @@ await test("production installation refuses absent or unsafe configuration", () 
     assert.match(invalidHost.output, /#choosing-your-hostnames/);
   }));
 
-await test("GitHub feedback configuration accepts a repository and rejects retired intake settings", () =>
+await test("agent feedback configuration accepts on or off and rejects retired GitHub settings", () =>
   fixture(async (root) => {
-    await save(root, {
-      ...config,
-      feedbackMode: "automatic",
-      feedbackRepository: "example/ui-feedback",
-    });
-    const valid = run(root, "install-alchemy.mjs", ["--validate"]);
-    assert.equal(valid.code, 0, valid.output);
+    for (const fields of [
+      { feedbackMode: "on" },
+      { feedbackMode: "off" },
+      { feedbackMode: "on", feedbackIntakeUrl: "https://intake.example.com/v1/reports" },
+    ]) {
+      await save(root, { ...config, ...fields });
+      const valid = run(root, "install-alchemy.mjs", ["--validate"]);
+      assert.equal(valid.code, 0, valid.output);
+    }
 
     for (const fields of [
       { feedbackReceiver: false },
       { feedbackUrl: "https://example.com/reports" },
       { feedbackMode: "automatic" },
-      { feedbackRepository: "owner/.." },
-      { feedbackRepository: "https://github.com/owner/repo" },
+      { feedbackMode: "review" },
+      { feedbackRepository: "example/ui-feedback" },
+      { feedbackIntakeUrl: "http://intake.example.com" },
     ]) {
       await save(root, { ...config, ...fields });
       assert.equal(run(root, "install-alchemy.mjs", ["--validate"]).code, 1);

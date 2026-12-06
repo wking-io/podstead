@@ -121,7 +121,11 @@ it("verifies the configured owner and rejects unlisted signed-in users", async (
   };
 
   expect((await call(undefined, unknown)).status).toBe(401);
-  expect((await call("/authorize", unknown, "GET")).status).toBe(403);
+  const refused = await call("/authorize", unknown, "GET");
+  expect(refused.status).toBe(403);
+  expect(await refused.text()).toContain(
+    "You're signed in as unknown@example.com, which isn't this studio's owner or a collaborator.",
+  );
   expect(fetch).toHaveBeenCalledTimes(1);
 });
 

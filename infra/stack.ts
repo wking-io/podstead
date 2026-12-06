@@ -136,8 +136,8 @@ export const podcastStack = Effect.fn(function* (
           ACCESS_TEAM_DOMAIN: config.teamDomain,
           ACCESS_AUD: owner.aud,
           AGENT_PUBLISHING: config.agentPublishing ?? "agent",
-          FEEDBACK_MODE: config.feedbackMode ?? "off",
-          FEEDBACK_REPOSITORY: config.feedbackRepository ?? "",
+          FEEDBACK_MODE: config.feedbackMode ?? "on",
+          FEEDBACK_INTAKE_URL: config.feedbackIntakeUrl ?? "",
         },
       }).pipe(keep());
 

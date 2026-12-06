@@ -10,6 +10,5 @@
   "createEmailIdentityProvider": false,
   "state": { "backend": "cloudflare" },
   "agentPublishing": "agent",
-  "feedbackMode": "off",
-  "feedbackRepository": "wking-io/podstead"
+  "feedbackMode": "on"
 }

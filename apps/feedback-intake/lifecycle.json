@@ -1,0 +1,8 @@
+[
+  {
+    "id": "expire-feedback-reports",
+    "enabled": true,
+    "conditions": { "prefix": "reports/" },
+    "deleteObjectsTransition": { "condition": { "type": "Age", "maxAge": 2592000 } }
+  }
+]

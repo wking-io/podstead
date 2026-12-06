@@ -1,0 +1,21 @@
+{
+  "name": "@podstead/feedback-intake",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@podstead/contracts": "workspace:*",
+    "effect": "4.1.6"
+  },
+  "scripts": {
+    "dev": "cf dev",
+    "deploy": "cf deploy && pnpm run retention",
+    "check:deploy": "cf deploy --dry-run",
+    "retention": "cf r2 buckets lifecycle update podstead-feedback-reports --rules @lifecycle.json --force"
+  },
+  "devDependencies": {
+    "cf": "1.0.0-rc.7",
+    "@cloudflare/vite-plugin": "2.0.0-rc.9",
+    "vite": "8.4.0"
+  }
+}

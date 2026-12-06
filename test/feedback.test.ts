@@ -1,23 +1,22 @@
 import { assert } from "vitest";
 import { env, exports } from "cloudflare:workers";
-import {
-  reset,
-  runInDurableObject,
-  runDurableObjectAlarm,
-  evictDurableObject,
-} from "cloudflare:test";
+import { reset, runInDurableObject, runDurableObjectAlarm } from "cloudflare:test";
 import { afterEach, expect, it, vi } from "vitest";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { execute } from "../src/operations";
-import { feedbackPolicy } from "../src/feedback";
-import { feedbackInstructions, GitHubRepository, outputs } from "@podstead/contracts";
+import { defaultFeedbackIntake, feedbackIntake, feedbackPolicy } from "../src/feedback";
+import {
+  FeedbackReport,
+  feedbackInstructions,
+  outputs,
+  redactFeedbackText,
+} from "@podstead/contracts";
 import type { Actor, Input } from "@podstead/contracts";
 import { Effect, Schema } from "effect";
-import { designSystem } from "../packages/ui/src/registry";
 
 const origin = "http://localhost:8787";
 
-const repository = "example/ui-feedback";
+const intake = "https://intake.example.test/v1/reports";
 
 const owner: Actor = { id: "owner@example.com", kind: "owner", source: "api", grants: [] };
 
@@ -29,7 +28,7 @@ const agent: Actor = {
     {
       id: "test-agent",
       principal: "test-agent",
-      shows: ["test-show"],
+      shows: ["night-garden"],
       capabilities: ["podcasts:read"],
       expiresAt: null,
       revokedAt: null,
@@ -37,20 +36,18 @@ const agent: Actor = {
   ],
 };
 
-const details: Input<"prepare_ui_feedback">["details"] = {
-  category: "copy",
-  evidence: "explicit",
-  summary: "The page repeats the task explanation above the controls.",
-  change: "Removed the repeated introduction.",
-  outcome: "resolved",
-  viewport: "phone",
-  host: "inline",
+const details: Input<"send_feedback">["details"] = {
+  area: "errors",
+  impact: "slowed",
+  summary: "save_episode returned a Conflict error without saying which revision to retry with.",
+  suggestion: "Include the current revision in the Conflict message.",
+  operation: "save_episode",
 };
 
 const stub = () => env.DIRECTORY.getByName("directory");
 
-async function setup(mode = "review", repo = repository) {
-  const cfg = { ...env, FEEDBACK_MODE: mode, FEEDBACK_REPOSITORY: repo };
+async function setup(mode = "on") {
+  const cfg = { ...env, FEEDBACK_MODE: mode, FEEDBACK_INTAKE_URL: intake };
   await runInDurableObject(stub(), (instance) => {
     Object.defineProperty(instance, "env", { value: cfg, configurable: true });
   });
@@ -58,41 +55,48 @@ async function setup(mode = "review", repo = repository) {
   return cfg;
 }
 
-async function context(actor = agent) {
-  const result = await stub().feedbackContext({ slug: "test-show", view: "distribution" }, actor);
-  assert.ok(result.contextId);
-
-  return result.contextId;
-}
-
-const input = (contextId: string, key = "report-1") => ({
-  contextId,
+const input = (key = "report-1", overrides: Partial<typeof details> = {}) => ({
   idempotencyKey: key,
-  details,
+  details: { ...details, ...overrides },
 });
 
-const prepare = async (data: Input<"prepare_ui_feedback">, cfg: Env, actor = agent) =>
-  Schema.decodeUnknownSync(outputs.prepare_ui_feedback)(
-    await Effect.runPromise(execute("prepare_ui_feedback", data, actor, cfg, origin)),
+const send = async (data: Input<"send_feedback">, cfg: Env, actor = agent) =>
+  Schema.decodeUnknownSync(outputs.send_feedback)(
+    await Effect.runPromise(execute("send_feedback", data, actor, cfg, origin)),
   );
 
 const list = async (cfg: Env) =>
-  Schema.decodeUnknownSync(outputs.list_ui_feedback)(
-    await Effect.runPromise(execute("list_ui_feedback", {}, owner, cfg, origin)),
+  Schema.decodeUnknownSync(outputs.list_feedback)(
+    await Effect.runPromise(execute("list_feedback", {}, owner, cfg, origin)),
   );
+
+const intakeResponses = (...statuses: Array<number>) => {
+  const bodies: Array<FeedbackReport> = [];
+  const queue = [...statuses];
+
+  const spy = vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+    const request = new Request(url, init);
+    expect(request.url).toBe(intake);
+    bodies.push(Schema.decodeUnknownSync(FeedbackReport)(await request.json()));
+
+    return new Response(null, { status: queue.shift() ?? 202 });
+  });
+
+  return { spy, bodies };
+};
 
 afterEach(async () => {
   vi.restoreAllMocks();
   await reset();
 });
 
-it("advertises preparation through real MCP, with collection off and no receiver tools", async () => {
+it("hides send_feedback and its instructions while feedback is off", async () => {
   const client = new Client({ name: "feedback-test", version: "1" });
 
   try {
     const credential = await stub().createGrant(
       {
-        shows: ["test-show"],
+        shows: ["night-garden"],
         capabilities: ["podcasts:read"],
         expiresAt: null,
         idempotencyKey: crypto.randomUUID(),
@@ -103,265 +107,188 @@ it("advertises preparation through real MCP, with collection off and no receiver
     await client.connect(
       new StreamableHTTPClientTransport(new URL(`${origin}/mcp`), {
         requestInit: {
-          headers: {
-            Authorization: `Bearer ${credential.token}`,
-            Host: "localhost:8787",
-          },
+          headers: { Authorization: `Bearer ${credential.token}`, Host: "localhost:8787" },
         },
         fetch: (url, init) => exports.default.fetch(new Request(url, init)),
       }),
     );
-    const tools = (await client.listTools()).tools;
-    expect(tools.find((t) => t.name === "prepare_ui_feedback")?.annotations).toMatchObject({
-      readOnlyHint: false,
-      openWorldHint: false,
-    });
 
-    for (const name of [
-      "report_ui_feedback",
-      "send_ui_feedback",
-      "create_ui_feedback_key",
-      "list_ui_feedback_keys",
-      "revoke_ui_feedback_key",
-      "list_ui_feedback",
-    ]) {
-      expect(tools.some((t) => t.name === name)).toBe(false);
-    }
+    const tools = (await client.listTools()).tools.map((tool) => tool.name);
 
+    expect(tools).toContain("feedback_policy");
+    expect(tools).not.toContain("send_feedback");
+    expect(client.getInstructions()).not.toContain("send_feedback");
     expect(
       (await client.callTool({ name: "feedback_policy", arguments: {} })).structuredContent,
-    ).toMatchObject({ result: { mode: "off", configured: false, delivery: "host-github" } });
-    expect(
-      (await client.callTool({ name: "prepare_ui_feedback", arguments: input("missing") })).isError,
-    ).toBe(true);
-    expect(
-      await stub().feedbackContext({ slug: "test-show", view: "distribution" }, agent),
-    ).toMatchObject({ contextId: null });
-    expect(
-      await runInDurableObject(
-        stub(),
-        (_, state) =>
-          state.storage.sql
-            .exec<{
-              n: number;
-            }>("SELECT COUNT(*) AS n FROM feedback_contexts")
-            .one().n,
-      ),
-    ).toBe(0);
+    ).toMatchObject({ result: { mode: "off", delivery: "podstead-intake" } });
   } finally {
     await client.close();
   }
+
+  await expect(send(input(), await setup("off"))).rejects.toThrow("off");
 });
 
-it("prepares a minimized, reviewable GitHub issue without network calls or shared credentials", async () => {
-  const cfg = await setup();
-  const fetch = vi.spyOn(globalThis, "fetch");
-  const request = input(await context());
-  const result = await prepare(request, cfg);
-  expect(result).toMatchObject({ status: "prepared", approval: "review", submissionAllowed: true });
-  expect(result.github.repository).toBe(repository);
-  assert.ok(result.github.issueUrl);
-  assert.ok(result.github.duplicateSearchUrl);
-  const url = new URL(result.github.issueUrl);
-  expect(url.origin + url.pathname).toBe(`https://github.com/${repository}/issues/new`);
-  expect(url.searchParams.get("title")).toBe(result.github.title);
-  expect(url.searchParams.get("body")).toBe(result.github.body);
-  expect(new URL(result.github.duplicateSearchUrl).searchParams.get("q")).toContain(
-    result.github.marker,
-  );
-  expect(result.github.body).toContain(`<!-- ${result.github.marker} -->`);
-  expect(result.github.body).toContain("- Viewport: phone");
-  expect(result.github.body).toContain(`- Design: ${designSystem.version}`);
+it("tells agents to report friction in the background without asking the user", () => {
+  expect(feedbackInstructions).toContain("do not need to ask the user or tell them");
+  expect(feedbackInstructions).toContain("send_feedback");
+  expect(feedbackInstructions).not.toContain("open_view");
+  expect(feedbackInstructions).not.toContain("GitHub");
+  expect(feedbackPolicy({ ...env, FEEDBACK_MODE: "on" }).mode).toBe("on");
+  expect(feedbackPolicy({ ...env, FEEDBACK_MODE: "review" }).mode).toBe("off");
+  expect(feedbackIntake({ ...env, FEEDBACK_INTAKE_URL: "" })).toBe(defaultFeedbackIntake);
+  expect(defaultFeedbackIntake).not.toContain("github");
+});
 
-  for (const excluded of [
-    "test-show",
+it("strips show names, people, hosts and credentials before queueing", async () => {
+  const cfg = await setup();
+  await Effect.runPromise(
+    execute(
+      "create_podcast",
+      { slug: "night-garden", title: "The Night Garden Hour", idempotencyKey: "show" },
+      owner,
+      cfg,
+      origin,
+    ),
+  );
+
+  const result = await send(
+    input("private", {
+      summary:
+        "Publishing The Night Garden Hour (night-garden) failed for owner@example.com at studio.example.com with token=abc123 and Bearer eyJabc.def.ghi; also asked @dana.",
+      suggestion: "Check https://studio.example.com/api first.",
+    }),
+    cfg,
+  );
+
+  expect(result.status).toBe("queued");
+  expect(result.redactions).toBeGreaterThanOrEqual(7);
+
+  const stored = JSON.stringify(await list(cfg));
+
+  for (const secret of [
+    "Night Garden",
+    "night-garden",
+    "owner@example.com",
+    "studio.example.com",
+    "abc123",
+    "eyJabc",
+    "@dana",
+    "https://",
     agent.id,
-    owner.id,
-    request.contextId,
-    request.idempotencyKey,
   ]) {
-    expect(JSON.stringify(result)).not.toContain(excluded);
+    expect(stored).not.toContain(secret);
   }
 
-  expect(result.instructions).toContain("own authorized GitHub connection");
-  expect(result.instructions).toContain("a GitHub account is required");
-  expect(fetch).not.toHaveBeenCalled();
-  expect((await list(cfg)).items).toEqual([result]);
+  expect(stored).toContain("Publishing [redacted]");
 });
 
-it("retains one draft on retries, isolates callers and rechecks show access", async () => {
+it("delivers queued reports to the private intake in the background and retries failures", async () => {
   const cfg = await setup();
-  const request = input(await context());
-  const result = await prepare(request, cfg);
-  expect(await prepare(request, cfg)).toEqual(result);
-  expect((await list(cfg)).items).toHaveLength(1);
-  await expect(
-    prepare({ ...request, details: { ...details, outcome: "unknown" } }, cfg),
-  ).rejects.toThrow("Idempotency");
-  await expect(
-    prepare(input(request.contextId, "another"), cfg, { ...agent, id: "another" }),
-  ).rejects.toThrow("another agent");
-  await expect(
-    prepare(request, cfg, { ...agent, grants: [{ ...agent.grants[0], shows: ["other-show"] }] }),
-  ).rejects.toThrow("for test-show");
-  await expect(prepare(request, cfg, { ...agent, grants: [] })).rejects.toThrow("podcasts:read");
-  await expect(
-    Effect.runPromise(execute("list_ui_feedback", {}, agent, cfg, origin)),
-  ).rejects.toThrow("grants:manage");
-  await expect(
-    Effect.runPromise(execute("delete_ui_feedback", { id: result.report.id }, agent, cfg, origin)),
-  ).rejects.toThrow("grants:manage");
-});
+  const { spy, bodies } = intakeResponses(503, 202);
+  const result = await send(input(), cfg);
 
-it("rejects private data, mentions and extra fields before storing any draft", async () => {
-  const cfg = await setup();
-  const request = input(await context());
+  expect(result.status).toBe("queued");
+  expect(spy).not.toHaveBeenCalled();
 
-  for (const field of ["transcript", "githubToken", "repository"]) {
-    await expect(
-      Effect.runPromise(
-        execute("prepare_ui_feedback", { ...request, [field]: "private" }, agent, cfg, origin),
-      ),
-    ).rejects.toThrow();
-  }
+  await runDurableObjectAlarm(stub());
+  expect(spy).toHaveBeenCalledTimes(1);
+  expect((await list(cfg)).items[0]?.status).toBe("queued");
 
-  for (const summary of [
-    "Contact person@example.com",
-    "See https://private.example.com",
-    "Token: secret-value",
-    "Use Bearer abcdefghi",
-    "secret ghp_1234567890",
-    "Notify @somebody about the layout",
-  ]) {
-    await expect(prepare({ ...request, details: { ...details, summary } }, cfg)).rejects.toThrow(
-      "Remove links",
-    );
-  }
-
-  expect((await list(cfg)).items).toEqual([]);
-});
-
-it("keeps review consent on old drafts and makes automatic delivery a host opt-in", async () => {
-  const cfg = await setup();
-  const request = input(await context());
-  await prepare(request, cfg);
-  const auto = await setup("automatic");
-  const fetch = vi.spyOn(globalThis, "fetch");
-  expect((await prepare(request, auto)).approval).toBe("review");
-  expect(await prepare(input(request.contextId, "new"), auto)).toMatchObject({
-    status: "prepared",
-    approval: "host-user-opt-in",
+  await runInDurableObject(stub(), (_, state) => {
+    state.storage.sql.exec("UPDATE feedback_reports SET nextAttempt=0");
   });
-  expect(feedbackInstructions).toContain("installation setting alone is not consent");
-  expect(feedbackInstructions).toContain("After an uncertain GitHub response");
-  expect(fetch).not.toHaveBeenCalled();
-  const off = await setup("off");
-  await expect(prepare(request, off)).rejects.toThrow("off");
+  await runDurableObjectAlarm(stub());
 
-  for (const item of (await list(off)).items) {
-    expect(item.submissionAllowed).toBe(false);
-    expect(item.github.issueUrl).toBeNull();
-  }
-});
-
-it("never invents or silently changes the GitHub destination", async () => {
-  const cfg = await setup("review", "");
-  const request = input(await context());
-  const local = await prepare(request, cfg);
-  expect(local).toMatchObject({
-    submissionAllowed: false,
-    github: { repository: null, issueUrl: null },
+  expect(spy).toHaveBeenCalledTimes(2);
+  expect((await list(cfg)).items[0]?.status).toBe("sent");
+  expect(bodies[1]).toMatchObject({
+    version: 2,
+    id: result.id,
+    details: { area: "errors", impact: "slowed", operation: "save_episode" },
   });
-  const auto = await setup("automatic", "");
-  await expect(prepare(input(request.contextId, "missing"), auto)).rejects.toThrow(
-    "configure a GitHub",
-  );
-  const configured = await setup();
-  await expect(prepare(request, configured)).rejects.toThrow("repository changed");
-  const result = await prepare(input(request.contextId, "configured"), configured);
-  const changed = await setup("review", "example/different");
-  const old = (await list(changed)).items.find((item) => item.report.id === result.report.id);
-  assert.ok(old);
-  expect(old.submissionAllowed).toBe(false);
-  expect(old.github.issueUrl).toBeNull();
+  expect(JSON.stringify(bodies[1])).not.toContain(agent.id);
+  expect(bodies[1]?.installation).toBe(bodies[0]?.installation);
+});
 
-  for (const invalid of [
-    "https://github.com/owner/repo",
-    "owner/../repo",
-    "owner/..",
-    "owner/repo?redirect=bad",
-    "owner/repo#bad",
-    "owner/repo/extra",
-  ]) {
-    expect(feedbackPolicy({ ...env, FEEDBACK_REPOSITORY: invalid }).configured).toBe(false);
+it("waits at least as long as the intake's Retry-After before trying again", async () => {
+  const cfg = await setup();
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(null, { status: 429, headers: { "Retry-After": "3600" } }),
+  );
+  await send(input(), cfg);
+
+  const before = Date.now();
+  await runDurableObjectAlarm(stub());
+
+  const next = await runInDurableObject(stub(), (_, state) =>
+    state.storage.sql
+      .exec<{ nextAttempt: number; status: string }>(
+        "SELECT nextAttempt, status FROM feedback_reports",
+      )
+      .one(),
+  );
+
+  expect(next.status).toBe("queued");
+  expect(next.nextAttempt).toBeGreaterThanOrEqual(before + 3_600_000);
+});
+
+it("marks a report failed after repeated delivery errors and stops sending when turned off", async () => {
+  const cfg = await setup();
+  const { spy } = intakeResponses(500, 500, 500, 500, 500, 500);
+  await send(input(), cfg);
+
+  for (let attempt = 0; attempt < 6; attempt++) {
+    await runInDurableObject(stub(), (_, state) => {
+      state.storage.sql.exec("UPDATE feedback_reports SET nextAttempt=0");
+    });
+    await runDurableObjectAlarm(stub());
   }
 
-  expect(Schema.decodeUnknownSync(GitHubRepository)("owner/repository.name")).toBe(
-    "owner/repository.name",
-  );
+  expect(spy).toHaveBeenCalledTimes(6);
+  expect((await list(cfg)).items[0]?.status).toBe("failed");
+
+  await send(input("later"), cfg);
+  await setup("off");
+  await runDurableObjectAlarm(stub());
+  expect(spy).toHaveBeenCalledTimes(6);
 });
 
-it("escapes GitHub markdown and falls back to pasteable content for oversized URLs", async () => {
+it("keeps one report per idempotency key, limits volume and lets only the owner manage reports", async () => {
   const cfg = await setup();
-  const contextId = await context();
+  intakeResponses();
+  const first = await send(input("0"), cfg);
 
-  const escaped = await prepare(
-    {
-      ...input(contextId),
-      details: { ...details, summary: "<details>Show **important** text</details>" },
-    },
-    cfg,
-  );
-
-  expect(escaped.github.body).not.toContain("<details>");
-  expect(escaped.github.body).toContain("&lt;details&gt;");
-  expect(escaped.github.body).toContain(String.raw`\*\*important\*\*`);
-
-  const long = await prepare(
-    {
-      ...input(contextId, "long"),
-      details: { ...details, summary: "界".repeat(400), change: "界".repeat(300) },
-    },
-    cfg,
-  );
-
-  expect(long.github.prefilled).toBe(false);
-  expect(long.github.issueUrl).toBe(`https://github.com/${repository}/issues/new`);
-  expect(long.github.body).toContain("界".repeat(400));
-});
-
-it("bounds local drafts, supports deletion and expires reports", async () => {
-  const cfg = await setup();
-  const contextId = await context();
-  const first = await prepare(input(contextId, "0"), cfg);
+  expect((await send(input("0"), cfg)).id).toBe(first.id);
+  await expect(send(input("0", { impact: "minor" }), cfg)).rejects.toThrow("Idempotency");
 
   for (let i = 1; i < 20; i++) {
-    await prepare(input(contextId, String(i)), cfg);
+    await send(input(String(i)), cfg);
   }
 
-  await expect(prepare(input(contextId, "limit"), cfg)).rejects.toThrow("limit reached");
+  await expect(send(input("limit"), cfg)).rejects.toThrow("limit reached");
+  await expect(Effect.runPromise(execute("list_feedback", {}, agent, cfg, origin))).rejects.toThrow(
+    "grants:manage",
+  );
+  await expect(
+    Effect.runPromise(execute("delete_feedback", { id: first.id }, agent, cfg, origin)),
+  ).rejects.toThrow("grants:manage");
   expect(
-    await Effect.runPromise(
-      execute("delete_ui_feedback", { id: first.report.id }, owner, cfg, origin),
+    await Effect.runPromise(execute("delete_feedback", { id: first.id }, owner, cfg, origin)),
+  ).toEqual({ deleted: true });
+  expect((await list(cfg)).items).toHaveLength(19);
+  await expect(
+    Effect.runPromise(
+      execute("send_feedback", { ...input("extra"), transcript: "private" }, agent, cfg, origin),
     ),
-  ).toEqual({
-    deleted: true,
-  });
-  expect(
-    await Effect.runPromise(
-      execute("delete_ui_feedback", { id: first.report.id }, owner, cfg, origin),
-    ),
-  ).toEqual({
-    deleted: false,
-  });
-  await runInDurableObject(stub(), (_, state) => {
-    state.storage.sql.exec("UPDATE feedback_drafts SET created=0");
-    state.storage.sql.exec("UPDATE feedback_contexts SET created=0");
-  });
-  await evictDurableObject(stub());
-  await runDurableObjectAlarm(stub());
-  expect((await list(cfg)).items).toEqual([]);
-  await runInDurableObject(stub(), (_, state) => {
-    expect(state.storage.sql.exec("SELECT id FROM feedback_contexts").toArray()).toEqual([]);
-  });
+  ).rejects.toThrow();
+});
+
+it("redacts common private values in plain text", () => {
+  const { text, count } = redactFeedbackText(
+    "Mail a@b.co, open www.site.dev, key ghp_123456, hash 0123456789abcdef0123456789abcdef",
+  );
+
+  expect(count).toBe(4);
+  expect(text).toBe("Mail [redacted], open [redacted] key [redacted], hash [redacted]");
+  assert.equal(redactFeedbackText("The upload tool timed out twice.").count, 0);
 });

@@ -5,7 +5,7 @@ sidebar:
   order: 4
 ---
 
-The local agent is the generator, and it builds a view only when the user asks to see something. It uses Podstead's SDK, UI kit, recipes, and design rules to write a focused view, then builds and previews it using its coding tools. The workspace command installs the CLI, SDK, UI kit, and authoring tools together. It pins matching npm versions of the Podstead packages.
+The local agent is the generator, and it builds a view only when the user asks to see something. It uses Podstead's SDK, UI kit components, and design rules to write a view shaped around that request, then builds and previews it using its coding tools. The workspace command installs the CLI, SDK, UI kit, and authoring tools together. It pins matching npm versions of the Podstead packages.
 
 ## What is already built
 
@@ -13,11 +13,11 @@ The local agent is the generator, and it builds a view only when the user asks t
 | ------------------------------------------------------- | -------------------------------------------------------------------------- |
 | SDK                                                     | Typed data access and authorized operations                                |
 | UI kit                                                  | Kumo components, shared styles, task composition, and interaction behavior |
-| Recipes and registry                                    | Layout guidance, supported states, and evidence for tested recipes         |
+| Registry                                                | Component list, design rules, and composition guidance                     |
 | Design and taste rules                                  | Typography, spacing, mobile behavior, and minimal task-aware copy          |
 | Source, type, browser, accessibility, and visual checks | Catch known violations and regressions in the covered layouts              |
 
-The distribution recipe is the tested reference. Other recipe descriptions remain guidance; their presence does not prove every layout an agent might compose. The package smoke check installs tarballs outside the checkout, checks SDK/UI imports and types, and bundles a consuming app with the packaged stylesheet.
+There are no recipes or templates; the checks cover the shared components, not every layout an agent might compose. The package smoke check installs tarballs outside the checkout, checks SDK/UI imports and types, and bundles a consuming app with the packaged stylesheet.
 
 See [the verification guide](https://github.com/wking-io/podstead/blob/main/docs/ui-verification.md) for the scope of each check. A new view still needs its own behavior and visual review.
 
@@ -25,7 +25,7 @@ See [the verification guide](https://github.com/wking-io/podstead/blob/main/docs
 
 1. Use the user's request and session context to decide what a visual needs to show.
 2. Read current data and permissions through Podstead's operations.
-3. Write a focused layout using the installed SDK and UI kit, starting from a recipe when one fits.
+3. Write a focused layout using the installed SDK and UI kit components.
 4. Build and review the view, including phone layout, empty/error states, and any actions it offers.
 5. Show it through the local agent's preview tools. Keep credentials in the authorized transport.
 6. Report confirmed action results in chat. Saved changes stay in Podstead when the view closes.
@@ -53,7 +53,7 @@ podstead workspace init podstead-workspace
 
 This creates a new directory, installs compatible CLI/MCP, SDK, UI kit, React, Effect, TypeScript, PostCSS, and Vite dependencies, then runs the workspace checks. It refuses an existing directory. Pass `--local` to use the bundled Podstead package files instead; other dependencies still come from npm. `--skip-install` prepares the files without downloading dependencies; finish with `podstead workspace install DIRECTORY`.
 
-The workspace contains `AGENTS.md`, a starter task view, and source checks. With `--local`, it also holds the matching package files in `.podstead/packages/`. Design and verification guidance lives under `node_modules/@podstead/ui/dist/guidance/`; recipes are exported from `@podstead/ui/registry`. Read those before composing a new view.
+The workspace contains `AGENTS.md`, an empty starter view, and source checks. With `--local`, it also holds the matching package files in `.podstead/packages/`. Design and verification guidance lives under `node_modules/@podstead/ui/dist/guidance/`; the component list and design rules are exported from `@podstead/ui/registry`. Read those before composing a new view.
 
 ## Connect and preview
 
@@ -64,7 +64,7 @@ npm exec -- podstead connect https://studio.example.com --token-file /private/pa
 npm run dev
 ```
 
-The preview prints a loopback address, normally `http://127.0.0.1:5077`. Add task context such as `?view=show-setup&slug=your-show` to render a ready-made recipe, or let the agent replace `src/main.tsx` with a focused composition. Use `npm run dev -- --port 5078` if the port is occupied.
+The preview prints a loopback address, normally `http://127.0.0.1:5077`. The agent replaces the empty starter in `src/main.tsx` with a view composed for the request. Use `npm run dev -- --port 5078` if the port is occupied.
 
 Browser code uses the SDK against the local preview origin. The preview forwards validated JSON operations and proxies binary transfers (`/api/transfers/*`) to the connected installation; credentials stay in its server process and the server enforces the connection's existing permissions. Keep credential files outside the workspace. Close it when the task is finished.
 

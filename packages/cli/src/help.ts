@@ -6,6 +6,26 @@ type CommandHelp = {
 
 const subcommands = new Map<string, CommandHelp>([
   [
+    "login",
+    {
+      usage: "podstead login [URL] [--no-browser] [--upload-root DIR]",
+      summary:
+        "Sign in as yourself through your browser. The CLI keeps the session fresh on its own; it ends after 30 days without use or when you run podstead logout.",
+      options: [
+        "--no-browser            Print the sign-in link instead of opening it; paste the final address if the browser is elsewhere",
+        "--upload-root DIR       Local folder that uploads may read from",
+        "--profile FILE          Where to save the profile",
+      ],
+    },
+  ],
+  [
+    "logout",
+    {
+      usage: "podstead logout [--profile FILE]",
+      summary: "End the saved sign-in session on the studio and remove it from your profile.",
+    },
+  ],
+  [
     "connect",
     {
       usage:
@@ -105,10 +125,10 @@ const subcommands = new Map<string, CommandHelp>([
   [
     "access",
     {
-      usage: "podstead access [show|full|set|mode] [review|agent] [--file FILE|-]",
+      usage: "podstead access [show|full|set|mode] [review|agent] [--show SHOW] [--file FILE|-]",
       summary: "See or change this agent's own access, or switch the installation's agent mode.",
       options: [
-        "show                    Report effective permissions per show (default)",
+        "show [--show SHOW]      Per-show summary of what you can publish, schedule, cancel and withdraw (default)",
         "full                    Give this agent every show and every permission it may hold",
         "set --file FILE|-       Apply capabilities, shows and allShows from JSON",
         "mode review|agent       Owner only: require review for releases, or give agents full access",
@@ -391,6 +411,8 @@ const helpEntry = (family?: string, action?: string) => {
 };
 
 const topLevelCommands = [
+  "login [URL] [--no-browser]",
+  "logout",
   "connect URL [--token-file FILE | --access-jwt-file FILE]",
   "call OPERATION --file input.json|-",
   "podcast list|get|create|update",
@@ -398,7 +420,7 @@ const topLevelCommands = [
   "upload [--show] SHOW FILE --upload-root DIR [--key KEY]",
   "release prepare|publish|schedule|cancel|retry|get|list --show SHOW",
   "grant list|create|revoke",
-  "view VIEW --show SHOW [--episode ID]",
+  "access [show|full|set|mode review|agent] [--show SHOW]",
   "backup [--out DIR] [--show SHOW]",
   "restore DIR [--dry-run] [--show SHOW]",
   "mcp --stdio",

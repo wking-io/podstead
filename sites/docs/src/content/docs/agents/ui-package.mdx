@@ -5,35 +5,45 @@ sidebar:
   order: 3
 ---
 
-The UI kit gives local agents and developers the components, styles, and recipes for focused views of Podstead data. The SDK supplies the data and supported actions. An agent builds a temporary view only when the user asks to see something; a developer can also use the kit for a permanent page they host themselves. [Temporary local UI](/agents/local-ui/)
+The UI kit gives local agents and developers the components and styles for focused views of Podstead data. The SDK supplies the data and supported actions. An agent builds a temporary view only when the user asks to see something; a developer can also use the kit for a permanent page they host themselves. [Temporary local UI](/agents/local-ui/)
 
 Run `podstead workspace init DIRECTORY` to install matching versions of both packages in a [local workspace](/architecture/local-workspace/), or use `npm i @podstead/ui` in an existing React app. Keep the React, React DOM, and Effect peer versions aligned with the package manifest.
 
-## Render a ready-made task recipe
+## Compose from components
+
+The kit has components, not complete screens. A small read-only view:
 
 ```tsx
 import { Effect } from "effect";
-import { TaskView, type OperationClient } from "@podstead/ui";
+import { createClient } from "@podstead/sdk";
+import { TaskFrame, ResourceHeader, Section, ShowNotesPreview } from "@podstead/ui";
 import "@podstead/ui/style.css";
 
-const operations: OperationClient = {
-  call: (name, input) => Effect.runPromise(client.call(name, input)),
-};
+const client = createClient({ url: location.origin });
 
-<TaskView view="episode-review" slug="my-show" id={episodeId} client={operations} />;
+export async function showDescription(slug: string) {
+  const { show } = await Effect.runPromise(client.call("get_podcast", { slug }));
+
+  return (
+    <TaskFrame>
+      <ResourceHeader title={show.title} />
+      <Section title="Description">
+        <ShowNotesPreview value={show.description} />
+      </Section>
+    </TaskFrame>
+  );
+}
 ```
 
-Here `client` is an SDK client whose transport is authorized for the current user. Use the local workspace preview or your own authenticated backend. Never bundle an owner token or privileged API key into frontend code. [SDK guide](/agents/sdk/)
+Here `client` must reach Podstead through a transport authorized for the current user. Use the local workspace preview or your own authenticated backend. Never bundle an owner token or privileged API key into frontend code. [SDK guide](/agents/sdk/)
 
 ## Compose a focused task
 
-Start with the shared composition components and the registry's rules. Import the packaged stylesheet; consumers do not need a Tailwind build.
+There are no recipes or templates. Start from what the user asked to see, then pick from the shared components and follow the registry's rules. Import the packaged stylesheet; consumers do not need a Tailwind build.
 
 Choose the visual around the user's task and the data available. A table or comparison can be read-only. An editing view needs a clear action and visible save state. Keep at most one primary action and leave optional details collapsed when they are not needed.
 
 Use the session context to avoid repeating the agent's explanation. Keep the resource name, labels, current state, and necessary choices. Use Kumo primitives for their actual purpose. Let the caller supply checked data and named callbacks; components do not own credentials.
-
-For distribution, use `DistributionRecipe` and `TaskActions`. The distribution recipe is recorded as tested. The other composition recipes are guidance; their presence in the registry does not mean a general generator has been tested.
 
 ## Review a new layout
 

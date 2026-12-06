@@ -1,5 +1,5 @@
-import type { Asset, Show } from "@podstead/contracts";
-import type { DistributionReport, Destination } from "./distribution";
+import type { Asset, Show } from "../../../packages/contracts/src/index";
+import type { DistributionReport, Destination } from "../../../packages/ui/src/distribution";
 
 type Loading = { kind: "loading"; request: number };
 

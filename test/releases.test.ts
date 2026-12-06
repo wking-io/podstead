@@ -1691,6 +1691,11 @@ it("lets an agent give itself every show and permission in agent mode", async ()
     expect.arrayContaining(["first-show", "other-show"]),
   );
 
+  const everyShow = (await op("capabilities", {}, grant.token)).data.value.publishing?.shows;
+  expect(everyShow?.map((show) => show.slug)).toEqual(
+    expect.arrayContaining(["first-show", "other-show"]),
+  );
+
   const permissions = (await op("capabilities", { slug: "other-show" }, grant.token)).data.value;
   expect(permissions.publishing?.shows[0]?.publish).toBe(true);
 

@@ -25,13 +25,7 @@ import { progressLimitedBody, r2Limits, timedR2 } from "./r2-timeouts";
 import worker from "../apps/worker/package.json" with { type: "json" };
 import { oauthActor } from "./oauth";
 import { feedbackPolicy } from "./feedback";
-import {
-  agentMode,
-  authorizeOperation,
-  publishingReport,
-  setAgentMode,
-  updateAccess,
-} from "./publishing";
+import { authorizeOperation, publishingReport, setAgentMode, updateAccess } from "./publishing";
 import { artworkHeaderBytes, inspectMediaHeader, inspectTranscript } from "./media";
 
 export function actorFor(request: Request, env: Env): Effect.Effect<Actor | null, Error> {
@@ -212,12 +206,14 @@ export function execute(
         return feedbackPolicy(env);
       }
 
-      case "prepare_ui_feedback": {
-        return yield* rpc(() => directory.prepareFeedback(command.input, actor));
+      case "send_feedback": {
+        const terms = yield* feedbackTerms(env, directory, actor);
+
+        return yield* rpc(() => directory.sendFeedback(command.input, actor, terms));
       }
 
-      case "list_ui_feedback":
-      case "delete_ui_feedback": {
+      case "list_feedback":
+      case "delete_feedback": {
         return yield* rpc(() => directory.reviewFeedback(command.operation, command.input, actor));
       }
 
@@ -244,7 +240,7 @@ export function execute(
           },
           scheduleRevocationPolicy:
             "Accepted schedules survive credential revocation; cancel explicitly.",
-          publishing: publishingReport(actor, slug, yield* agentMode(env)),
+          publishing: yield* publishingReport(env, actor, slug),
         };
       }
 
@@ -697,6 +693,38 @@ function previewAuthorization(env: Env, slug: string, principal: string) {
       return json({ error: "Preview permission revoked." }, 403);
     }
   });
+}
+
+const showTerms = (env: Env, slug: string, actor: Actor) =>
+  rpc(() => env.PODCASTS.getByName(slug).command("get_podcast", { slug }, actor)).pipe(
+    Effect.flatMap((result) =>
+      Effect.try({
+        try: () => Schema.decodeUnknownSync(outputs.get_podcast)(unwrap(result)),
+        catch: integrationError,
+      }),
+    ),
+    Effect.map((details) => [
+      slug,
+      details.show.title,
+      details.show.author,
+      ...details.episodes.map((episode) => episode.title),
+    ]),
+    Effect.orElseSucceed((): Array<string> => [slug]),
+  );
+
+function feedbackTerms(
+  env: Env,
+  directory: ReturnType<Env["DIRECTORY"]["getByName"]>,
+  actor: Actor,
+) {
+  return listPodcasts(directory, "", actor).pipe(
+    Effect.map((page) => page.items.slice(0, 25).map((item) => item.slug)),
+    Effect.orElseSucceed((): Array<string> => []),
+    Effect.flatMap((slugs) =>
+      Effect.forEach(slugs, (slug) => showTerms(env, slug, actor), { concurrency: 5 }),
+    ),
+    Effect.map((terms) => terms.flat()),
+  );
 }
 
 function unwrap(result: Awaited<ReturnType<DurableObjectStub<Podcast>["command"]>>) {

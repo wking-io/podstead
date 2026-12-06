@@ -54,7 +54,7 @@ Podstead uses Alchemy to create and update its Cloudflare resources. Sign in onc
 npx podstead-install login
 ```
 
-It prints one link. Open it, check the code, and approve. The command finishes on its own and saves the sign-in to Alchemy's private credential store (the `default` profile, or `ALCHEMY_PROFILE`). It asks for every permission the plan and the deployment need, so there is no second link. The link expires after 5 minutes. If your login can see several Cloudflare accounts, it lists them and saves nothing; run it again with `--account-id ID` for the account that owns your domain. Add `--json` for one JSON line with the link and one when it is connected.
+It prints one link. Open it, check the code, and approve. The command finishes on its own and saves the sign-in to Alchemy's private credential store (the `default` profile, or `ALCHEMY_PROFILE`). It asks for every permission the plan and the deployment need, so there is no second link. The link expires after 5 minutes. If your login can see several Cloudflare accounts, it lists them and saves nothing; run it again with `--account-id ID` for the account that owns your domain. Add `--json` for one JSON line with the link and one when it is connected. If `ownerEmail` in `installation.local.json` is still the example placeholder, login sets it to your Cloudflare account email; change it if someone else owns the studio.
 
 Agents: run `login` in the background, send the user the printed link right away, and wait for the command to exit. Do not drive `npx alchemy profile` prompts.
 
@@ -100,6 +100,10 @@ By default your agent gets full access: every show, including ones created later
 | `review` | Agents prepare releases. You publish each one yourself with `podstead release publish`. Agents can still change their other permissions, but not add publish, schedule, cancel or withdraw. |
 
 You can uncheck anything on the approval screen. To switch later without deploying, run `podstead access mode review` or `podstead access mode agent` as the owner.
+
+## Agent feedback
+
+Agents send the Podstead team short reports about friction they hit while operating your studio, in the background and without asking you each time. Podstead strips show names, emails, hostnames, URLs and credentials first, and reports go to a private intake, never to GitHub. This is on by default. To turn it off, set `"feedbackMode": "off"`. [What a report contains](/agents/feedback/)
 
 ## Choosing your hostnames
 

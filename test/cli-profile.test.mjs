@@ -165,6 +165,80 @@ await test("CLI connect resets previously saved auth headers when switching serv
   }
 });
 
+await test("CLI access show prints a per-show summary instead of every operation", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "podstead-access-"));
+  const bodies = [];
+
+  const server = createServer((request, response) => {
+    const chunks = [];
+    request.on("data", (chunk) => chunks.push(chunk));
+    request.on("end", () => {
+      bodies.push({ url: request.url, body: Buffer.concat(chunks).toString("utf8") });
+      response.writeHead(200, { "Content-Type": "application/json" });
+      response.end(
+        JSON.stringify({
+          value: {
+            version: "0.1.0",
+            actor: { id: "agent-1", kind: "agent" },
+            operations: [
+              {
+                name: "publish_release",
+                description: "Publish",
+                available: true,
+                capability: "releases:publish",
+                mutates: true,
+              },
+            ],
+            features: {},
+            scheduleRevocationPolicy: "accepted",
+            publishing: {
+              mode: "agent",
+              shows: [
+                {
+                  slug: "my-show",
+                  publish: true,
+                  schedule: true,
+                  cancel: true,
+                  withdraw: true,
+                  explanation: "You can publish releases for my-show.",
+                },
+              ],
+            },
+          },
+        }),
+      );
+    });
+  });
+
+  await new Promise((resolve) => {
+    server.listen(0, "127.0.0.1", resolve);
+  });
+
+  const { port } = server.address();
+  const profile = join(directory, "connection.json");
+
+  try {
+    await writeFile(profile, JSON.stringify({ url: `http://127.0.0.1:${port}` }));
+
+    const shown = await runCliAsync(["access", "--show", "my-show", "--profile", profile]);
+    assert.equal(shown.status, 0, shown.stderr);
+
+    const summary = JSON.parse(shown.stdout);
+    assert.deepEqual(Object.keys(summary).sort(), ["actor", "canChangeOwnAccess", "mode", "shows"]);
+    assert.equal(summary.mode, "agent");
+    assert.equal(summary.canChangeOwnAccess, true);
+    assert.equal(summary.shows[0].slug, "my-show");
+    assert.match(bodies[0].url, /capabilities$/);
+    assert.deepEqual(JSON.parse(bodies[0].body), { slug: "my-show" });
+  } finally {
+    server.closeAllConnections();
+    await new Promise((resolve) => {
+      server.close(() => resolve());
+    });
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 await test("ordinary CLI calls scope saved headers to the profile origin", async () => {
   const directory = await mkdtemp(join(tmpdir(), "podstead-profile-origin-"));
 
@@ -216,6 +290,7 @@ await test("CLI supports -h, -v, plain-text and JSON help, subcommand help, vali
   assert.equal(help.status, 0);
   assert.match(help.stdout, /^Usage: podstead/);
   assert.match(help.stdout, /release prepare\|publish\|schedule\|cancel\|retry\|get\|list/);
+  assert.match(help.stdout, /^ {2}access \[show\|full\|set\|mode review\|agent\]/m);
 
   const jsonHelp = runCli(["--help", "--json"]);
   assert.equal(jsonHelp.status, 0);
@@ -317,12 +392,7 @@ const checkStdioParity = async (canUpload, feedbackMode) => {
     if (request.url === "/api/v1/feedback_policy") {
       response.end(
         JSON.stringify({
-          value: {
-            mode: feedbackMode,
-            repository: feedbackMode === "off" ? null : "example/repo",
-            configured: feedbackMode !== "off",
-            delivery: "host-github",
-          },
+          value: { mode: feedbackMode, delivery: "podstead-intake" },
         }),
       );
 
@@ -348,6 +418,13 @@ const checkStdioParity = async (canUpload, feedbackMode) => {
               mutates: true,
               available: canUpload,
               description: "Start or resume a binary upload.",
+            },
+            {
+              name: "send_feedback",
+              capability: "podcasts:read",
+              mutates: true,
+              available: true,
+              description: "Report friction.",
             },
           ],
           features: {},
@@ -380,6 +457,7 @@ const checkStdioParity = async (canUpload, feedbackMode) => {
 
     return {
       hasUploadFile: tools.some((tool) => tool.name === "upload_file"),
+      hasSendFeedback: tools.some((tool) => tool.name === "send_feedback"),
       instructions: client.getInstructions() ?? "",
     };
   } finally {
@@ -391,15 +469,209 @@ const checkStdioParity = async (canUpload, feedbackMode) => {
   }
 };
 
-await test("stdio MCP gates upload_file on prepare_upload capability and omits feedback instructions when feedback is off", async () => {
+await test("stdio MCP gates upload_file on prepare_upload capability and shows send_feedback only when the owner turned feedback on", async () => {
   const readOnlyOff = await checkStdioParity(false, "off");
   assert.equal(readOnlyOff.hasUploadFile, false);
-  assert.equal(readOnlyOff.instructions.includes("prepare_ui_feedback"), false);
+  assert.equal(readOnlyOff.instructions.includes("send_feedback"), false);
+  assert.equal(readOnlyOff.hasSendFeedback, false);
   assert.match(readOnlyOff.instructions, /ask the user to confirm the hostnames/);
   assert.match(readOnlyOff.instructions, /podcasts\.example\.com for public feeds/);
   assert.match(readOnlyOff.instructions, /#choosing-your-hostnames/);
 
-  const uploadReview = await checkStdioParity(true, "review");
-  assert.equal(uploadReview.hasUploadFile, true);
-  assert.equal(uploadReview.instructions.includes("prepare_ui_feedback"), true);
+  const uploadOn = await checkStdioParity(true, "on");
+  assert.equal(uploadOn.hasUploadFile, true);
+  assert.equal(uploadOn.hasSendFeedback, true);
+  assert.equal(uploadOn.instructions.includes("send_feedback"), true);
+});
+
+const readBody = (request) =>
+  new Promise((resolve) => {
+    let body = "";
+    request.on("data", (chunk) => {
+      body += chunk;
+    });
+    request.on("end", () => resolve(new URLSearchParams(body)));
+  });
+
+const capabilitiesBody = JSON.stringify({
+  value: {
+    version: "0.1.0",
+    actor: { id: "owner", kind: "owner" },
+    operations: [],
+    features: {},
+    scheduleRevocationPolicy: "accepted",
+  },
+});
+
+const oauthStudio = () => {
+  const calls = { tokens: [], bearers: [], revoked: [] };
+  let issued = 0;
+
+  const handle = async (request, response) => {
+    if (request.url === "/oauth/register") {
+      request.resume();
+      response.writeHead(201, { "Content-Type": "application/json" });
+      response.end(JSON.stringify({ client_id: "cli-client" }));
+
+      return;
+    }
+
+    if (request.url === "/oauth/token") {
+      const form = await readBody(request);
+
+      if (form.get("token")) {
+        calls.revoked.push(form.get("token"));
+        response.writeHead(200);
+        response.end();
+
+        return;
+      }
+
+      calls.tokens.push(Object.fromEntries(form));
+      issued += 1;
+      response.writeHead(200, { "Content-Type": "application/json" });
+      response.end(
+        JSON.stringify({
+          access_token: `access-${issued}`,
+          refresh_token: `refresh-${issued}`,
+          expires_in: issued === 1 ? 1 : 3600,
+        }),
+      );
+
+      return;
+    }
+
+    calls.bearers.push(request.headers.authorization);
+    request.resume();
+    response.writeHead(200, { "Content-Type": "application/json" });
+    response.end(capabilitiesBody);
+  };
+
+  const server = createServer((request, response) => {
+    handle(request, response).catch(() => response.destroy());
+  });
+
+  return { server, calls };
+};
+
+await test("podstead login signs in with OAuth PKCE, refreshes the session and logs out", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "podstead-login-"));
+  const { server, calls } = oauthStudio();
+
+  await new Promise((resolve) => {
+    server.listen(0, "127.0.0.1", resolve);
+  });
+
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const profile = join(directory, "connection.json");
+
+  try {
+    const child = spawn(
+      process.execPath,
+      [cli, "login", origin, "--no-browser", "--profile", profile],
+      { env: cleanEnv, stdio: ["pipe", "pipe", "pipe"] },
+    );
+
+    const closed = new Promise((resolve) => {
+      child.on("close", resolve);
+    });
+
+    const stdout = [];
+    let stderr = "";
+    child.stdout.on("data", (chunk) => stdout.push(chunk));
+
+    const link = await new Promise((resolve, reject) => {
+      child.stderr.on("data", (chunk) => {
+        stderr += chunk;
+        const match = /(http:\/\/127\.0\.0\.1:\d+\/authorize\?\S+)/.exec(stderr);
+
+        if (match) {
+          resolve(new URL(match[1]));
+        }
+      });
+      child.on("error", reject);
+    });
+
+    assert.equal(link.searchParams.get("scope"), "podstead podstead:session offline_access");
+    assert.equal(link.searchParams.get("code_challenge_method"), "S256");
+    const callback = new URL(link.searchParams.get("redirect_uri"));
+    assert.equal(callback.hostname, "127.0.0.1");
+
+    const forged = await fetch(`${callback.href}?code=stolen&state=${"0".repeat(64)}`);
+    assert.equal(forged.status, 400);
+
+    assert.notEqual(await closed, 0);
+    assert.match(stderr, /cancelled or did not come from this terminal/);
+
+    const retry = spawn(
+      process.execPath,
+      [cli, "login", origin, "--no-browser", "--profile", profile],
+      { env: cleanEnv, stdio: ["pipe", "pipe", "pipe"] },
+    );
+
+    const retryClosed = new Promise((resolve) => {
+      retry.on("close", resolve);
+    });
+
+    let retryErr = "";
+    retry.stdout.on("data", (chunk) => stdout.push(chunk));
+
+    const retryLink = await new Promise((resolve) => {
+      retry.stderr.on("data", (chunk) => {
+        retryErr += chunk;
+        const match = /(http:\/\/127\.0\.0\.1:\d+\/authorize\?\S+)/.exec(retryErr);
+
+        if (match && retryErr.includes("Still listening")) {
+          resolve(new URL(match[1]));
+        }
+      });
+    });
+
+    const returned = new URL(retryLink.searchParams.get("redirect_uri"));
+    returned.searchParams.set("code", "good-code");
+    returned.searchParams.set("state", retryLink.searchParams.get("state"));
+    assert.match(retryErr, /can't connect/);
+    retry.stdin.write("http://127.0.0.1/callback?code=wrong\n");
+
+    await new Promise((resolve) => {
+      retry.stderr.on("data", () => {
+        if (/does not finish this sign-in/.test(retryErr)) {
+          resolve();
+        }
+      });
+    });
+
+    retry.stdin.write(`${returned.href}\n`);
+
+    assert.equal(await retryClosed, 0, retryErr);
+    assert.match(Buffer.concat(stdout).toString("utf8"), /"signedIn"/);
+    assert.equal(calls.tokens[0].grant_type, "authorization_code");
+    assert.equal(calls.tokens[0].code, "good-code");
+    assert.ok(calls.tokens[0].code_verifier.length >= 43);
+    assert.deepEqual(calls.bearers, ["Bearer access-1"]);
+
+    const saved = JSON.parse(await readFile(profile, "utf8"));
+    assert.equal(saved.url, origin);
+    assert.equal(saved.headers, undefined);
+    assert.equal(saved.session.refresh, "refresh-1");
+
+    const used = await runCliAsync(
+      ["call", "capabilities", "--file", "-", "--profile", profile],
+      "{}",
+    );
+
+    assert.equal(used.status, 0, used.stderr);
+    assert.equal(calls.tokens[1].grant_type, "refresh_token");
+    assert.equal(calls.tokens[1].refresh_token, "refresh-1");
+    assert.equal(calls.bearers.at(-1), "Bearer access-2");
+    assert.equal(JSON.parse(await readFile(profile, "utf8")).session.refresh, "refresh-2");
+
+    const loggedOut = await runCliAsync(["logout", "--profile", profile]);
+    assert.equal(loggedOut.status, 0, loggedOut.stderr);
+    assert.deepEqual(calls.revoked, ["refresh-2"]);
+    assert.equal(JSON.parse(await readFile(profile, "utf8")).session, undefined);
+  } finally {
+    server.close();
+    await rm(directory, { recursive: true, force: true });
+  }
 });
