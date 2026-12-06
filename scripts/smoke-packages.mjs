@@ -233,7 +233,7 @@ NodeRuntime.runMain(
     console.log(audit.stdout.trim());
     yield* fs.writeFileString(
       join(directory, "app.tsx"),
-      `import React from 'react';import {createClient,toOperationClient,type ShowInput} from '@podstead/sdk';import {TaskView,type OperationClient} from '@podstead/ui';import '@podstead/ui/style.css';const sdk=createClient({url:'http://localhost:8787'});const client:OperationClient=toOperationClient(sdk);export const app=<TaskView view='show-setup' slug='consumer-show' client={client}/>;const show:ShowInput={title:'x',description:'',author:'',email:'',language:'en',categories:[{category:'Technology'}],copyrightNotice:{mode:'automatic',holder:''},explicit:false,type:'episodic',cover:null,feedLimit:200,publicPages:false,locked:true,website:null};export {show};`,
+      `import React from 'react';import {Effect} from 'effect';import {createClient,type ShowInput} from '@podstead/sdk';import {TaskFrame,ResourceHeader,Section,ShowNotesPreview} from '@podstead/ui';import '@podstead/ui/style.css';const sdk=createClient({url:'http://localhost:8787'});export const load=()=>Effect.runPromise(sdk.call('get_podcast',{slug:'consumer-show'})).then(({show})=><TaskFrame><ResourceHeader title={show.title}/><Section title='Description'><ShowNotesPreview value={show.description}/></Section></TaskFrame>);const show:ShowInput={title:'x',description:'',author:'',email:'',language:'en',categories:[{category:'Technology'}],copyrightNotice:{mode:'automatic',holder:''},explicit:false,type:'episodic',cover:null,feedLimit:200,publicPages:false,locked:true,website:null};export {show};`,
     );
     yield* exec(
       process.execPath,

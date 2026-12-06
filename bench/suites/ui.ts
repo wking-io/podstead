@@ -3,11 +3,11 @@ import type { TaskActionState } from "../../packages/ui/src/task-action-state";
 import {
   contentLoadTransition as content,
   distributionLoadTransition as distribution,
-} from "../../packages/ui/src/task-load-state";
+} from "../../apps/task-ui/src/task-load-state";
 import type {
   ContentLoadState,
   DistributionLoadState,
-} from "../../packages/ui/src/task-load-state";
+} from "../../apps/task-ui/src/task-load-state";
 import { uploadAttemptTransition as upload } from "../../packages/ui/src/upload-attempt";
 import type { UploadAttempt } from "../../packages/ui/src/upload-attempt";
 import { hostTransition as host } from "../../apps/task-ui/src/host-state";
