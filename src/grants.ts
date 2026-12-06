@@ -1,6 +1,11 @@
 import { Schema } from "effect";
 import { createHash, createHmac, randomBytes } from "node:crypto";
-import { fail, defaultAgentCapabilities, Grant } from "@podstead/contracts";
+import {
+  fail,
+  createdShowReleaseCapabilities,
+  defaultAgentCapabilities,
+  Grant,
+} from "@podstead/contracts";
 import type { Actor, Input } from "@podstead/contracts";
 import { fingerprint, allowed } from "@podstead/core";
 import { CollaboratorStore } from "./collaborators";
@@ -209,7 +214,10 @@ export class GrantStore {
       id,
       principal,
       shows: [slug],
-      capabilities: defaultAgentCapabilities,
+      capabilities: [
+        ...defaultAgentCapabilities,
+        ...createdShowReleaseCapabilities.filter((c) => root.capabilities.includes(c)),
+      ],
       expiresAt: root.expiresAt,
       revokedAt: null,
     };
