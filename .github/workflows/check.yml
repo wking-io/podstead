@@ -58,7 +58,13 @@ jobs:
       - run: npm run test:lint
       - run: npm run test:docs
       - run: npm run test:ui-rules
-      - run: npm run check
+      - if: github.event_name == 'workflow_dispatch'
+        run: npm run check
+      - if: github.event_name != 'workflow_dispatch'
+        run: |
+          for project in tsconfig.json apps/task-ui/tsconfig.json apps/upload/tsconfig.json infra/tsconfig.json test/tsconfig.json test/browser/tsconfig.json bench/tsconfig.json; do
+            npx tsrs --noEmit -p "$project"
+          done
       - run: npm run check:release
       - run: npm run check:ui
       - run: npm --workspace @podstead/worker run check:deploy
