@@ -42,8 +42,8 @@ another agent's log, run `bunx @leostera/atxf convert`.
   to use.
 - `api` is a plain Messages API tool loop with Podstead's MCP tools, a `shell`
   tool and a `fetch_url` tool. It needs `ANTHROPIC_API_KEY` or
-  `ant auth login`. `fetch_url` serves `podstead.wking.dev` pages and
-  `raw.githubusercontent.com/wking-io/podstead` files from this checkout, so a
+  `ant auth login`. `fetch_url` serves podstead.wking.dev pages and the
+  repository files on raw.githubusercontent.com from this checkout, so a
   replay tests the docs on your branch; other hosts are refused.
 
 Each replay gets a scratch folder with the scenario's fixtures. `open`,
