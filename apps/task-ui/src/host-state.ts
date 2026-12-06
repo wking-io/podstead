@@ -1,15 +1,15 @@
-import type { Input } from "../../../packages/contracts/src/index";
+import type { TaskViewContext } from "../../../packages/contracts/src/index";
 
 export type HostState =
   | { kind: "connecting" }
   | { kind: "waiting" }
-  | { kind: "ready"; context: Input<"open_view"> }
+  | { kind: "ready"; context: TaskViewContext }
   | { kind: "invalid-context" }
   | { kind: "failed" };
 
 export type HostEvent =
   | { type: "connected" }
-  | { type: "context-received"; context: Input<"open_view"> }
+  | { type: "context-received"; context: TaskViewContext }
   | { type: "invalid-context" }
   | { type: "connection-failed" };
 

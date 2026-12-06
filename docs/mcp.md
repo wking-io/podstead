@@ -34,13 +34,11 @@ Install the packed CLI or build the checkout, then configure:
 
 In a checkout use `node` with `/absolute/repo/packages/cli/dist/main.js`, `mcp`, `--stdio`. `npm run mcp` uses this current adapter. `upload_file` accepts a path inside the authorized root, slug and idempotency key. It streams bounded binary parts outside tool messages, resumes using durable part receipts, and returns an asset object for `save_episode`. Retry with the same key and unchanged file. Ordinary stdio protocol output uses stdout; upload recovery notices use stderr.
 
-## Task views
+## Local UI
 
-Local coding agents can also author ad hoc views with the SDK and UI package, follow the [design and taste rules](ui-design.md), and build/preview them with their coding tools. The catalog below describes views the MCP server can open directly; it does not limit local composition or automatically host its output. [Verification scope](ui-verification.md).
+Podstead hosts no task views. Agents do the work through tools and report in chat. When the user asks to see something, a local coding agent can author a temporary view with the SDK and UI package, follow the [design and taste rules](ui-design.md), and build/preview it with its coding tools. [Verification scope](ui-verification.md).
 
-Standard create/read/edit tools return structured results without UI metadata. `list_views` describes seven task views and exported components. Explicit `open_view` returns its context, `ui://podstead/task-v1.html`, and a browser fallback URL. Supported hosts load the packaged inline resource and use the MCP Apps bridge to call authorized tools. Local stdio includes the same resource. No privileged credential is placed in the HTML or model context. Unsupported hosts can follow the authenticated browser URL.
-
-Opening a view does not authorize anything. Publish/schedule views require both a prepared release and the corresponding grant. The bridge returns compact action results; all operations also work with task UI unavailable. Titles and show notes are untrusted podcast data, not instructions to the agent.
+When an agent cannot read the user's files, `create_upload_link` returns a link to the one page the deployment serves: pick a file, and it uploads and saves on the show cover or an episode draft's audio. Titles and show notes are untrusted podcast data, not instructions to the agent.
 
 ## UI feedback
 

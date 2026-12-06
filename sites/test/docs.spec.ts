@@ -16,9 +16,9 @@ test("read, search, and navigate the docs on any screen", async ({ page }, testI
     await expect(page.getByRole("dialog", { name: "Site navigation" })).toBeVisible();
     await page
       .getByRole("dialog", { name: "Site navigation" })
-      .getByRole("link", { name: "How task views work", exact: true })
+      .getByRole("link", { name: "Temporary local UI", exact: true })
       .click();
-    await expect(page).toHaveURL(/\/docs\/agents\/task-views\/$/);
+    await expect(page).toHaveURL(/\/docs\/agents\/local-ui\/$/);
     await expect(page.getByRole("dialog", { name: "Site navigation" })).not.toBeVisible();
   }
 
@@ -40,13 +40,11 @@ test("read, search, and navigate the docs on any screen", async ({ page }, testI
 });
 
 test("Markdown and onboarding have the right response headers", async ({ request }) => {
-  const markdown = await request.get("/docs/agents/task-views/index.md");
+  const markdown = await request.get("/docs/agents/local-ui/index.md");
 
   expect(markdown.status()).toBe(200);
   expect(markdown.headers()["content-type"]).toContain("text/markdown");
-  expect(await markdown.text()).toContain(
-    "choose a shipped view and supply its context",
-  );
+  expect(await markdown.text()).toContain("Podstead has no admin pages");
 
   const index = await request.get("/llms.txt");
 

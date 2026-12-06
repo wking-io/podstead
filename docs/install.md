@@ -1,6 +1,6 @@
 # Deploy Podstead to your Cloudflare account
 
-Podstead v0.1 uses a fresh installation schema and one Alchemy deployment path. The remote MCP server, authentication, task views and podcast state run in your Cloudflare account. You do not need a local server running to manage podcasts from another device.
+Podstead v0.1 uses a fresh installation schema and one Alchemy deployment path. The remote MCP server, authentication, the upload page and podcast state run in your Cloudflare account. You do not need a local server running to manage podcasts from another device.
 
 For an npm installation, follow the [public installation guide](https://podstead.wking.dev/docs/start/install/) to run `npx podstead-install`. The steps below are for contributors deploying from a checkout.
 

@@ -71,7 +71,6 @@ function serviceInformation(request: Request, url: URL) {
     name: "Podstead",
     version: worker.version,
     mcp: `${url.origin}/mcp`,
-    ui: "on-demand task views",
   });
 
   return request.method === "HEAD" ? new Response(null, { headers: response.headers }) : response;
