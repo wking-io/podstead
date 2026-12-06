@@ -58,6 +58,12 @@ const cloudflare = (visible, seen) => async (input, init) => {
     });
   }
 
+  if (url.pathname === "/client/v4/user") {
+    assert.equal(request.headers.get("authorization"), "Bearer access-token");
+
+    return Response.json({ success: true, result: { email: "owner@podcasts.example" } });
+  }
+
   return new Response("not found", { status: 404 });
 };
 
@@ -108,7 +114,12 @@ await test("login prints one link, then saves an OAuth grant for the only accoun
       events[0].url,
       /^https:\/\/dash\.cloudflare\.com\/oauth2\/device\?user_code=ABCD-EFGH/,
     );
-    assert.deepEqual(events[1], { event: "connected", account: accounts[0], profile: "default" });
+    assert.deepEqual(events[1], {
+      event: "connected",
+      account: accounts[0],
+      profile: "default",
+      email: "owner@podcasts.example",
+    });
     assert.equal(seen.filter((line) => line.endsWith("/oauth2/device/auth")).length, 1);
     assert.ok(
       seen.some((line) => line.includes("access-app.write") && line.includes("offline_access")),
