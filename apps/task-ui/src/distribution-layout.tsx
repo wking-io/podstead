@@ -10,10 +10,18 @@ import {
   EmptyState,
   TaskFeedbackRegion,
   TaskActions,
-} from "./composition";
-import { FeedAddress, DistributionReadiness, DistributionDestination } from "./distribution";
-import type { DistributionReport, DistributionDraft, Destination } from "./distribution";
-import type { TaskFeedback } from "./task-action";
+} from "../../../packages/ui/src/composition";
+import {
+  FeedAddress,
+  DistributionReadiness,
+  DistributionDestination,
+} from "../../../packages/ui/src/distribution";
+import type {
+  DistributionReport,
+  DistributionDraft,
+  Destination,
+} from "../../../packages/ui/src/distribution";
+import type { TaskFeedback } from "../../../packages/ui/src/task-action";
 
 type Provider = Destination["id"];
 

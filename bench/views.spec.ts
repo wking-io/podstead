@@ -1,9 +1,12 @@
 import { test, expect } from "@playwright/test";
 import { mountDistribution } from "../test/ui/fixtures";
-import { viewIds } from "../packages/ui/src/registry";
-import type { ViewId } from "../packages/ui/src/registry";
+import { TaskViewContext } from "../packages/contracts/src/index";
 import { paint, repeated, saveResults, seed } from "./browser-support";
 import type { Result } from "./harness";
+
+type ViewId = (typeof TaskViewContext.Type)["view"];
+
+const viewIds = TaskViewContext.fields.view.literals;
 
 const headings: Record<ViewId, string> = {
   "show-setup": "Set up podcast",
