@@ -63,7 +63,7 @@ import {
 } from "@podstead/contracts";
 import type { ViewId } from "./registry";
 import type { DistributionReport, DistributionDraft, Destination } from "./distribution";
-import { DistributionRecipe } from "./recipes";
+import { DistributionLayout } from "./distribution-layout";
 import { useTaskAction } from "./task-action";
 import type { TaskFollowUp, TaskNotice } from "./task-action";
 import {
@@ -143,8 +143,6 @@ export {
 export { FeedAddress, DistributionReadiness, DistributionDestination } from "./distribution";
 
 export { registry } from "./registry";
-
-export { DistributionRecipe, type DistributionRecipeProps } from "./recipes";
 
 export { useTaskAction, type TaskFeedback, type TaskNotice } from "./task-action";
 
@@ -396,7 +394,7 @@ function DistributionTaskView({ slug, client }: Pick<TaskViewProps, "slug" | "cl
 
   if (state.kind !== "ready") {
     return (
-      <DistributionRecipe
+      <DistributionLayout
         slug={slug}
         state={
           state.kind === "failed"
@@ -416,7 +414,7 @@ function DistributionTaskView({ slug, client }: Pick<TaskViewProps, "slug" | "cl
   const { report, canSave } = state;
 
   return (
-    <DistributionRecipe
+    <DistributionLayout
       slug={slug}
       state={{
         kind: "ready",
