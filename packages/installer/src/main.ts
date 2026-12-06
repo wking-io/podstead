@@ -6,6 +6,7 @@ import pkg from "../package.json" with { type: "json" };
 import { LocalError } from "./errors";
 import { dev } from "./dev";
 import { install } from "./install";
+import { login } from "./login";
 
 const booleanFlags = new Set([
   "help",
@@ -19,11 +20,12 @@ const booleanFlags = new Set([
   "confirm-control-host-change",
 ]);
 
-const valueFlags = new Set(["file", "dir", "port"]);
+const valueFlags = new Set(["file", "dir", "port", "account-id"]);
 
 const commandFlags = {
   dev: new Set(["help", "version", "json", "dir", "port"]),
   init: new Set(["help", "json"]),
+  login: new Set(["help", "json", "account-id"]),
 };
 
 type Command = keyof typeof commandFlags;
@@ -60,7 +62,7 @@ type Flags = Record<string, string | true | undefined>;
 
 const misplacedFlag = (command: Command | undefined, flags: Flags) => {
   const misplaced = Object.keys(flags).find((name) =>
-    command ? !commandFlags[command].has(name) : ["dir", "port"].includes(name),
+    command ? !commandFlags[command].has(name) : ["dir", "port", "account-id"].includes(name),
   );
 
   if (!misplaced) {
@@ -69,7 +71,7 @@ const misplacedFlag = (command: Command | undefined, flags: Flags) => {
 
   return command
     ? `Flag --${misplaced} does not apply to ${command}. Use --help.`
-    : `Flag --${misplaced} only applies to dev. Use --help.`;
+    : `Flag --${misplaced} only applies to ${misplaced === "account-id" ? "login" : "dev"}. Use --help.`;
 };
 
 const parseArgs = (argv: ReadonlyArray<string>) => {
@@ -107,7 +109,7 @@ const parseArgs = (argv: ReadonlyArray<string>) => {
 
 const argv = process.argv.slice(2);
 
-const command = Schema.is(Schema.Literals(["dev", "init"]))(argv[0]) ? argv[0] : undefined;
+const command = Schema.is(Schema.Literals(["dev", "init", "login"]))(argv[0]) ? argv[0] : undefined;
 
 const parsedArgs = parseArgs(command ? argv.slice(1) : argv);
 
@@ -128,17 +130,23 @@ const initUsage = "podstead-install init";
 
 const devUsage = "podstead-install dev [--dir DIR] [--port PORT] [--json]";
 
+const loginUsage = "podstead-install login [--account-id ID] [--json]";
+
 const helpText = [
   `Usage: ${initUsage}`,
+  `       ${loginUsage}`,
   "       podstead-install [options]",
   `       ${devUsage}`,
   "",
   "Use init to create installation.local.json without overwriting an existing file.",
+  "Use login to sign in to Cloudflare with one link before planning.",
   "Use options to deploy or validate a Podstead Cloudflare installation using Alchemy.",
   "Use dev to run a local Podstead server on this computer.",
   "",
   "Commands:",
   "  init            Create installation.local.json in the current directory",
+  "  login           Sign in to Cloudflare with one link and the permissions Podstead needs",
+  "    --account-id ID  Cloudflare account to use when the login can see several",
   "  dev             Run a local server with local sign-in and local media",
   "    --dir DIR     Folder for local config and data (default: .podstead/local)",
   "    --port PORT   Port to listen on (default: 8787)",
@@ -167,6 +175,18 @@ const commandHelp = {
     "Options:",
     "  -h, --help      Show this help message",
   ],
+  login: [
+    `Usage: ${loginUsage}`,
+    "",
+    "Sign in to Cloudflare for planning and deploying. Prints one link; open it, approve,",
+    "and the command finishes on its own. The link expires after 5 minutes.",
+    "Saves the sign-in to the current Alchemy profile (ALCHEMY_PROFILE or default).",
+    "",
+    "Options:",
+    "  --account-id ID Use this account when the login can see several",
+    "  --json          Print one JSON line for the link and one when connected",
+    "  -h, --help      Show this help message",
+  ],
   dev: [
     `Usage: ${devUsage}`,
     "",
@@ -182,12 +202,16 @@ const commandHelp = {
 
 const helpJson = (selected: Command | undefined) =>
   selected
-    ? { usage: selected === "dev" ? devUsage : initUsage, version: pkg.version }
+    ? {
+        usage: { dev: devUsage, init: initUsage, login: loginUsage }[selected],
+        version: pkg.version,
+      }
     : {
         usage: "podstead-install [--file FILE] [--validate | --plan] [--yes] [--no-input]",
         devUsage,
         version: pkg.version,
         init: initUsage,
+        login: loginUsage,
       };
 
 const runDev = Effect.gen(function* () {
@@ -285,6 +309,32 @@ const main = Effect.gen(function* () {
     return yield* initializeInstallation;
   }
 
+  if (command === "login") {
+    return yield* login({
+      accountId: Schema.is(Schema.String)(flags["account-id"]) ? flags["account-id"] : undefined,
+      report: (event) => {
+        if (flags.json) {
+          output(event);
+        } else if (event.event === "authorize") {
+          process.stdout.write(
+            [
+              "Open this link to let Podstead's installer use your Cloudflare account:",
+              "",
+              `  ${event.url}`,
+              "",
+              `Confirm the code ${event.code} on that page. Waiting up to ${Math.round(event.expiresInSeconds / 60)} minutes...`,
+              "",
+            ].join("\n"),
+          );
+        } else {
+          process.stdout.write(
+            `Connected to Cloudflare account ${event.account.name} (${event.account.id}) in Alchemy profile "${event.profile}". Next: npx podstead-install --plan\n`,
+          );
+        }
+      },
+    });
+  }
+
   output(
     yield* install({
       file: option("file", "installation.local.json"),
@@ -306,6 +356,11 @@ NodeRuntime.runMain(
       onSuccess: () => {},
       onFailure: (error) => {
         const message = error instanceof Error ? error.message : "Installation failed.";
+
+        if (command === "login" && flags.json) {
+          output({ event: "error", message });
+        }
+
         process.stderr.write(`${message}\n`);
         process.exitCode = error instanceof LocalError && error.code === "Validation" ? 2 : 1;
       },
