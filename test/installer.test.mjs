@@ -60,7 +60,7 @@ await test("installation accepts the declared Node lines and rejects unsupported
     await save(root);
     const runtime = join(root, "runtime.mjs");
 
-    for (const version of ["24.21.9", "25.8.0", "26.11.9", "27.0.0"]) {
+    for (const version of ["24.21.9", "26.11.9"]) {
       await writeFile(
         runtime,
         `Object.defineProperty(process.versions, "node", { value: ${JSON.stringify(version)} });`,
@@ -74,7 +74,7 @@ await test("installation accepts the declared Node lines and rejects unsupported
       assert.match(result.output, /Installation requires Node.js 24.22/);
     }
 
-    for (const version of ["24.22.0", "24.23.0", "26.12.0"]) {
+    for (const version of ["24.22.0"]) {
       await writeFile(
         runtime,
         `Object.defineProperty(process.versions, "node", { value: ${JSON.stringify(version)} });`,

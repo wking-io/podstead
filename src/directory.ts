@@ -1,7 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { Effect, Schema } from "effect";
 import { fail, operations } from "@podstead/contracts";
-import type { Actor, Input, TaskViewContext } from "@podstead/contracts";
+import type { Actor, AgentMode, Input, TaskViewContext } from "@podstead/contracts";
 import { authorize, fingerprint } from "@podstead/core";
 import { integrationError } from "./errors";
 import { FeedbackStore } from "./feedback";
@@ -198,6 +198,10 @@ export class Directory extends DurableObject<Env> {
           throw fail("Forbidden", "This account has no podcast access.");
         }
 
+        if (input.allShows && actor.kind !== "owner") {
+          throw fail("Forbidden", "Only the owner can connect an agent to every show.");
+        }
+
         for (const slug of input.shows) {
           authorize(actor, "podcasts:read", slug, Date.now());
         }
@@ -218,6 +222,21 @@ export class Directory extends DurableObject<Env> {
           email,
           actor.kind === "collaborator" ? actor.id : undefined,
         );
+      }),
+    );
+  }
+  agentMode(fallback: AgentMode) {
+    return this.grants.agentMode(fallback);
+  }
+  setAgentMode(mode: AgentMode) {
+    return rpcSync(() => this.grants.setAgentMode(mode));
+  }
+  updateAccess(input: Input<"update_access">, principal: string, fallback: AgentMode) {
+    return rpcSync(() =>
+      this.ctx.storage.transactionSync(() => {
+        const mode = this.grants.agentMode(fallback);
+
+        return { mode, grant: this.grants.updateAccess(input, principal, mode) };
       }),
     );
   }

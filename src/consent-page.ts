@@ -1,5 +1,5 @@
 import { defaultAgentCapabilities } from "@podstead/contracts";
-import type { Capability } from "@podstead/contracts";
+import type { AgentMode, Capability } from "@podstead/contracts";
 import { escape } from "./render";
 
 type CapabilityCopy = {
@@ -46,20 +46,12 @@ type ConsentPageInput = {
   selectedShows?: ReadonlyArray<string>;
   selectedCapabilities?: ReadonlyArray<Capability>;
   agentPublishing?: AgentPublishing;
+  offerAllShows?: boolean;
+  selectedAllShows?: boolean;
   error?: string | null;
 };
 
-export type AgentPublishing = "review" | "agent";
-
-const agentPublishingCapabilities: ReadonlyArray<Capability> = [
-  "releases:publish",
-  "releases:schedule",
-  "releases:cancel",
-];
-
-export function agentPublishingMode(value: string | undefined): AgentPublishing {
-  return value === "agent" ? "agent" : "review";
-}
+export type AgentPublishing = AgentMode;
 
 const consentStyles = `
 :root {
@@ -260,11 +252,14 @@ export function renderConsentPage(input: ConsentPageInput): string {
   const agentPublishes = input.agentPublishing === "agent";
 
   const selectedCapabilities = new Set(
-    input.selectedCapabilities ??
-      (agentPublishes
-        ? [...defaultAgentCapabilities, ...agentPublishingCapabilities]
-        : defaultAgentCapabilities),
+    input.selectedCapabilities ?? (agentPublishes ? input.capabilities : defaultAgentCapabilities),
   );
+
+  const allShowsChecked = (input.selectedAllShows ?? agentPublishes) ? " checked" : "";
+
+  const allShowsMarkup = input.offerAllShows
+    ? `<label class="option"><input type="checkbox" name="allShows" value="1"${allShowsChecked}><span class="option-text"><span class="option-label">Every podcast</span><span class="option-detail">Includes podcasts created later.</span></span></label>`
+    : "";
 
   const showsMarkup = input.shows.length
     ? input.shows
@@ -311,13 +306,13 @@ ${input.error ? `<div class="banner" role="alert">${escape(input.error)}</div>` 
   <input type="hidden" name="handle" value="${escape(input.handle)}">
   <fieldset>
     <legend>Podcasts</legend>
-    <div class="card">${showsMarkup}</div>
+    <div class="card">${allShowsMarkup}${showsMarkup}</div>
   </fieldset>
   <fieldset>
     <legend>Permissions</legend>
     <div class="card">${capabilitiesMarkup}</div>
   </fieldset>
-  <p class="secondary">${agentPublishes ? "This installation lets agents publish when you ask, so publishing starts checked. Uncheck it to review and publish yourself." : "Publishing is off by default, so you review and publish each release yourself."} Scheduled releases still publish if you disconnect this app later. Cancel them separately.</p>
+  <p class="secondary">${agentPublishes ? "This installation gives agents full access, so everything starts checked. Uncheck anything you want to keep for yourself. The agent can change its own access later." : "This installation is in review mode, so you review and publish each release yourself."} Scheduled releases still publish if you disconnect this app later. Cancel them separately.</p>
   <div class="actions">
     <button class="btn-primary" type="submit" name="decision" value="approve">Allow selected access</button>
     <button class="btn-secondary" type="submit" name="decision" value="deny">Deny</button>

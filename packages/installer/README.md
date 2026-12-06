@@ -29,9 +29,10 @@ npx podstead-install --plan --file installation.local.json
 npx podstead-install --file installation.local.json
 ```
 
-Run a local server on this computer, with local sign-in and simulated storage in `.podstead/local`:
+Run a local server on this computer, with local sign-in and simulated storage in `.podstead/local`. The local server needs Vite and the Cloudflare Vite plugin, which deploy-only installs skip:
 
 ```sh
+npm i -D vite@8.4.0 @cloudflare/vite-plugin@2.0.0-rc.9
 npx podstead-install dev
 ```
 
