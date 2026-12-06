@@ -9,6 +9,11 @@ const envelope = (result) =>
     result_info: { page: 1, per_page: 100, count: result.length, total_count: result.length },
   });
 
+const deniedError = (world) => world.deniedError ?? { message: "Access Denied" };
+
+const identityProviders = (world) =>
+  envelope((world.identityProviders ?? []).map((idp) => ({ config: {}, ...idp })));
+
 export const accountId = "0123456789abcdef0123456789abcdef";
 
 export function cloudflareApi(readWorld, record) {
@@ -31,7 +36,10 @@ export function cloudflareApi(readWorld, record) {
 
     if (path.includes("/r2/") && !buckets) {
       return new Response(
-        JSON.stringify({ success: false, errors: [{ message: "Access Denied" }] }),
+        JSON.stringify({
+          success: false,
+          errors: [deniedError(world)],
+        }),
         { status: 403 },
       );
     }
@@ -84,6 +92,10 @@ export function cloudflareApi(readWorld, record) {
           minTLS: "1.2",
         })),
       });
+    }
+
+    if (path === `/accounts/${accountId}/access/identity_providers`) {
+      return identityProviders(world);
     }
 
     if (path === `/accounts/${accountId}/workers/domains`) {

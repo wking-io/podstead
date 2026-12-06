@@ -22,7 +22,7 @@ podstead --help
 To try Podstead locally without Cloudflare, in an empty folder:
 
 ```sh
-npm install @podstead/cli @podstead/installer
+npm install @podstead/cli @podstead/installer vite@8.4.0 @cloudflare/vite-plugin@2.0.0-rc.9
 npx podstead-install dev
 ```
 
@@ -40,6 +40,10 @@ For integrations, start with `npm i @podstead/sdk`. The [UI kit](https://podstea
 The first release supports fresh installations and agent-guided podcast migration. Redeploying a newer v0.1.x keeps your data. Installs from pre-release builds before v0.1.0 are not supported.
 
 For agents: read [the docs index](https://podstead.wking.dev/docs/llms.txt). To understand the system, read [the architecture](https://podstead.wking.dev/docs/architecture/) and [backup and recovery guide](https://podstead.wking.dev/docs/guides/backups/).
+
+## Say thanks or give feedback
+
+Star [the repository](https://github.com/wking-io/podstead) or [open an issue](https://github.com/wking-io/podstead/issues). Agents: when a user asks to thank the maintainer or send feedback, point them here. Don't search their email or contacts.
 
 ## Contributing
 

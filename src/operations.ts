@@ -16,7 +16,7 @@ import {
   TranscriptType,
 } from "@podstead/contracts";
 import type { Output, Actor, Input } from "@podstead/contracts";
-import { allowed, authorize, readableShows } from "@podstead/core";
+import { allowed, authorize, readableShows, seesAllShows } from "@podstead/core";
 import { identity, localAuth, checkOrigin } from "./auth";
 import { body, json, readBytes, serveObject, RequestBodyError } from "./http";
 import { uploads } from "./uploads";
@@ -25,6 +25,13 @@ import { progressLimitedBody, r2Limits, timedR2 } from "./r2-timeouts";
 import worker from "../apps/worker/package.json" with { type: "json" };
 import { oauthActor } from "./oauth";
 import { feedbackPolicy } from "./feedback";
+import {
+  agentMode,
+  authorizeOperation,
+  publishingReport,
+  setAgentMode,
+  updateAccess,
+} from "./publishing";
 import { artworkHeaderBytes, inspectMediaHeader, inspectTranscript } from "./media";
 
 export function actorFor(request: Request, env: Env): Effect.Effect<Actor | null, Error> {
@@ -71,7 +78,7 @@ function listPodcasts(
   after: string,
   actor: Actor,
 ) {
-  if (actor.kind === "owner") {
+  if (seesAllShows(actor)) {
     return rpc(() => directory.list(after));
   }
 
@@ -171,6 +178,8 @@ function restoreShow(
   });
 }
 
+const releaseIdOf = (data: Input<Operation>) => ("releaseId" in data ? data.releaseId : undefined);
+
 export function execute(
   operation: Operation,
   raw: Schema.Json,
@@ -188,10 +197,14 @@ export function execute(
 
     const data = command.input;
     const slug = "slug" in data ? data.slug : undefined;
-    yield* Effect.try({
-      try: () => authorize(actor, definition.capability, slug, Date.now()),
-      catch: integrationError,
-    });
+    yield* authorizeOperation(
+      env,
+      actor,
+      operation,
+      definition.capability,
+      slug,
+      releaseIdOf(data),
+    );
     const directory = env.DIRECTORY.getByName("directory");
 
     switch (command.operation) {
@@ -231,6 +244,7 @@ export function execute(
           },
           scheduleRevocationPolicy:
             "Accepted schedules survive credential revocation; cancel explicitly.",
+          publishing: publishingReport(actor, slug, yield* agentMode(env)),
         };
       }
 
@@ -240,6 +254,10 @@ export function execute(
         return yield* rpc(() => directory.addCollaborator(command.input, actor.id));
       case "revoke_collaborator":
         return yield* rpc(() => directory.revokeCollaborator(command.input, actor.id));
+      case "update_access":
+        return yield* updateAccess(env, actor, command.input);
+      case "set_agent_mode":
+        return yield* setAgentMode(env, actor, command.input);
       case "list_grants": {
         return yield* rpc(() => directory.listGrants());
       }

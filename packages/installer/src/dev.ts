@@ -1,9 +1,8 @@
-import { cloudflare } from "@cloudflare/vite-plugin";
 import { Effect, FileSystem, Predicate } from "effect";
 import { createServer as createProbe } from "node:net";
 import { join, resolve } from "node:path";
 import { URL, fileURLToPath } from "node:url";
-import { createServer } from "vite";
+import pkg from "../package.json" with { type: "json" };
 import { LocalError } from "./errors";
 import { localFeedPath, localWorker, localWorkerExports, localWorkerName } from "./local-worker";
 
@@ -68,7 +67,33 @@ const portAvailable = (port: number) =>
     return Effect.sync(() => probe.close());
   });
 
-const listen = (dir: string, deployment: string, port: number) =>
+const devPackages = ["vite", "@cloudflare/vite-plugin"] as const;
+
+export const devInstallCommand = `npm i -D ${devPackages
+  .map((name) => `${name}@${pkg.devDependencies[name]}`)
+  .join(" ")}`;
+
+const loadDevPackages = Effect.tryPromise({
+  try: () => Promise.all([import("vite"), import("@cloudflare/vite-plugin")]),
+  catch: (cause) =>
+    new LocalError({
+      operation: "dev.dependencies",
+      message:
+        errorCode(cause) === "ERR_MODULE_NOT_FOUND"
+          ? `The local server needs packages the installer does not download by default. Run \`${devInstallCommand}\` in this directory, then try again.`
+          : `Cannot load the local server packages: ${cause instanceof Error ? cause.message : String(cause)}`,
+      cause,
+    }),
+});
+
+type DevPackages = Effect.Success<typeof loadDevPackages>;
+
+const listen = (
+  [{ createServer }, { cloudflare }]: DevPackages,
+  dir: string,
+  deployment: string,
+  port: number,
+) =>
   Effect.acquireRelease(
     Effect.tryPromise({
       try: async () => {
@@ -108,6 +133,7 @@ const listen = (dir: string, deployment: string, port: number) =>
 
 export const dev = Effect.fn("dev")(function* (options: DevOptions) {
   const fs = yield* FileSystem.FileSystem;
+  const packages = yield* loadDevPackages;
   const requested = resolve(options.dir);
 
   yield* fs
@@ -134,7 +160,7 @@ export const dev = Effect.fn("dev")(function* (options: DevOptions) {
     .writeFileString(join(dir, "cloudflare.config.ts"), localConfigSource(options.port, deployment))
     .pipe(Effect.mapError(devError("config", `Cannot write ${dir}/cloudflare.config.ts.`)));
   yield* portAvailable(options.port);
-  yield* listen(dir, deployment, options.port);
+  yield* listen(packages, dir, deployment, options.port);
 
   const url = `http://localhost:${options.port}`;
 

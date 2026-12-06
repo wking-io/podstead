@@ -7,9 +7,9 @@
   "ownerEmail": "owner@example.com",
   "publicBucket": "podstead-public",
   "privateBucket": "podstead-private",
-  "createEmailIdentityProvider": true,
+  "createEmailIdentityProvider": false,
   "state": { "backend": "cloudflare" },
-  "agentPublishing": "review",
+  "agentPublishing": "agent",
   "feedbackMode": "off",
   "feedbackRepository": "wking-io/podstead"
 }
