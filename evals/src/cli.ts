@@ -19,9 +19,9 @@ import { createWorkspace } from "./workspace.ts";
 const evalsRoot = fileURLToPath(new URL("../", import.meta.url));
 
 const usage = `Usage:
-  npm run eval -- import SESSION.jsonl --out evals/scenarios/NAME.json [--name NAME ...]
-  npm run eval -- score SESSION.jsonl [--publishing agent|review]
-  npm run eval -- replay [SCENARIO.json ...] [--agent claude-code|api] [--model ID]
+  pnpm run eval import SESSION.jsonl --out evals/scenarios/NAME.json [--name NAME ...]
+  pnpm run eval score SESSION.jsonl [--publishing agent|review]
+  pnpm run eval replay [SCENARIO.json ...] [--agent claude-code|api] [--model ID]
                          [--publishing agent|review] [--out DIR]
 See evals/README.md.
 `;

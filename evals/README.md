@@ -14,15 +14,15 @@ Nothing here talks to Cloudflare. The studio is the real Worker under
 
 ```sh
 # Score a shared transcript as recorded (no agent, no studio).
-npm run eval -- score session.jsonl --publishing agent
+pnpm run eval score session.jsonl --publishing agent
 
 # Draft a scenario from a transcript. Read and edit it before committing.
-npm run eval -- import session.jsonl --out evals/scenarios/my-case.json --name "First Name"
+pnpm run eval import session.jsonl --out evals/scenarios/my-case.json --name "First Name"
 
 # Replay every scenario through Claude Code (default) or the Messages API loop.
-npm run eval -- replay
-npm run eval -- replay evals/scenarios/first-episode.json --agent api --model claude-opus-5-5
-npm run eval -- replay --publishing review
+pnpm run eval replay
+pnpm run eval replay evals/scenarios/first-episode.json --agent api --model claude-opus-5-5
+pnpm run eval replay --publishing review
 ```
 
 `replay` writes a trace, a JSON report and a Markdown table per scenario to
@@ -105,6 +105,6 @@ When importing someone else's session:
 
 ## Tests
 
-`npm run test:evals` covers parsing, redaction and each check, and drives a
+`pnpm run test:evals` covers parsing, redaction and each check, and drives a
 local studio through MCP the way a well-behaved agent would, in both
 publishing modes, to prove the outcome check can pass.

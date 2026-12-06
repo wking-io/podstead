@@ -3,7 +3,7 @@ import { Effect } from "effect";
 import { backupMetadata } from "../packages/cli/dist/backup.js";
 import { resolveConnection, runScript } from "./connection.mjs";
 
-const usage = "Usage: npm run backup -- <CONTROL_PLANE_URL> [--out <dir>] [--show <slug>]";
+const usage = "Usage: pnpm run backup <CONTROL_PLANE_URL> [--out <dir>] [--show <slug>]";
 
 function parseArgs(argv) {
   let parsed;

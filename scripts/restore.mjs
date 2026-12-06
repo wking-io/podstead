@@ -4,7 +4,7 @@ import { restoreMetadata } from "../packages/cli/dist/backup.js";
 import { resolveConnection, runScript } from "./connection.mjs";
 
 const usage =
-  "Usage: npm run restore -- <CONTROL_PLANE_URL> <BACKUP_DIR> [--dry-run] [--show <slug>]";
+  "Usage: pnpm run restore <CONTROL_PLANE_URL> <BACKUP_DIR> [--dry-run] [--show <slug>]";
 
 function parseArgs(argv) {
   let parsed;

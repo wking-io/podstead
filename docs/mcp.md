@@ -32,7 +32,7 @@ Install the packed CLI or build the checkout, then configure:
 }
 ```
 
-In a checkout use `node` with `/absolute/repo/packages/cli/dist/main.js`, `mcp`, `--stdio`. `npm run mcp` uses this current adapter. `upload_file` accepts a path inside the authorized root, slug and idempotency key. It streams bounded binary parts outside tool messages, resumes using durable part receipts, and returns an asset object for `save_episode`. Retry with the same key and unchanged file. Ordinary stdio protocol output uses stdout; upload recovery notices use stderr.
+In a checkout use `node` with `/absolute/repo/packages/cli/dist/main.js`, `mcp`, `--stdio`. `pnpm run mcp` uses this current adapter. `upload_file` accepts a path inside the authorized root, slug and idempotency key. It streams bounded binary parts outside tool messages, resumes using durable part receipts, and returns an asset object for `save_episode`. Retry with the same key and unchanged file. Ordinary stdio protocol output uses stdout; upload recovery notices use stderr.
 
 ## Local UI
 

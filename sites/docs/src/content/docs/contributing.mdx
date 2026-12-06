@@ -9,23 +9,24 @@ The project is MIT licensed. Use [GitHub Issues](https://github.com/wking-io/pod
 
 ## Run the application locally
 
+The repository uses [pnpm](https://pnpm.io/installation). Run `corepack enable pnpm` once to get the version pinned in `package.json`.
+
 ```sh
-npm ci
-npm run setup -- --local
-npm run build
-npm run dev
+pnpm install
+pnpm run setup --local
+pnpm run build
+pnpm run dev
 ```
 
-The main checks are `npm run check`, `npm run lint`, and `npm test`. UI changes also need browser and visual review. Read the repository's [verification guide](https://github.com/wking-io/podstead/blob/main/docs/ui-verification.md).
+The main checks are `pnpm run check`, `pnpm run lint`, and `pnpm test`. UI changes also need browser and visual review. Read the repository's [verification guide](https://github.com/wking-io/podstead/blob/main/docs/ui-verification.md).
 
 ## Work on the docs
 
-Run `npm ci` at the repository root first. The docs generate their operations reference from the root packages.
+The docs are part of the pnpm workspace, so `pnpm install` at the repository root installs them too. The docs generate their operations reference from the root packages.
 
 ```sh
-cd sites/docs
-npm ci
-npm run dev
+pnpm install
+pnpm --dir sites/docs run dev
 ```
 
 Public pages live in `src/content/docs/`. Nimbus publishes HTML, per-page Markdown, and agent indexes from the same content. Use plain language, one task per guide, real commands, and the exact current operation names.

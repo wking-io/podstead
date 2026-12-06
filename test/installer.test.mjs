@@ -25,7 +25,10 @@ async function fixture(task) {
       await cp(path, join(root, path), { recursive: true });
     }
 
-    await symlink(join(process.cwd(), "node_modules"), join(root, "node_modules"), "dir");
+    for (const path of ["node_modules", "packages/installer/node_modules"]) {
+      await symlink(join(process.cwd(), path), join(root, path), "dir");
+    }
+
     await task(root);
   } finally {
     await rm(root, { recursive: true, force: true });

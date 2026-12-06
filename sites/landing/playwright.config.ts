@@ -19,7 +19,7 @@ export default defineConfig({
     ? undefined
     : {
         gracefulShutdown: { signal: "SIGTERM", timeout: 5000 },
-        command: `npm run dev -- --port ${port} --strictPort --bypass-lock --mode browser`,
+        command: `pnpm run dev --port ${port} --strictPort --bypass-lock --mode browser`,
         url: baseURL,
         env: { PODSTEAD_KEEP_ARTWORK_FRAMES: "1" },
         reuseExistingServer: false,
