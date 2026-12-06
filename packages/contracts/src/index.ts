@@ -921,23 +921,6 @@ const mutation = { ...scope, idempotencyKey: Key };
 
 const episodeRef = { ...scope, id: Id };
 
-export const TaskViewContext = S.Struct({
-  ...scope,
-  view: S.Literals([
-    "show-setup",
-    "episode-create",
-    "episode-review",
-    "release-publish",
-    "release-schedule",
-    "episode-correct",
-    "distribution",
-  ]),
-  id: S.optionalKey(Id),
-  releaseId: S.optionalKey(Id),
-});
-
-export type TaskViewContext = typeof TaskViewContext.Type;
-
 export const UploadLinkTarget = S.Literals(["cover", "audio"]);
 
 const releaseRef = { ...mutation, releaseId: Id };

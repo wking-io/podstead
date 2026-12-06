@@ -31,9 +31,7 @@ import {
   transcriptMaxBytes,
 } from "../../sdk/src/index";
 import type { ConnectionHeaders, EncodedInput, Output } from "../../sdk/src/index";
-import { McpServer } from "@modelcontextprotocol/server";
 import type { ServerContext } from "@modelcontextprotocol/server";
-import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { mcpSchema } from "./schema";
 import pkg from "../package.json" with { type: "json" };
 
@@ -42,17 +40,11 @@ const booleanFlags = new Set([
   "help",
   "version",
   "wait",
-  "yes",
-  "plan",
-  "validate",
-  "no-input",
   "carry-markers",
   "withdraw",
   "stdio",
   "skip-install",
   "local",
-  "confirm-media-host-change",
-  "confirm-control-host-change",
   "dry-run",
   "no-browser",
 ]);
@@ -467,6 +459,13 @@ const stdio = Effect.fn(function* (config: Runtime) {
     ? `${baseInstructions} ${feedbackInstructions}`
     : baseInstructions;
 
+  const [{ McpServer }, { serveStdio }] = yield* Effect.promise(() =>
+    Promise.all([
+      import("@modelcontextprotocol/server"),
+      import("@modelcontextprotocol/server/stdio"),
+    ]),
+  );
+
   const server = new McpServer({ name: "podstead", version: pkg.version }, { instructions });
 
   for (const name of available.filter((tool) => includeFeedback || tool !== "send_feedback")) {
@@ -766,29 +765,6 @@ const accessCommand = Effect.fn(function* (action: string, mode: string, key: st
   return yield* Effect.fail(validationError("command", "Use access show, full, set, or mode."));
 });
 
-const runInstaller = Effect.fn(function* () {
-  const installer = yield* Effect.tryPromise({
-    try: () => import("@podstead/installer"),
-    catch: () =>
-      validationError(
-        "install",
-        "Cloudflare installation moved to @podstead/installer. Install @podstead/installer or run npx @podstead/installer.",
-      ),
-  });
-
-  output(
-    yield* installer.install({
-      file: option("file", "installation.local.json"),
-      plan: !!flags.plan,
-      yes: !!flags.yes,
-      noInput: !!flags["no-input"],
-      validateOnly: !!flags.validate,
-      confirmMediaHostChange: !!flags["confirm-media-host-change"],
-      confirmControlHostChange: !!flags["confirm-control-host-change"],
-    }),
-  );
-});
-
 const printMeta = (family?: string, action?: string) => {
   if (flags.version) {
     if (flags.json) {
@@ -848,7 +824,6 @@ const backupCommand = Effect.fn(function* (config: Runtime, family: string, acti
 
 const setupCommand = (family: string | undefined, action?: string) =>
   Match.value(family).pipe(
-    Match.when("install", () => runInstaller()),
     Match.when("connect", () => connect(action)),
     Match.when("login", () => login(action)),
     Match.when("logout", () => logout()),

@@ -4,7 +4,7 @@ import { App } from "@modelcontextprotocol/ext-apps";
 import { TaskFrame, ErrorState, LoadingState } from "../../../packages/ui/src/index";
 import { TaskView } from "./screens";
 import type { OperationClient } from "./screens";
-import { TaskViewContext } from "../../../packages/contracts/src/index";
+import { TaskViewContext } from "./context";
 import { createClient, call, upload } from "../../../packages/sdk/src/index";
 import { mcpTransport } from "./mcp-transport";
 import { hostTransition } from "./host-state";

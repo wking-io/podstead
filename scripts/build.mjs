@@ -87,10 +87,8 @@ NodeRuntime.runMain(
           "effect",
           "@effect/platform-node",
           "@modelcontextprotocol/server",
-          "@modelcontextprotocol/ext-apps",
           "vite",
           "cross-spawn",
-          "@podstead/installer",
         ],
         clean: true,
         tsconfig: "tsconfig.json",
@@ -154,6 +152,7 @@ NodeRuntime.runMain(
         target: "es2022",
         external: ["cloudflare:workers", "node:*"],
         conditions: ["workerd", "worker", "browser"],
+        minify: true,
       }),
     );
     yield* Effect.tryPromise(() =>

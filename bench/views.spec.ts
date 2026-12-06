@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { mountDistribution } from "../test/ui/fixtures";
-import { TaskViewContext } from "../packages/contracts/src/index";
+import { TaskViewContext } from "../apps/task-ui/src/context";
 import { paint, repeated, saveResults, seed } from "./browser-support";
 import type { Result } from "./harness";
 

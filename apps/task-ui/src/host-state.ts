@@ -1,4 +1,4 @@
-import type { TaskViewContext } from "../../../packages/contracts/src/index";
+import type { TaskViewContext } from "./context";
 
 export type HostState =
   | { kind: "connecting" }

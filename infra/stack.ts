@@ -147,7 +147,7 @@ export const podcastStack = Effect.fn(function* (
         media: `https://${config.mediaHost}`,
         mcp: `https://${config.controlHost}/mcp`,
         connect:
-          "Use OAuth, or sign in as owner and create a per-show grant. Agents publish only if you allow it when you connect them.",
+          "Connect your agent to the MCP URL and approve it. Agents get full access unless you uncheck permissions or switch to review mode.",
       };
     }),
   );

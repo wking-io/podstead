@@ -20,10 +20,12 @@ const { uploadAttemptTransition } = await tsImport(
 
 const { hostTransition } = await tsImport("../apps/task-ui/src/host-state.ts", import.meta.url);
 
-const { Show, DistributionReport, TaskViewContext } = await tsImport(
+const { Show, DistributionReport } = await tsImport(
   "../packages/contracts/src/index.ts",
   import.meta.url,
 );
+
+const { TaskViewContext } = await tsImport("../apps/task-ui/src/context.ts", import.meta.url);
 
 const show = Schema.decodeUnknownSync(Show)({
   slug: "machine-show",

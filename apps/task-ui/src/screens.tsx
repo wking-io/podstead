@@ -61,7 +61,7 @@ import {
   TranscriptType,
   EpisodeInput as EpisodeInputSchema,
 } from "../../../packages/contracts/src/index";
-import type { TaskViewContext } from "../../../packages/contracts/src/index";
+import type { TaskViewContext } from "./context";
 import type {
   DistributionReport,
   DistributionDraft,

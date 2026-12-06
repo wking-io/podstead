@@ -182,23 +182,6 @@ const subcommands = new Map<string, CommandHelp>([
     },
   ],
   [
-    "install",
-    {
-      usage: "podstead install [--validate | --plan] [--file installation.local.json]",
-      summary:
-        "Run @podstead/installer if it is installed. You can also run podstead-install directly.",
-      options: [
-        "--file FILE                     Installation file (default: installation.local.json)",
-        "--validate                      Check the installation file without changing anything",
-        "--plan                          Show infrastructure changes without applying them",
-        "--yes                           Apply the reviewed plan without asking",
-        "--no-input                      Never prompt",
-        "--confirm-media-host-change     Allow moving an installed mediaHost; old feed and audio URLs stop working",
-        "--confirm-control-host-change   Allow moving an installed controlHost; MCP clients must reconnect",
-      ],
-    },
-  ],
-  [
     "workspace",
     {
       usage:
@@ -425,14 +408,13 @@ const topLevelCommands = [
   "restore DIR [--dry-run] [--show SHOW]",
   "mcp --stdio",
   "migration inspect|download|verify|redirect --file input.json|- --upload-root DIR",
-  "install [--validate | --plan] [--file installation.local.json]",
   "workspace init DIRECTORY [--local] [--skip-install]",
   "workspace install DIRECTORY",
   "workspace dev [DIRECTORY] [--port 5077]",
 ];
 
 const note =
-  "release and episode commands need --show or the show slug as an argument. Reuse a --key to retry the same action safely. --file - reads JSON from stdin. --yes never bypasses server permissions.";
+  "release and episode commands need --show or the show slug as an argument. Reuse a --key to retry the same action safely. --file - reads JSON from stdin.";
 
 export function helpPayload(family?: string, action?: string) {
   const found = helpEntry(family, action);

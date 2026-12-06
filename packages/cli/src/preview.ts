@@ -1,6 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { resolve } from "node:path";
-import { createServer } from "vite";
 import { Effect, FileSystem, FiberSet, Option, Schema, Stream } from "effect";
 import { NodeStream } from "@effect/platform-node";
 import { createClient, operations, DomainError, Operation } from "../../sdk/src/index";
@@ -166,10 +165,21 @@ export const startPreview = Effect.fn(function* (options: {
       .pipe(Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(resolve(file)))),
   );
 
+  const vite = yield* Effect.tryPromise({
+    try: () => import("vite"),
+    catch: (cause) =>
+      new LocalError({
+        operation: "preview",
+        message:
+          "The preview needs vite from the workspace. Run npm run dev inside the workspace, or podstead workspace install first.",
+        cause,
+      }),
+  });
+
   const server = yield* Effect.acquireRelease(
     Effect.tryPromise({
       try: () =>
-        createServer({
+        vite.createServer({
           configFile: false,
           envDir: false,
           envPrefix: [],
