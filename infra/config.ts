@@ -39,6 +39,7 @@ export const Installation = Schema.Struct({
   createEmailIdentityProvider: Schema.Boolean,
   identityProviderIds: Schema.optionalKey(Schema.Array(Schema.String.check(Schema.isMinLength(1)))),
   state: Schema.optionalKey(StateConfig),
+  agentPublishing: Schema.optionalKey(Schema.Literals(["review", "agent"])),
   feedbackMode: Schema.optionalKey(Schema.Literals(["off", "review", "automatic"])),
   feedbackRepository: Schema.optionalKey(
     Schema.String.check(

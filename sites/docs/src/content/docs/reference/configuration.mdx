@@ -19,6 +19,7 @@ The installer reads `installation.local.json`. It is local deployment configurat
 | `privateBucket` | Separate R2 bucket for originals and draft uploads |
 | `identityProviderIds` | Existing Access identity provider IDs allowed for sign-in; required when `createEmailIdentityProvider` is false |
 | `createEmailIdentityProvider` | Whether to create email PIN sign-in |
+| `agentPublishing` | `review` or `agent`; defaults to review. With `agent`, publishing starts checked when you connect an agent. [Decide who publishes](/start/install/#decide-who-publishes) |
 | `feedbackMode` | `off`, `review`, or `automatic`; defaults to off |
 | `feedbackRepository` | GitHub `owner/repository` for opt-in UI feedback; required for `automatic` |
 | `state` | `{ "backend": "cloudflare" }` keeps state in a Worker named `<name>-state`; set `workerName` to choose another. `{ "backend": "local" }`, or leaving `state` out, keeps it in `.alchemy/state` |

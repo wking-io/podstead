@@ -624,6 +624,13 @@ export const defaultAgentCapabilities: Array<Capability> = [
   "releases:prepare",
 ];
 
+export const createdShowReleaseCapabilities: Array<Capability> = [
+  "releases:publish",
+  "releases:schedule",
+  "releases:cancel",
+  "releases:withdraw",
+];
+
 export const Grant = S.Struct({
   id: Id,
   principal: Id,
