@@ -12,6 +12,9 @@ const runtime = defineWorker({
 export default defineConfig({
   worker: {
     ...runtime,
+    domains: ["feedback.podstead.wking.dev"],
+    workersDev: false,
+    previewUrls: false,
     env: {
       REPORTS: { type: "r2", name: "podstead-feedback-reports" } as const,
       SOURCE_LIMIT: {

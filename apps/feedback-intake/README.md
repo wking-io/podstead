@@ -21,7 +21,7 @@ Reports are kept for 30 days. The bucket lifecycle rule in `lifecycle.json` dele
 pnpm --filter @podstead/feedback-intake run deploy
 ```
 
-Then give the Worker the custom domain `feedback.podstead.wking.dev`, which studios use by default (`defaultFeedbackIntake` in `src/feedback.ts`). A studio can point elsewhere with `feedbackIntakeUrl` in its installation file.
+The deploy attaches the custom domain `feedback.podstead.wking.dev` and turns off the `workers.dev` and preview URLs, so the intake is reachable only there. Studios use that address by default (`defaultFeedbackIntake` in `src/feedback.ts`). A studio can point elsewhere with `feedbackIntakeUrl` in its installation file.
 
 ## Read reports
 
