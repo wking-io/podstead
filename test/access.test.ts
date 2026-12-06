@@ -655,3 +655,45 @@ it("replacing an expired membership does not revive its previous connections", a
   expect((await directory.session(member.email))?.id).toBe(replacement.id);
   expect(await directory.principal(connection.grant.principal)).toBeNull();
 });
+
+const agentGrant = {
+  id: "agent-grant",
+  principal: "agent-grant",
+  shows: [],
+  capabilities: [],
+  expiresAt: null,
+  revokedAt: null,
+};
+
+it("starts a new show's contact email at the email of the person creating it", async () => {
+  const { owner, member } = await collaboration();
+  const shared = await call("/api/v1/get_podcast", owner, "POST", { slug: "shared-show" });
+  expect((await operationData("get_podcast", shared)).value.show.email).toBe("owner@example.com");
+
+  const directory = env.DIRECTORY.getByName("directory");
+
+  expect(
+    await directory.creatorEmail({
+      id: member.id,
+      kind: "collaborator",
+      source: "api",
+      grants: [],
+    }),
+  ).toBe("editor@example.com");
+  expect(
+    await directory.creatorEmail({
+      id: "agent-grant",
+      kind: "agent",
+      source: "mcp",
+      grants: [{ ...agentGrant, collaboratorId: member.id }],
+    }),
+  ).toBe("editor@example.com");
+  expect(
+    await directory.creatorEmail({
+      id: "agent-grant",
+      kind: "agent",
+      source: "mcp",
+      grants: [agentGrant],
+    }),
+  ).toBe("owner@example.com");
+});

@@ -97,6 +97,7 @@ jobs:
       - run: pnpm run test:migration
       - run: pnpm run test:workspace
       - run: pnpm run test:resources
+      - run: pnpm run test:evals
       - if: github.event_name == 'workflow_dispatch'
         run: node scripts/smoke-packages.mjs
   browser:

@@ -215,6 +215,21 @@ export class Directory extends DurableObject<Env> {
       }),
     );
   }
+  creatorEmail(actor: Actor) {
+    if (actor.kind === "owner") {
+      return actor.id;
+    }
+
+    if (actor.kind === "collaborator") {
+      return this.grants.collaborators.email(actor.id);
+    }
+
+    const root = actor.grants.find((grant) => grant.id === actor.id);
+
+    return root?.collaboratorId
+      ? this.grants.collaborators.email(root.collaboratorId)
+      : this.env.OWNER_EMAIL;
+  }
   agentMode(fallback: AgentMode) {
     return this.grants.agentMode(fallback);
   }

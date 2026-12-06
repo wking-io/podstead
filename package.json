@@ -13,7 +13,7 @@
     "dev": "pnpm --filter @podstead/worker run dev",
     "setup": "node scripts/setup.mjs",
     "types": "node scripts/types.mjs",
-    "check": "tsc --noEmit && tsc --noEmit -p apps/task-ui/tsconfig.json && tsc --noEmit -p apps/upload/tsconfig.json && tsc --noEmit -p infra/tsconfig.json && pnpm run check:tests && pnpm run check:bench",
+    "check": "tsc --noEmit && tsc --noEmit -p apps/task-ui/tsconfig.json && tsc --noEmit -p apps/upload/tsconfig.json && tsc --noEmit -p infra/tsconfig.json && pnpm run check:tests && pnpm run check:bench && pnpm run check:evals",
     "test": "vitest run",
     "deploy": "node scripts/install-alchemy.mjs",
     "dry-run": "pnpm run build && pnpm --filter @podstead/worker run check:deploy",
@@ -51,7 +51,10 @@
     "test:resources": "node --import tsx --test test/effect-resources.node.mjs test/operational-resources.node.mjs",
     "release": "node --import tsx scripts/release.ts",
     "check:release": "tsc --noEmit -p scripts/release/tsconfig.json",
-    "test:release": "node --import tsx --test test/release-automation.node.ts"
+    "test:release": "node --import tsx --test test/release-automation.node.ts",
+    "eval": "node --import tsx evals/src/cli.ts",
+    "check:evals": "tsc --noEmit -p evals/tsconfig.json",
+    "test:evals": "node --import tsx --test test/session-evals.node.ts"
   },
   "dependencies": {
     "@alchemy.run/cloudflare": "2.0.0-beta.87",
@@ -72,6 +75,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@anthropic-ai/sdk": "1.17.0",
     "@axe-core/playwright": "4.14.1",
     "@cloudflare/oxlint-config": "0.2.0",
     "@cloudflare/vitest-plugin": "1.10.2",

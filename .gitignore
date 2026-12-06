@@ -20,4 +20,5 @@ public/upload/
 *.tgz
 .DS_Store
 .openai/
+evals/results/
 .podstead-live-test/
