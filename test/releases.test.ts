@@ -1246,10 +1246,26 @@ it("grants private access to newly created shows without expanding publishing sc
       )
     ).status,
   ).toBe(200);
-  expect(
-    (await op("publish_release", { slug, releaseId: key(), idempotencyKey: key() }, grant.token))
-      .status,
-  ).toBe(403);
+  const releaseId = key();
+  const refused = await op(
+    "publish_release",
+    { slug, releaseId, idempotencyKey: key() },
+    grant.token,
+  );
+  expect(refused.status).toBe(403);
+  expect(refused.data.error?.code).toBe("Forbidden");
+  expect(refused.data.error?.message).toContain('agentPublishing is "review"');
+  expect(refused.data.error?.message).toContain(
+    `podstead release publish --show ${slug} --id ${releaseId}`,
+  );
+  expect(refused.data.error?.message).not.toMatch(/https?:\/\//);
+
+  const permissions = (await op("capabilities", {}, grant.token)).data.value.publishing;
+  expect(permissions.mode).toBe("review");
+  expect(permissions.shows).toEqual([
+    expect.objectContaining({ slug, publish: false, schedule: false, cancel: false }),
+  ]);
+  expect(permissions.shows[0]?.explanation).toContain("podstead release publish");
   await op("revoke_grant", { id: grant.grant.id, idempotencyKey: key() });
   expect((await op("get_podcast", { slug }, grant.token)).status).toBe(401);
 });
@@ -1281,6 +1297,9 @@ it("lets an agent publish shows it creates when its own grant already allows pub
 
   expect(available("publish_release")).toBe(true);
   expect(available("schedule_release")).toBe(false);
+  expect(permissions.data.value.publishing.shows).toEqual([
+    expect.objectContaining({ slug, publish: true, schedule: false }),
+  ]);
 });
 
 it("cannot attach media in the gap between multipart completion and validation", async () => {

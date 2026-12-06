@@ -1148,7 +1148,7 @@ export const operations = {
   capabilities: op(
     S.Struct({ slug: S.optionalKey(Slug) }),
     "podcasts:read",
-    "Describe effective permissions and installed features.",
+    "Describe effective permissions and installed features. publishing.shows says, per show, whether you can publish, schedule, cancel or withdraw, and what your person should do when you can't. Pass slug to check one show.",
   ),
   list_views: op(
     S.Struct({ query: defaulted(text(100), "") }),
@@ -1395,6 +1395,19 @@ export const outputs = {
     ),
     features: S.Record(S.String, S.Boolean),
     scheduleRevocationPolicy: S.String,
+    publishing: S.Struct({
+      mode: S.Literals(["review", "agent"]),
+      shows: S.Array(
+        S.Struct({
+          slug: Slug,
+          publish: S.Boolean,
+          schedule: S.Boolean,
+          cancel: S.Boolean,
+          withdraw: S.Boolean,
+          explanation: S.String,
+        }),
+      ),
+    }),
   }),
   list_views: ViewRegistry,
   feedback_policy: FeedbackPolicy,

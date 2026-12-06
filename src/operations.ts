@@ -26,6 +26,7 @@ import { registry } from "../packages/ui/src/registry";
 import worker from "../apps/worker/package.json" with { type: "json" };
 import { oauthActor } from "./oauth";
 import { feedbackPolicy } from "./feedback";
+import { publishingMode, releaseForbidden, showPublishing } from "./publishing";
 import { artworkHeaderBytes, inspectMediaHeader, inspectTranscript } from "./media";
 
 export function actorFor(request: Request, env: Env): Effect.Effect<Actor | null, Error> {
@@ -191,7 +192,15 @@ export function execute(
     const slug = "slug" in data ? data.slug : undefined;
     yield* Effect.try({
       try: () => authorize(actor, definition.capability, slug, Date.now()),
-      catch: integrationError,
+      catch: (cause) =>
+        releaseForbidden(
+          actor,
+          operation,
+          definition.capability,
+          slug,
+          "releaseId" in data ? data.releaseId : undefined,
+          publishingMode(env),
+        ) ?? integrationError(cause),
     });
     const directory = env.DIRECTORY.getByName("directory");
 
@@ -266,6 +275,12 @@ export function execute(
           },
           scheduleRevocationPolicy:
             "Accepted schedules survive credential revocation; cancel explicitly.",
+          publishing: {
+            mode: publishingMode(env),
+            shows: (slug ? [slug] : actor.kind === "owner" ? [] : readableShows(actor)).map(
+              (show) => showPublishing(actor, show, publishingMode(env)),
+            ),
+          },
         };
       }
 

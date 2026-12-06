@@ -47,6 +47,19 @@ New agent grants allow reading, private drafts, uploads, previews, and release p
 
 Agents cannot manage grants. The owner creates and revokes them.
 
+## When an agent can't publish
+
+An agent can call `capabilities` to see, for each show it can read, whether it may publish, schedule, cancel or withdraw releases. Pass `slug` to check one show. The `publishing.mode` field says whether this installation requires a person to review releases (`review`) or lets approved agents publish (`agent`).
+
+If an agent tries to publish without permission, nothing changes and the error says why and what to run next, for example:
+
+```sh
+podstead release get --show my-show --id RELEASE_ID
+podstead release publish --show my-show --id RELEASE_ID
+```
+
+Run those commands as the owner, or as a person whose access includes `releases:publish` for that show.
+
 ## Create a grant
 
 For example, a credential that can work on drafts for one show:
