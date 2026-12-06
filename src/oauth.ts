@@ -12,7 +12,7 @@ import { capabilities, Capability } from "@podstead/contracts";
 import { transitionConsent } from "./consent-state";
 import type { Consent } from "./consent-state";
 import { identity, checkOrigin } from "./auth";
-import { renderConsentPage } from "./consent-page";
+import { renderConsentPage, renderSessionConsentPage } from "./consent-page";
 import { agentMode } from "./publishing";
 import { json, readBytes } from "./http";
 import { tokenHash } from "./grants";
@@ -20,6 +20,16 @@ import { tokenHash } from "./grants";
 export { transitionConsent } from "./consent-state";
 
 const grantMetadataSchema = Schema.Struct({ grantId: Schema.String });
+
+export const sessionScope = "podstead:session";
+
+const loopbackHosts = new Set(["127.0.0.1", "localhost", "[::1]"]);
+
+const isLoopbackRedirect = (uri: string) => {
+  const url = URL.parse(uri);
+
+  return url !== null && url.protocol === "http:" && loopbackHosts.has(url.hostname);
+};
 
 export function revokeOAuthGrants(
   env: Env,
@@ -64,7 +74,7 @@ function oauthServer(origin: string) {
     authorizeEndpoint: "/authorize",
     tokenEndpoint: "/oauth/token",
     clientRegistrationEndpoint: "/oauth/register",
-    scopesSupported: ["podstead", "offline_access"],
+    scopesSupported: ["podstead", sessionScope, "offline_access"],
     accessTokenTTL: 3600,
     refreshTokenTTL: 2_592_000,
     clientIdMetadataDocumentEnabled: false,
@@ -83,15 +93,25 @@ export function oauthActor(request: Request, env: Env, token: string) {
       try: () =>
         oauthServer(origin).validateToken<{
           principal?: string;
+          session?: string;
         }>(`${origin}/mcp`, token, env),
       catch: integrationError,
     });
 
-    if (
-      !valid ||
-      !valid.scope.includes("podstead") ||
-      !Schema.is(Schema.String)(valid.props.principal)
-    ) {
+    if (!valid || !valid.scope.includes("podstead")) {
+      return null;
+    }
+
+    const session = valid.props.session;
+
+    if (valid.scope.includes(sessionScope) && Schema.is(Schema.String)(session)) {
+      return yield* Effect.tryPromise({
+        try: () => Promise.resolve(env.DIRECTORY.getByName("directory").session(session)),
+        catch: integrationError,
+      });
+    }
+
+    if (!Schema.is(Schema.String)(valid.props.principal)) {
       return null;
     }
 
@@ -295,9 +315,23 @@ function consentPage(
       catch: integrationError,
     });
 
-    const options = yield* consentOptions(env, actor);
-
     consent.headers.set("Content-Type", "text/html; charset=utf-8");
+
+    if (details.scope.includes(sessionScope)) {
+      return details.redirectIsLoopback
+        ? new Response(
+            renderSessionConsentPage({
+              clientName: details.clientName,
+              redirectHost: details.redirectHost,
+              handle: consent.handle,
+              email: actor.id,
+            }),
+            { headers: consent.headers },
+          )
+        : new Response("Command-line sign-in must return to this computer.", { status: 400 });
+    }
+
+    const options = yield* consentOptions(env, actor);
 
     return new Response(
       renderConsentPage({
@@ -448,6 +482,10 @@ function completeConsent(
       });
     }
 
+    if (form.get("session") === "1") {
+      return yield* completeSession(request, api, handle, email);
+    }
+
     const allShows = form.get("allShows") === "1" && actor.kind === "owner";
     const shows = allShows ? [] : form.getAll("show").map(String);
 
@@ -533,3 +571,38 @@ function completeConsent(
     });
   });
 }
+
+const completeSession = Effect.fn(function* (
+  request: Request,
+  api: ConsentApi,
+  handle: string,
+  email: string,
+) {
+  const approval = yield* Effect.tryPromise({
+    try: () => api.approveConsent(request, handle),
+    catch: integrationError,
+  });
+
+  if (
+    !approval.request.scope.includes(sessionScope) ||
+    !isLoopbackRedirect(approval.request.redirectUri)
+  ) {
+    return new Response("This sign-in request is not a command-line sign-in.", { status: 400 });
+  }
+
+  const completed = yield* Effect.tryPromise({
+    try: () =>
+      api.completeAuthorization({
+        request: approval.request,
+        userId: email,
+        metadata: { session: true },
+        scope: approval.request.scope,
+        props: { session: email },
+      }),
+    catch: integrationError,
+  });
+
+  approval.headers.set("Location", completed.redirectTo);
+
+  return new Response(null, { status: 302, headers: approval.headers });
+});

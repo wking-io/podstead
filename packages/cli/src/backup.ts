@@ -7,7 +7,7 @@ import { LocalError } from "./errors";
 
 type BackupConnection = {
   readonly url: string;
-  readonly headers?: Readonly<Record<string, string>>;
+  readonly headers?: Parameters<typeof createClient>[0]["headers"];
 };
 
 type Client = ReturnType<typeof createClient>;
