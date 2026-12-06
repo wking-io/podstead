@@ -9,8 +9,9 @@
   },
   "scripts": {
     "dev": "cf dev",
-    "deploy": "cf deploy",
-    "check:deploy": "cf deploy --dry-run"
+    "deploy": "cf deploy && npm run retention",
+    "check:deploy": "cf deploy --dry-run",
+    "retention": "cf r2 buckets lifecycle update podstead-feedback-reports --rules @lifecycle.json --force"
   },
   "devDependencies": {
     "cf": "1.0.0-rc.7",

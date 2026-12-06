@@ -167,7 +167,7 @@ export class FeedbackStore {
       }
     });
   }
-  private settle(row: Row, delivered: boolean) {
+  private settle(row: Row, delivered: boolean, retryAfter = 0) {
     const attempts = row.attempts + 1;
 
     if (delivered) {
@@ -179,7 +179,7 @@ export class FeedbackStore {
     this.sql.exec(
       "UPDATE feedback_reports SET attempts=?, nextAttempt=?, status=? WHERE id=?",
       attempts,
-      Date.now() + retryDelay(attempts),
+      Date.now() + Math.max(retryDelay(attempts), Math.min(day, retryAfter)),
       attempts >= maxAttempts ? "failed" : "queued",
       row.id,
     );
@@ -194,9 +194,12 @@ export class FeedbackStore {
         }),
       catch: integrationError,
     }).pipe(
-      Effect.map((response) => response.ok || response.status === 409),
-      Effect.orElseSucceed(() => false),
-      Effect.map((delivered) => this.settle(row, delivered)),
+      Effect.map((response) => ({
+        delivered: response.ok || response.status === 409,
+        retryAfter: (Number(response.headers.get("Retry-After")) || 0) * 1000,
+      })),
+      Effect.orElseSucceed(() => ({ delivered: false, retryAfter: 0 })),
+      Effect.map(({ delivered, retryAfter }) => this.settle(row, delivered, retryAfter)),
     );
   }
   alarm(env: Env) {
