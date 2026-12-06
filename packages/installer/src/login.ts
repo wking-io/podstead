@@ -111,6 +111,26 @@ export const pickAccount = (
   );
 };
 
+const selectProfile = Effect.gen(function* () {
+  const profiles = yield* ProfileStore;
+  const { name } = yield* profiles.current;
+
+  if (!(yield* profiles.getProfile(name))) {
+    yield* profiles.createProfile(name);
+  }
+
+  return name;
+}).pipe(
+  Effect.mapError(
+    (cause) =>
+      new LocalError({
+        operation: "login.profile",
+        message: `Cannot prepare the Alchemy profile: ${cause.message}`,
+        cause,
+      }),
+  ),
+);
+
 export type LoginEvent =
   | {
       readonly event: "authorize";
@@ -129,6 +149,8 @@ export const login = Effect.fn(
     readonly accountId?: string;
     readonly report: (event: LoginEvent) => void;
   }) {
+    const profile = yield* selectProfile;
+
     const authorization = yield* deviceAuthorize([...podsteadScopes, "offline_access"]).pipe(
       Effect.mapError(
         (cause) =>
@@ -178,8 +200,6 @@ export const login = Effect.fn(
     );
 
     const profiles = yield* ProfileStore;
-    const { name: profile } = yield* profiles.current;
-    yield* profiles.ensureProfile(profile);
 
     yield* profiles.setProviderConfig(profile, CLOUDFLARE_AUTH_PROVIDER_NAME, {
       method: "oauth",

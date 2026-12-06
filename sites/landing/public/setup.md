@@ -41,7 +41,7 @@ Prepare the actual infrastructure plan for the chosen account before requesting 
 
 ## Connect the agent
 
-Send the user the MCP URL only after the installer reports `Ready to connect`. It waits until the management hostname resolves on public DNS, so the user's computer does not cache a miss. If the installer says public DNS resolves but this computer does not yet, tell the user to wait a few minutes or flush their DNS cache before opening the link. The studio signs in with the user's Cloudflare account by default, so no email code is needed when the account has Cloudflare sign-in.
+Send the user the MCP URL only after the installer reports `Ready to connect`. It waits until the management hostname resolves on public DNS, so the user's computer does not cache a miss. If it reports `media: "activating"`, the feed hostname needs a few more minutes; wait before publishing. If the installer says public DNS resolves but this computer does not yet, tell the user to wait a few minutes or flush their DNS cache before opening the link. The studio signs in with the user's Cloudflare account by default, so no email code is needed when the account has Cloudflare sign-in.
 
 Read https://podstead.wking.dev/docs/start/connect/index.md. Prefer remote MCP with OAuth for a supported client. Use the stdio adapter when the agent needs to upload local files. Scope its upload root narrowly.
 

@@ -356,6 +356,11 @@ NodeRuntime.runMain(
       onSuccess: () => {},
       onFailure: (error) => {
         const message = error instanceof Error ? error.message : "Installation failed.";
+
+        if (command === "login" && flags.json) {
+          output({ event: "error", message });
+        }
+
         process.stderr.write(`${message}\n`);
         process.exitCode = error instanceof LocalError && error.code === "Validation" ? 2 : 1;
       },

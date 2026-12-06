@@ -272,3 +272,44 @@ function discoveryHealth(
     }),
   );
 }
+
+export type MediaHealth = "ready" | "activating";
+
+const mediaServed = (status: number) => [200, 204, 404].includes(status);
+
+export const verifyMediaHealth = Effect.fn(function* (
+  origin: string,
+  options: {
+    fetch?: typeof fetch;
+    wait?: (ms: number) => Effect.Effect<void>;
+    attempts?: number;
+    resolve?: (host: string) => Effect.Effect<PublicDns>;
+  } = {},
+) {
+  const request = options.fetch ?? fetch;
+  const wait = options.wait ?? Effect.sleep;
+  const attempts = options.attempts ?? 60;
+  const resolve = options.resolve ?? ((host: string) => resolvePublicly(host));
+  const host = new URL(origin).hostname;
+
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    const served =
+      (yield* resolve(host)) !== "missing" &&
+      (yield* requestHealth(request, `${origin}/`, { method: "HEAD" }).pipe(
+        Effect.map((response) => mediaServed(response.status)),
+        Effect.scoped,
+        Effect.timeout(10_000),
+        Effect.catch(() => Effect.succeed(false)),
+      ));
+
+    if (served) {
+      return "ready" satisfies MediaHealth;
+    }
+
+    if (attempt < attempts) {
+      yield* wait(5000);
+    }
+  }
+
+  return "activating" satisfies MediaHealth;
+});

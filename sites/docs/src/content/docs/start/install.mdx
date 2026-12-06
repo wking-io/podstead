@@ -132,7 +132,7 @@ npx podstead-install
 
 The stack creates two R2 buckets, a Worker, SQLite-backed Durable Objects, an OAuth KV namespace, and Cloudflare Access applications. With Cloudflare state, it also creates the state Worker described below. It can also create email PIN sign-in.
 
-After deploying, the installer checks the new management hostname on public DNS (1.1.1.1) before it requests anything from it. Looking up a hostname too early makes your computer remember the miss, sometimes for an hour. Once it resolves, the installer checks MCP discovery and sign-in protection and reports `next: "Ready to connect: …"` with your MCP URL. Don't open or share the MCP link before that. If it says public DNS resolves but this computer does not yet, your computer cached an earlier miss: wait, or flush its DNS cache.
+After deploying, the installer checks the new management hostname on public DNS (1.1.1.1) before it requests anything from it. Looking up a hostname too early makes your computer remember the miss, sometimes for an hour. Once it resolves, the installer checks MCP discovery and sign-in protection, then waits up to five minutes for the media hostname to finish activating (until then Cloudflare answers 403 with error 1014). It reports `next: "Ready to connect: …"` with your MCP URL and `media: "ready"`, or `media: "activating"` if the media hostname needs a few more minutes before feeds work. Don't open or share the MCP link before that. If it says public DNS resolves but this computer does not yet, your computer cached an earlier miss: wait, or flush its DNS cache.
 
 ## Check that it works
 

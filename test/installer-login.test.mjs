@@ -61,13 +61,18 @@ const cloudflare = (visible, seen) => async (input, init) => {
   return new Response("not found", { status: 404 });
 };
 
-const signIn = async (visible, accountId) => {
+const signIn = async (visible, accountId, profile) => {
   const home = await mkdtemp(join(tmpdir(), "podstead-login-"));
   const seen = [];
   const events = [];
   const original = globalThis.fetch;
   process.env.ALCHEMY_HOME = home;
   delete process.env.ALCHEMY_PROFILE;
+
+  if (profile) {
+    process.env.ALCHEMY_PROFILE = profile;
+  }
+
   globalThis.fetch = cloudflare(visible, seen);
 
   try {

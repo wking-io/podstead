@@ -186,3 +186,43 @@ await test("public DNS lookups use 1.1.1.1 and treat an unreachable resolver as 
     "unknown",
   );
 });
+
+await test("media health waits through the 1014 activation window until the bare host answers 404", async () => {
+  const { verifyMediaHealth } = await tsImport(
+    "../packages/installer/src/health.ts",
+    import.meta.url,
+  );
+
+  const statuses = [403, 403, 404];
+  let waits = 0;
+
+  const health = await Effect.runPromise(
+    verifyMediaHealth("https://podcasts.example.com", {
+      resolve: resolved,
+      wait: () =>
+        Effect.sync(() => {
+          waits++;
+        }),
+      fetch: async (url, options) => {
+        assert.equal(url, "https://podcasts.example.com/");
+        assert.equal(options.method, "HEAD");
+
+        return new Response(null, { status: statuses.shift() });
+      },
+    }),
+  );
+
+  assert.equal(health, "ready");
+  assert.equal(waits, 2);
+
+  const pending = await Effect.runPromise(
+    verifyMediaHealth("https://podcasts.example.com", {
+      attempts: 2,
+      resolve: resolved,
+      wait: () => Effect.void,
+      fetch: async () => new Response("error code: 1014", { status: 403 }),
+    }),
+  );
+
+  assert.equal(pending, "activating");
+});

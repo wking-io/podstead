@@ -11,6 +11,7 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="$ROOT/.podstead-live-test"
 INSTALLER="$ROOT/packages/installer/dist/main.js"
+CLI="$ROOT/packages/cli/dist/main.js"
 ALCHEMY="$ROOT/node_modules/alchemy/bin/cli.js"
 STACK="$ROOT/packages/installer/dist/deployment/alchemy.run.mjs"
 REPORT="$WORK/report.txt"
@@ -121,6 +122,11 @@ step_login() {
     record SKIP "one-link login" "AUTH=token"
     return
   fi
+  local saved="${ALCHEMY_HOME:-$HOME/.alchemy}/profiles/$ALCHEMY_PROFILE/cloudflare.json"
+  if [[ -f "$saved" && "${FORCE_LOGIN:-}" != 1 ]]; then
+    record SKIP "one-link login" "profile $ALCHEMY_PROFILE already signed in (FORCE_LOGIN=1 to test it again)"
+    return
+  fi
   echo "Open the link below and approve. It should be the only link you get."
   local out="$WORK/login.jsonl"
   local args=(login --json)
@@ -136,6 +142,7 @@ step_login() {
           const e = JSON.parse(line);
           if (e.event === "authorize") console.log(`\n  ${e.url}\n\n  Code: ${e.code}\n`);
           if (e.event === "connected") console.log(`Connected: ${e.account.name} (${e.account.id}), profile ${e.profile}`);
+          if (e.event === "error") console.log(`Login failed: ${e.message}`);
         } catch { console.log(line); }
       }
     });'
@@ -145,7 +152,9 @@ step_login() {
   if [[ $code -eq 0 ]] && grep -q '"event":"connected"' "$out"; then
     record PASS "one-link login" "$links link(s)"
   else
-    record FAIL "one-link login" "exit $code; rerun with ACCOUNT_ID=... if it listed several accounts"
+    local reason
+    reason="$(grep '"event":"error"' "$out" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{console.log(JSON.parse(s.trim().split("\n").pop()).message.split("\n")[0])}catch{console.log("no error message")}})')"
+    record FAIL "one-link login" "exit $code: $reason"
     summary
   fi
   [[ "$links" == 1 ]] && record PASS "single link" || record FAIL "single link" "$links links"
@@ -228,19 +237,44 @@ step_deploy() {
   else
     record FAIL "local resolver" "this Mac cannot reach $STUDIO yet (cached miss?)"
   fi
+  if grep -q '"media": "ready"' "$out"; then
+    record PASS "media host ready" "installer saw $MEDIA answer"
+  else
+    record FAIL "media host ready" "installer reported it still activating"
+  fi
   local media
   media="$(curl -s -m 10 -o /dev/null -w '%{http_code}' "https://$MEDIA/")"
-  record PASS "media root" "HTTP $media (404 expected and documented)"
+  if [[ "$media" == 404 ]]; then
+    record PASS "media root" "HTTP 404 (empty by design)"
+  else
+    record FAIL "media root" "HTTP $media (expected 404; 403 means the domain is still activating)"
+  fi
 }
 
 step_sign_in() {
-  bold "7. Studio sign-in"
-  echo "Open https://$STUDIO/ in the browser where you're signed in to the Cloudflare dashboard."
-  echo "Expected: Cloudflare sign-in (or straight through), and no email code."
-  if ask "Did it sign you in with Cloudflare, without an email code?"; then
-    record PASS "cloudflare sign-in" "manual check"
+  bold "7. Owner sign-in"
+  if ! command -v cloudflared >/dev/null; then
+    record SKIP "owner sign-in" "install cloudflared (brew install cloudflared) and rerun to check it"
+    return
+  fi
+  echo "cloudflared opens your browser for Cloudflare Access. Use a private window or sign out of"
+  echo "the team domain first if you want to see the sign-in screen; an existing Access session skips it."
+  echo "Expected: Cloudflare sign-in, and no email code."
+  if ! cloudflared access login "https://$STUDIO/" >"$WORK/access-login.log" 2>&1; then
+    record FAIL "owner sign-in" "cloudflared access login failed, see $WORK/access-login.log"
+    return
+  fi
+  cloudflared access token -app="https://$STUDIO/" >"$WORK/access.jwt" 2>/dev/null
+  chmod 600 "$WORK/access.jwt"
+  if node "$CLI" connect "https://$STUDIO" --access-jwt-file "$WORK/access.jwt" --profile "$WORK/connection.json" >"$WORK/connect.log" 2>&1; then
+    record PASS "owner sign-in" "Access token accepted by the capabilities API"
   else
-    record FAIL "cloudflare sign-in" "manual check"
+    record FAIL "owner sign-in" "the API rejected the Access token, see $WORK/connect.log"
+  fi
+  if ask "Did Access offer Cloudflare sign-in (or reuse a session) without asking for an email code?"; then
+    record PASS "no email code" "manual check"
+  else
+    record FAIL "no email code" "manual check"
   fi
 }
 
