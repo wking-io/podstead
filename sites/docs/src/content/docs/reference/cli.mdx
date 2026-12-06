@@ -44,7 +44,8 @@ Use `podstead podcast create --slug my-show --title "My Show"` to set the slug w
 - `--url` or `PODSTEAD_URL` selects the management URL.
 - `--profile` or `PODSTEAD_PROFILE` selects a connection profile.
 - `--token-file` or `PODSTEAD_MCP_TOKEN_FILE` loads an agent credential.
-- `login [URL]` signs you in through your browser and saves the session in the profile. `--no-browser` prints the link instead of opening it.
+- `login [URL]` signs you in through your browser and saves a session that the CLI refreshes on its own. `--no-browser` prints the link instead of opening it; paste the final address back if the browser is on another computer.
+- `logout` ends the saved session on the studio and removes it from the profile.
 - `connect --access-jwt-file` saves an Access sign-in token from a private file into the profile.
 - `--file` reads JSON input from a file, or from stdin with `--file -`.
 - `--key` sets the idempotency key for a mutation.

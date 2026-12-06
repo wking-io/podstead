@@ -327,3 +327,46 @@ ${input.error ? `<div class="banner" role="alert">${escape(input.error)}</div>` 
 </body>
 </html>`;
 }
+
+type SessionConsentInput = {
+  clientName: string;
+  redirectHost: string;
+  handle: string;
+  email: string;
+};
+
+export function renderSessionConsentPage(input: SessionConsentInput): string {
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sign in the Podstead CLI</title>
+<style>${consentStyles}</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="context"><span>Podstead</span><span aria-hidden="true">/</span><span>Command-line sign-in</span></div>
+  <div class="title-group">
+    <h1>Sign in ${escape(input.clientName)} as ${escape(input.email)}?</h1>
+    <p class="secondary">This app name is not verified.</p>
+  </div>
+</header>
+<section class="meta" aria-label="Connection destination">
+  <p>Returns to <strong>${escape(input.redirectHost)}</strong>.</p>
+  <p class="secondary">Only continue if you just ran <code>podstead login</code> on this computer.</p>
+</section>
+<p>The command line will be able to do everything you can do in this studio, including publishing, until you run <code>podstead logout</code> or it goes unused for 30 days.</p>
+<form method="post">
+  <input type="hidden" name="handle" value="${escape(input.handle)}">
+  <input type="hidden" name="session" value="1">
+  <div class="actions">
+    <button class="btn-primary" type="submit" name="decision" value="approve">Sign in</button>
+    <button class="btn-secondary" type="submit" name="decision" value="deny">Cancel</button>
+  </div>
+</form>
+</main>
+</body>
+</html>`;
+}

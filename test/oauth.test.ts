@@ -277,3 +277,157 @@ it("starts publishing checked on the consent page only when the installation let
   expect(html).not.toContain('value="releases:withdraw" checked');
   expect(html).toContain("lets agents publish when you ask");
 });
+
+const registerLoopbackClient = async (origin: string) => {
+  const registration = await exports.default.fetch(`${origin}/oauth/register`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      client_name: "Podstead CLI",
+      redirect_uris: ["http://127.0.0.1/callback"],
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+      token_endpoint_auth_method: "none",
+    }),
+  });
+
+  return Schema.decodeUnknownSync(Schema.Struct({ client_id: Schema.String }))(
+    await registration.json(),
+  ).client_id;
+};
+
+it("signs the CLI in as the owner through OAuth and refreshes the session", async () => {
+  const origin = "https://localhost:8787";
+  const resource = `${origin}/mcp`;
+  const callback = "http://127.0.0.1:49152/callback";
+  const clientId = await registerLoopbackClient(origin);
+  const verifier = "b".repeat(64);
+  const challenge = createHash("sha256").update(verifier).digest("base64url");
+
+  const query = new URLSearchParams({
+    client_id: clientId,
+    redirect_uri: callback,
+    response_type: "code",
+    scope: "podstead podstead:session offline_access",
+    resource,
+    code_challenge: challenge,
+    code_challenge_method: "S256",
+    state: "cli-state",
+  });
+
+  const consent = await exports.default.fetch(`${origin}/authorize?${query.toString()}`);
+  expect(consent.status).toBe(200);
+  const html = await consent.text();
+  expect(html).toContain("Sign in Podstead CLI as");
+  expect(html).toContain("podstead logout");
+  expect(html).not.toContain('name="capability"');
+  const handle = /name="handle" value="([^"]+)"/.exec(html)?.[1];
+  assert.ok(handle);
+
+  const approved = await exports.default.fetch(`${origin}/authorize`, {
+    method: "POST",
+    headers: {
+      Origin: origin,
+      Cookie: consent.headers
+        .getSetCookie()
+        .map((c) => c.split(";")[0])
+        .join("; "),
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: new URLSearchParams({ handle, session: "1", decision: "approve" }).toString(),
+    redirect: "manual",
+  });
+
+  expect(approved.status, await approved.clone().text()).toBe(302);
+  const code = new URL(approved.headers.get("Location") ?? "").searchParams.get("code");
+  assert.ok(code);
+
+  const exchange = (body: Record<string, string>) =>
+    exports.default.fetch(`${origin}/oauth/token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ client_id: clientId, resource, ...body }).toString(),
+    });
+
+  const tokens = Schema.decodeUnknownSync(
+    Schema.Struct({ access_token: Schema.String, refresh_token: Schema.String }),
+  );
+
+  const issued = await exchange({
+    grant_type: "authorization_code",
+    code,
+    redirect_uri: callback,
+    code_verifier: verifier,
+  });
+
+  expect(issued.status, await issued.clone().text()).toBe(200);
+  const first = tokens(await issued.json());
+
+  const capabilities = async (access: string) =>
+    exports.default.fetch(`${origin}/api/v1/capabilities`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${access}`,
+        Origin: origin,
+        "Content-Type": "application/json",
+      },
+      body: "{}",
+    });
+
+  const owner = await capabilities(first.access_token);
+  expect(owner.status, await owner.clone().text()).toBe(200);
+  const described = (await operationData("capabilities", owner)).value;
+  expect(described.actor.kind).toBe("owner");
+  expect(described.operations.find((o) => o.name === "create_grant")?.available).toBe(true);
+  expect(await env.DIRECTORY.getByName("directory").listGrants()).toEqual([]);
+
+  const refreshed = await exchange({
+    grant_type: "refresh_token",
+    refresh_token: first.refresh_token,
+  });
+
+  expect(refreshed.status).toBe(200);
+
+  const second = tokens(await refreshed.json());
+  expect((await capabilities(second.access_token)).status).toBe(200);
+
+  const revoked = await exchange({ token: second.refresh_token, token_type_hint: "refresh_token" });
+  expect(revoked.status).toBe(200);
+
+  expect((await capabilities(second.access_token)).status).toBe(401);
+});
+
+it("refuses a CLI session that would leave this computer", async () => {
+  const origin = "https://localhost:8787";
+
+  const registration = await exports.default.fetch(`${origin}/oauth/register`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      client_name: "Podstead CLI",
+      redirect_uris: ["https://elsewhere.example/callback"],
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+      token_endpoint_auth_method: "none",
+    }),
+  });
+
+  const clientId = Schema.decodeUnknownSync(Schema.Struct({ client_id: Schema.String }))(
+    await registration.json(),
+  ).client_id;
+
+  const query = new URLSearchParams({
+    client_id: clientId,
+    redirect_uri: "https://elsewhere.example/callback",
+    response_type: "code",
+    scope: "podstead podstead:session offline_access",
+    resource: `${origin}/mcp`,
+    code_challenge: createHash("sha256").update("c".repeat(64)).digest("base64url"),
+    code_challenge_method: "S256",
+    state: "x",
+  });
+
+  const response = await exports.default.fetch(`${origin}/authorize?${query.toString()}`);
+  expect(response.status).toBe(400);
+  expect(await response.text()).toContain("must return to this computer");
+});

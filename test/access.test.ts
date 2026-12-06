@@ -652,34 +652,3 @@ it("replacing an expired membership does not revive its previous connections", a
   expect((await directory.session(member.email))?.id).toBe(replacement.id);
   expect(await directory.principal(connection.grant.principal)).toBeNull();
 });
-
-it("hands a verified Access session to the CLI's loopback listener", async () => {
-  await keys();
-  const jwt = await token();
-  const state = "b".repeat(64);
-  const path = `/cli/login?port=50123&state=${state}`;
-
-  const response = await call(path, { "Cf-Access-Jwt-Assertion": jwt }, "GET");
-  expect(response.status).toBe(200);
-  expect(response.headers.get("Cache-Control")).toBe("no-store");
-  expect(response.headers.get("Content-Security-Policy")).toContain(
-    "form-action http://127.0.0.1:50123/callback",
-  );
-  const html = await response.text();
-  expect(html).toContain('action="http://127.0.0.1:50123/callback"');
-  expect(html).toContain(`value="${state}"`);
-  expect(html).toContain(`value="${jwt}"`);
-
-  expect(
-    (await call("/cli/login?port=80&state=" + state, { "Cf-Access-Jwt-Assertion": jwt }, "GET"))
-      .status,
-  ).toBe(400);
-  expect(
-    (await call("/cli/login?port=50123&state=short", { "Cf-Access-Jwt-Assertion": jwt }, "GET"))
-      .status,
-  ).toBe(400);
-  expect((await call(path, {}, "GET")).status).toBe(401);
-
-  const stranger = await token({ email: "stranger@example.com" });
-  expect((await call(path, { "Cf-Access-Jwt-Assertion": stranger }, "GET")).status).toBe(403);
-});

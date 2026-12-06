@@ -404,26 +404,79 @@ await test("stdio MCP gates upload_file on prepare_upload capability and omits f
   assert.equal(uploadReview.instructions.includes("prepare_ui_feedback"), true);
 });
 
-await test("podstead login saves the browser session from the loopback handoff", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "podstead-login-"));
-  const seenTokens = [];
+const readBody = (request) =>
+  new Promise((resolve) => {
+    let body = "";
+    request.on("data", (chunk) => {
+      body += chunk;
+    });
+    request.on("end", () => resolve(new URLSearchParams(body)));
+  });
 
-  const server = createServer((request, response) => {
-    seenTokens.push(request.headers["cf-access-token"]);
+const capabilitiesBody = JSON.stringify({
+  value: {
+    version: "0.1.0",
+    actor: { id: "owner", kind: "owner" },
+    operations: [],
+    features: {},
+    scheduleRevocationPolicy: "accepted",
+  },
+});
+
+const oauthStudio = () => {
+  const calls = { tokens: [], bearers: [], revoked: [] };
+  let issued = 0;
+
+  const handle = async (request, response) => {
+    if (request.url === "/oauth/register") {
+      request.resume();
+      response.writeHead(201, { "Content-Type": "application/json" });
+      response.end(JSON.stringify({ client_id: "cli-client" }));
+
+      return;
+    }
+
+    if (request.url === "/oauth/token") {
+      const form = await readBody(request);
+
+      if (form.get("token")) {
+        calls.revoked.push(form.get("token"));
+        response.writeHead(200);
+        response.end();
+
+        return;
+      }
+
+      calls.tokens.push(Object.fromEntries(form));
+      issued += 1;
+      response.writeHead(200, { "Content-Type": "application/json" });
+      response.end(
+        JSON.stringify({
+          access_token: `access-${issued}`,
+          refresh_token: `refresh-${issued}`,
+          expires_in: issued === 1 ? 1 : 3600,
+        }),
+      );
+
+      return;
+    }
+
+    calls.bearers.push(request.headers.authorization);
     request.resume();
     response.writeHead(200, { "Content-Type": "application/json" });
-    response.end(
-      JSON.stringify({
-        value: {
-          version: "0.1.0",
-          actor: { id: "owner", kind: "owner" },
-          operations: [],
-          features: {},
-          scheduleRevocationPolicy: "accepted",
-        },
-      }),
-    );
+    response.end(capabilitiesBody);
+  };
+
+  const server = createServer((request, response) => {
+    handle(request, response).catch(() => response.destroy());
   });
+
+  return { server, calls };
+};
+
+await test("podstead login signs in with OAuth PKCE, refreshes the session and logs out", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "podstead-login-"));
+  const { server, calls } = oauthStudio();
 
   await new Promise((resolve) => {
     server.listen(0, "127.0.0.1", resolve);
@@ -436,8 +489,12 @@ await test("podstead login saves the browser session from the loopback handoff",
     const child = spawn(
       process.execPath,
       [cli, "login", origin, "--no-browser", "--profile", profile],
-      { env: cleanEnv, stdio: ["ignore", "pipe", "pipe"] },
+      { env: cleanEnv, stdio: ["pipe", "pipe", "pipe"] },
     );
+
+    const closed = new Promise((resolve) => {
+      child.on("close", resolve);
+    });
 
     const stdout = [];
     let stderr = "";
@@ -446,7 +503,7 @@ await test("podstead login saves the browser session from the loopback handoff",
     const link = await new Promise((resolve, reject) => {
       child.stderr.on("data", (chunk) => {
         stderr += chunk;
-        const match = /(http:\/\/127\.0\.0\.1:\d+\/cli\/login\?\S+)/.exec(stderr);
+        const match = /(http:\/\/127\.0\.0\.1:\d+\/authorize\?\S+)/.exec(stderr);
 
         if (match) {
           resolve(new URL(match[1]));
@@ -455,35 +512,73 @@ await test("podstead login saves the browser session from the loopback handoff",
       child.on("error", reject);
     });
 
-    const callback = `http://127.0.0.1:${link.searchParams.get("port")}/callback`;
+    assert.equal(link.searchParams.get("scope"), "podstead podstead:session offline_access");
+    assert.equal(link.searchParams.get("code_challenge_method"), "S256");
+    const callback = new URL(link.searchParams.get("redirect_uri"));
+    assert.equal(callback.hostname, "127.0.0.1");
 
-    const forged = await fetch(callback, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ state: "0".repeat(64), token: "forged" }),
-    });
-
+    const forged = await fetch(`${callback.href}?code=stolen&state=${"0".repeat(64)}`);
     assert.equal(forged.status, 400);
 
-    const accepted = await fetch(callback, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ state: link.searchParams.get("state"), token: "owner-jwt" }),
+    assert.notEqual(await closed, 0);
+    assert.match(stderr, /cancelled or did not come from this terminal/);
+
+    const retry = spawn(
+      process.execPath,
+      [cli, "login", origin, "--no-browser", "--profile", profile],
+      { env: cleanEnv, stdio: ["pipe", "pipe", "pipe"] },
+    );
+
+    const retryClosed = new Promise((resolve) => {
+      retry.on("close", resolve);
     });
 
-    assert.equal(accepted.status, 200);
+    let retryErr = "";
+    retry.stdout.on("data", (chunk) => stdout.push(chunk));
 
-    const status = await new Promise((resolve) => {
-      child.on("close", resolve);
+    const retryLink = await new Promise((resolve) => {
+      retry.stderr.on("data", (chunk) => {
+        retryErr += chunk;
+        const match = /(http:\/\/127\.0\.0\.1:\d+\/authorize\?\S+)/.exec(retryErr);
+
+        if (match) {
+          resolve(new URL(match[1]));
+        }
+      });
     });
 
-    assert.equal(status, 0, stderr);
+    const returned = new URL(retryLink.searchParams.get("redirect_uri"));
+    returned.searchParams.set("code", "good-code");
+    returned.searchParams.set("state", retryLink.searchParams.get("state"));
+    retry.stdin.write(`${returned.href}\n`);
+
+    assert.equal(await retryClosed, 0, retryErr);
     assert.match(Buffer.concat(stdout).toString("utf8"), /"signedIn"/);
-    assert.deepEqual(JSON.parse(await readFile(profile, "utf8")), {
-      url: origin,
-      headers: { "CF-Access-Token": "owner-jwt" },
-    });
-    assert.deepEqual(seenTokens, ["owner-jwt"]);
+    assert.equal(calls.tokens[0].grant_type, "authorization_code");
+    assert.equal(calls.tokens[0].code, "good-code");
+    assert.ok(calls.tokens[0].code_verifier.length >= 43);
+    assert.deepEqual(calls.bearers, ["Bearer access-1"]);
+
+    const saved = JSON.parse(await readFile(profile, "utf8"));
+    assert.equal(saved.url, origin);
+    assert.equal(saved.headers, undefined);
+    assert.equal(saved.session.refresh, "refresh-1");
+
+    const used = await runCliAsync(
+      ["call", "capabilities", "--file", "-", "--profile", profile],
+      "{}",
+    );
+
+    assert.equal(used.status, 0, used.stderr);
+    assert.equal(calls.tokens[1].grant_type, "refresh_token");
+    assert.equal(calls.tokens[1].refresh_token, "refresh-1");
+    assert.equal(calls.bearers.at(-1), "Bearer access-2");
+    assert.equal(JSON.parse(await readFile(profile, "utf8")).session.refresh, "refresh-2");
+
+    const loggedOut = await runCliAsync(["logout", "--profile", profile]);
+    assert.equal(loggedOut.status, 0, loggedOut.stderr);
+    assert.deepEqual(calls.revoked, ["refresh-2"]);
+    assert.equal(JSON.parse(await readFile(profile, "utf8")).session, undefined);
   } finally {
     server.close();
     await rm(directory, { recursive: true, force: true });

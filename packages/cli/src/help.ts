@@ -10,12 +10,19 @@ const subcommands = new Map<string, CommandHelp>([
     {
       usage: "podstead login [URL] [--no-browser] [--upload-root DIR]",
       summary:
-        "Sign in as yourself through your browser and save the session to your connection profile. Run it again when the session expires.",
+        "Sign in as yourself through your browser. The CLI keeps the session fresh on its own; it ends after 30 days without use or when you run podstead logout.",
       options: [
-        "--no-browser            Print the sign-in link instead of opening it",
+        "--no-browser            Print the sign-in link instead of opening it; paste the final address if the browser is elsewhere",
         "--upload-root DIR       Local folder that uploads may read from",
         "--profile FILE          Where to save the profile",
       ],
+    },
+  ],
+  [
+    "logout",
+    {
+      usage: "podstead logout [--profile FILE]",
+      summary: "End the saved sign-in session on the studio and remove it from your profile.",
     },
   ],
   [
@@ -396,6 +403,8 @@ const helpEntry = (family?: string, action?: string) => {
 };
 
 const topLevelCommands = [
+  "login [URL] [--no-browser]",
+  "logout",
   "connect URL [--token-file FILE | --access-jwt-file FILE]",
   "call OPERATION --file input.json|-",
   "podcast list|get|create|update",

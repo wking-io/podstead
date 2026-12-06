@@ -4,7 +4,6 @@ import { handleMcp } from "./mcp";
 import { operationRoute, transferRoute, previewRoute, errorStatus } from "./operations";
 import { DomainError, remoteError } from "@podstead/contracts";
 import { oauthRoute } from "./oauth";
-import { cliLogin } from "./cli-login";
 import { json, serveObject, RequestBodyError } from "./http";
 import worker from "../apps/worker/package.json" with { type: "json" };
 
@@ -38,10 +37,6 @@ function route(request: Request, env: Env, ctx: ExecutionContext): Effect.Effect
 
     if (localMedia(url, env)) {
       return yield* serveObject(request, env.PUBLIC, url.pathname.slice(7));
-    }
-
-    if (url.pathname === "/cli/login") {
-      return yield* cliLogin(request, env);
     }
 
     if (url.pathname === "/mcp") {
