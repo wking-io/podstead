@@ -43,49 +43,29 @@ Use `list_collaborators` to inspect access. To remove it, call `revoke_collabora
 
 ## Default access
 
-New agent grants allow reading, private drafts, uploads, previews, and release preparation. Publishing, scheduling, cancellation, withdrawal, distribution changes, and creating new shows need explicit capabilities.
+Agents you connect get full access by default: every show, including future ones, and every permission except `grants:manage`. In review mode the approval screen starts with reading, private drafts, uploads, previews and release preparation, and you publish yourself.
 
-Agents cannot manage grants. The owner creates and revokes them.
+Credentials created with `create_grant` have only the capabilities you list. Add `"allShows": true` to cover every show. Agents cannot manage grants. The owner creates and revokes them.
 
-## Create a grant
+## Change access from the agent
 
-For example, a credential that can work on drafts for one show:
-
-```json
-{
-  "shows": ["my-show"],
-  "capabilities": [
-    "podcasts:read",
-    "drafts:write",
-    "assets:upload",
-    "assets:preview",
-    "releases:prepare"
-  ],
-  "expiresAt": "2027-01-01T00:00:00Z"
-}
-```
-
-Choose an expiry that fits your task. Save this as `grant.json`, then run as the owner:
+An agent connected by the owner can change its own access without a new approval screen, through MCP or the CLI:
 
 ```sh
-podstead grant create --file grant.json --key create-editor --output-credential ./agent.local.json
+podstead access              # what this agent can do, per show
+podstead access full         # every show, including future ones, and every permission
+podstead access set --file access.json
 ```
 
-The output file contains the credential. Keep it outside Git and use `PODSTEAD_MCP_TOKEN_FILE` or `--token-file` to load it.
+`access.json` takes `capabilities`, `shows` and `allShows`. Omitted fields stay as they are. Agents can never add `grants:manage`. Agents acting for a collaborator follow the collaborator's access.
 
-To allow publishing, include `releases:publish`. Scheduling needs `releases:schedule`, and cancelling needs `releases:cancel`. Publishing a withdrawal needs both `releases:publish` and `releases:withdraw`.
+In review mode, an agent can change everything except adding publish, schedule, cancel or withdraw. The owner switches modes with `podstead access mode agent` or `podstead access mode review`.
 
-For remote OAuth, choose shows and capabilities on the approval screen. Publishing and scheduling start unchecked unless the installation sets [`agentPublishing`](/start/install/#decide-who-publishes) to `agent`.
+## When an agent can't publish
 
-## Change or revoke access
+`capabilities` reports, for each show, whether the agent may publish, schedule, cancel or withdraw, and `publishing.mode` says which mode the installation is in. If an agent tries to publish without permission, nothing changes and the error says why and what to run next, for example:
 
 ```sh
-podstead grant list
-podstead grant revoke GRANT_ID --key revoke-editor
+podstead release get --show my-show --id RELEASE_ID
+podstead release publish --show my-show --id RELEASE_ID
 ```
-
-You cannot edit a grant. Create a new grant, reconnect the agent with it, and revoke the old one. OAuth clients can reconnect through the approval screen.
-
-Revocation stops new commands, uploads, and private previews. It does not cancel already accepted publication or schedules. [Cancel those releases explicitly](/guides/schedule/).
-
-`podcasts:create` permits creating a show and grants private work on that new show. If the same grant also has `releases:publish`, `releases:schedule`, `releases:cancel` or `releases:withdraw`, the agent keeps those on shows it creates. Without them, it cannot publish the new show.
