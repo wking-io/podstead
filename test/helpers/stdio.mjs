@@ -12,16 +12,6 @@ export async function verifyStdio(cli, directory) {
     request.resume();
     response.writeHead(200, { "Content-Type": "application/json" });
 
-    if (request.url === "/api/v1/feedback_policy") {
-      response.end(
-        JSON.stringify({
-          value: { mode: "off", delivery: "podstead-intake" },
-        }),
-      );
-
-      return;
-    }
-
     if (request.url === "/api/v1/capabilities") {
       response.end(
         JSON.stringify({
@@ -105,7 +95,7 @@ export async function verifyStdio(cli, directory) {
     assert.deepEqual(result.structuredContent, { result: { items: [], next: null } });
     assert.deepEqual(
       requests.map((entry) => entry.path).sort((a, b) => a.localeCompare(b)),
-      ["/api/v1/capabilities", "/api/v1/feedback_policy", "/api/v1/list_podcasts"],
+      ["/api/v1/capabilities", "/api/v1/list_podcasts"],
     );
     assert.ok(
       requests.every((entry) => entry.authorization === "Bearer stdio-rehearsal-credential"),

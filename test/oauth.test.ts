@@ -6,7 +6,7 @@ import { reset, runInDurableObject } from "cloudflare:test";
 import { afterEach, expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import { renderConsentPage } from "../src/consent-page";
-import { agentPublishingMode } from "../src/publishing";
+import { parseAgentMode } from "../src/publishing";
 
 afterEach(reset);
 
@@ -255,7 +255,7 @@ it("rejects OAuth consent approval with zero capabilities", async () => {
   expect(await env.DIRECTORY.getByName("directory").listGrants()).toHaveLength(0);
 });
 
-const consentPageFor = (agentPublishing: string | undefined) =>
+const consentPageFor = (agentMode: string | undefined) =>
   renderConsentPage({
     clientName: "Test client",
     redirectHost: "127.0.0.1",
@@ -263,7 +263,7 @@ const consentPageFor = (agentPublishing: string | undefined) =>
     handle: "handle",
     shows: [],
     capabilities: ["podcasts:read", "podcasts:create", "releases:publish", "releases:withdraw"],
-    agentPublishing: agentPublishingMode(agentPublishing),
+    agentMode: parseAgentMode(agentMode),
     offerAllShows: true,
   });
 

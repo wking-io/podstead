@@ -286,7 +286,7 @@ function consentValidationError(
         selectedCapabilities: input.selectedCapabilities,
         selectedAllShows: input.selectedAllShows,
         offerAllShows: options.offerAllShows,
-        agentPublishing: options.mode,
+        agentMode: options.mode,
         error: input.error,
       }),
       { status: 400, headers: { "Content-Type": "text/html; charset=utf-8" } },
@@ -344,7 +344,7 @@ function consentPage(
         shows: options.shows,
         capabilities: options.capabilities,
         offerAllShows: options.offerAllShows,
-        agentPublishing: options.mode,
+        agentMode: options.mode,
       }),
       { headers: consent.headers },
     );

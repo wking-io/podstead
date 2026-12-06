@@ -27,6 +27,8 @@ const StateConfig = Schema.Union([
   CloudflareStateConfig,
 ]);
 
+const AgentMode = Schema.Literals(["review", "agent"]);
+
 export const Installation = Schema.Struct({
   name: Name,
   stage: Name,
@@ -43,7 +45,8 @@ export const Installation = Schema.Struct({
   ),
   identityProviderIds: Schema.optionalKey(Schema.Array(Schema.String.check(Schema.isMinLength(1)))),
   state: Schema.optionalKey(StateConfig),
-  agentPublishing: Schema.optionalKey(Schema.Literals(["review", "agent"])),
+  agentMode: Schema.optionalKey(AgentMode),
+  agentPublishing: Schema.optionalKey(AgentMode),
   feedbackMode: Schema.optionalKey(Schema.Literals(["off", "on"])),
   feedbackIntakeUrl: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^https:\/\/\S+$/))),
 });
@@ -106,6 +109,15 @@ export const readInstallation = Effect.fn(function* (path: string) {
     );
   }
 
+  if (input.agentMode && input.agentPublishing && input.agentMode !== input.agentPublishing) {
+    return yield* Effect.fail(
+      new ConfigurationError({
+        message:
+          "agentPublishing is the old name for agentMode. Keep only agentMode and remove agentPublishing.",
+      }),
+    );
+  }
+
   if (!allowsSignIn(input)) {
     return yield* Effect.fail(
       new ConfigurationError({
@@ -115,7 +127,9 @@ export const readInstallation = Effect.fn(function* (path: string) {
     );
   }
 
-  return input;
+  const { agentPublishing, ...installation } = input;
+
+  return { ...installation, agentMode: input.agentMode ?? agentPublishing };
 });
 
 class ConfigurationError extends Schema.TaggedError<ConfigurationError>()("ConfigurationError", {

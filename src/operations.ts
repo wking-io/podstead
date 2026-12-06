@@ -24,7 +24,7 @@ import { publicKey } from "./model";
 import { progressLimitedBody, r2Limits, timedR2 } from "./r2-timeouts";
 import worker from "../apps/worker/package.json" with { type: "json" };
 import { oauthActor } from "./oauth";
-import { feedbackPolicy } from "./feedback";
+import { feedbackOn } from "./feedback";
 import { authorizeOperation, publishingReport, setAgentMode, updateAccess } from "./publishing";
 import { artworkHeaderBytes, inspectMediaHeader, inspectTranscript } from "./media";
 
@@ -206,10 +206,6 @@ export function execute(
     const directory = env.DIRECTORY.getByName("directory");
 
     switch (command.operation) {
-      case "feedback_policy": {
-        return feedbackPolicy(env);
-      }
-
       case "send_feedback": {
         const terms = yield* feedbackTerms(env, directory, actor);
 
@@ -222,13 +218,17 @@ export function execute(
       }
 
       case "capabilities": {
+        const feedbackEnabled = feedbackOn(env);
+
         return {
           version: worker.version,
           actor: { id: actor.id, kind: actor.kind },
           operations: operationNames.map((name) => ({
             name,
             description: operations[name].description,
-            available: allowed(actor, operations[name].capability, slug, Date.now()),
+            available:
+              allowed(actor, operations[name].capability, slug, Date.now()) &&
+              (name !== "send_feedback" || feedbackEnabled),
             capability: operations[name].capability,
             mutates: operations[name].mutates,
           })),
@@ -240,7 +240,7 @@ export function execute(
             contentLinks: true,
             transcripts: true,
             audioEditing: false,
-            taskUI: true,
+            agentFeedback: feedbackEnabled,
           },
           scheduleRevocationPolicy:
             "Accepted schedules survive credential revocation; cancel explicitly.",

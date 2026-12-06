@@ -20,6 +20,21 @@ pnpm run dev
 
 The main checks are `pnpm run check`, `pnpm run lint`, and `pnpm test`. UI changes also need browser and visual review. Read the repository's [verification guide](https://github.com/wking-io/podstead/blob/main/docs/ui-verification.md).
 
+## Deploy from a checkout
+
+Build the checkout, sign in to Cloudflare, and run the installer through the repository scripts. The [installation guide](/start/install/) explains each setting and permission.
+
+```sh
+pnpm run build
+cp infra/installation.example.json installation.local.json
+node packages/installer/dist/main.js login
+pnpm run infra:validate --file installation.local.json
+pnpm run infra:plan --file installation.local.json
+pnpm run deploy --file installation.local.json
+```
+
+`deploy` asks before applying the plan; `--yes` accepts a plan you already reviewed and `--no-input` prevents prompts. Keep `installation.local.json`, `.alchemy/state` and credentials private. [Redeploy Podstead](/guides/upgrades/) covers state, locks and recovery.
+
 ## Work on the docs
 
 The docs are part of the pnpm workspace, so `pnpm install` at the repository root installs them too. The docs generate their operations reference from the root packages.

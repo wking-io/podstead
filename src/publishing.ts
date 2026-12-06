@@ -5,16 +5,12 @@ import { allowed, authorize, readableShows, seesAllShows } from "@podstead/core"
 import { integrationError } from "./errors";
 import { rpc } from "./rpc";
 
-type AgentPublishing = AgentMode;
-
-export function agentPublishingMode(value: string | undefined): AgentMode {
+export function parseAgentMode(value: string | undefined): AgentMode {
   return value === "review" ? "review" : "agent";
 }
 
 export function agentMode(env: Env) {
-  return rpc(() =>
-    env.DIRECTORY.getByName("directory").agentMode(agentPublishingMode(env.AGENT_PUBLISHING)),
-  );
+  return rpc(() => env.DIRECTORY.getByName("directory").agentMode(parseAgentMode(env.AGENT_MODE)));
 }
 
 type ReleaseCapability = "releases:publish" | "releases:schedule" | "releases:cancel";
@@ -46,7 +42,7 @@ export function releaseForbidden(
   capability: Capability,
   slug: string | undefined,
   releaseId: string | undefined,
-  mode: AgentPublishing,
+  mode: AgentMode,
 ): DomainError | null {
   if (!isReleaseCapability(capability) || !slug || actor.kind === "owner") {
     return null;
@@ -87,7 +83,7 @@ export type ShowPublishing = {
 export function showPublishing(
   actor: Actor,
   slug: string,
-  mode: AgentPublishing,
+  mode: AgentMode,
   now = Date.now(),
 ): ShowPublishing {
   const can = (capability: Capability) => allowed(actor, capability, slug, now);
@@ -184,7 +180,7 @@ export function updateAccess(env: Env, actor: Actor, input: Input<"update_access
     env.DIRECTORY.getByName("directory").updateAccess(
       input,
       actor.id,
-      agentPublishingMode(env.AGENT_PUBLISHING),
+      parseAgentMode(env.AGENT_MODE),
     ),
   );
 }

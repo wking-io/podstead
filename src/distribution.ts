@@ -166,7 +166,7 @@ export function providers(feedUrl: string, automatic: boolean) {
       instructions: [
         automatic
           ? "Submit this published feed directly from Podstead using your installation's API credentials."
-          : "Automatic submission needs PODCAST_INDEX_KEY and PODCAST_INDEX_SECRET, with write permission approved by Podcast Index. See docs/distribution.md.",
+          : "Automatic submission needs PODCAST_INDEX_KEY and PODCAST_INDEX_SECRET, with write permission approved by Podcast Index. See https://podstead.wking.dev/docs/reference/distribution/.",
         "An API receipt means the feed was accepted, not that indexing is finished. Check listing to confirm.",
         "Podcast Index submission does not submit your show to Apple, Spotify, or Amazon.",
       ],
