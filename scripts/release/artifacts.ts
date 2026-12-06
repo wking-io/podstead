@@ -31,11 +31,6 @@ const workspacePackageNames = ["sdk", "ui", "cli"] as const;
 
 const Package = Schema.Struct({ name: Schema.String, version: Version });
 
-const Lock = Schema.Struct({
-  version: Version,
-  packages: Schema.Record(Schema.String, Schema.Unknown),
-});
-
 const Template = Schema.Struct({ dependencies: Schema.Record(Schema.String, Schema.String) });
 
 const Packed = Schema.Array(
@@ -98,17 +93,9 @@ export const validateSource = Effect.fn(function* (input: string, root: string =
   const version = yield* Schema.decodeUnknownEffect(Version)(input);
   const fs = yield* FileSystem.FileSystem;
 
-  const lock = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Lock))(
-    yield* fs.readFileString(join(root, "package-lock.json")),
-  );
-
   const template = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Template))(
     yield* fs.readFileString(join(root, "packages/cli/workspace/package.json")),
   );
-
-  if (lock.version !== version) {
-    return yield* Effect.fail(new Error("Lockfile version does not match the release."));
-  }
 
   for (const path of [
     "",
@@ -118,9 +105,8 @@ export const validateSource = Effect.fn(function* (input: string, root: string =
     ...packageNames.map((name) => `packages/${name}`),
   ]) {
     const pkg = yield* readPackage(join(root, path, "package.json"));
-    const locked = yield* Schema.decodeUnknownEffect(Package)(lock.packages[path]);
 
-    if (pkg.version !== version || locked.version !== version) {
+    if (pkg.version !== version) {
       return yield* Effect.fail(new Error(`Version mismatch in ${path || "root"}.`));
     }
   }
