@@ -5,8 +5,9 @@ import {
   createdShowReleaseCapabilities,
   defaultAgentCapabilities,
   Grant,
+  reviewedCapabilities,
 } from "@podstead/contracts";
-import type { Actor, Input } from "@podstead/contracts";
+import type { Actor, AgentMode, Input } from "@podstead/contracts";
 import { fingerprint, allowed } from "@podstead/core";
 import { CollaboratorStore } from "./collaborators";
 
@@ -58,7 +59,8 @@ export class GrantStore {
       CREATE INDEX IF NOT EXISTS agent_grants_principal ON agent_grants(principal);
       CREATE INDEX IF NOT EXISTS agent_grants_oauth_user ON agent_grants(oauth_user) WHERE oauth_user IS NOT NULL;
       CREATE TABLE IF NOT EXISTS installation_secrets (id INTEGER PRIMARY KEY, value TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS installation_receipts (key TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, document TEXT NOT NULL);`);
+      CREATE TABLE IF NOT EXISTS installation_receipts (key TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, document TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS installation_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);`);
     this.collaborators = new CollaboratorStore(sql);
   }
   private secret() {
@@ -182,6 +184,7 @@ export class GrantStore {
 
           return {
             ...g,
+            allShows: false,
             shows,
             capabilities: g.capabilities.filter((capability) =>
               shows.length > 0
@@ -231,9 +234,9 @@ export class GrantStore {
   }
   private receipt(
     actor: string,
-    op: "create_grant" | "revoke_grant",
+    op: "create_grant" | "revoke_grant" | "update_access",
     key: string,
-    input: Input<"create_grant" | "revoke_grant">,
+    input: Input<"create_grant" | "revoke_grant" | "update_access">,
     apply: () => Grant,
   ): Grant {
     const receiptKey = fingerprint([actor, op, key]);
@@ -269,7 +272,7 @@ export class GrantStore {
       throw fail("Validation", "Choose at least one capability.");
     }
 
-    if (!input.shows.length && !input.capabilities.includes("podcasts:create")) {
+    if (!input.shows.length && !input.allShows && !input.capabilities.includes("podcasts:create")) {
       throw fail("Validation", "Choose at least one show or explicitly grant podcast creation.");
     }
 
@@ -301,6 +304,10 @@ export class GrantStore {
 
       if (options.collaboratorId) {
         grant = { ...grant, collaboratorId: options.collaboratorId };
+      }
+
+      if (input.allShows) {
+        grant = { ...grant, allShows: true };
       }
 
       this.sql.exec(
@@ -375,5 +382,90 @@ export class GrantStore {
 
       return revoked;
     });
+  }
+  agentMode(fallback: AgentMode): AgentMode {
+    const row = this.sql
+      .exec<{ value: string }>("SELECT value FROM installation_settings WHERE key='agent_mode'")
+      .toArray()[0];
+
+    return row?.value === "agent" || row?.value === "review" ? row.value : fallback;
+  }
+  setAgentMode(mode: AgentMode) {
+    this.sql.exec(
+      "INSERT INTO installation_settings VALUES ('agent_mode', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+      mode,
+    );
+
+    return { mode };
+  }
+  updateAccess(input: Input<"update_access">, principal: string, mode: AgentMode) {
+    return this.receipt(principal, "update_access", input.idempotencyKey, input, () => {
+      const root = this.get(principal);
+
+      if (!root || grantLifecycle(root).status !== "active") {
+        throw fail("Forbidden", "This credential was revoked.");
+      }
+
+      if (root.collaboratorId) {
+        throw fail(
+          "Forbidden",
+          "This agent acts for a collaborator, so its access follows theirs. Nothing changed. Ask the owner to change the collaborator's access.",
+        );
+      }
+
+      const next: Grant = {
+        ...root,
+        capabilities: [...new Set(input.capabilities ?? root.capabilities)],
+        shows: [...new Set(input.shows ?? root.shows)],
+        allShows: input.allShows ?? root.allShows ?? false,
+      };
+
+      validateAccess(next);
+
+      if (mode === "review") {
+        refuseUnreviewed(root, next);
+      }
+
+      this.sql.exec("UPDATE agent_grants SET document=? WHERE id=?", JSON.stringify(next), root.id);
+
+      return next;
+    });
+  }
+}
+
+function validateAccess(grant: Grant) {
+  if (grant.capabilities.includes("grants:manage")) {
+    throw fail(
+      "Forbidden",
+      "Agents can't hold grants:manage, which mints credentials for others. Nothing changed. Ask your person to run `podstead grant create` if another credential is needed.",
+    );
+  }
+
+  if (!grant.capabilities.length) {
+    throw fail("Validation", "Keep at least one capability.");
+  }
+
+  if (!grant.allShows && !grant.shows.length && !grant.capabilities.includes("podcasts:create")) {
+    throw fail("Validation", "Keep at least one show, allShows, or podcasts:create.");
+  }
+}
+
+const covers = (grant: Grant, slug: string) =>
+  grant.allShows === true || grant.shows.includes(slug);
+
+function refuseUnreviewed(before: Grant, after: Grant) {
+  const widened =
+    (after.allShows === true && before.allShows !== true) ||
+    after.shows.some((slug) => !covers(before, slug));
+
+  const added = reviewedCapabilities.filter(
+    (c) => after.capabilities.includes(c) && (widened || !before.capabilities.includes(c)),
+  );
+
+  if (added.length) {
+    throw fail(
+      "Forbidden",
+      `This installation is in review mode, so a person approves ${added.join(", ")}. Nothing changed. Drop those from the request to apply the rest, or ask your person to run \`podstead access mode agent\` to give agents full access.`,
+    );
   }
 }

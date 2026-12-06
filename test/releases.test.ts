@@ -1246,10 +1246,25 @@ it("grants private access to newly created shows without expanding publishing sc
       )
     ).status,
   ).toBe(200);
-  expect(
-    (await op("publish_release", { slug, releaseId: key(), idempotencyKey: key() }, grant.token))
-      .status,
-  ).toBe(403);
+  const releaseId = key();
+
+  const refused = await op(
+    "publish_release",
+    { slug, releaseId, idempotencyKey: key() },
+    grant.token,
+  );
+
+  expect(refused.status).toBe(403);
+  expect(refused.data.error?.code).toBe("Forbidden");
+  expect(refused.data.error?.message).toContain("update_access");
+  expect(refused.data.error?.message).not.toMatch(/https?:\/\//);
+
+  const permissions = (await op("capabilities", {}, grant.token)).data.value.publishing;
+  expect(permissions?.mode).toBe("agent");
+  expect(permissions?.shows).toEqual([
+    expect.objectContaining({ slug, publish: false, schedule: false, cancel: false }),
+  ]);
+  expect(permissions?.shows[0]?.explanation).toContain("update_access");
   await op("revoke_grant", { id: grant.grant.id, idempotencyKey: key() });
   expect((await op("get_podcast", { slug }, grant.token)).status).toBe(401);
 });
@@ -1281,6 +1296,9 @@ it("lets an agent publish shows it creates when its own grant already allows pub
 
   expect(available("publish_release")).toBe(true);
   expect(available("schedule_release")).toBe(false);
+  expect(permissions.data.value.publishing?.shows).toEqual([
+    expect.objectContaining({ slug, publish: true, schedule: false }),
+  ]);
 });
 
 it("cannot attach media in the gap between multipart completion and validation", async () => {
@@ -1637,4 +1655,96 @@ it("keeps publisher ownership until an interrupted storage write settles", async
       fault.mockRestore();
     }
   });
+});
+
+it("lets an agent give itself every show and permission in agent mode", async () => {
+  await op("create_podcast", { slug: "first-show", title: "First", idempotencyKey: key() });
+  await op("create_podcast", { slug: "other-show", title: "Other", idempotencyKey: key() });
+
+  const grant = (
+    await op("create_grant", {
+      shows: ["first-show"],
+      capabilities: ["podcasts:read"],
+      idempotencyKey: key(),
+    })
+  ).data.value;
+
+  expect((await op("get_podcast", { slug: "other-show" }, grant.token)).status).toBe(403);
+
+  const updated = await op(
+    "update_access",
+    {
+      allShows: true,
+      capabilities: ["podcasts:read", "drafts:write", "releases:publish"],
+      idempotencyKey: key(),
+    },
+    grant.token,
+  );
+
+  expect(updated.status).toBe(200);
+  expect(updated.data.value.mode).toBe("agent");
+  expect(updated.data.value.grant.allShows).toBe(true);
+  expect((await op("get_podcast", { slug: "other-show" }, grant.token)).status).toBe(200);
+
+  const listed = (await op("list_podcasts", {}, grant.token)).data.value;
+  expect(listed.items.map((item: { slug: string }) => item.slug)).toEqual(
+    expect.arrayContaining(["first-show", "other-show"]),
+  );
+
+  const permissions = (await op("capabilities", { slug: "other-show" }, grant.token)).data.value;
+  expect(permissions.publishing?.shows[0]?.publish).toBe(true);
+
+  const minting = await op(
+    "update_access",
+    { capabilities: ["podcasts:read", "grants:manage"], idempotencyKey: key() },
+    grant.token,
+  );
+
+  expect(minting.status).toBe(403);
+  expect(minting.data.error?.message).toContain("podstead grant create");
+});
+
+it("keeps release permissions with a person in review mode", async () => {
+  await op("create_podcast", { slug: "reviewed-show", title: "Reviewed", idempotencyKey: key() });
+  expect(
+    (await op("set_agent_mode", { mode: "review", idempotencyKey: key() })).data.value.mode,
+  ).toBe("review");
+
+  const grant = (
+    await op("create_grant", {
+      shows: ["reviewed-show"],
+      capabilities: ["podcasts:read"],
+      idempotencyKey: key(),
+    })
+  ).data.value;
+
+  const refused = await op(
+    "update_access",
+    { capabilities: ["podcasts:read", "releases:publish"], idempotencyKey: key() },
+    grant.token,
+  );
+
+  expect(refused.status).toBe(403);
+  expect(refused.data.error?.message).toContain("podstead access mode agent");
+
+  const drafts = await op(
+    "update_access",
+    { capabilities: ["podcasts:read", "drafts:write"], idempotencyKey: key() },
+    grant.token,
+  );
+
+  expect(drafts.status).toBe(200);
+  expect(drafts.data.value.mode).toBe("review");
+
+  const publish = await op(
+    "publish_release",
+    { slug: "reviewed-show", releaseId: key(), idempotencyKey: key() },
+    grant.token,
+  );
+
+  expect(publish.data.error?.message).toContain("review mode");
+  expect(publish.data.error?.message).toContain("podstead release publish --show reviewed-show");
+  expect(
+    (await op("set_agent_mode", { mode: "agent", idempotencyKey: key() }, grant.token)).status,
+  ).toBe(403);
 });
