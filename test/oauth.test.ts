@@ -5,6 +5,7 @@ import { env, exports } from "cloudflare:workers";
 import { reset, runInDurableObject } from "cloudflare:test";
 import { afterEach, expect, it } from "vitest";
 import { createHash } from "node:crypto";
+import { agentPublishingMode, renderConsentPage } from "../src/consent-page";
 
 afterEach(reset);
 
@@ -251,4 +252,28 @@ it("rejects OAuth consent approval with zero capabilities", async () => {
   expect(errorHtml).toContain("Choose at least one permission.");
   expect(errorHtml).toContain('value="empty-cap-show" checked');
   expect(await env.DIRECTORY.getByName("directory").listGrants()).toHaveLength(0);
+});
+
+const consentPageFor = (agentPublishing: string | undefined) =>
+  renderConsentPage({
+    clientName: "Test client",
+    redirectHost: "127.0.0.1",
+    redirectIsLoopback: true,
+    handle: "handle",
+    shows: [],
+    capabilities: ["podcasts:read", "podcasts:create", "releases:publish", "releases:withdraw"],
+    agentPublishing: agentPublishingMode(agentPublishing),
+  });
+
+it("starts publishing checked on the consent page only when the installation lets agents publish", () => {
+  for (const mode of [undefined, "review", "unexpected"]) {
+    const html = consentPageFor(mode);
+    expect(html).toContain('value="releases:publish">');
+    expect(html).not.toContain('value="releases:publish" checked');
+  }
+
+  const html = consentPageFor("agent");
+  expect(html).toContain('value="releases:publish" checked');
+  expect(html).not.toContain('value="releases:withdraw" checked');
+  expect(html).toContain("lets agents publish when you ask");
 });

@@ -12,7 +12,7 @@ import { capabilities, Capability } from "@podstead/contracts";
 import { transitionConsent } from "./consent-state";
 import type { Consent } from "./consent-state";
 import { identity, checkOrigin } from "./auth";
-import { renderConsentPage } from "./consent-page";
+import { agentPublishingMode, renderConsentPage } from "./consent-page";
 import { json, readBytes } from "./http";
 import { tokenHash } from "./grants";
 
@@ -256,6 +256,7 @@ function consentValidationError(
         capabilities: options.capabilities,
         selectedShows: input.selectedShows,
         selectedCapabilities: input.selectedCapabilities,
+        agentPublishing: agentPublishingMode(env.AGENT_PUBLISHING),
         error: input.error,
       }),
       { status: 400, headers: { "Content-Type": "text/html; charset=utf-8" } },
@@ -298,6 +299,7 @@ function consentPage(
         handle: consent.handle,
         shows: options.shows,
         capabilities: options.capabilities,
+        agentPublishing: agentPublishingMode(env.AGENT_PUBLISHING),
       }),
       { headers: consent.headers },
     );

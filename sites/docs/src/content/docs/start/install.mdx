@@ -50,6 +50,17 @@ Podstead uses Alchemy to create and update its Cloudflare resources. Sign Alchem
 
 [Choose your hostnames](#choosing-your-hostnames), then edit `installation.local.json` with those names, your team domain, owner email, and unique bucket names. Set `createEmailIdentityProvider` true for email PIN login. To reuse existing providers, set it false and supply their `identityProviderIds`. [Configuration reference](/reference/configuration/)
 
+## Decide who publishes
+
+Choose whether your agent may publish when you ask, or whether you review and publish each release yourself. Set `agentPublishing` in `installation.local.json`:
+
+| Value | What happens |
+| --- | --- |
+| `review` (default) | Agents prepare releases. You publish each one yourself with `podstead release publish`. |
+| `agent` | When you connect an agent, publishing, scheduling and cancelling start checked on the approval screen. The agent can then publish when you ask, including shows it creates. |
+
+This setting only changes what the approval screen suggests. You still confirm permissions each time you connect an agent, and you can uncheck publishing there. Change the setting later by editing the file and deploying again.
+
 ## Choosing your hostnames
 
 Use names on a domain you own and plan to keep: `studio.example.com` for `controlHost` (private management with Cloudflare Access sign-in) and `podcasts.example.com` for `mediaHost` (public feeds and audio). The hostnames must be different, and each must belong to a DNS zone in the same Cloudflare account.

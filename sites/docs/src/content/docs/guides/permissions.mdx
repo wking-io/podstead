@@ -75,7 +75,7 @@ The output file contains the credential. Keep it outside Git and use `PODSTEAD_M
 
 To allow publishing, include `releases:publish`. Scheduling needs `releases:schedule`, and cancelling needs `releases:cancel`. Publishing a withdrawal needs both `releases:publish` and `releases:withdraw`.
 
-For remote OAuth, choose shows and capabilities on the approval screen. Publishing and scheduling start unchecked.
+For remote OAuth, choose shows and capabilities on the approval screen. Publishing and scheduling start unchecked unless the installation sets [`agentPublishing`](/start/install/#decide-who-publishes) to `agent`.
 
 ## Change or revoke access
 
@@ -88,4 +88,4 @@ You cannot edit a grant. Create a new grant, reconnect the agent with it, and re
 
 Revocation stops new commands, uploads, and private previews. It does not cancel already accepted publication or schedules. [Cancel those releases explicitly](/guides/schedule/).
 
-`podcasts:create` permits creating a show and grants private work on that new show. It does not automatically permit publishing it.
+`podcasts:create` permits creating a show and grants private work on that new show. If the same grant also has `releases:publish`, `releases:schedule`, `releases:cancel` or `releases:withdraw`, the agent keeps those on shows it creates. Without them, it cannot publish the new show.
