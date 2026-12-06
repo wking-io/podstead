@@ -3,6 +3,7 @@ import { checkedFile, outsideUploadRoot, uploadRootPath } from "./files";
 import { registerMigrationTools, migrationCommand } from "./migration-tools";
 import { initializeWorkspace, installWorkspace } from "./workspace";
 import { startPreview } from "./preview";
+import { browserLogin, OAuthSession, revokeSession, sessionHeaders } from "./login";
 import { backupMetadata, restoreMetadata } from "./backup";
 import { formatHelp, helpPayload } from "./help";
 import { NodeServices, NodeRuntime, NodeStream } from "@effect/platform-node";
@@ -10,7 +11,7 @@ import { LocalError } from "./errors";
 import { dirname, resolve } from "node:path";
 import { homedir } from "node:os";
 import { createHash } from "node:crypto";
-import { Effect, Schema, Option, FileSystem, FiberSet, Stream } from "effect";
+import { Effect, Match, Schema, Option, FileSystem, FiberSet, Stream } from "effect";
 import {
   createClient,
   DomainError,
@@ -28,7 +29,7 @@ import {
   Operation,
   transcriptMaxBytes,
 } from "../../sdk/src/index";
-import type { EncodedInput, Output } from "../../sdk/src/index";
+import type { ConnectionHeaders, EncodedInput, Output } from "../../sdk/src/index";
 import { McpServer } from "@modelcontextprotocol/server";
 import type { ServerContext } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
@@ -52,6 +53,7 @@ const booleanFlags = new Set([
   "confirm-media-host-change",
   "confirm-control-host-change",
   "dry-run",
+  "no-browser",
 ]);
 
 const valueFlags = new Set([
@@ -162,9 +164,12 @@ const ProfileSchema = Schema.Struct({
   url: Schema.String.check(Schema.isMinLength(1)),
   headers: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
   uploadRoot: Schema.optionalKey(Schema.String),
+  session: Schema.optionalKey(OAuthSession),
 });
 
 type Profile = typeof ProfileSchema.Type;
+
+type Runtime = { url: string; headers?: ConnectionHeaders; uploadRoot?: string };
 
 const AgentCredential = Schema.Struct({ token: Schema.String.check(Schema.isMinLength(1)) });
 
@@ -241,6 +246,54 @@ const connectionDocument = Effect.fn(function* <A>(
   );
 });
 
+const runFile = <A>(task: Effect.Effect<A, unknown, FileSystem.FileSystem>) =>
+  Effect.runPromise(task.pipe(Effect.provide(NodeServices.layer)));
+
+const sessionStore = {
+  lock: `${configPath}.lock`,
+  load: () =>
+    runFile(
+      connectionDocument(configPath, ProfileSchema, "connection profile").pipe(
+        Effect.map((saved) => saved.session),
+        Effect.orElseSucceed(() => undefined),
+      ),
+    ),
+  save: (session: OAuthSession) =>
+    runFile(
+      connectionDocument(configPath, ProfileSchema, "connection profile").pipe(
+        Effect.flatMap((saved) => privateWrite(configPath, { ...saved, session })),
+      ),
+    ),
+};
+
+function withSession(
+  origin: string | undefined,
+  headers: Record<string, string>,
+  session: OAuthSession | undefined,
+): ConnectionHeaders {
+  if (!origin || !session) {
+    return headers;
+  }
+
+  const refreshed = sessionHeaders(origin, session, sessionStore);
+
+  return async () => ({ ...headers, ...(await refreshed()) });
+}
+
+const agentToken = Effect.fn(function* () {
+  if (process.env.PODSTEAD_MCP_TOKEN) {
+    return process.env.PODSTEAD_MCP_TOKEN;
+  }
+
+  const tokenFile = option("token-file", process.env.PODSTEAD_MCP_TOKEN_FILE);
+
+  if (!tokenFile) {
+    return undefined;
+  }
+
+  return (yield* connectionDocument(tokenFile, AgentCredential, "agent credential")).token;
+});
+
 const profile = Effect.fn(function* () {
   const saved = yield* connectionDocument(configPath, ProfileSchema, "connection profile").pipe(
     Effect.catchReason("PlatformError", "NotFound", () =>
@@ -250,27 +303,24 @@ const profile = Effect.fn(function* () {
 
   const url = option("url", process.env.PODSTEAD_URL || saved.url);
   const origin = URL.parse(url)?.origin;
-  const headers = origin && origin === URL.parse(saved.url)?.origin ? { ...saved.headers } : {};
-  const tokenFile = option("token-file", process.env.PODSTEAD_MCP_TOKEN_FILE);
+  const sameOrigin = !!origin && origin === URL.parse(saved.url)?.origin;
 
-  if (tokenFile) {
-    const data = yield* connectionDocument(tokenFile, AgentCredential, "agent credential");
-    headers.Authorization = `Bearer ${data.token}`;
+  const headers: Record<string, string> = sameOrigin ? { ...saved.headers } : {};
+
+  const token = yield* agentToken();
+
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
   }
 
-  if (process.env.PODSTEAD_MCP_TOKEN) {
-    headers.Authorization = `Bearer ${process.env.PODSTEAD_MCP_TOKEN}`;
-  }
+  const uploadRoot = option("upload-root", process.env.PODSTEAD_UPLOAD_ROOT ?? saved.uploadRoot);
+  const session = sameOrigin && !headers.Authorization ? saved.session : undefined;
 
-  return {
-    url,
-    headers,
-    uploadRoot: option("upload-root", process.env.PODSTEAD_UPLOAD_ROOT ?? saved.uploadRoot),
-  };
+  return { url, headers: withSession(origin, headers, session), uploadRoot } satisfies Runtime;
 });
 
 const uploadFile = Effect.fn(function* (
-  config: Profile,
+  config: Runtime,
   slug: string,
   file: string,
   key: string,
@@ -407,7 +457,7 @@ const stdioStartup = Effect.fn(function* (client: ReturnType<typeof createClient
   return { available, includeFeedback };
 });
 
-const stdio = Effect.fn(function* (config: Profile) {
+const stdio = Effect.fn(function* (config: Runtime) {
   const client = createClient(config);
   const runPromise = yield* FiberSet.makeRuntimePromise<FileSystem.FileSystem>();
   const { available, includeFeedback } = yield* stdioStartup(client);
@@ -763,7 +813,7 @@ const printMeta = (family?: string, action?: string) => {
 };
 
 const runUploadCommand = Effect.fn(function* (
-  config: Profile,
+  config: Runtime,
   action: string | undefined,
   rest: Array<string>,
 ) {
@@ -777,7 +827,7 @@ const runUploadCommand = Effect.fn(function* (
 
 const backupCommands = new Set(["backup", "restore"]);
 
-const backupCommand = Effect.fn(function* (config: Profile, family: string, action?: string) {
+const backupCommand = Effect.fn(function* (config: Runtime, family: string, action?: string) {
   if (family === "backup") {
     output(yield* backupMetadata(config, { out: option("out"), show: option("show") }));
 
@@ -794,6 +844,15 @@ const backupCommand = Effect.fn(function* (config: Profile, family: string, acti
     }),
   );
 });
+
+const setupCommand = (family: string | undefined, action?: string) =>
+  Match.value(family).pipe(
+    Match.when("install", () => runInstaller()),
+    Match.when("connect", () => connect(action)),
+    Match.when("login", () => login(action)),
+    Match.when("logout", () => logout()),
+    Match.orElse(() => undefined),
+  );
 
 const main = Effect.fn(function* () {
   if (argError) {
@@ -812,14 +871,10 @@ const main = Effect.fn(function* () {
     return;
   }
 
-  if (family === "install") {
-    yield* runInstaller();
+  const setup = setupCommand(family, action);
 
-    return;
-  }
-
-  if (family === "connect") {
-    yield* connect(action);
+  if (setup) {
+    yield* setup;
 
     return;
   }
@@ -870,6 +925,7 @@ type MutableProfile = {
   url: string;
   headers?: Record<string, string>;
   uploadRoot?: string;
+  session?: OAuthSession;
 };
 
 const connect = Effect.fn(function* (action?: string) {
@@ -881,15 +937,10 @@ const connect = Effect.fn(function* (action?: string) {
   );
 
   const headers: Record<string, string> = {};
-  const tokenFile = option("token-file", process.env.PODSTEAD_MCP_TOKEN_FILE);
+  const token = yield* agentToken();
 
-  if (tokenFile) {
-    const data = yield* connectionDocument(tokenFile, AgentCredential, "agent credential");
-    headers.Authorization = `Bearer ${data.token}`;
-  }
-
-  if (process.env.PODSTEAD_MCP_TOKEN) {
-    headers.Authorization = `Bearer ${process.env.PODSTEAD_MCP_TOKEN}`;
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
   }
 
   const jwt = option("access-jwt-file");
@@ -916,6 +967,58 @@ const connect = Effect.fn(function* (action?: string) {
   yield* createClient(saved).call("capabilities", {});
   yield* privateWrite(configPath, saved);
   output({ connected: url, profile: configPath });
+});
+
+const login = Effect.fn(function* (action?: string) {
+  const prior = yield* connectionDocument(configPath, ProfileSchema, "connection profile").pipe(
+    Effect.option,
+  );
+
+  const url = yield* requireValue(
+    action ?? (Option.isSome(prior) ? prior.value.url : undefined),
+    "Supply your management URL, for example podstead login https://studio.example.com.",
+  );
+
+  const origin = new URL(url).origin;
+  const session = yield* browserLogin(origin, !flags["no-browser"]);
+  const saved: MutableProfile = { url: origin, session };
+
+  const uploadRoot = option(
+    "upload-root",
+    Option.isSome(prior) && prior.value.url === origin ? prior.value.uploadRoot : undefined,
+  );
+
+  if (uploadRoot) {
+    saved.uploadRoot = uploadRoot;
+  }
+
+  yield* createClient({
+    url: origin,
+    headers: { Authorization: `Bearer ${session.access}` },
+  }).call("capabilities", {});
+  yield* privateWrite(configPath, saved);
+  output({ signedIn: origin, profile: configPath });
+});
+
+const logout = Effect.fn(function* () {
+  const saved = yield* connectionDocument(configPath, ProfileSchema, "connection profile").pipe(
+    Effect.option,
+  );
+
+  if (Option.isNone(saved) || !saved.value.session) {
+    output({ signedOut: false, profile: configPath });
+
+    return;
+  }
+
+  const { session, ...rest } = saved.value;
+
+  const revoked = yield* revokeSession(new URL(saved.value.url).origin, session).pipe(
+    Effect.orElseSucceed(() => false),
+  );
+
+  yield* privateWrite(configPath, rest);
+  output({ signedOut: true, revoked, profile: configPath });
 });
 
 const workspaceCommand = Effect.fn(function* (action: string, directory?: string) {

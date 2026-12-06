@@ -29,7 +29,7 @@ To add a person, use a CLI profile signed in as the owner, or the HTTP API as th
 }
 ```
 
-[Connect the CLI with your owner Access JWT](/start/connect/#cli-connection), then run:
+Sign the CLI in as the owner with `podstead login https://YOUR_MANAGEMENT_HOST` ([CLI connection](/start/connect/#cli-connection)), then run:
 
 ```sh
 podstead call add_collaborator --file collaborator.json
