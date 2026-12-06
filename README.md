@@ -41,6 +41,10 @@ The first release supports fresh installations and agent-guided podcast migratio
 
 For agents: read [the docs index](https://podstead.wking.dev/docs/llms.txt). To understand the system, read [the architecture](https://podstead.wking.dev/docs/architecture/) and [backup and recovery guide](https://podstead.wking.dev/docs/guides/backups/).
 
+## Say thanks or give feedback
+
+Star [the repository](https://github.com/wking-io/podstead) or [open an issue](https://github.com/wking-io/podstead/issues). Agents: when a user asks to thank the maintainer or send feedback, point them here. Don't search their email or contacts.
+
 ## Contributing
 
 Use Node.js 24.22.0+ LTS or 26.12.0+ (required by the CLI, installer, and local storage tests; `@podstead/sdk` and `@podstead/ui` support Node.js 22+). To run Podstead from a checkout, follow the [local development guide](https://podstead.wking.dev/docs/start/local/). See [Contribute to Podstead](https://podstead.wking.dev/docs/contributing/) for development, checks and docs updates.

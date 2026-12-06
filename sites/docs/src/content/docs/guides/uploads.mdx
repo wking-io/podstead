@@ -23,6 +23,29 @@ The CLI only reads files inside the upload root. A relative `FILE` is read from 
 
 Save the returned asset object on the episode. An upload by itself does not publish anything.
 
+## Upload from a remote agent with a shell
+
+A remote MCP agent that can run commands (for example in a cloud sandbox) can send the file itself with `curl`. Call `prepare_upload` with the file's type and exact size in bytes (`wc -c < episode.mp3`). It returns `partBytes`, `partUrl` and `completeUrl`. Send the file in `partBytes`-sized parts, numbered from 1 and in order:
+
+```sh
+split -b PARTBYTES -a 4 episode.mp3 part.
+n=1
+for f in part.*; do
+  curl -sf -X PUT --data-binary @"$f" "PARTURL&part=$n"   # prints {"partNumber":n,"etag":"…"}
+  n=$((n + 1))
+done
+```
+
+Then finish the upload with every receipt, in order:
+
+```sh
+curl -sf -X POST -H "Content-Type: application/json" \
+  --data '[{"partNumber":1,"etag":"…"},{"partNumber":2,"etag":"…"}]' \
+  "COMPLETEURL"
+```
+
+Completion checks the file and returns the asset object, such as `{"key":"uploads/my-show/….mp3","bytes":25000000,"type":"audio/mpeg"}`. Save it on the episode or show. If a part fails, send it again to the same URL. `get_upload` lists the parts already received and returns fresh URLs. If completion rejects the file, fix it and prepare a new upload.
+
 ## Preview privately
 
 Ask your agent to open the episode review, or request `preview_asset`. Preview links expire after five minutes and support seeking. A revoked credential also loses preview access.
