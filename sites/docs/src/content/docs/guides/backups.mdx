@@ -19,7 +19,7 @@ podstead backup --show my-show
 
 The command uses your connection profile, the same as other `podstead` commands. An agent credential with read access can back up shows, but only the owner's backup includes collaborators and grants. By default it writes to a new timestamped folder under `backups/`. It writes a private `SHOW.ndjson` file for each podcast plus `directory.json`. That file lists the shows and, with owner access, the collaborators and grants, without secrets. Pass `--out DIR` to choose the folder and `--show SHOW` to back up one podcast. It never overwrites existing backup files.
 
-From a source checkout, `npm run build && npm run backup -- https://YOUR_MANAGEMENT_HOST [--out DIR]` does the same and signs in with `cloudflared access token`.
+From a source checkout, `pnpm run build && pnpm run backup https://YOUR_MANAGEMENT_HOST [--out DIR]` does the same and signs in with `cloudflared access token`.
 
 The per-show export includes working documents, revisions, released content references, release jobs, command receipts, audit records, distribution records, and migration data. If the show changes while the export runs, the export fails and the partial file is removed. Retry when nobody is editing the show.
 
@@ -56,7 +56,7 @@ podstead restore /path/to/backup-dir
 npx cf r2 objects put media/my-show/FILE.mp3 --bucket-name podstead-public --file FILE.mp3 --content-type audio/mpeg --local --persist-to .podstead/local/state
 ```
 
-A full restore checks for every show file listed in `directory.json` before contacting the installation. The CLI uploads large show files in chunks and verifies their checksum. Pass `--show SHOW` to restore one podcast. A dry run reports `wouldRegenerateFeed` for each show; a restore reports `feedRegenerated`. From a source checkout, use `npm run restore -- https://YOUR_MANAGEMENT_HOST DIR [--dry-run]`.
+A full restore checks for every show file listed in `directory.json` before contacting the installation. The CLI uploads large show files in chunks and verifies their checksum. Pass `--show SHOW` to restore one podcast. A dry run reports `wouldRegenerateFeed` for each show; a restore reports `feedRegenerated`. From a source checkout, use `pnpm run restore https://YOUR_MANAGEMENT_HOST DIR [--dry-run]`.
 
 A restore writes each show's metadata in a single SQLite transaction, lists the show again, rebuilds `feed.xml` (and public pages or chapter files when turned on), and re-registers active collaborators from `directory.json`. Each show's address is claimed before anything is written. If a restore stops partway, run the same command with the same backup again. It finishes the unfinished shows and leaves restored ones unchanged. Pending releases resume after registration, including future scheduled releases. Grant secrets and OAuth tokens are not in backups, so collaborators and agents must sign in again after recovery.
 

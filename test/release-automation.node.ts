@@ -120,7 +120,7 @@ await test("version syntax rejects tags, prereleases and command or path injecti
   }
 });
 
-await test("release source rejects workspace and lockfile version drift", async () => {
+await test("release source rejects workspace version drift", async () => {
   const directory = await mkdtemp(join(tmpdir(), "podstead-release-source-"));
   const entries: Record<string, { name: string; version: string }> = {};
 
@@ -137,10 +137,6 @@ await test("release source rejects workspace and lockfile version drift", async 
       await writeFile(join(directory, path, "package.json"), JSON.stringify(entries[path]));
     }
 
-    await writeFile(
-      join(directory, "package-lock.json"),
-      JSON.stringify({ version, packages: entries }),
-    );
     await mkdir(join(directory, "packages/cli/workspace"), { recursive: true });
 
     const template = {
@@ -180,11 +176,6 @@ await test("release source rejects workspace and lockfile version drift", async 
       join(directory, "packages/cli/workspace/package.json"),
       JSON.stringify(template),
     );
-    await writeFile(
-      join(directory, "package-lock.json"),
-      JSON.stringify({ version: "0.2.0", packages: entries }),
-    );
-    await assert.rejects(check(), /Lockfile version/);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

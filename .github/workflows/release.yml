@@ -30,15 +30,14 @@ jobs:
             test "$RELEASE_ENABLED" = true
           fi
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/setup
         with:
-          node-version-file: .node-version
-      - run: npm ci --ignore-scripts
+          install-args: --ignore-scripts
       - name: Validate version and release notes
         env:
           RELEASE_VERSION: ${{ inputs.version }}
         run: |
-          npm run release -- validate "$RELEASE_VERSION"
+          pnpm run release validate "$RELEASE_VERSION"
           remote_tag=$(git ls-remote --tags origin "refs/tags/v$RELEASE_VERSION")
           if [ -n "$remote_tag" ]; then
             git fetch origin "refs/tags/v$RELEASE_VERSION:refs/tags/v$RELEASE_VERSION"
@@ -46,7 +45,7 @@ jobs:
           fi
       - name: Require every package to exist on npm before a trusted publish
         if: inputs.publish
-        run: npm run release -- preflight
+        run: pnpm run release preflight
   checks:
     needs: validate
     permissions:
@@ -60,22 +59,19 @@ jobs:
       artifact-id: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .node-version
-      - run: npm ci
-      - run: npm run setup -- --local
-      - run: npm run types
-      - run: npm run build
+      - uses: ./.github/actions/setup
+      - run: pnpm run setup --local
+      - run: pnpm run types
+      - run: pnpm run build
       - name: Pack immutable release artifacts
         env:
           RELEASE_VERSION: ${{ inputs.version }}
-        run: npm run release -- prepare "$RELEASE_VERSION" "$RUNNER_TEMP/release"
+        run: pnpm run release prepare "$RELEASE_VERSION" "$RUNNER_TEMP/release"
       - name: Test the exact release tarballs outside the repository
-        run: npm run test:consumer
+        run: pnpm run test:consumer
         env:
           PODSTEAD_RELEASE_DIRECTORY: ${{ runner.temp }}/release
-      - run: npm run release -- verify "$RUNNER_TEMP/release"
+      - run: pnpm run release verify "$RUNNER_TEMP/release"
       - run: git diff --exit-code
       - uses: actions/upload-artifact@v4
         id: upload
@@ -89,16 +85,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/setup
         with:
-          node-version-file: .node-version
-      - run: npm ci --ignore-scripts
+          install-args: --ignore-scripts
       - uses: actions/download-artifact@v4
         with:
           artifact-ids: ${{ needs.prepare.outputs.artifact-id }}
           merge-multiple: true
           path: ${{ runner.temp }}/release
-      - run: npm run release -- verify "$RUNNER_TEMP/release"
+      - run: pnpm run release verify "$RUNNER_TEMP/release"
   publish:
     if: inputs.publish && vars.PODSTEAD_RELEASE_ENABLED == 'true'
     needs: [prepare, verify]
@@ -109,17 +104,15 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/setup
         with:
-          node-version-file: .node-version
           registry-url: https://registry.npmjs.org
-      - run: npm ci
       - uses: actions/download-artifact@v4
         with:
           artifact-ids: ${{ needs.prepare.outputs.artifact-id }}
           merge-multiple: true
           path: ${{ runner.temp }}/release
-      - run: npm run release -- publish "$RUNNER_TEMP/release"
+      - run: pnpm run release publish "$RUNNER_TEMP/release"
         env:
           PODSTEAD_RELEASE_ENABLED: ${{ vars.PODSTEAD_RELEASE_ENABLED }}
   announce:

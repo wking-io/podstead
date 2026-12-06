@@ -1,0 +1,24 @@
+packages:
+  - apps/*
+  - packages/*
+  - sites
+  - sites/docs
+  - sites/landing
+
+allowBuilds:
+  core-js-pure: false
+  esbuild: true
+  workerd: true
+
+overrides:
+  cross-spawn: 7.1.2
+  ws: 8.23.1
+  fflate: 0.8.3
+  tsup>esbuild: 0.28.2
+  "@cloudflare/nimbus-docs>cross-spawn": 8.0.0
+
+permissions:
+  "@cloudflare/oxlint-config":
+    skills: false
+  "@cloudflare/workers-oauth-provider":
+    skills: false

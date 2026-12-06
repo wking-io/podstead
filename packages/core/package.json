@@ -5,7 +5,7 @@
   "type": "module",
   "exports": "./src/index.ts",
   "dependencies": {
-    "@podstead/contracts": "0.1.0",
+    "@podstead/contracts": "workspace:*",
     "effect": "4.1.6"
   }
 }

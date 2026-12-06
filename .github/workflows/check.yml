@@ -43,36 +43,34 @@ jobs:
               - "{apps,packages,src,public,scripts,test/browser,test/ui,test/fixtures}/**"
               - "test/browser-server.ts"
               - "playwright.config.ts"
-              - "{package,package-lock,tsconfig}.json"
+              - "{package,tsconfig}.json"
+              - "pnpm-{lock,workspace}.yaml"
+              - ".github/actions/**"
               - "worker-configuration.d.ts"
               - ".github/workflows/check.yml"
   lint:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .node-version
-          cache: npm
-      - run: npm ci
-      - run: npm run setup -- --local
-      - run: npm run types
-      - run: npm run build
-      - run: npm run format:check
-      - run: npm run lint -- --ignore-pattern "sites/**"
-      - run: npm run test:lint
-      - run: npm run test:docs
-      - run: npm run test:ui-rules
+      - uses: ./.github/actions/setup
+      - run: pnpm run setup --local
+      - run: pnpm run types
+      - run: pnpm run build
+      - run: pnpm run format:check
+      - run: pnpm run lint --ignore-pattern "sites/**"
+      - run: pnpm run test:lint
+      - run: pnpm run test:docs
+      - run: pnpm run test:ui-rules
       - if: github.event_name == 'workflow_dispatch'
-        run: npm run check
+        run: pnpm run check
       - if: github.event_name != 'workflow_dispatch'
         run: |
           for project in tsconfig.json apps/task-ui/tsconfig.json apps/upload/tsconfig.json infra/tsconfig.json test/tsconfig.json test/browser/tsconfig.json bench/tsconfig.json; do
-            npx tsrs --noEmit -p "$project"
+            pnpm exec tsrs --noEmit -p "$project"
           done
-      - run: npm run check:release
-      - run: npm run check:ui
-      - run: npm --workspace @podstead/worker run check:deploy
+      - run: pnpm run check:release
+      - run: pnpm run check:ui
+      - run: pnpm --filter @podstead/worker run check:deploy
   check:
     needs: changes
     if: needs.changes.outputs.check == 'true'
@@ -83,24 +81,22 @@ jobs:
         node: ${{ github.event_name == 'workflow_dispatch' && fromJSON('["24.22.0", "26.12.0"]') || fromJSON('["24.22.0"]') }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/setup
         with:
           node-version: ${{ matrix.node }}
-          cache: npm
-      - run: npm ci
       - if: github.event_name == 'workflow_dispatch'
-        run: npm audit --audit-level=high
-      - run: npm run setup -- --local
-      - run: npm run types
-      - run: npm run build
-      - run: npm run test:release
-      - run: npm run test:storage
-      - run: npm test
-      - run: npm run test:installer
-      - run: npm run test:packages
-      - run: npm run test:migration
-      - run: npm run test:workspace
-      - run: npm run test:resources
+        run: pnpm audit --audit-level high
+      - run: pnpm run setup --local
+      - run: pnpm run types
+      - run: pnpm run build
+      - run: pnpm run test:release
+      - run: pnpm run test:storage
+      - run: pnpm test
+      - run: pnpm run test:installer
+      - run: pnpm run test:packages
+      - run: pnpm run test:migration
+      - run: pnpm run test:workspace
+      - run: pnpm run test:resources
       - if: github.event_name == 'workflow_dispatch'
         run: node scripts/smoke-packages.mjs
   browser:
@@ -111,29 +107,17 @@ jobs:
       BROWSERS: ${{ github.event_name == 'workflow_dispatch' && 'chromium webkit' || 'chromium' }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/playwright
         with:
-          node-version-file: .node-version
-          cache: npm
-      - run: npm ci
-      - id: playwright
-        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
-        id: browsers
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-${{ env.BROWSERS }}
-      - if: steps.browsers.outputs.cache-hit != 'true'
-        run: npx playwright install --with-deps $BROWSERS
-      - if: steps.browsers.outputs.cache-hit == 'true'
-        run: npx playwright install-deps $BROWSERS
-      - run: npm run setup -- --local
-      - run: npm run types
-      - run: npm run build
+          browsers: ${{ env.BROWSERS }}
+      - run: pnpm run setup --local
+      - run: pnpm run types
+      - run: pnpm run build
       - if: github.event_name == 'workflow_dispatch'
-        run: npm run test:browser
+        run: pnpm run test:browser
       - if: github.event_name != 'workflow_dispatch'
-        run: npm run test:browser -- --project=chromium
+        run: pnpm run test:browser --project=chromium
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -153,19 +137,15 @@ jobs:
           env-mapping: |
             TEMP,{{ DEV_DRIVE }}/temp
             TMP,{{ DEV_DRIVE }}/temp
-            npm_config_cache,{{ DEV_DRIVE }}/npm-cache
-      - run: New-Item -ItemType Directory -Force "$env:TEMP", "$env:npm_config_cache" | Out-Null
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .node-version
-          cache: npm
-      - run: npm ci
-      - run: npm run setup -- --local
-      - run: npm run build
-      - run: npm run test:packages
-      - run: npm run test:workspace
-      - run: npm run test:resources
-      - run: npm run test:consumer
+            pnpm_config_store_dir,{{ DEV_DRIVE }}/pnpm-store
+      - run: New-Item -ItemType Directory -Force "$env:TEMP", "$env:pnpm_config_store_dir" | Out-Null
+      - uses: ./.github/actions/setup
+      - run: pnpm run setup --local
+      - run: pnpm run build
+      - run: pnpm run test:packages
+      - run: pnpm run test:workspace
+      - run: pnpm run test:resources
+      - run: pnpm run test:consumer
       - name: List leftover processes
         if: always()
         shell: pwsh
@@ -184,15 +164,11 @@ jobs:
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .node-version
-          cache: npm
-      - run: npm ci
-      - run: npm run setup -- --local
-      - run: npm run build
-      - run: npx playwright install chromium
-      - run: npm run test:visual
+      - uses: ./.github/actions/setup
+      - run: pnpm run setup --local
+      - run: pnpm run build
+      - uses: ./.github/actions/playwright
+      - run: pnpm run test:visual
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -204,18 +180,14 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .node-version
-          cache: npm
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - run: npm run setup -- --local
-      - run: npm run build
-      - run: npm run check:bench
-      - run: npm run bench:check
-      - run: npm run bench:cloudflare
-      - run: npm run bench:browser
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/playwright
+      - run: pnpm run setup --local
+      - run: pnpm run build
+      - run: pnpm run check:bench
+      - run: pnpm run bench:check
+      - run: pnpm run bench:cloudflare
+      - run: pnpm run bench:browser
       - uses: actions/upload-artifact@v4
         if: always()
         with:
