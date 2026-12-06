@@ -63,13 +63,21 @@ For a [local server](/start/local/), set `PODSTEAD_URL` to `http://localhost:878
 
 ## CLI connection
 
-With the CLI installed:
+To use the CLI as yourself, sign in through your browser:
+
+```sh
+podstead login https://YOUR_MANAGEMENT_HOST
+```
+
+It opens the management sign-in page, then saves your session to the connection profile. The session lasts as long as your Cloudflare Access session, normally 24 hours; run `podstead login` again when it expires. Use `--no-browser` to print the link instead, for example over SSH with port forwarding. Never give your own session to an agent as its long-term credential.
+
+To connect with a scoped agent credential instead:
 
 ```sh
 podstead connect https://YOUR_MANAGEMENT_HOST --token-file /ABSOLUTE/PRIVATE/agent.local.json
 ```
 
-Local development can connect to `http://localhost:8787` without a token. For a production owner connection, sign in with `cloudflared access login`, store the resulting JWT in a private file, and use `--access-jwt-file` instead of an agent credential. Never give that owner session to an agent as its long-term credential.
+Local development can connect to `http://localhost:8787` without a token. `--access-jwt-file` still accepts an Access token you saved yourself.
 
 Profiles default to `~/.config/podstead/connection.json`. Use `--profile` to keep separate installations apart.
 

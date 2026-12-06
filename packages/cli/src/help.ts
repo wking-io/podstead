@@ -6,6 +6,19 @@ type CommandHelp = {
 
 const subcommands = new Map<string, CommandHelp>([
   [
+    "login",
+    {
+      usage: "podstead login [URL] [--no-browser] [--upload-root DIR]",
+      summary:
+        "Sign in as yourself through your browser and save the session to your connection profile. Run it again when the session expires.",
+      options: [
+        "--no-browser            Print the sign-in link instead of opening it",
+        "--upload-root DIR       Local folder that uploads may read from",
+        "--profile FILE          Where to save the profile",
+      ],
+    },
+  ],
+  [
     "connect",
     {
       usage:

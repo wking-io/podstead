@@ -403,3 +403,89 @@ await test("stdio MCP gates upload_file on prepare_upload capability and omits f
   assert.equal(uploadReview.hasUploadFile, true);
   assert.equal(uploadReview.instructions.includes("prepare_ui_feedback"), true);
 });
+
+await test("podstead login saves the browser session from the loopback handoff", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "podstead-login-"));
+  const seenTokens = [];
+
+  const server = createServer((request, response) => {
+    seenTokens.push(request.headers["cf-access-token"]);
+    request.resume();
+    response.writeHead(200, { "Content-Type": "application/json" });
+    response.end(
+      JSON.stringify({
+        value: {
+          version: "0.1.0",
+          actor: { id: "owner", kind: "owner" },
+          operations: [],
+          features: {},
+          scheduleRevocationPolicy: "accepted",
+        },
+      }),
+    );
+  });
+
+  await new Promise((resolve) => {
+    server.listen(0, "127.0.0.1", resolve);
+  });
+
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const profile = join(directory, "connection.json");
+
+  try {
+    const child = spawn(
+      process.execPath,
+      [cli, "login", origin, "--no-browser", "--profile", profile],
+      { env: cleanEnv, stdio: ["ignore", "pipe", "pipe"] },
+    );
+
+    const stdout = [];
+    let stderr = "";
+    child.stdout.on("data", (chunk) => stdout.push(chunk));
+
+    const link = await new Promise((resolve, reject) => {
+      child.stderr.on("data", (chunk) => {
+        stderr += chunk;
+        const match = /(http:\/\/127\.0\.0\.1:\d+\/cli\/login\?\S+)/.exec(stderr);
+
+        if (match) {
+          resolve(new URL(match[1]));
+        }
+      });
+      child.on("error", reject);
+    });
+
+    const callback = `http://127.0.0.1:${link.searchParams.get("port")}/callback`;
+
+    const forged = await fetch(callback, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ state: "0".repeat(64), token: "forged" }),
+    });
+
+    assert.equal(forged.status, 400);
+
+    const accepted = await fetch(callback, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ state: link.searchParams.get("state"), token: "owner-jwt" }),
+    });
+
+    assert.equal(accepted.status, 200);
+
+    const status = await new Promise((resolve) => {
+      child.on("close", resolve);
+    });
+
+    assert.equal(status, 0, stderr);
+    assert.match(Buffer.concat(stdout).toString("utf8"), /"signedIn"/);
+    assert.deepEqual(JSON.parse(await readFile(profile, "utf8")), {
+      url: origin,
+      headers: { "CF-Access-Token": "owner-jwt" },
+    });
+    assert.deepEqual(seenTokens, ["owner-jwt"]);
+  } finally {
+    server.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});

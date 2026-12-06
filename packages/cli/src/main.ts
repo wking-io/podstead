@@ -8,6 +8,7 @@ import {
 } from "@modelcontextprotocol/ext-apps/server";
 import { initializeWorkspace, installWorkspace } from "./workspace";
 import { startPreview } from "./preview";
+import { waitForBrowserLogin } from "./login";
 import { backupMetadata, restoreMetadata } from "./backup";
 import { formatHelp, helpPayload } from "./help";
 import { NodeServices, NodeRuntime, NodeStream } from "@effect/platform-node";
@@ -16,7 +17,7 @@ import { dirname, resolve } from "node:path";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
-import { Effect, Schema, Option, FileSystem, FiberSet, Stream } from "effect";
+import { Effect, Match, Schema, Option, FileSystem, FiberSet, Stream } from "effect";
 import {
   createClient,
   DomainError,
@@ -57,6 +58,7 @@ const booleanFlags = new Set([
   "confirm-media-host-change",
   "confirm-control-host-change",
   "dry-run",
+  "no-browser",
 ]);
 
 const valueFlags = new Set([
@@ -826,6 +828,14 @@ const backupCommand = Effect.fn(function* (config: Profile, family: string, acti
   );
 });
 
+const setupCommand = (family: string | undefined, action?: string) =>
+  Match.value(family).pipe(
+    Match.when("install", () => runInstaller()),
+    Match.when("connect", () => connect(action)),
+    Match.when("login", () => login(action)),
+    Match.orElse(() => undefined),
+  );
+
 const main = Effect.fn(function* () {
   if (argError) {
     return yield* Effect.fail(validationError("command", argError));
@@ -843,14 +853,10 @@ const main = Effect.fn(function* () {
     return;
   }
 
-  if (family === "install") {
-    yield* runInstaller();
+  const setup = setupCommand(family, action);
 
-    return;
-  }
-
-  if (family === "connect") {
-    yield* connect(action);
+  if (setup) {
+    yield* setup;
 
     return;
   }
@@ -947,6 +953,34 @@ const connect = Effect.fn(function* (action?: string) {
   yield* createClient(saved).call("capabilities", {});
   yield* privateWrite(configPath, saved);
   output({ connected: url, profile: configPath });
+});
+
+const login = Effect.fn(function* (action?: string) {
+  const prior = yield* connectionDocument(configPath, ProfileSchema, "connection profile").pipe(
+    Effect.option,
+  );
+
+  const url = yield* requireValue(
+    action ?? (Option.isSome(prior) ? prior.value.url : undefined),
+    "Supply your management URL, for example podstead login https://studio.example.com.",
+  );
+
+  const origin = new URL(url).origin;
+  const token = yield* waitForBrowserLogin(origin, !flags["no-browser"]);
+  const saved: MutableProfile = { url: origin, headers: { "CF-Access-Token": token } };
+
+  const uploadRoot = option(
+    "upload-root",
+    Option.isSome(prior) && prior.value.url === origin ? prior.value.uploadRoot : undefined,
+  );
+
+  if (uploadRoot) {
+    saved.uploadRoot = uploadRoot;
+  }
+
+  yield* createClient(saved).call("capabilities", {});
+  yield* privateWrite(configPath, saved);
+  output({ signedIn: origin, profile: configPath });
 });
 
 const workspaceCommand = Effect.fn(function* (action: string, directory?: string) {
