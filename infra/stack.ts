@@ -28,6 +28,11 @@ export const podcastStack = Effect.fn(function* (
 ) {
   const config = yield* readInstallation(configPath);
 
+  const disposable =
+    config.stage !== "production" && process.env.PODSTEAD_TEARDOWN_STAGE === config.stage;
+
+  const keep = () => protect(!disposable);
+
   return Stack(
     config.name,
     { providers: providers(), state: stackState(config) },
@@ -43,7 +48,7 @@ export const podcastStack = Effect.fn(function* (
             exposeHeaders: ["Content-Length", "Content-Range", "Accept-Ranges"],
           },
         ],
-      }).pipe(protect());
+      }).pipe(keep());
 
       const privateBucket = yield* R2.Bucket("Private", {
         name: config.privateBucket,
@@ -54,9 +59,9 @@ export const podcastStack = Effect.fn(function* (
             abortMultipartUploadsTransition: { condition: { type: "Age", maxAge: 86_400 } },
           },
         ],
-      }).pipe(protect());
+      }).pipe(keep());
 
-      const oauth = yield* KV.Namespace("OAuth", { title: `${config.name}-oauth` }).pipe(protect());
+      const oauth = yield* KV.Namespace("OAuth", { title: `${config.name}-oauth` }).pipe(keep());
       const cloudflareSignIn = process.env.PODSTEAD_CLOUDFLARE_IDP;
 
       const identityProviders: Array<string | Output<string, never>> = [
@@ -69,7 +74,7 @@ export const podcastStack = Effect.fn(function* (
           name: `${config.name} email login`,
           type: "onetimepin",
           config: {},
-        }).pipe(protect());
+        }).pipe(keep());
 
         identityProviders.push(emailLogin.identityProviderId);
       }
@@ -84,7 +89,7 @@ export const podcastStack = Effect.fn(function* (
         policies: [
           { decision: "allow", include: identityProviders.map((loginMethod) => ({ loginMethod })) },
         ],
-      }).pipe(protect());
+      }).pipe(keep());
 
       const protocolConfig: ApplicationProps = {
         type: "self_hosted",
@@ -100,7 +105,7 @@ export const podcastStack = Effect.fn(function* (
         policies: [{ decision: "bypass", include: ["everyone"] }],
       };
 
-      yield* Access.Application("Protocol", protocolConfig).pipe(protect());
+      yield* Access.Application("Protocol", protocolConfig).pipe(keep());
       yield* Worker("Application", {
         name: config.name,
         main: entry,
@@ -134,7 +139,7 @@ export const podcastStack = Effect.fn(function* (
           FEEDBACK_MODE: config.feedbackMode ?? "off",
           FEEDBACK_REPOSITORY: config.feedbackRepository ?? "",
         },
-      }).pipe(protect());
+      }).pipe(keep());
 
       return {
         version: pkg.version,
