@@ -17,7 +17,7 @@ jobs:
       pull-requests: read
     outputs:
       check: ${{ github.event_name != 'pull_request' || steps.filter.outputs.check == 'true' }}
-      browser: ${{ github.event_name != 'pull_request' || steps.filter.outputs.browser == 'true' }}
+      browser: ${{ github.event_name != 'pull_request' || steps.browser.outputs.browser == 'true' }}
     steps:
       - uses: dorny/paths-filter@v4
         id: filter
@@ -34,6 +34,11 @@ jobs:
               - "!{AGENTS,THIRD_PARTY_NOTICES}.md"
               - "!LICENSE"
               - "!.github/workflows/release.yml"
+      - uses: dorny/paths-filter@v4
+        id: browser
+        if: github.event_name == 'pull_request'
+        with:
+          filters: |
             browser:
               - "{apps,packages,src,public,scripts,test/browser,test/ui,test/fixtures}/**"
               - "test/browser-server.ts"
