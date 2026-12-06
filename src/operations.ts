@@ -26,7 +26,7 @@ import { registry } from "../packages/ui/src/registry";
 import worker from "../apps/worker/package.json" with { type: "json" };
 import { oauthActor } from "./oauth";
 import { feedbackPolicy } from "./feedback";
-import { publishingMode, releaseForbidden, showPublishing } from "./publishing";
+import { publishingMode, publishingReport, releaseForbidden } from "./publishing";
 import { artworkHeaderBytes, inspectMediaHeader, inspectTranscript } from "./media";
 
 export function actorFor(request: Request, env: Env): Effect.Effect<Actor | null, Error> {
@@ -173,6 +173,8 @@ function restoreShow(
   });
 }
 
+const releaseIdOf = (data: Input<Operation>) => ("releaseId" in data ? data.releaseId : undefined);
+
 export function execute(
   operation: Operation,
   raw: Schema.Json,
@@ -198,7 +200,7 @@ export function execute(
           operation,
           definition.capability,
           slug,
-          "releaseId" in data ? data.releaseId : undefined,
+          releaseIdOf(data),
           publishingMode(env),
         ) ?? integrationError(cause),
     });
@@ -275,12 +277,7 @@ export function execute(
           },
           scheduleRevocationPolicy:
             "Accepted schedules survive credential revocation; cancel explicitly.",
-          publishing: {
-            mode: publishingMode(env),
-            shows: (slug ? [slug] : actor.kind === "owner" ? [] : readableShows(actor)).map(
-              (show) => showPublishing(actor, show, publishingMode(env)),
-            ),
-          },
+          publishing: publishingReport(actor, slug, publishingMode(env)),
         };
       }
 

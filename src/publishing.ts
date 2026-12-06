@@ -1,6 +1,6 @@
 import { fail } from "@podstead/contracts";
 import type { Actor, Capability, DomainError } from "@podstead/contracts";
-import { allowed } from "@podstead/core";
+import { allowed, readableShows } from "@podstead/core";
 import { agentPublishingMode } from "./consent-page";
 import type { AgentPublishing } from "./consent-page";
 
@@ -32,10 +32,6 @@ function command(
   return `podstead release ${sub} --show ${slug} --id ${releaseId ?? "RELEASE_ID"}${at}`;
 }
 
-/**
- * Explain why a release command was refused and what the person should do next.
- * Returns null when the capability is not a release action, so callers keep the generic error.
- */
 export function releaseForbidden(
   actor: Actor,
   operation: string,
@@ -104,4 +100,10 @@ export function showPublishing(
         ?.message ?? `You can't publish releases for ${slug}.`);
 
   return { ...result, explanation };
+}
+
+export function publishingReport(actor: Actor, slug: string | undefined, mode: AgentPublishing) {
+  const shows = slug ? [slug] : actor.kind === "owner" ? [] : readableShows(actor);
+
+  return { mode, shows: shows.map((show) => showPublishing(actor, show, mode)) };
 }

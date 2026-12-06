@@ -27,6 +27,7 @@ it("tells a review-mode agent that a person must publish, with the exact command
     "r1",
     "review",
   );
+
   expect(error?.code).toBe("Forbidden");
   expect(error?.message).toContain("requires a person to review");
   expect(error?.message).toContain("`podstead release publish --show mine --id r1`");
@@ -41,6 +42,7 @@ it("tells an agent-mode agent its grant lacks the show", () => {
     "r2",
     "agent",
   );
+
   expect(error?.message).toContain("its grant doesn't include releases:schedule");
   expect(error?.message).toContain(
     "podstead release schedule --show theirs --id r2 --at TIMESTAMP",
@@ -56,6 +58,7 @@ it("names retry rather than publish for a refused retry", () => {
     "r3",
     "review",
   );
+
   expect(error?.message).toContain("podstead release retry --show mine --id r3");
 });
 
@@ -90,6 +93,7 @@ it("reports per-show publishing for an agent with publish on one show", () => {
       },
     ],
   };
+
   expect(showPublishing(actor, "mine", "agent")).toMatchObject({ publish: true, schedule: false });
   const theirs = showPublishing(actor, "theirs", "agent");
   expect(theirs.publish).toBe(false);

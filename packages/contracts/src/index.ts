@@ -1395,19 +1395,21 @@ export const outputs = {
     ),
     features: S.Record(S.String, S.Boolean),
     scheduleRevocationPolicy: S.String,
-    publishing: S.Struct({
-      mode: S.Literals(["review", "agent"]),
-      shows: S.Array(
-        S.Struct({
-          slug: Slug,
-          publish: S.Boolean,
-          schedule: S.Boolean,
-          cancel: S.Boolean,
-          withdraw: S.Boolean,
-          explanation: S.String,
-        }),
-      ),
-    }),
+    publishing: S.optionalKey(
+      S.Struct({
+        mode: S.Literals(["review", "agent"]),
+        shows: S.Array(
+          S.Struct({
+            slug: Slug,
+            publish: S.Boolean,
+            schedule: S.Boolean,
+            cancel: S.Boolean,
+            withdraw: S.Boolean,
+            explanation: S.String,
+          }),
+        ),
+      }),
+    ),
   }),
   list_views: ViewRegistry,
   feedback_policy: FeedbackPolicy,
