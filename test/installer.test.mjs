@@ -172,6 +172,15 @@ await test("agent feedback configuration accepts on or off and rejects retired G
     }
   }));
 
+await test("agentMode accepts review or agent and still reads the old agentPublishing key", async () => {
+  assert.equal(await accepts({ ...config, agentMode: "review" }), true);
+  assert.equal(await accepts({ ...config, agentMode: "agent" }), true);
+  assert.equal(await accepts({ ...config, agentPublishing: "review" }), true);
+  assert.equal(await accepts({ ...config, agentMode: "review", agentPublishing: "review" }), true);
+  assert.equal(await accepts({ ...config, agentMode: "agent", agentPublishing: "review" }), false);
+  assert.equal(await accepts({ ...config, agentMode: "automatic" }), false);
+});
+
 await test("sign-in requires an identity provider and rejects unknown configuration", async () => {
   assert.equal(
     await accepts({ ...config, createEmailIdentityProvider: false, cloudflareSignIn: false }),

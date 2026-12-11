@@ -1,8 +1,13 @@
-# Migrate an existing podcast
+---
+title: "Migration details"
+description: "What the importer preserves, the migration tools, locked feeds and verification limits."
+sidebar:
+  order: 7
+---
 
-Use the [podstead-migrate skill](../skills/podstead-migrate/SKILL.md) with the local stdio MCP. Import keeps content private; publishing and switching the old feed remain separate actions. The importer preserves original episode GUIDs, their `isPermaLink` semantics, publication dates, season/episode numbers, HTML show notes, episode `podcast:contentLink` entries (address and link text), episode `podcast:transcript` files (type, language and captions flag), and the podcast namespace show GUID when supplied.
+Use the [podstead-migrate skill](https://github.com/wking-io/podstead/blob/main/skills/podstead-migrate/SKILL.md) with the local stdio MCP. Import keeps content private; publishing and switching the old feed remain separate actions. The importer preserves original episode GUIDs, their `isPermaLink` semantics, publication dates, season/episode numbers, HTML show notes, episode `podcast:contentLink` entries (address and link text), episode `podcast:transcript` files (type, language and captions flag), and the podcast namespace show GUID when supplied.
 
-Build with `pnpm run build`. Install the skill by copying `skills/podstead-migrate` into your agent's skill directory (Codex: `~/.codex/skills/`). The packed CLI also carries it at `dist/skills/podstead-migrate`. Configure the [local MCP](mcp.md#local-stdio-and-files) and set `PODSTEAD_UPLOAD_ROOT` to an existing private folder for snapshots and downloads. Restart an already-running MCP server after upgrading.
+Build with `pnpm run build`. Install the skill by copying `skills/podstead-migrate` into your agent's skill directory (Codex: `~/.codex/skills/`). The packed CLI also carries it at `dist/skills/podstead-migrate`. Configure the [local MCP](/start/connect/#local-mcp-with-file-uploads) and set `PODSTEAD_UPLOAD_ROOT` to an existing private folder for snapshots and downloads. Restart an already-running MCP server after upgrading.
 
 Example request:
 
@@ -50,6 +55,6 @@ Before cutover, confirm that the verified replacement uses your [final media hos
 
 Lock the Podstead feed before unlocking the old one. Hosts often require unlocking before they allow a redirect, and an unlocked feed can be imported by anyone. Release the show with `locked: true` and an owner email, confirm the public feed has `<podcast:locked owner="EMAIL">yes</podcast:locked>`, then unlock the old feed and set its 301.
 
-No migration operation changes the old hosting account, DNS, redirect rules, or directory listings. Keep existing directory identities, retain old media URLs, and follow the [skill's cutover procedure](../skills/podstead-migrate/SKILL.md#cut-over-and-follow-through). Apple requires keeping the redirect and migration tag for at least four weeks. [Apple's RSS change instructions](https://podcasters.apple.com/support/837-change-the-rss-feed-url)
+No migration operation changes the old hosting account, DNS, redirect rules, or directory listings. Keep existing directory identities, retain old media URLs, and follow the [skill's cutover procedure](https://github.com/wking-io/podstead/blob/main/skills/podstead-migrate/SKILL.md#cut-over-and-follow-through). Apple requires keeping the redirect and migration tag for at least four weeks. [Apple's RSS change instructions](https://podcasters.apple.com/support/837-change-the-rss-feed-url)
 
 Run `pnpm run test:migration` for parser, local MCP, snapshot, and network boundary tests; `pnpm test` includes import/publication/remote MCP integration. The workflow reuses the existing release state machine and durable command receipts.

@@ -184,7 +184,7 @@ step_config() {
   "privateBucket": "$NAME-private",
   "createEmailIdentityProvider": false,
   "state": { "backend": "local" },
-  "agentPublishing": "review",
+  "agentMode": "review",
   "feedbackMode": "off"
 }
 JSON

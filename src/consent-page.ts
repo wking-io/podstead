@@ -45,13 +45,11 @@ type ConsentPageInput = {
   capabilities: ReadonlyArray<Capability>;
   selectedShows?: ReadonlyArray<string>;
   selectedCapabilities?: ReadonlyArray<Capability>;
-  agentPublishing?: AgentPublishing;
+  agentMode?: AgentMode;
   offerAllShows?: boolean;
   selectedAllShows?: boolean;
   error?: string | null;
 };
-
-export type AgentPublishing = AgentMode;
 
 const consentStyles = `
 :root {
@@ -249,7 +247,7 @@ button {
 export function renderConsentPage(input: ConsentPageInput): string {
   const selectedShows = new Set(input.selectedShows ?? []);
 
-  const agentPublishes = input.agentPublishing === "agent";
+  const agentPublishes = input.agentMode === "agent";
 
   const selectedCapabilities = new Set(
     input.selectedCapabilities ?? (agentPublishes ? input.capabilities : defaultAgentCapabilities),

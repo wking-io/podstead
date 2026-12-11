@@ -21,7 +21,7 @@ The package carries the `podstead-migrate` skill under `dist/skills/podstead-mig
 - [Installation](https://podstead.wking.dev/docs/start/install/)
 - [Agent connection](https://podstead.wking.dev/docs/start/connect/)
 - [CLI reference](https://podstead.wking.dev/docs/reference/cli/)
-- [Migration reference](https://github.com/wking-io/podstead/blob/main/docs/migration.md)
+- [Migration reference](https://podstead.wking.dev/docs/reference/migration/)
 - [Source and issues](https://github.com/wking-io/podstead)
 
 MIT licensed. See LICENSE.

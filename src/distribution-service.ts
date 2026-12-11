@@ -172,7 +172,7 @@ export class DistributionService {
         return yield* Effect.fail(
           fail(
             "Validation",
-            "Configure Podcast Index credentials first. See docs/distribution.md.",
+            "Configure Podcast Index credentials first. See https://podstead.wking.dev/docs/reference/distribution/.",
           ),
         );
       }

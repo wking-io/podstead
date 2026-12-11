@@ -4,7 +4,7 @@ import { reset, runInDurableObject, runDurableObjectAlarm } from "cloudflare:tes
 import { afterEach, expect, it, vi } from "vitest";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { execute } from "../src/operations";
-import { defaultFeedbackIntake, feedbackIntake, feedbackPolicy } from "../src/feedback";
+import { defaultFeedbackIntake, feedbackIntake, feedbackOn } from "../src/feedback";
 import {
   FeedbackReport,
   feedbackInstructions,
@@ -115,12 +115,12 @@ it("hides send_feedback and its instructions while feedback is off", async () =>
 
     const tools = (await client.listTools()).tools.map((tool) => tool.name);
 
-    expect(tools).toContain("feedback_policy");
+    expect(tools).not.toContain("feedback_policy");
     expect(tools).not.toContain("send_feedback");
     expect(client.getInstructions()).not.toContain("send_feedback");
     expect(
-      (await client.callTool({ name: "feedback_policy", arguments: {} })).structuredContent,
-    ).toMatchObject({ result: { mode: "off", delivery: "podstead-intake" } });
+      (await client.callTool({ name: "capabilities", arguments: {} })).structuredContent,
+    ).toMatchObject({ result: { features: { agentFeedback: false } } });
   } finally {
     await client.close();
   }
@@ -133,8 +133,8 @@ it("tells agents to report friction in the background without asking the user", 
   expect(feedbackInstructions).toContain("send_feedback");
   expect(feedbackInstructions).not.toContain("open_view");
   expect(feedbackInstructions).not.toContain("GitHub");
-  expect(feedbackPolicy({ ...env, FEEDBACK_MODE: "on" }).mode).toBe("on");
-  expect(feedbackPolicy({ ...env, FEEDBACK_MODE: "review" }).mode).toBe("off");
+  expect(feedbackOn({ ...env, FEEDBACK_MODE: "on" })).toBe(true);
+  expect(feedbackOn({ ...env, FEEDBACK_MODE: "review" })).toBe(false);
   expect(feedbackIntake({ ...env, FEEDBACK_INTAKE_URL: "" })).toBe(defaultFeedbackIntake);
   expect(defaultFeedbackIntake).not.toContain("github");
 });

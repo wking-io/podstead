@@ -723,8 +723,6 @@ export function remoteError(cause: unknown): DomainError | null {
     : error;
 }
 
-export const FeedbackMode = S.Literals(["off", "on"]);
-
 export const FeedbackDetails = S.Struct({
   area: S.Literals([
     "setup",
@@ -755,11 +753,6 @@ export const FeedbackReport = S.Struct({
 });
 
 export type FeedbackReport = typeof FeedbackReport.Type;
-
-export const FeedbackPolicy = S.Struct({
-  mode: FeedbackMode,
-  delivery: S.Literal("podstead-intake"),
-});
 
 export const FeedbackRecord = S.Struct({
   report: FeedbackReport,
@@ -1181,12 +1174,7 @@ export const operations = {
   capabilities: op(
     S.Struct({ slug: S.optionalKey(Slug) }),
     "podcasts:read",
-    "Describe effective permissions and installed features. publishing.shows says, per show, whether you can publish, schedule, cancel or withdraw, and what your person should do when you can't. Pass slug to check one show.",
-  ),
-  feedback_policy: op(
-    S.Record(S.String, S.Never),
-    "podcasts:read",
-    "Read whether agent feedback is on. It is on unless the owner turned it off. Off collects nothing. On means agents send Podstead friction reports in the background to the Podstead team's private intake.",
+    "Describe effective permissions and installed features. features.agentFeedback says whether agent feedback is on (it is unless the owner turned it off). publishing.shows says, per show, whether you can publish, schedule, cancel or withdraw, and what your person should do when you can't. Pass slug to check one show.",
   ),
   send_feedback: op(
     S.Struct({ idempotencyKey: Key, details: FeedbackDetails }),
@@ -1429,7 +1417,6 @@ export const outputs = {
       }),
     ),
   }),
-  feedback_policy: FeedbackPolicy,
   send_feedback: S.Struct({
     id: Id,
     status: S.Literals(["queued", "sent", "failed"]),

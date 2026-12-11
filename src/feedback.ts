@@ -15,8 +15,8 @@ const deliveryDelay = 5000;
 
 export const defaultFeedbackIntake = "https://feedback.podstead.wking.dev/v1/reports";
 
-export function feedbackPolicy(env: Env) {
-  return { mode: env.FEEDBACK_MODE === "on" ? "on" : "off", delivery: "podstead-intake" } as const;
+export function feedbackOn(env: Env) {
+  return env.FEEDBACK_MODE === "on";
 }
 
 export function feedbackIntake(env: Env) {
@@ -84,7 +84,7 @@ export class FeedbackStore {
     env: Env,
     terms: ReadonlyArray<string>,
   ): Output<"send_feedback"> {
-    if (feedbackPolicy(env).mode === "off") {
+    if (!feedbackOn(env)) {
       throw fail("Precondition", "Agent feedback is off. Nothing was collected.");
     }
 
@@ -206,15 +206,14 @@ export class FeedbackStore {
     return Effect.gen({ self: this }, function* () {
       this.prune();
 
-      const due =
-        feedbackPolicy(env).mode === "on"
-          ? this.sql
-              .exec<Row>(
-                "SELECT id, document, status, attempts FROM feedback_reports WHERE status='queued' AND nextAttempt <= ? ORDER BY nextAttempt LIMIT 25",
-                Date.now(),
-              )
-              .toArray()
-          : [];
+      const due = feedbackOn(env)
+        ? this.sql
+            .exec<Row>(
+              "SELECT id, document, status, attempts FROM feedback_reports WHERE status='queued' AND nextAttempt <= ? ORDER BY nextAttempt LIMIT 25",
+              Date.now(),
+            )
+            .toArray()
+        : [];
 
       yield* Effect.forEach(due, (row) => this.deliver(row, feedbackIntake(env)), {
         concurrency: 5,
@@ -227,7 +226,7 @@ export class FeedbackStore {
         }>("SELECT MIN(nextAttempt) AS next FROM feedback_reports WHERE status='queued'")
         .one().next;
 
-      if (next !== null && feedbackPolicy(env).mode === "on") {
+      if (next !== null && feedbackOn(env)) {
         yield* Effect.tryPromise({
           try: () => this.storage.setAlarm(Math.max(next, Date.now() + 1000)),
           catch: integrationError,

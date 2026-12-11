@@ -389,16 +389,6 @@ const checkStdioParity = async (canUpload, feedbackMode) => {
     request.resume();
     response.writeHead(200, { "Content-Type": "application/json" });
 
-    if (request.url === "/api/v1/feedback_policy") {
-      response.end(
-        JSON.stringify({
-          value: { mode: feedbackMode, delivery: "podstead-intake" },
-        }),
-      );
-
-      return;
-    }
-
     response.end(
       JSON.stringify({
         value: {
@@ -427,7 +417,7 @@ const checkStdioParity = async (canUpload, feedbackMode) => {
               description: "Report friction.",
             },
           ],
-          features: {},
+          features: { agentFeedback: feedbackMode === "on" },
           scheduleRevocationPolicy: "accepted",
         },
       }),

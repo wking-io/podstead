@@ -5,7 +5,7 @@ import test from "node:test";
 const surfaces = [
   "skills/podstead-migrate/SKILL.md",
   "sites/docs/src/content/docs/guides/migration.mdx",
-  "docs/migration.md",
+  "sites/docs/src/content/docs/reference/migration.mdx",
 ];
 
 const lockFirst = /\bLock the Podstead feed before\b[^.]*\bunlock/i;

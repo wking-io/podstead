@@ -21,7 +21,7 @@ Check what tools this session actually provides. If the chosen path needs a term
 
 If a linked guide fails to load or lacks a referenced section, read its source on GitHub. For example, `/docs/start/local/index.md` maps to [the local guide in the repository](https://raw.githubusercontent.com/wking-io/podstead/main/sites/docs/src/content/docs/start/local.mdx). Use the same mapping for other guides, or read the files from a current checkout.
 
-If the guide calls for a source build, or npm returns 404 for a Podstead package, use a current [source checkout](https://github.com/wking-io/podstead). Follow the local guide's source commands for a trial or `docs/install.md` for hosting. In the checkout, use `node packages/cli/dist/main.js` for CLI commands.
+If the guide calls for a source build, or npm returns 404 for a Podstead package, use a current [source checkout](https://github.com/wking-io/podstead). Follow the local guide's source commands for a trial or [Deploy from a checkout](https://podstead.wking.dev/docs/contributing/#deploy-from-a-checkout) for hosting. In the checkout, use `node packages/cli/dist/main.js` for CLI commands.
 
 ## Install hosted Podstead
 
@@ -29,7 +29,7 @@ Fetch https://podstead.wking.dev/docs/start/install/index.md before running comm
 
 Follow the installation guide for your chosen method to create `installation.local.json`. Preserve any existing configuration. Before editing a new installation file, ask the user to confirm both hostnames. Recommend `studio` for private management and `podcasts` for public feeds and audio on their long-term domain; do not choose silently. All shows share the media hostname. See [Choosing your hostnames](https://podstead.wking.dev/docs/start/install/#choosing-your-hostnames).
 
-Agents get full access by default (`agentPublishing`: `agent`). Do not ask about it. Set `review` only if the user asks to review and publish releases themselves; leave the existing value on an existing installation unless the user asks to change it. See [Decide who publishes](https://podstead.wking.dev/docs/start/install/#decide-who-publishes).
+Agents get full access by default (`agentMode`: `agent`). Do not ask about it. Set `review` only if the user asks to review and publish releases themselves; leave the existing value on an existing installation unless the user asks to change it (older files call the key `agentPublishing`). See [Decide who publishes](https://podstead.wking.dev/docs/start/install/#decide-who-publishes).
 
 To redeploy v0.1.x, read https://podstead.wking.dev/docs/guides/upgrades/index.md. Keep the existing configuration and Alchemy state. Installs from pre-release builds before v0.1.0 are not supported. Create a fresh installation in that case. Inspect the existing configuration and respect local changes before modifying it.
 
