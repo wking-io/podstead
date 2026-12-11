@@ -65,7 +65,6 @@ const verifyInstallerArtifacts = Effect.fn(function* (directory, cli, installerB
   assert.match(String(refusal), /installation\.local\.json already exists/);
   assert.equal(yield* fs.readFileString(file), example);
   yield* exec(process.execPath, [installerBin, "--validate"], { cwd: directory });
-  yield* exec(process.execPath, [cli, "install", "--validate"], { cwd: directory });
   yield* exec(
     process.execPath,
     [

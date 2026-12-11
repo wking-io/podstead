@@ -3,7 +3,8 @@ import { performance } from "node:perf_hooks";
 import { execFileSync } from "node:child_process";
 import { relative } from "node:path";
 import { parseArgs } from "node:util";
-import { readFile, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
 import { Schema } from "effect";
@@ -186,7 +187,7 @@ try {
   }
 
   const { version } = Schema.decodeUnknownSync(Schema.Struct({ version: Schema.String }))(
-    JSON.parse(await readFile("node_modules/workerd/package.json", "utf8")),
+    createRequire(import.meta.resolve("miniflare"))("workerd/package.json"),
   );
 
   const report = benchmarkReport("cloudflare-storage-v2", results, `workerd-${version}`);
