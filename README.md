@@ -37,7 +37,7 @@ pnpm run dev
 
 For integrations, start with `npm i @podstead/sdk`. The [UI kit](https://podstead.wking.dev/docs/agents/ui-package/) is available as `@podstead/ui`.
 
-The first release supports fresh installations and agent-guided podcast migration. Redeploying a newer v0.1.x keeps your data. Installs from pre-release builds before v0.1.0 are not supported.
+The first release supports fresh installations and agent-guided podcast migration. Redeploying a newer v0.1.x or 0.2.x keeps your data. Installs from pre-release builds before v0.1.0 are not supported.
 
 For agents: read [the docs index](https://podstead.wking.dev/docs/llms.txt). To understand the system, read [the architecture](https://podstead.wking.dev/docs/architecture/) and [backup and recovery guide](https://podstead.wking.dev/docs/guides/backups/).
 
